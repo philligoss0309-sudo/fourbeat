@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07060f" />
+    <meta
+      name="description"
+      content="Fourbeat is a four-lane rhythm game for YouTube playlists and instant synth tracks."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Fourbeat</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307060f'/%3E%3Crect x='5' y='8' width='4' height='16' rx='2' fill='%23ff3d8a'/%3E%3Crect x='11' y='5' width='4' height='19' rx='2' fill='%232ee9ff'/%3E%3Crect x='17' y='10' width='4' height='14' rx='2' fill='%23d6ff4a'/%3E%3Crect x='23' y='7' width='4' height='17' rx='2' fill='%23b07cff'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;520;640&family=Oxanium:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app" data-screen="menu" data-mode="synth" data-diff="normal">
+      <div class="backdrop" aria-hidden="true">
+        <div class="orb orb-a"></div>
+        <div class="orb orb-b"></div>
+        <div class="orb orb-c"></div>
+      </div>
+
+      <div class="shell">
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div>
+              <h1>Fourbeat</h1>
+              <p class="menu-only">Four lanes. Any song.</p>
+            </div>
+          </div>
+          <div class="hud play-only" id="hud">
+            <div class="stat"><b id="score">0</b><span>Score</span></div>
+            <div class="stat"><b id="combo">0</b><span>Combo</span></div>
+            <div class="stat"><b id="acc">—</b><span>Accuracy</span></div>
+          </div>
+          <div class="top-actions play-only">
+            <button id="sync-toggle" class="ghost yt-only" type="button" aria-expanded="false">Sync</button>
+            <button id="pause-btn" class="ghost" type="button">Pause</button>
+            <button id="quit-btn" class="ghost" type="button">Quit</button>
+          </div>
+        </header>
+
+        <div class="menu-scroll" id="menu-scroll">
+          <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
+            <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
+            <button id="mode-yt" type="button" role="tab" aria-pressed="false">YouTube</button>
+          </div>
+
+          <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Synth tracks">
+            <button class="track" id="track-atrial" type="button" data-track="atrial" aria-pressed="true">
+              <span class="track-bpm">112</span>
+              <span>
+                <strong>Atrial Pulse</strong>
+                <em>Heartbeat groove</em>
+              </span>
+            </button>
+            <button class="track" id="track-night" type="button" data-track="night" aria-pressed="false">
+              <span class="track-bpm">128</span>
+              <span>
+                <strong>Night Shift</strong>
+                <em>After-hours house</em>
+              </span>
+            </button>
+            <button class="track" id="track-overdrive" type="button" data-track="overdrive" aria-pressed="false">
+              <span class="track-bpm">152</span>
+              <span>
+                <strong>Overdrive</strong>
+                <em>Breakbeat rush</em>
+              </span>
+            </button>
+          </div>
+
+          <div id="yt-panel" class="yt-only menu-only">
+            <label class="field-label" for="yt-url">YouTube or YouTube Music link</label>
+            <p class="field-note">DoNoHarm is loaded by default. Playlist links play the whole list. Watch links play one video.</p>
+            <div class="url-row">
+              <input
+                id="yt-url"
+                type="text"
+                inputmode="url"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="Paste a YouTube or YouTube Music link"
+                value="https://music.youtube.com/playlist?list=PLHr-R-505ZIs"
+              />
+              <button id="yt-load" type="button">Load</button>
+            </div>
+          </div>
+
+          <section id="yt-card" class="yt-card yt-only" hidden>
+            <div class="yt-frame">
+              <div id="yt-player"></div>
+              <div id="yt-shield" class="yt-shield"></div>
+            </div>
+            <p id="yt-error" class="yt-error" hidden></p>
+            <p id="now-playing" class="now-playing">YouTube</p>
+            <div class="transport">
+              <button id="yt-prev" type="button">Prev</button>
+              <button id="yt-play" type="button">Play</button>
+              <button id="yt-next" type="button">Next</button>
+            </div>
+          </section>
+
+          <div id="sync-home" class="yt-only menu-only">
+            <div id="sync-controls" class="sync-controls">
+              <div class="sync-row">
+                <button id="tap-tempo" type="button">Tap tempo</button>
+                <div class="bpm-readout">
+                  <b id="bpm-readout">120</b>
+                  <span id="tap-label">Tap 4 beats</span>
+                </div>
+              </div>
+              <div class="presets" id="bpm-presets">
+                <button type="button" class="preset" data-bpm="90">90</button>
+                <button type="button" class="preset" data-bpm="110">110</button>
+                <button type="button" class="preset" data-bpm="128">128</button>
+                <button type="button" class="preset" data-bpm="145">145</button>
+                <button type="button" class="preset" data-bpm="160">160</button>
+              </div>
+              <label class="slider-label" for="bpm-slider">BPM <span id="bpm-slider-value">120</span></label>
+              <input id="bpm-slider" type="range" min="60" max="220" step="1" value="120" aria-label="BPM" />
+              <label class="slider-label" for="offset">Sync <span id="offset-readout">0 ms · centered</span></label>
+              <input id="offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Audio offset in milliseconds" />
+              <p class="field-note">Move sync right if notes should meet the line earlier, left if they should arrive later.</p>
+            </div>
+          </div>
+
+          <div class="difficulty menu-only" role="radiogroup" aria-label="Difficulty">
+            <button id="diff-chill" type="button" role="radio" data-diff="chill" aria-checked="false">Chill</button>
+            <button id="diff-normal" type="button" role="radio" data-diff="normal" aria-checked="true">Normal</button>
+            <button id="diff-hard" type="button" role="radio" data-diff="hard" aria-checked="false">Hard</button>
+          </div>
+          <p id="diff-blurb" class="field-note menu-only">The full groove, with a few doubles.</p>
+          <button id="tick-toggle" class="tick menu-only" type="button" aria-pressed="true">Hit ticks on</button>
+          <p class="hint menu-only">
+            Hit notes as they reach the line. Touch the pads, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys.
+            On a YouTube song, tap the beat four times and nudge sync until it locks.
+          </p>
+        </div>
+
+        <div class="menu-actions menu-only">
+          <button id="play-btn" type="button">Play Atrial Pulse</button>
+        </div>
+
+        <div class="play-col" id="play-col">
+          <div id="sync-drawer" class="sync-drawer"></div>
+          <div class="stage" id="stage">
+            <canvas id="game" width="480" height="640" aria-label="Note highway"></canvas>
+            <div class="stage-ui" aria-hidden="true">
+              <div id="float-combo"></div>
+              <div id="count"></div>
+              <div id="judge"></div>
+            </div>
+            <div id="pause-layer" class="pause-layer" hidden>
+              <div class="pause-card">
+                <h2>Paused</h2>
+                <p>The beat is holding.</p>
+                <button id="resume-btn" type="button">Resume</button>
+                <button id="pause-quit" class="ghost" type="button">Quit</button>
+              </div>
+            </div>
+          </div>
+          <div class="pads" id="pads">
+            <button class="pad" type="button" data-lane="0" aria-label="Lane 1, D or Left arrow"><span>←</span><small>D</small></button>
+            <button class="pad" type="button" data-lane="1" aria-label="Lane 2, F or Down arrow"><span>↓</span><small>F</small></button>
+            <button class="pad" type="button" data-lane="2" aria-label="Lane 3, J or Up arrow"><span>↑</span><small>J</small></button>
+            <button class="pad" type="button" data-lane="3" aria-label="Lane 4, K or Right arrow"><span>→</span><small>K</small></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="results" class="results" hidden>
+        <div class="results-card" role="dialog" aria-labelledby="results-title">
+          <p class="results-kicker">Track complete</p>
+          <div id="grade" class="grade" data-grade="S">S</div>
+          <p id="grade-label" class="grade-label">Flawless pulse</p>
+          <h2 id="results-title">Atrial Pulse</h2>
+          <dl class="results-stats">
+            <div><dt>Score</dt><dd id="results-score">0</dd></div>
+            <div><dt>Accuracy</dt><dd id="results-acc">100%</dd></div>
+            <div><dt>Max combo</dt><dd id="results-combo">0</dd></div>
+          </dl>
+          <p id="results-detail" class="results-detail"></p>
+          <p class="results-scale">S ≥ 97 · A ≥ 90 · B ≥ 80 · C ≥ 68</p>
+          <div class="results-actions">
+            <button id="retry-btn" type="button">Retry</button>
+            <button id="results-next" type="button" hidden>Next track</button>
+            <button id="menu-btn" class="ghost" type="button">Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" hidden role="status"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
