@@ -23,6 +23,31 @@ export interface JudgeEvent {
   at: number;
   combo: number;
   lane: number;
+  /** Combo that just shattered. Zero when the streak was already short. */
+  broken: number;
+  /** 10, 25, 50, or 100 when this hit lands on that streak. */
+  milestone: number;
+  groove: number;
+  /** Empty-lane mash. It stings, and it is not an accuracy miss. */
+  empty: boolean;
+}
+
+const GROOVE_DELTA: Record<JudgementName, number> = {
+  perfect: 9,
+  great: 5,
+  good: 2,
+  miss: -24,
+};
+
+export function scoreMultiplier(combo: number, groove: number): number {
+  const comboMult = 1 + Math.min(Math.max(0, combo), 200) / 200;
+  const fever = 0.82 + Math.max(0, Math.min(100, groove)) / 100 * 0.58;
+  return comboMult * fever;
+}
+
+function milestoneOf(combo: number): number {
+  if (combo === 10 || combo === 25 || combo === 50 || combo === 100) return combo;
+  return 0;
 }
 
 const BASE_SCORE: Record<Exclude<JudgementName, 'miss'>, number> = {
@@ -95,6 +120,43 @@ export class Run {
     return name;
   }
 
+  /**
+   * Empty-lane mash. Drops groove and shatters a real streak, without counting
+   * as a chart miss. A tap aimed at a nearby note in this lane is left alone,
+   * so one early or late attempt is not punished twice.
+   */
+  whiff(lane: number, chartTime: number): void {
+    if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
+    const first = this.notes.find((note) => !note.skipped);
+    if (!first || chartTime < first.time - 0.15) return;
+    const windows = this.windows();
+    const aimed = this.notes.some(
+      (note) =>
+        !note.judged &&
+        !note.skipped &&
+        note.lane === lane &&
+        note.time > chartTime - windows.good - 0.05 &&
+        note.time < chartTime + 0.3,
+    );
+    if (aimed) return;
+    const broken = this.score.combo >= 8 ? this.score.combo : 0;
+    if (broken > 0) {
+      this.score.combo = 0;
+      this.score.score = Math.max(0, this.score.score - Math.min(400, broken * 20));
+    }
+    this.score.groove = Math.max(0, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
+    this.lastJudge = {
+      name: 'miss',
+      at: typeof performance !== 'undefined' ? performance.now() : 0,
+      combo: this.score.combo,
+      lane,
+      broken,
+      milestone: 0,
+      groove: this.score.groove,
+      empty: true,
+    };
+  }
+
   /** Drop the current score and skip notes that are already behind the playhead. */
   seek(chartTime: number): void {
     this.score = emptyScore();
@@ -135,16 +197,28 @@ export class Run {
     note.skipped = false;
     note.judgement = name;
     note.judgedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+    const previous = this.score.combo;
     if (name === 'miss') {
       this.score.miss += 1;
       this.score.combo = 0;
+      this.score.groove = Math.max(0, this.score.groove + GROOVE_DELTA.miss);
+      if (previous >= 8) this.score.score = Math.max(0, this.score.score - Math.min(800, previous * 40));
     } else {
       this.score[name] += 1;
       this.score.combo += 1;
       this.score.maxCombo = Math.max(this.score.maxCombo, this.score.combo);
-      const mult = 1 + Math.min(this.score.combo, 200) / 200;
-      this.score.score += Math.round(BASE_SCORE[name] * mult);
+      this.score.groove = Math.min(100, this.score.groove + GROOVE_DELTA[name]);
+      this.score.score += Math.round(BASE_SCORE[name] * scoreMultiplier(this.score.combo, this.score.groove));
     }
-    this.lastJudge = { name, at: note.judgedAt, combo: this.score.combo, lane: note.lane };
+    this.lastJudge = {
+      name,
+      at: note.judgedAt,
+      combo: this.score.combo,
+      lane: note.lane,
+      broken: name === 'miss' && previous >= 8 ? previous : 0,
+      milestone: name === 'miss' ? 0 : milestoneOf(this.score.combo),
+      groove: this.score.groove,
+      empty: false,
+    };
   }
 }

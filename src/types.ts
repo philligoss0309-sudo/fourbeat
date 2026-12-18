@@ -39,10 +39,14 @@ export interface ScoreState {
   great: number;
   good: number;
   miss: number;
+  /** 0–100. Hits raise it, misses and empty mashes drop it. */
+  groove: number;
 }
 
+export const GROOVE_START = 72;
+
 export function emptyScore(): ScoreState {
-  return { score: 0, combo: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0 };
+  return { score: 0, combo: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, groove: GROOVE_START };
 }
 
 export interface Accent {

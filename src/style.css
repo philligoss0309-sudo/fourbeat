@@ -107,6 +107,33 @@ input, textarea { user-select: text; -webkit-user-select: text; touch-action: ma
 }
 
 .hud { display: flex; gap: 12px; flex: 1; min-width: 0; }
+.groove {
+  display: none;
+  flex: none;
+  height: 7px;
+  margin: 0 2px 8px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+#app[data-screen="play"] .groove,
+#app[data-screen="results"] .groove { display: block; }
+.groove i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0.72);
+  background: linear-gradient(90deg, #ff5d7c, #ffe56a 42%, #7dffe1);
+}
+#app[data-fever="1"] .groove i { box-shadow: 0 0 12px rgba(255, 229, 106, 0.85); }
+#combo.shatter { animation: shatter 420ms ease-out; color: #ff5d7c; }
+@keyframes shatter {
+  0% { transform: scale(1.45); }
+  40% { transform: translateX(3px) rotate(8deg); }
+  75% { transform: translateX(-3px) rotate(-7deg); }
+  100% { transform: none; }
+}
 .stat { display: flex; flex-direction: column; min-width: 0; }
 .stat b {
   font-family: var(--display);
@@ -415,6 +442,8 @@ input[type="range"]::-webkit-slider-thumb {
   text-shadow: 0 0 24px rgba(46, 233, 255, 0.45);
 }
 #float-combo.pop { animation: pop 180ms ease-out; }
+#float-combo.mile { color: #ffe56a; text-shadow: 0 0 28px rgba(255, 229, 106, 0.85); }
+#float-combo.break { color: #ff5d7c; text-shadow: 0 0 22px rgba(255, 45, 80, 0.8); }
 #count {
   top: 22%;
   font-size: clamp(64px, 18vw, 120px);
@@ -440,7 +469,11 @@ input[type="range"]::-webkit-slider-thumb {
 #judge.perfect { color: #ffe56a; }
 #judge.great { color: #7dffe1; }
 #judge.good { color: #9eb6ff; }
-#judge.miss { color: #ff5d7c; }
+#judge.miss, #judge.break, #judge.offbeat { color: #ff5d7c; }
+#judge.break { letter-spacing: 0.2em; }
+#app[data-screen="play"][data-fever="1"] .stage {
+  box-shadow: 0 0 0 1px rgba(255, 229, 106, 0.35), 0 18px 50px rgba(0, 0, 0, 0.35);
+}
 @keyframes judge-pop {
   0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); }
   18% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }

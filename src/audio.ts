@@ -110,22 +110,80 @@ export class SynthEngine {
   }
 
   tick(lane: number): void {
-    if (!this.tickEnabled || !this.ctx || !this.ticks) return;
+    this.accent('good', lane, false);
+  }
+
+  /**
+   * Hit accents stay behind the tick toggle and sit on the dry tick bus so
+   * they stay crisp over YouTube. Miss thuds always play, a bit louder, so a
+   * drop still stings when hit ticks are off.
+   */
+  accent(kind: 'perfect' | 'great' | 'good' | 'miss', lane: number, empty: boolean): void {
+    if (kind !== 'miss' && !this.tickEnabled) return;
+    if (!this.ctx || !this.ticks || !this.noise) return;
     const ctx = this.ctx;
     const time = ctx.currentTime;
+    const pitch = [740, 880, 1046, 1244][lane] ?? 880;
+    if (kind === 'miss') {
+      this.missThud(time, empty);
+      return;
+    }
+    const peak = kind === 'perfect' ? 0.11 : kind === 'great' ? 0.07 : 0.045;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
-    osc.type = 'square';
-    osc.frequency.value = [740, 880, 1046, 1244][lane] ?? 880;
+    osc.type = kind === 'perfect' ? 'square' : 'triangle';
+    osc.frequency.setValueAtTime(kind === 'perfect' ? pitch * 2 : pitch, time);
     filter.type = 'highpass';
-    filter.frequency.value = 500;
-    envGain(gain.gain, time, 0.055, 0.004, 0.045);
+    filter.frequency.value = kind === 'good' ? 900 : 480;
+    envGain(gain.gain, time, peak, 0.003, kind === 'perfect' ? 0.07 : 0.04);
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(this.ticks);
     osc.start(time);
-    osc.stop(time + 0.05);
+    osc.stop(time + 0.08);
+    if (kind !== 'perfect') return;
+    const shine = ctx.createOscillator();
+    const shineGain = ctx.createGain();
+    shine.type = 'sine';
+    shine.frequency.setValueAtTime(pitch * 3, time);
+    envGain(shineGain.gain, time, 0.05, 0.002, 0.09);
+    shine.connect(shineGain);
+    shineGain.connect(this.ticks);
+    shine.start(time);
+    shine.stop(time + 0.1);
+  }
+
+  private missThud(time: number, empty: boolean): void {
+    if (!this.ctx || !this.ticks || !this.noise) return;
+    const ctx = this.ctx;
+    const noise = ctx.createBufferSource();
+    const noiseGain = ctx.createGain();
+    const low = ctx.createBiquadFilter();
+    noise.buffer = this.noise;
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(empty ? 240 : 180, time);
+    envGain(noiseGain.gain, time, empty ? 0.16 : 0.28, 0.002, empty ? 0.09 : 0.16);
+    noise.connect(low);
+    low.connect(noiseGain);
+    noiseGain.connect(this.ticks);
+    noise.start(time);
+    noise.stop(time + 0.18);
+    const root = ctx.createOscillator();
+    const clash = ctx.createOscillator();
+    const tone = ctx.createGain();
+    root.type = 'triangle';
+    clash.type = 'sawtooth';
+    root.frequency.setValueAtTime(98, time);
+    clash.frequency.setValueAtTime(104, time);
+    envGain(tone.gain, time, empty ? 0.05 : 0.08, 0.004, 0.14);
+    root.connect(tone);
+    clash.connect(tone);
+    tone.connect(this.ticks);
+    root.start(time);
+    clash.start(time);
+    root.stop(time + 0.16);
+    clash.stop(time + 0.16);
   }
 
   private ensure(): AudioContext {

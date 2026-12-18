@@ -10,6 +10,7 @@ interface Particle {
   max: number;
   color: string;
   size: number;
+  ring: number;
 }
 
 export interface Frame {
@@ -91,6 +92,13 @@ export class Renderer {
   private h = 0;
   private centers = [0, 0, 0, 0];
   private hitY = 0;
+  private laneGlow = [0, 0, 0, 0];
+  private missGlow = [0, 0, 0, 0];
+  private bounce = [0, 0, 0, 0];
+  private perfectBounce = [0, 0, 0, 0];
+  private shake = 0;
+  private flash = 0;
+  private fever = 0.72;
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -116,33 +124,75 @@ export class Renderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  impact(lane: number, judgement: JudgementName, groove: number): void {
+    const safeLane = lane >= 0 && lane < 4 ? lane : 0;
+    this.fever = Math.max(0, Math.min(1, groove / 100));
+    this.bounce[safeLane] = 1;
+    this.perfectBounce[safeLane] = judgement === 'perfect' ? 1 : 0;
+    if (judgement === 'miss') {
+      this.missGlow[safeLane] = 1;
+      this.shake = 1;
+      this.flash = 1;
+    } else {
+      this.laneGlow[safeLane] = judgement === 'perfect' ? 1 : judgement === 'great' ? 0.72 : 0.42;
+      this.shake = Math.max(this.shake, judgement === 'perfect' ? 0.28 : 0.1);
+    }
+    this.burst(safeLane, judgement);
+  }
+
   burst(lane: number, judgement: JudgementName): void {
     const color = judgement === 'miss' ? '#ff5d7c' : LANE_COLORS[lane] ?? '#ffffff';
     const x = this.centers[lane] || this.w / 2;
     const y = this.hitY || this.h * 0.78;
-    const count = judgement === 'miss' ? 6 : judgement === 'perfect' ? 16 : 11;
+    const count = judgement === 'miss' ? 8 : judgement === 'perfect' ? 18 : judgement === 'great' ? 12 : 8;
+    const life = judgement === 'perfect' ? 0.46 : 0.34;
     for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 50 + Math.random() * (judgement === 'perfect' ? 220 : 150);
+      const angle = (Math.PI * 2 * i) / count + (i % 2) * 0.2;
+      const speed = 70 + (i % 5) * (judgement === 'perfect' ? 36 : 22);
       this.particles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 40,
-        life: 0.38,
-        max: 0.38,
+        vy: Math.sin(angle) * speed - (judgement === 'miss' ? 10 : 50),
+        life,
+        max: life,
         color,
-        size: 1.5 + Math.random() * 3,
+        size: judgement === 'perfect' ? 2.4 + (i % 3) : 1.6 + (i % 3),
+        ring: 0,
       });
     }
-    if (this.particles.length > 120) this.particles.splice(0, this.particles.length - 120);
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: judgement === 'perfect' ? 0.28 : 0.2,
+      max: judgement === 'perfect' ? 0.28 : 0.2,
+      color,
+      size: judgement === 'perfect' ? 18 : 12,
+      ring: 1,
+    });
+    if (this.particles.length > 140) this.particles.splice(0, this.particles.length - 140);
   }
 
   render(frame: Frame): void {
     if (this.w < 2 || this.h < 2) this.resize();
     const ctx = this.ctx;
     const { w, h } = this;
+    const step = Number.isFinite(frame.dt) ? frame.dt : 0.016;
+    this.shake = Math.max(0, this.shake - step * 4.8);
+    this.flash = Math.max(0, this.flash - step * 3.4);
+    for (let lane = 0; lane < 4; lane++) {
+      this.laneGlow[lane] = Math.max(0, this.laneGlow[lane] - step * 1.8);
+      this.missGlow[lane] = Math.max(0, this.missGlow[lane] - step * 2.4);
+      this.bounce[lane] = Math.max(0, this.bounce[lane] - step * 5.5);
+    }
     ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    if (this.shake > 0.04) {
+      const amp = this.shake * 5.5;
+      ctx.translate(Math.sin(frame.now * 0.09) * amp, Math.cos(frame.now * 0.13) * amp * 0.55);
+    }
 
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#161022');
@@ -168,13 +218,14 @@ export class Renderer {
       this.centers[lane] = x + laneW / 2;
       const color = LANE_COLORS[lane];
       roundRect(ctx, x, 8, laneW, h - 16, 16);
-      ctx.fillStyle = frame.pressed[lane] ? withAlpha(color, 0.16) : 'rgba(255,255,255,0.025)';
+      const glow = Math.max(frame.pressed[lane] ? 0.16 : 0.025, this.laneGlow[lane] * 0.34);
+      ctx.fillStyle = this.missGlow[lane] > 0.05 ? `rgba(255, 45, 80, ${0.08 + this.missGlow[lane] * 0.38})` : withAlpha(color, glow);
       ctx.fill();
       if (frame.pressed[lane]) {
-        const glow = ctx.createLinearGradient(0, h * 0.35, 0, h);
-        glow.addColorStop(0, withAlpha(color, 0));
-        glow.addColorStop(1, withAlpha(color, 0.28));
-        ctx.fillStyle = glow;
+        const pressWash = ctx.createLinearGradient(0, h * 0.35, 0, h);
+        pressWash.addColorStop(0, withAlpha(color, 0));
+        pressWash.addColorStop(1, withAlpha(color, 0.28));
+        ctx.fillStyle = pressWash;
         ctx.fill();
       }
     }
@@ -206,10 +257,14 @@ export class Renderer {
       const x = margin + lane * (laneW + gap);
       const color = LANE_COLORS[lane];
       const y = hitY - noteH / 2;
+      const pop = this.bounce[lane] * (this.perfectBounce[lane] ? 0.18 : 0.09);
       ctx.save();
-      ctx.globalAlpha = frame.pressed[lane] ? 0.95 : 0.55 + pulse * 0.25;
-      ctx.lineWidth = frame.pressed[lane] ? 3 : 2;
-      ctx.strokeStyle = color;
+      ctx.translate(this.centers[lane], hitY);
+      ctx.scale(1 + pop, 1 - pop * 0.65);
+      ctx.translate(-this.centers[lane], -hitY);
+      ctx.globalAlpha = frame.pressed[lane] ? 1 : 0.55 + pulse * 0.25 + this.laneGlow[lane] * 0.35;
+      ctx.lineWidth = frame.pressed[lane] || this.bounce[lane] > 0.2 ? 3.5 : 2;
+      ctx.strokeStyle = this.missGlow[lane] > 0.2 ? '#ff5d7c' : color;
       roundRect(ctx, x + 4, y - 2, laneW - 8, noteH + 4, 14);
       ctx.stroke();
       ctx.lineWidth = 2;
@@ -225,13 +280,17 @@ export class Renderer {
     ctx.fillStyle = line;
     ctx.fillRect(margin, hitY - 1, w - margin * 2, 2);
 
-    const vignette = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.75);
-    vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, 'rgba(0,0,0,0.28)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, w, h);
+    if (this.fever > 0.82) {
+      ctx.fillStyle = `rgba(255, 229, 106, ${(this.fever - 0.82) * 0.22})`;
+      ctx.fillRect(-8, -8, w + 16, h + 16);
+    }
+    if (this.flash > 0.02) {
+      ctx.fillStyle = `rgba(255, 40, 70, ${this.flash * 0.28})`;
+      ctx.fillRect(-8, -8, w + 16, h + 16);
+    }
 
-    this.drawParticles(frame.dt);
+    this.drawParticles(step);
+    ctx.restore();
   }
 
   private drawParticles(dt: number): void {
@@ -247,12 +306,20 @@ export class Renderer {
       }
       particle.x += particle.vx * step;
       particle.y += particle.vy * step;
-      particle.vy += 280 * step;
+      if (!particle.ring) particle.vy += 280 * step;
       ctx.globalAlpha = Math.max(0, particle.life / particle.max);
+      ctx.strokeStyle = particle.color;
       ctx.fillStyle = particle.color;
       ctx.beginPath();
-      ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (particle.ring) {
+        const grow = 1 - particle.life / particle.max;
+        ctx.lineWidth = 3;
+        ctx.arc(particle.x, particle.y, particle.size + grow * 46, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   }

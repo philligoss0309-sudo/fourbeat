@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chartFromAccents, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, letterGrade } from './grade';
-import { Run, classify, windowsFor } from './game';
+import { Run, classify, scoreMultiplier, windowsFor } from './game';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput } from './parseUrl';
 import { stepTime } from './time';
 import { TRACK_LIST, buildTrack } from './tracks';
@@ -125,6 +125,91 @@ describe('judgement windows', () => {
     expect(run.score.combo).toBe(0);
     expect(run.tryHit(2, 2)).toBe('perfect');
     expect(run.score.combo).toBe(1);
+  });
+
+  it('makes a perfect worth more groove than a good, and a miss break a streak', () => {
+    const perfect = new Run();
+    perfect.load([{ time: 1, lane: 0, judged: false, skipped: false }], {
+      bpm: 120,
+      duration: 4,
+      difficulty: 'normal',
+      mode: 'synth',
+    });
+    perfect.tryHit(0, 1);
+    const good = new Run();
+    good.load([{ time: 1, lane: 0, judged: false, skipped: false }], {
+      bpm: 120,
+      duration: 4,
+      difficulty: 'normal',
+      mode: 'synth',
+    });
+    good.tryHit(0, 1.1);
+    expect(perfect.score.groove).toBeGreaterThan(good.score.groove);
+    expect(perfect.score.score).toBeGreaterThan(good.score.score);
+    expect(scoreMultiplier(50, 100)).toBeGreaterThan(scoreMultiplier(1, 20));
+
+    const run = new Run();
+    const notes = Array.from({ length: 11 }, (_, index) => ({
+      time: index * 0.5,
+      lane: index % 4,
+      judged: false,
+      skipped: false,
+    }));
+    run.load(notes, { bpm: 120, duration: 8, difficulty: 'normal', mode: 'synth' });
+    for (let index = 0; index < 10; index++) {
+      const note = notes[index];
+      if (!note) continue;
+      expect(run.tryHit(note.lane, note.time)).not.toBeNull();
+    }
+    expect(run.score.combo).toBe(10);
+    expect(run.lastJudge?.milestone).toBe(10);
+    const banked = run.score.score;
+    const groove = run.score.groove;
+    run.update(notes[10]!.time + 0.2);
+    expect(run.score.miss).toBe(1);
+    expect(run.score.combo).toBe(0);
+    expect(run.score.groove).toBeLessThan(groove);
+    expect(run.score.score).toBeLessThan(banked);
+    expect(run.lastJudge?.broken).toBe(10);
+    expect(run.lastJudge?.empty).toBe(false);
+  });
+
+  it('stings an empty mash without counting it as a chart miss', () => {
+    const run = new Run();
+    run.load([{ time: 2, lane: 0, judged: false, skipped: false }], {
+      bpm: 120,
+      duration: 4,
+      difficulty: 'normal',
+      mode: 'synth',
+    });
+    run.whiff(1, 0.2);
+    expect(run.score.groove).toBe(72);
+    expect(run.lastJudge).toBeNull();
+    run.whiff(0, 1.85);
+    expect(run.score.groove).toBe(72);
+    expect(run.lastJudge).toBeNull();
+    run.whiff(1, 1.9);
+    expect(run.score.miss).toBe(0);
+    expect(run.score.groove).toBeLessThan(72);
+    expect(run.lastJudge?.empty).toBe(true);
+    expect(run.lastJudge?.broken).toBe(0);
+
+    const streak = new Run();
+    const notes = Array.from({ length: 8 }, (_, index) => ({
+      time: index * 0.5,
+      lane: index % 4,
+      judged: false,
+      skipped: false,
+    }));
+    streak.load(notes, { bpm: 120, duration: 8, difficulty: 'normal', mode: 'synth' });
+    for (const note of notes) streak.tryHit(note.lane, note.time);
+    expect(streak.score.combo).toBe(8);
+    const banked = streak.score.score;
+    streak.whiff(0, notes[7]!.time + 0.3);
+    expect(streak.score.miss).toBe(0);
+    expect(streak.score.combo).toBe(0);
+    expect(streak.score.score).toBeLessThan(banked);
+    expect(streak.lastJudge?.broken).toBe(8);
   });
 });
 

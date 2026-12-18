@@ -31,6 +31,7 @@ const results = must<HTMLElement>('results');
 const pauseLayer = must<HTMLElement>('pause-layer');
 const scoreEl = must<HTMLElement>('score');
 const comboEl = must<HTMLElement>('combo');
+const grooveFill = must<HTMLElement>('groove-fill');
 const accEl = must<HTMLElement>('acc');
 const gradeEl = must<HTMLElement>('grade');
 const gradeLabelEl = must<HTMLElement>('grade-label');
@@ -149,7 +150,7 @@ yt.onVideo = (id, title) => {
 input.attach(pads);
 input.onDown = (lane) => {
   if (game.status !== 'playing') return;
-  game.tryHit(lane, currentChartTime());
+  if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
 };
 
@@ -569,26 +570,40 @@ function syncFeedback(): void {
   if (!event || event.at === shownAt) return;
   shownAt = event.at;
   paintJudge(event);
-  renderer.burst(event.lane, event.name);
-  if (event.name !== 'miss') engine.tick(event.lane);
+  renderer.impact(event.lane, event.name, event.groove);
+  if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
+  else engine.accent(event.name, event.lane, false);
 }
 
 function paintJudge(event: JudgeEvent): void {
-  judgeEl.textContent = event.name;
-  judgeEl.className = `judge ${event.name}`;
+  const callout = event.broken > 0 ? 'break' : event.empty ? 'offbeat' : event.name;
+  judgeEl.textContent = callout;
+  judgeEl.className = `judge ${callout}`;
   void judgeEl.offsetWidth;
   judgeEl.classList.add('show');
+  comboEl.classList.remove('shatter');
   if (event.name === 'miss') {
     stage.classList.add('miss-flash');
-    window.setTimeout(() => stage.classList.remove('miss-flash'), 160);
-    floatCombo.textContent = '';
+    window.setTimeout(() => stage.classList.remove('miss-flash'), 180);
+    if (event.broken > 0) {
+      floatCombo.textContent = String(event.broken);
+      floatCombo.className = 'break';
+      void comboEl.offsetWidth;
+      comboEl.classList.add('shatter');
+    } else {
+      floatCombo.textContent = '';
+      floatCombo.className = '';
+    }
     return;
   }
-  if (event.combo >= 2) {
-    floatCombo.textContent = String(event.combo);
-    floatCombo.classList.remove('pop');
+  if (event.combo >= 2 || event.milestone > 0) {
+    floatCombo.className = '';
+    floatCombo.textContent = event.milestone > 0 ? String(event.milestone) : String(event.combo);
     void floatCombo.offsetWidth;
-    floatCombo.classList.add('pop');
+    floatCombo.className = event.milestone > 0 ? 'mile pop' : 'pop';
+  } else {
+    floatCombo.textContent = '';
+    floatCombo.className = '';
   }
 }
 
@@ -600,6 +615,13 @@ function paintHud(): void {
   if (scoreEl.textContent !== score) scoreEl.textContent = score;
   if (comboEl.textContent !== combo) comboEl.textContent = combo;
   if (accEl.textContent !== acc) accEl.textContent = acc;
+  const groove = String(game.score.groove / 100);
+  if (grooveFill.dataset.scale !== groove) {
+    grooveFill.dataset.scale = groove;
+    grooveFill.style.transform = `scaleX(${groove})`;
+  }
+  const fever = game.score.groove >= 86 ? '1' : '0';
+  if (app.dataset.fever !== fever) app.dataset.fever = fever;
   const playing = yt.isPlaying();
   const transport = playing ? 'Pause' : 'Play';
   if (ytPlay.textContent !== transport) ytPlay.textContent = transport;
