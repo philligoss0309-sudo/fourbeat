@@ -4,39 +4,56 @@ import type { VisualTier } from './visual';
 /** Source art is a 512 square. Feet share y=488. Peak's jump is painted into the frames. */
 export const DANCER_SRC_SIZE = 512;
 export const DANCER_GROUNDED_BASELINE = 488;
-/** Peak loop: crouch, launch, apex, sparkle landing. Drawn in the same box. */
-export const PEAK_ARC = [488, 476, 464, 478] as const;
+/** Peak loop: crouch, launch, rising, apex, descent, sparkle landing. Drawn in the same box. */
+export const PEAK_ARC = [488, 482, 472, 462, 474, 484] as const;
 export const DANCER_TORSO_X = 256;
+export const DANCER_FRAME_COUNT = 6;
 export const BREAK_HOLD_MS = 720;
 /** Hit spring settles inside this window. */
 export const IMPACT_MS = 180;
 
-export type DancerFrame = 1 | 2 | 3 | 4;
+export type DancerFrame = 1 | 2 | 3 | 4 | 5 | 6;
 
 export const DANCER_SRCS = [
   './dancers/dancer-dismal-1.png',
   './dancers/dancer-dismal-2.png',
   './dancers/dancer-dismal-3.png',
   './dancers/dancer-dismal-4.png',
+  './dancers/dancer-dismal-5.png',
+  './dancers/dancer-dismal-6.png',
   './dancers/dancer-neutral-1.png',
   './dancers/dancer-neutral-2.png',
   './dancers/dancer-neutral-3.png',
   './dancers/dancer-neutral-4.png',
+  './dancers/dancer-neutral-5.png',
+  './dancers/dancer-neutral-6.png',
   './dancers/dancer-high-1.png',
   './dancers/dancer-high-2.png',
   './dancers/dancer-high-3.png',
   './dancers/dancer-high-4.png',
+  './dancers/dancer-high-5.png',
+  './dancers/dancer-high-6.png',
   './dancers/dancer-peak-1.png',
   './dancers/dancer-peak-2.png',
   './dancers/dancer-peak-3.png',
   './dancers/dancer-peak-4.png',
+  './dancers/dancer-peak-5.png',
+  './dancers/dancer-peak-6.png',
 ] as const;
 
 const POSE_AT: Record<VisualTier, number> = {
   dismal: 0,
-  neutral: 4,
-  high: 8,
-  peak: 12,
+  neutral: 6,
+  high: 12,
+  peak: 18,
+};
+
+/** Frames advanced per beat. Dismal is a quarter note, neutral an eighth, high and peak a triplet. */
+const FRAME_RATE: Record<VisualTier, number> = {
+  dismal: 1,
+  neutral: 2,
+  high: 3,
+  peak: 3,
 };
 
 const POP: Record<Exclude<JudgementName, 'miss'>, number> = {
@@ -92,13 +109,14 @@ interface TimedNote {
 }
 
 /**
- * Dismal steps one frame per beat (a full loop every four beats).
- * Every other tier steps on eighth notes (a full loop every two beats).
+ * Dismal steps one frame per beat (a full loop every six beats).
+ * Neutral steps on eighth notes (a full loop every three beats).
+ * High and peak step on triplets (a full loop every two beats).
  */
 export function dancerFrame(pose: VisualTier, beatPos: number): DancerFrame {
   const pos = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
-  const steps = pose === 'dismal' ? Math.floor(pos) : Math.floor(pos * 2);
-  const slot = ((steps % 4) + 4) % 4;
+  const steps = Math.floor(pos * FRAME_RATE[pose] + 1e-8);
+  const slot = ((steps % DANCER_FRAME_COUNT) + DANCER_FRAME_COUNT) % DANCER_FRAME_COUNT;
   return (slot + 1) as DancerFrame;
 }
 

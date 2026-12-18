@@ -28,7 +28,7 @@ import type { JudgementName } from './types';
 import type { VisualTier } from './visual';
 
 const POSES: VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
-const FRAMES: DancerFrame[] = [1, 2, 3, 4];
+const FRAMES: DancerFrame[] = [1, 2, 3, 4, 5, 6];
 
 function fresh(): DancerImpulse {
   return { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
@@ -43,8 +43,8 @@ function hit(judgement: JudgementName, lane = 0, chords = 1): DancerImpulse {
 }
 
 describe('dancer frames', () => {
-  it('lists sixteen relative sprite paths, four per tier', () => {
-    expect(DANCER_SRCS).toHaveLength(16);
+  it('lists twenty-four relative sprite paths, six per tier', () => {
+    expect(DANCER_SRCS).toHaveLength(24);
     for (const pose of POSES) {
       for (const frame of FRAMES) {
         const src = dancerSrc(pose, frame);
@@ -52,29 +52,44 @@ describe('dancer frames', () => {
         expect(DANCER_SRCS).toContain(src);
       }
     }
-    expect(new Set(DANCER_SRCS).size).toBe(16);
+    expect(new Set(DANCER_SRCS).size).toBe(24);
     expect(dancerIndex('dismal', 1)).toBe(0);
-    expect(dancerIndex('neutral', 1)).toBe(4);
-    expect(dancerIndex('high', 3)).toBe(10);
-    expect(dancerIndex('peak', 4)).toBe(15);
+    expect(dancerIndex('neutral', 1)).toBe(6);
+    expect(dancerIndex('high', 3)).toBe(14);
+    expect(dancerIndex('peak', 6)).toBe(23);
   });
 
-  it('walks 1-2-3-4 at a quarter note when dismal and an eighth note otherwise', () => {
+  it('walks frames 1 through 6 and wraps, paced by the groove tier', () => {
     expect(dancerFrame('dismal', 0)).toBe(1);
     expect(dancerFrame('dismal', 0.99)).toBe(1);
     expect(dancerFrame('dismal', 1)).toBe(2);
     expect(dancerFrame('dismal', 2)).toBe(3);
     expect(dancerFrame('dismal', 3)).toBe(4);
-    expect(dancerFrame('dismal', 4)).toBe(1);
-    for (const pose of ['neutral', 'high', 'peak'] as const) {
+    expect(dancerFrame('dismal', 4)).toBe(5);
+    expect(dancerFrame('dismal', 5)).toBe(6);
+    expect(dancerFrame('dismal', 6)).toBe(1);
+
+    expect(dancerFrame('neutral', 0)).toBe(1);
+    expect(dancerFrame('neutral', 0.49)).toBe(1);
+    expect(dancerFrame('neutral', 0.5)).toBe(2);
+    expect(dancerFrame('neutral', 1)).toBe(3);
+    expect(dancerFrame('neutral', 1.5)).toBe(4);
+    expect(dancerFrame('neutral', 2)).toBe(5);
+    expect(dancerFrame('neutral', 2.5)).toBe(6);
+    expect(dancerFrame('neutral', 3)).toBe(1);
+
+    for (const pose of ['high', 'peak'] as const) {
       expect(dancerFrame(pose, 0)).toBe(1);
-      expect(dancerFrame(pose, 0.49)).toBe(1);
-      expect(dancerFrame(pose, 0.5)).toBe(2);
-      expect(dancerFrame(pose, 1)).toBe(3);
-      expect(dancerFrame(pose, 1.5)).toBe(4);
+      expect(dancerFrame(pose, 1 / 3)).toBe(2);
+      expect(dancerFrame(pose, 2 / 3)).toBe(3);
+      expect(dancerFrame(pose, 1)).toBe(4);
+      expect(dancerFrame(pose, 1 + 1 / 3)).toBe(5);
+      expect(dancerFrame(pose, 1 + 2 / 3)).toBe(6);
       expect(dancerFrame(pose, 2)).toBe(1);
     }
-    expect(dancerFrame('dismal', 1)).not.toBe(dancerFrame('high', 1));
+    expect(dancerFrame('high', 1)).toBe(dancerFrame('peak', 1));
+    expect(dancerFrame('dismal', 1)).not.toBe(dancerFrame('neutral', 1));
+    expect(dancerFrame('neutral', 1)).not.toBe(dancerFrame('high', 1));
   });
 
   it('borrows the dismal loop on a combo break, then returns', () => {
@@ -95,7 +110,7 @@ describe('dancer frames', () => {
     expect(planted.x + planted.size / 2).toBeCloseTo(390 / 2, 5);
     expect(DANCER_TORSO_X).toBe(DANCER_SRC_SIZE / 2);
     expect(PEAK_ARC[0]).toBe(DANCER_GROUNDED_BASELINE);
-    expect(PEAK_ARC).toEqual([488, 476, 464, 478]);
+    expect(PEAK_ARC).toEqual([488, 482, 472, 462, 474, 484]);
     expect(dancerGlow('peak')).toBeGreaterThan(0);
     expect(dancerGlow('high')).toBe(0);
   });
@@ -182,8 +197,8 @@ describe('dancer frames', () => {
       expect(height).toBe(512);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v5');
+    expect(worker).toContain('fourbeat-shell-v6');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
-    expect(worker).not.toContain('fourbeat-shell-v4');
+    expect(worker).not.toContain('fourbeat-shell-v5');
   });
 });

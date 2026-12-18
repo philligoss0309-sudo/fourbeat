@@ -92,7 +92,7 @@ async function run(engine, browser) {
     const poses = ['dismal', 'neutral', 'high', 'peak'];
     const dancers = [];
     for (const pose of poses) {
-      for (const step of [1, 2, 3, 4]) {
+      for (const step of [1, 2, 3, 4, 5, 6]) {
         const res = await fetch(new URL(`./dancers/dancer-${pose}-${step}.png`, document.baseURI));
         dancers.push(res.status);
       }
@@ -129,7 +129,7 @@ async function run(engine, browser) {
   if (shell.iconStatus !== 200 || shell.mid !== 200 || shell.big !== 200 || shell.swStatus !== 200) {
     throw new Error(`${engine}: pwa assets ${JSON.stringify(shell)}`);
   }
-  if (!Array.isArray(shell.dancers) || shell.dancers.length !== 16 || shell.dancers.some((status) => status !== 200)) {
+  if (!Array.isArray(shell.dancers) || shell.dancers.length !== 24 || shell.dancers.some((status) => status !== 200)) {
     throw new Error(`${engine}: dancer sprites ${JSON.stringify(shell.dancers)}`);
   }
   if (shell.capable !== 'yes' || shell.title !== 'Fourbeat') {
