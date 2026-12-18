@@ -5,11 +5,19 @@ import {
   DANCER_GROUNDED_BASELINE,
   DANCER_SRC_SIZE,
   DANCER_SRCS,
-  dancerBob,
+  dancerFrame,
   dancerGlow,
   dancerIndex,
   dancerPose,
-  dancerStep,
+  motionScaleX,
+  motionScaleY,
+  sampleMotion,
+  writeDancerBox,
+  writeImpulse,
+  type DancerBox,
+  type DancerFrame,
+  type DancerImpulse,
+  type DancerMotion,
 } from './dancer';
 import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from './visual';
 
@@ -170,7 +178,12 @@ export class Renderer {
   private dancers: HTMLImageElement[];
   private breakUntil = 0;
   private poseShown: VisualTier = 'neutral';
-  private stepShown: 1 | 2 = 1;
+  private stepShown: DancerFrame = 1;
+  private hitLane = 0;
+  private holdImpact = false;
+  private impulse: DancerImpulse = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
+  private motion: DancerMotion = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0 };
+  private dancerBox: DancerBox = { x: 0, y: 0, size: 0 };
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -210,6 +223,16 @@ export class Renderer {
     this.breakUntil = Math.max(this.breakUntil, when + BREAK_HOLD_MS);
   }
 
+  strike(judgement: JudgementName, lane: number, chords: number, at: number): void {
+    const safeLane = lane >= 0 && lane < 4 ? lane : 0;
+    writeImpulse(this.impulse, judgement, safeLane, chords, Number.isFinite(at) ? at : 0);
+    this.hitLane = safeLane;
+  }
+
+  holdDancer(held: boolean): void {
+    this.holdImpact = held;
+  }
+
   readyDancers(): number {
     let ready = 0;
     for (let i = 0; i < this.dancers.length; i++) {
@@ -223,8 +246,20 @@ export class Renderer {
     return this.poseShown;
   }
 
-  get stepName(): 1 | 2 {
+  get stepName(): DancerFrame {
     return this.stepShown;
+  }
+
+  get popAmp(): number {
+    return this.impulse.pop;
+  }
+
+  get leanAmp(): number {
+    return this.impulse.lean;
+  }
+
+  get dropAmp(): number {
+    return this.impulse.drop;
   }
 
   fireworkCount(): number {
@@ -377,9 +412,10 @@ export class Renderer {
     }
 
     const beat = 60 / Math.max(1, frame.bpm);
+    const beatPos = Math.max(0, frame.chartTime) / beat;
     const phase = ((frame.chartTime % beat) + beat) % beat;
     const pulse = Math.exp((-phase / beat) * 7);
-    const beatIndex = Math.floor(Math.max(0, frame.chartTime) / beat);
+    const beatIndex = Math.floor(beatPos);
     if (beatIndex !== this.lastBeat) {
       this.lastBeat = beatIndex;
       if (look.fireworks > 0.12) {
@@ -432,7 +468,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    this.drawDancer(w, h, beatIndex, phase / beat, look.tier, frame.now);
+    this.drawDancer(w, h, beatPos, look.tier, frame.now);
     this.drawKind(FIREWORK);
 
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
@@ -508,25 +544,44 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawDancer(w: number, h: number, beatIndex: number, cycle: number, tier: VisualTier, now: number): void {
+  private drawDancer(w: number, h: number, beatPos: number, tier: VisualTier, now: number): void {
     const pose = dancerPose(tier, now, this.breakUntil);
-    const step = dancerStep(beatIndex);
+    const step = dancerFrame(pose, beatPos);
     this.poseShown = pose;
     this.stepShown = step;
+    sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
     const image = this.dancers[dancerIndex(pose, step)];
     if (!image || !image.complete || image.naturalWidth < 2) return;
-    const size = Math.min(w * 0.7, h * 0.48);
-    const bob = dancerBob(pose, cycle);
-    const x = (w - size) / 2;
-    const y = h * 0.44 - size * (DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE) - bob;
+    const box = writeDancerBox(w, h, this.dancerBox);
+    const motion = this.motion;
     const ctx = this.ctx;
-    const glow = dancerGlow(pose);
-    if (glow > 0) {
-      ctx.globalAlpha = glow;
-      ctx.drawImage(image, x - 4, y - 4, size + 8, size + 8);
+    const scaleX = motionScaleX(motion.squash);
+    const scaleY = motionScaleY(motion.pop);
+    const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
+    if (pose === 'peak') {
+      ctx.globalAlpha = dancerGlow(pose);
+      ctx.drawImage(image, box.x - 3, box.y - 3, box.size + 6, box.size + 6);
     }
+    if (motion.glow > 0.04) {
+      const cx = box.x + box.size / 2 + motion.nudge;
+      const cy = box.y + box.size * 0.46 + motion.drop;
+      ctx.beginPath();
+      ctx.fillStyle = LANE_COLORS[this.hitLane] ?? '#ffffff';
+      ctx.globalAlpha = Math.min(0.28, motion.glow * 0.28);
+      ctx.arc(cx, cy, box.size * (0.2 + motion.glow * 0.05), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = Math.min(0.7, motion.glow * 0.75);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = LANE_COLORS[this.hitLane] ?? '#ffffff';
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.translate(box.x + box.size / 2 + motion.nudge, box.y + box.size * foot + motion.drop);
+    ctx.rotate(motion.lean);
+    ctx.scale(scaleX, scaleY);
     ctx.globalAlpha = pose === 'dismal' ? 0.82 : 1;
-    ctx.drawImage(image, x, y, size, size);
+    ctx.drawImage(image, -box.size / 2, -box.size * foot, box.size, box.size);
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 

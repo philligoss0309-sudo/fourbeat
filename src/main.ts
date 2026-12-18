@@ -7,6 +7,7 @@ import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseU
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
+import { chordCountForLane } from './dancer';
 import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
 import { installZoomGuard } from './zoom';
@@ -574,7 +575,9 @@ function syncFeedback(): void {
   shownAt = event.at;
   paintJudge(event);
   renderer.impact(event.lane, event.name, event.groove);
-  if (event.broken > 0) renderer.reactBreak(event.at);
+  const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
+  renderer.strike(event.name, event.lane, chords, event.at);
+  if (event.name === 'miss') renderer.reactBreak(event.at);
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
   else engine.accent(event.name, event.lane, false);
 }
@@ -783,6 +786,21 @@ const debug = {
   },
   get dancerStep() {
     return renderer.stepName;
+  },
+  get dancerPop() {
+    return renderer.popAmp;
+  },
+  get dancerLean() {
+    return renderer.leanAmp;
+  },
+  get dancerDrop() {
+    return renderer.dropAmp;
+  },
+  strike(name: 'perfect' | 'great' | 'good' | 'miss', lane: number, chords: number) {
+    renderer.strike(name, lane, chords, performance.now());
+  },
+  holdDancer(held: boolean) {
+    renderer.holdDancer(held);
   },
   nextNote(lane?: number) {
     const time = currentChartTime();
