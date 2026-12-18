@@ -1,6 +1,17 @@
 import type { Difficulty, JudgementName, Note } from './types';
 import { APPROACH, LANE_COLORS } from './types';
-import { blankLook, stepEnergy, writeLook, type TierLook } from './visual';
+import {
+  BREAK_HOLD_MS,
+  DANCER_GROUNDED_BASELINE,
+  DANCER_SRC_SIZE,
+  DANCER_SRCS,
+  dancerBob,
+  dancerGlow,
+  dancerIndex,
+  dancerPose,
+  dancerStep,
+} from './dancer';
+import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from './visual';
 
 const POOL = 168;
 const SPARK = 0;
@@ -156,6 +167,10 @@ export class Renderer {
   private lastBeat = -1;
   private lineGrad: CanvasGradient | null = null;
   private lineW = 0;
+  private dancers: HTMLImageElement[];
+  private breakUntil = 0;
+  private poseShown: VisualTier = 'neutral';
+  private stepShown: 1 | 2 = 1;
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -165,6 +180,7 @@ export class Renderer {
     this.aurora = makeAurora();
     this.vignette = makeVignette();
     this.pool = Array.from({ length: POOL }, freshSpark);
+    this.dancers = preloadDancers();
     const parent = canvas.parentElement;
     if (parent && typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(() => this.resize());
@@ -187,6 +203,28 @@ export class Renderer {
     this.canvas.height = Math.floor(height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.lineW = 0;
+  }
+
+  reactBreak(at: number): void {
+    const when = Number.isFinite(at) ? at : 0;
+    this.breakUntil = Math.max(this.breakUntil, when + BREAK_HOLD_MS);
+  }
+
+  readyDancers(): number {
+    let ready = 0;
+    for (let i = 0; i < this.dancers.length; i++) {
+      const image = this.dancers[i];
+      if (image && image.complete && image.naturalWidth > 0) ready += 1;
+    }
+    return ready;
+  }
+
+  get poseName(): VisualTier {
+    return this.poseShown;
+  }
+
+  get stepName(): 1 | 2 {
+    return this.stepShown;
   }
 
   fireworkCount(): number {
@@ -394,6 +432,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
+    this.drawDancer(w, h, beatIndex, phase / beat, look.tier, frame.now);
     this.drawKind(FIREWORK);
 
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
@@ -467,6 +506,28 @@ export class Renderer {
     this.drawKind(RING);
     ctx.globalAlpha = 1;
     ctx.restore();
+  }
+
+  private drawDancer(w: number, h: number, beatIndex: number, cycle: number, tier: VisualTier, now: number): void {
+    const pose = dancerPose(tier, now, this.breakUntil);
+    const step = dancerStep(beatIndex);
+    this.poseShown = pose;
+    this.stepShown = step;
+    const image = this.dancers[dancerIndex(pose, step)];
+    if (!image || !image.complete || image.naturalWidth < 2) return;
+    const size = Math.min(w * 0.7, h * 0.48);
+    const bob = dancerBob(pose, cycle);
+    const x = (w - size) / 2;
+    const y = h * 0.44 - size * (DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE) - bob;
+    const ctx = this.ctx;
+    const glow = dancerGlow(pose);
+    if (glow > 0) {
+      ctx.globalAlpha = glow;
+      ctx.drawImage(image, x - 4, y - 4, size + 8, size + 8);
+    }
+    ctx.globalAlpha = pose === 'dismal' ? 0.82 : 1;
+    ctx.drawImage(image, x, y, size, size);
+    ctx.globalAlpha = 1;
   }
 
   private ensureLine(margin: number): void {
@@ -549,6 +610,20 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+function preloadDancers(): HTMLImageElement[] {
+  const base = import.meta.env.BASE_URL || './';
+  const root = new URL(base, window.location.href);
+  const images: HTMLImageElement[] = [];
+  for (let i = 0; i < DANCER_SRCS.length; i++) {
+    const src = DANCER_SRCS[i] ?? DANCER_SRCS[0];
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = new URL(src, root).href;
+    images.push(image);
+  }
+  return images;
 }
 
 function lowerBound(notes: Note[], time: number): number {

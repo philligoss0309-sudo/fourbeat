@@ -574,6 +574,7 @@ function syncFeedback(): void {
   shownAt = event.at;
   paintJudge(event);
   renderer.impact(event.lane, event.name, event.groove);
+  if (event.broken > 0) renderer.reactBreak(event.at);
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
   else engine.accent(event.name, event.lane, false);
 }
@@ -773,6 +774,15 @@ const debug = {
   },
   get fireworks() {
     return renderer.fireworkCount();
+  },
+  get dancerReady() {
+    return renderer.readyDancers();
+  },
+  get dancerPose() {
+    return renderer.poseName;
+  },
+  get dancerStep() {
+    return renderer.stepName;
   },
   nextNote(lane?: number) {
     const time = currentChartTime();

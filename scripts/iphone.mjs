@@ -89,6 +89,14 @@ async function run(engine, browser) {
     const mid = icon192 ? await fetch(new URL(icon192.src, manifestLink.href)) : null;
     const big = icon512 ? await fetch(new URL(icon512.src, manifestLink.href)) : null;
     const swRes = await fetch(new URL('sw.js', document.baseURI));
+    const poses = ['dismal', 'neutral', 'high', 'peak'];
+    const dancers = [];
+    for (const pose of poses) {
+      for (const step of [1, 2]) {
+        const res = await fetch(new URL(`./dancers/dancer-${pose}-${step}.png`, document.baseURI));
+        dancers.push(res.status);
+      }
+    }
     return {
       ok: true,
       manifestStatus: manifestRes.status,
@@ -104,6 +112,7 @@ async function run(engine, browser) {
       mid: mid ? mid.status : 0,
       big: big ? big.status : 0,
       swStatus: swRes.status,
+      dancers,
       capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content,
       title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content,
     };
@@ -119,6 +128,9 @@ async function run(engine, browser) {
   }
   if (shell.iconStatus !== 200 || shell.mid !== 200 || shell.big !== 200 || shell.swStatus !== 200) {
     throw new Error(`${engine}: pwa assets ${JSON.stringify(shell)}`);
+  }
+  if (!Array.isArray(shell.dancers) || shell.dancers.length !== 8 || shell.dancers.some((status) => status !== 200)) {
+    throw new Error(`${engine}: dancer sprites ${JSON.stringify(shell.dancers)}`);
   }
   if (shell.capable !== 'yes' || shell.title !== 'Fourbeat') {
     throw new Error(`${engine}: apple web app meta ${JSON.stringify(shell)}`);

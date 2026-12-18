@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v3';
+const CACHE = 'fourbeat-shell-v4';
 const SHELL = [
   './',
   './index.html',
@@ -6,6 +6,14 @@ const SHELL = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
+  './dancers/dancer-dismal-1.png',
+  './dancers/dancer-dismal-2.png',
+  './dancers/dancer-neutral-1.png',
+  './dancers/dancer-neutral-2.png',
+  './dancers/dancer-high-1.png',
+  './dancers/dancer-high-2.png',
+  './dancers/dancer-peak-1.png',
+  './dancers/dancer-peak-2.png',
 ];
 
 self.addEventListener('install', (event) => {
