@@ -1,0 +1,31 @@
+{
+  "name": "Fourbeat",
+  "short_name": "Fourbeat",
+  "description": "A four-lane rhythm game for synth tracks and YouTube playlists.",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "theme_color": "#07060f",
+  "background_color": "#07060f",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

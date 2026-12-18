@@ -12,7 +12,11 @@
       content="Fourbeat is a four-lane rhythm game for YouTube playlists and instant synth tracks."
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Fourbeat" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
     <title>Fourbeat</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307060f'/%3E%3Crect x='5' y='8' width='4' height='16' rx='2' fill='%23ff3d8a'/%3E%3Crect x='11' y='5' width='4' height='19' rx='2' fill='%232ee9ff'/%3E%3Crect x='17' y='10' width='4' height='14' rx='2' fill='%23d6ff4a'/%3E%3Crect x='23' y='7' width='4' height='17' rx='2' fill='%23b07cff'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +28,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app" data-screen="menu" data-mode="synth" data-diff="normal">
+    <div id="app" data-screen="menu" data-mode="synth" data-diff="normal" data-tier="neutral">
       <div class="backdrop" aria-hidden="true">
         <div class="orb orb-a"></div>
         <div class="orb orb-b"></div>

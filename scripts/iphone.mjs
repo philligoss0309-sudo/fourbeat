@@ -47,6 +47,8 @@ async function run(engine, browser) {
   const chrome = await page.evaluate(async () => {
     const app = document.getElementById('app');
     const pad = document.querySelector('.pad');
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('game');
     const href = [...document.styleSheets].map((sheet) => sheet.href).find((value) => value && value.includes('.css'));
     const css = href ? await (await fetch(href)).text() : '';
     return {
@@ -56,17 +58,70 @@ async function run(engine, browser) {
       overflow: getComputedStyle(document.body).overflow,
       touchAction: getComputedStyle(document.documentElement).touchAction,
       padTouch: getComputedStyle(pad).touchAction,
+      stageTouch: getComputedStyle(stage).touchAction,
+      canvasTouch: getComputedStyle(canvas).touchAction,
       hasDvh: css.includes('100dvh'),
       hasSafeTop: css.includes('safe-area-inset-top'),
       hasSafeBottom: css.includes('safe-area-inset-bottom'),
       hasCallout: css.includes('-webkit-touch-callout'),
+      hasManipulation: /touch-action:\s*manipulation/.test(css),
     };
   });
   if (Math.abs(chrome.appHeight - chrome.innerHeight) > 2) throw new Error(`${engine}: app is not 100dvh`);
   if (chrome.scrollY !== 0 || chrome.overflow !== 'hidden') throw new Error(`${engine}: page can scroll`);
-  if (chrome.touchAction !== 'none' || chrome.padTouch !== 'none') throw new Error(`${engine}: touch-action is not none`);
-  if (!chrome.hasDvh || !chrome.hasSafeTop || !chrome.hasSafeBottom || !chrome.hasCallout) {
+  if (chrome.touchAction !== 'manipulation') throw new Error(`${engine}: document touch-action is ${chrome.touchAction}`);
+  if (chrome.padTouch !== 'none' || chrome.stageTouch !== 'none' || chrome.canvasTouch !== 'none') {
+    throw new Error(`${engine}: play surface touch-action ${chrome.padTouch}/${chrome.stageTouch}/${chrome.canvasTouch}`);
+  }
+  if (!chrome.hasDvh || !chrome.hasSafeTop || !chrome.hasSafeBottom || !chrome.hasCallout || !chrome.hasManipulation) {
     throw new Error(`${engine}: missing iPhone layout CSS`);
+  }
+
+  const shell = await page.evaluate(async () => {
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    const icon = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!manifestLink || !icon) return { ok: false, reason: 'missing link' };
+    const manifestRes = await fetch(manifestLink.href);
+    const manifest = await manifestRes.json();
+    const iconRes = await fetch(icon.href);
+    const icon192 = (manifest.icons || []).find((item) => item.sizes === '192x192');
+    const icon512 = (manifest.icons || []).find((item) => String(item.purpose || '').includes('maskable'));
+    const mid = icon192 ? await fetch(new URL(icon192.src, manifestLink.href)) : null;
+    const big = icon512 ? await fetch(new URL(icon512.src, manifestLink.href)) : null;
+    const swRes = await fetch(new URL('sw.js', document.baseURI));
+    return {
+      ok: true,
+      manifestStatus: manifestRes.status,
+      name: manifest.name,
+      short: manifest.short_name,
+      display: manifest.display,
+      override: manifest.display_override,
+      start: manifest.start_url,
+      scope: manifest.scope,
+      theme: manifest.theme_color,
+      background: manifest.background_color,
+      iconStatus: iconRes.status,
+      mid: mid ? mid.status : 0,
+      big: big ? big.status : 0,
+      swStatus: swRes.status,
+      capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content,
+      title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content,
+    };
+  });
+  if (!shell.ok || shell.manifestStatus !== 200 || shell.name !== 'Fourbeat' || shell.short !== 'Fourbeat') {
+    throw new Error(`${engine}: manifest ${JSON.stringify(shell)}`);
+  }
+  if (shell.display !== 'standalone' || shell.start !== './' || shell.scope !== './' || shell.theme !== '#07060f') {
+    throw new Error(`${engine}: manifest display ${JSON.stringify(shell)}`);
+  }
+  if (!Array.isArray(shell.override) || shell.override[0] !== 'fullscreen') {
+    throw new Error(`${engine}: display_override ${JSON.stringify(shell.override)}`);
+  }
+  if (shell.iconStatus !== 200 || shell.mid !== 200 || shell.big !== 200 || shell.swStatus !== 200) {
+    throw new Error(`${engine}: pwa assets ${JSON.stringify(shell)}`);
+  }
+  if (shell.capable !== 'yes' || shell.title !== 'Fourbeat') {
+    throw new Error(`${engine}: apple web app meta ${JSON.stringify(shell)}`);
   }
 
   const play = await page.locator('#play-btn').boundingBox();
@@ -120,6 +175,77 @@ async function run(engine, browser) {
   }
   if (multi.one[0] || !multi.one[3]) throw new Error(`${engine}: releasing one finger cleared the other`);
   if (multi.none.some(Boolean)) throw new Error(`${engine}: pads stayed down`);
+
+  const zoom = await page.evaluate(() => {
+    const pad = document.querySelector('.pad');
+    const field = document.querySelector('#yt-url');
+    const fire = (type, target) => {
+      let event;
+      try {
+        const rect = target.getBoundingClientRect();
+        const x = rect.left + Math.max(4, rect.width / 2);
+        const y = rect.top + Math.max(4, rect.height / 2);
+        const touch = new Touch({
+          identifier: 7,
+          target,
+          clientX: x,
+          clientY: y,
+          pageX: x,
+          pageY: y,
+          radiusX: 1,
+          radiusY: 1,
+          rotationAngle: 0,
+          force: 1,
+        });
+        event = new TouchEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          touches: type === 'touchend' ? [] : [touch],
+          targetTouches: type === 'touchend' ? [] : [touch],
+          changedTouches: [touch],
+        });
+      } catch {
+        event = new Event(type, { bubbles: true, cancelable: true });
+      }
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const firstEnd = fire('touchend', pad);
+    const secondEnd = fire('touchend', pad);
+    fire('touchend', field);
+    const fieldSecond = fire('touchend', field);
+    const padDbl = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+    pad.dispatchEvent(padDbl);
+    const fieldDbl = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+    field.dispatchEvent(fieldDbl);
+    const gesture = new Event('gesturestart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(gesture);
+    return {
+      firstEnd,
+      secondEnd,
+      fieldSecond,
+      padDbl: padDbl.defaultPrevented,
+      fieldDbl: fieldDbl.defaultPrevented,
+      gesture: gesture.defaultPrevented,
+    };
+  });
+  if (zoom.firstEnd || !zoom.secondEnd || zoom.fieldSecond || !zoom.padDbl || zoom.fieldDbl || !zoom.gesture) {
+    throw new Error(`${engine}: double-tap guard ${JSON.stringify(zoom)}`);
+  }
+  const stageBox = await page.locator('#stage').boundingBox();
+  if (!stageBox) throw new Error(`${engine}: stage missing`);
+  await page.touchscreen.tap(stageBox.x + stageBox.width * 0.3, stageBox.y + 36);
+  await page.touchscreen.tap(stageBox.x + stageBox.width * 0.32, stageBox.y + 40);
+  const view = await page.evaluate(() => ({
+    scale: window.visualViewport ? window.visualViewport.scale : 1,
+    scrollY: window.scrollY,
+    status: window.__fourbeat.status,
+    stuck: window.__fourbeat.pressed.some(Boolean),
+  }));
+  if (Math.abs(view.scale - 1) > 0.01 || view.scrollY !== 0) {
+    throw new Error(`${engine}: double-tap zoomed the page ${JSON.stringify(view)}`);
+  }
+  if (view.status !== 'playing' || view.stuck) throw new Error(`${engine}: taps stuck after double-tap ${JSON.stringify(view)}`);
 
   if (requireAudio) {
     hit = await page.evaluate(async () => {
@@ -193,6 +319,8 @@ async function run(engine, browser) {
     hit,
     youtube,
     layout: chrome,
+    zoom,
+    shell: { manifest: shell.manifestStatus, sw: shell.swStatus, icon: shell.iconStatus },
     consoleErrors: consoleErrors.length,
     pageErrors: pageErrors.length,
   };

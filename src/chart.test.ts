@@ -5,7 +5,7 @@ import { Run, classify, scoreMultiplier, windowsFor } from './game';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput } from './parseUrl';
 import { stepTime } from './time';
 import { TRACK_LIST, buildTrack } from './tracks';
-import type { Difficulty, Note } from './types';
+import { GROOVE_START, type Difficulty, type Note } from './types';
 import { friendlyYouTubeError } from './youtube';
 
 function doubles(notes: Note[]): number {
@@ -183,14 +183,14 @@ describe('judgement windows', () => {
       mode: 'synth',
     });
     run.whiff(1, 0.2);
-    expect(run.score.groove).toBe(72);
+    expect(run.score.groove).toBe(GROOVE_START);
     expect(run.lastJudge).toBeNull();
     run.whiff(0, 1.85);
-    expect(run.score.groove).toBe(72);
+    expect(run.score.groove).toBe(GROOVE_START);
     expect(run.lastJudge).toBeNull();
     run.whiff(1, 1.9);
     expect(run.score.miss).toBe(0);
-    expect(run.score.groove).toBeLessThan(72);
+    expect(run.score.groove).toBeLessThan(GROOVE_START);
     expect(run.lastJudge?.empty).toBe(true);
     expect(run.lastJudge?.broken).toBe(0);
 

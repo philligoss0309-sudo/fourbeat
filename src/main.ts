@@ -7,7 +7,9 @@ import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseU
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
+import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
+import { installZoomGuard } from './zoom';
 
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -163,6 +165,7 @@ for (const name of ['chill', 'normal', 'hard'] as const) {
   must<HTMLButtonElement>(`diff-${name}`).addEventListener('click', () => setDifficulty(name));
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
+installZoomGuard();
 document.addEventListener('pointerdown', () => engine.unlock(), { capture: true });
 playBtn.addEventListener('pointerdown', () => engine.unlock());
 playBtn.addEventListener('click', () => void onPlay());
@@ -620,7 +623,9 @@ function paintHud(): void {
     grooveFill.dataset.scale = groove;
     grooveFill.style.transform = `scaleX(${groove})`;
   }
-  const fever = game.score.groove >= 86 ? '1' : '0';
+  const tier = visualTier(game.score.groove);
+  if (app.dataset.tier !== tier) app.dataset.tier = tier;
+  const fever = tier === 'peak' ? '1' : '0';
   if (app.dataset.fever !== fever) app.dataset.fever = fever;
   const playing = yt.isPlaying();
   const transport = playing ? 'Pause' : 'Play';
@@ -679,6 +684,7 @@ function frame(now: number): void {
     difficulty,
     now,
     dt,
+    groove: game.score.groove,
   });
   paintHud();
   paintCountdown();
@@ -759,6 +765,15 @@ const debug = {
   get bpm() {
     return mode === 'synth' && game.status !== 'idle' ? game.bpm : bpm;
   },
+  get tier() {
+    return visualTier(game.score.groove);
+  },
+  get energy() {
+    return renderer.energyShown;
+  },
+  get fireworks() {
+    return renderer.fireworkCount();
+  },
   nextNote(lane?: number) {
     const time = currentChartTime();
     const note = game.notes.find(
@@ -772,3 +787,11 @@ const debug = {
 
 loadPrefs();
 renderer.resize();
+registerShell();
+
+function registerShell(): void {
+  if (!('serviceWorker' in navigator)) return;
+  const base = import.meta.env.BASE_URL || './';
+  const url = new URL('sw.js', new URL(base, window.location.href)).href;
+  void navigator.serviceWorker.register(url).catch(() => undefined);
+}

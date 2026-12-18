@@ -25,7 +25,7 @@ html, body {
   color: var(--ink);
   font-family: var(--body);
   overflow: hidden;
-  touch-action: none;
+  touch-action: manipulation;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
@@ -46,7 +46,18 @@ input, textarea { user-select: text; -webkit-user-select: text; touch-action: ma
   position: relative;
 }
 
-.backdrop { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.55;
+  transition: opacity 480ms linear, filter 480ms linear;
+}
+#app[data-tier="dismal"] .backdrop { opacity: 0.16; filter: saturate(0.15) brightness(0.55); }
+#app[data-tier="neutral"] .backdrop { opacity: 0.55; filter: none; }
+#app[data-tier="high"] .backdrop { opacity: 0.86; filter: saturate(1.25); }
+#app[data-tier="peak"] .backdrop { opacity: 1; filter: saturate(1.45) brightness(1.08); }
 .orb {
   position: absolute;
   border-radius: 50%;
@@ -123,7 +134,7 @@ input, textarea { user-select: text; -webkit-user-select: text; touch-action: ma
   height: 100%;
   width: 100%;
   transform-origin: left center;
-  transform: scaleX(0.72);
+  transform: scaleX(0.6);
   background: linear-gradient(90deg, #ff5d7c, #ffe56a 42%, #7dffe1);
 }
 #app[data-fever="1"] .groove i { box-shadow: 0 0 12px rgba(255, 229, 106, 0.85); }
@@ -399,6 +410,16 @@ input[type="range"]::-webkit-slider-thumb {
 .sync-drawer { display: none; flex: none; max-height: 38vh; overflow: auto; touch-action: pan-y; margin-bottom: 8px; }
 .sync-drawer.open { display: block; }
 
+#app[data-screen="play"] .topbar,
+.stage,
+.stage canvas,
+.pads,
+.pad {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 .stage {
   position: relative;
   flex: 1;
@@ -471,8 +492,12 @@ input[type="range"]::-webkit-slider-thumb {
 #judge.good { color: #9eb6ff; }
 #judge.miss, #judge.break, #judge.offbeat { color: #ff5d7c; }
 #judge.break { letter-spacing: 0.2em; }
-#app[data-screen="play"][data-fever="1"] .stage {
-  box-shadow: 0 0 0 1px rgba(255, 229, 106, 0.35), 0 18px 50px rgba(0, 0, 0, 0.35);
+#app[data-screen="play"][data-tier="dismal"] .stage {
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+#app[data-screen="play"][data-fever="1"] .stage,
+#app[data-screen="play"][data-tier="peak"] .stage {
+  box-shadow: 0 0 0 1px rgba(255, 229, 106, 0.55), 0 0 28px rgba(46, 233, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.35);
 }
 @keyframes judge-pop {
   0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); }

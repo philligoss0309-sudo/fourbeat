@@ -43,7 +43,7 @@ export interface ScoreState {
   groove: number;
 }
 
-export const GROOVE_START = 72;
+export const GROOVE_START = 60;
 
 export function emptyScore(): ScoreState {
   return { score: 0, combo: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, groove: GROOVE_START };
