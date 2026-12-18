@@ -7,28 +7,44 @@ import {
   DANCER_SRC_SIZE,
   DANCER_TORSO_X,
   IMPACT_MS,
-  PEAK_ARC,
+  JUMP_MS,
+  SHEET_CELL,
+  SHEET_FRAMES,
+  breathBob,
+  cheerEnvelope,
+  cheerFor,
   chordCountForLane,
-  dancerFrame,
-  dancerGlow,
-  dancerIndex,
+  dancerPhase,
   dancerPose,
-  dancerSrc,
+  dancerPresence,
+  hitPulse,
+  hitZoneAccent,
+  hitZoneStops,
+  jumpLift,
+  jumpSquash,
+  nextPerfectStreak,
+  sheetSrc,
+  streakGlow,
+  WINK_MS,
   impactEnvelope,
   motionScaleX,
   motionScaleY,
   sampleMotion,
   writeDancerBox,
   writeImpulse,
-  type DancerFrame,
+  writeSheetSample,
   type DancerImpulse,
   type DancerMotion,
+  type SheetSample,
 } from './dancer';
 import type { JudgementName } from './types';
 import type { VisualTier } from './visual';
 
 const POSES: VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
-const FRAMES: DancerFrame[] = [1, 2, 3, 4, 5, 6];
+
+function blankSample(): SheetSample {
+  return { frameA: 0, frameB: 0, alphaA: 0, alphaB: 0, sxA: 0, syA: 0, sxB: 0, syB: 0 };
+}
 
 function fresh(): DancerImpulse {
   return { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
@@ -43,53 +59,62 @@ function hit(judgement: JudgementName, lane = 0, chords = 1): DancerImpulse {
 }
 
 describe('dancer frames', () => {
-  it('lists twenty-four relative sprite paths, six per tier', () => {
-    expect(DANCER_SRCS).toHaveLength(24);
+  it('lists four relative sprite sheets', () => {
+    expect(DANCER_SRCS).toHaveLength(4);
     for (const pose of POSES) {
-      for (const frame of FRAMES) {
-        const src = dancerSrc(pose, frame);
-        expect(src).toBe(`./dancers/dancer-${pose}-${frame}.png`);
-        expect(DANCER_SRCS).toContain(src);
-      }
+      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-sheet.webp`);
+      expect(DANCER_SRCS).toContain(sheetSrc(pose));
     }
-    expect(new Set(DANCER_SRCS).size).toBe(24);
-    expect(dancerIndex('dismal', 1)).toBe(0);
-    expect(dancerIndex('neutral', 1)).toBe(6);
-    expect(dancerIndex('high', 3)).toBe(14);
-    expect(dancerIndex('peak', 6)).toBe(23);
+    expect(new Set(DANCER_SRCS).size).toBe(4);
   });
 
-  it('walks frames 1 through 6 and wraps, paced by the groove tier', () => {
-    expect(dancerFrame('dismal', 0)).toBe(1);
-    expect(dancerFrame('dismal', 0.99)).toBe(1);
-    expect(dancerFrame('dismal', 1)).toBe(2);
-    expect(dancerFrame('dismal', 2)).toBe(3);
-    expect(dancerFrame('dismal', 3)).toBe(4);
-    expect(dancerFrame('dismal', 4)).toBe(5);
-    expect(dancerFrame('dismal', 5)).toBe(6);
-    expect(dancerFrame('dismal', 6)).toBe(1);
+  it('cross-fades a 12-frame loop, paced faster as the groove climbs', () => {
+    expect(dancerPhase('dismal', 0)).toBe(0);
+    expect(dancerPhase('dismal', 0.5)).toBeCloseTo(1);
+    expect(dancerPhase('dismal', 6)).toBe(0);
+    expect(dancerPhase('neutral', 0.25)).toBeCloseTo(1);
+    expect(dancerPhase('neutral', 3)).toBe(0);
+    expect(dancerPhase('high', 0.5)).toBeCloseTo(3);
+    expect(dancerPhase('peak', 2)).toBe(0);
+    expect(dancerPhase('high', 1)).toBe(dancerPhase('peak', 1));
+    expect(dancerPhase('dismal', 1)).toBeLessThan(dancerPhase('neutral', 1));
+    expect(dancerPhase('neutral', 1)).toBeLessThan(dancerPhase('high', 1));
 
-    expect(dancerFrame('neutral', 0)).toBe(1);
-    expect(dancerFrame('neutral', 0.49)).toBe(1);
-    expect(dancerFrame('neutral', 0.5)).toBe(2);
-    expect(dancerFrame('neutral', 1)).toBe(3);
-    expect(dancerFrame('neutral', 1.5)).toBe(4);
-    expect(dancerFrame('neutral', 2)).toBe(5);
-    expect(dancerFrame('neutral', 2.5)).toBe(6);
-    expect(dancerFrame('neutral', 3)).toBe(1);
+    const sample = blankSample();
+    writeSheetSample(0, sample);
+    expect(sample.frameA).toBe(0);
+    expect(sample.frameB).toBe(1);
+    expect(sample.alphaB).toBe(0);
+    expect(sample.alphaA).toBe(1);
+    expect(sample.sxA).toBe(0);
+    expect(sample.syA).toBe(0);
 
-    for (const pose of ['high', 'peak'] as const) {
-      expect(dancerFrame(pose, 0)).toBe(1);
-      expect(dancerFrame(pose, 1 / 3)).toBe(2);
-      expect(dancerFrame(pose, 2 / 3)).toBe(3);
-      expect(dancerFrame(pose, 1)).toBe(4);
-      expect(dancerFrame(pose, 1 + 1 / 3)).toBe(5);
-      expect(dancerFrame(pose, 1 + 2 / 3)).toBe(6);
-      expect(dancerFrame(pose, 2)).toBe(1);
-    }
-    expect(dancerFrame('high', 1)).toBe(dancerFrame('peak', 1));
-    expect(dancerFrame('dismal', 1)).not.toBe(dancerFrame('neutral', 1));
-    expect(dancerFrame('neutral', 1)).not.toBe(dancerFrame('high', 1));
+    writeSheetSample(0.25, sample);
+    expect(sample.frameA).toBe(0);
+    expect(sample.frameB).toBe(1);
+    expect(sample.alphaB).toBeCloseTo(0.15625);
+    expect(sample.alphaB).toBeLessThan(0.25);
+    expect(sample.alphaA + sample.alphaB).toBeCloseTo(1);
+
+    writeSheetSample(0.5, sample);
+    expect(sample.alphaB).toBeCloseTo(0.5);
+
+    writeSheetSample(5.5, sample);
+    expect(sample.frameA).toBe(5);
+    expect(sample.frameB).toBe(6);
+    expect(sample.sxA).toBe(5 * SHEET_CELL);
+    expect(sample.syA).toBe(0);
+    expect(sample.sxB).toBe(0);
+    expect(sample.syB).toBe(SHEET_CELL);
+
+    writeSheetSample(11.9, sample);
+    expect(sample.frameA).toBe(11);
+    expect(sample.frameB).toBe(0);
+    expect(sample.sxA).toBe(5 * SHEET_CELL);
+    expect(sample.syA).toBe(SHEET_CELL);
+    expect(sample.sxB).toBe(0);
+    expect(sample.syB).toBe(0);
+    expect(SHEET_FRAMES).toBe(12);
   });
 
   it('borrows the dismal loop on a combo break, then returns', () => {
@@ -97,8 +122,8 @@ describe('dancer frames', () => {
     expect(dancerPose('peak', 5_000, until)).toBe('dismal');
     expect(dancerPose('high', until - 1, until)).toBe('dismal');
     expect(dancerPose('peak', until, until)).toBe('peak');
-    expect(dancerFrame(dancerPose('peak', 5_000, until), 1)).toBe(2);
-    expect(dancerSrc(dancerPose('high', 5_000, until), 3)).toBe('./dancers/dancer-dismal-3.png');
+    expect(dancerPhase(dancerPose('peak', 5_000, until), 1)).toBeCloseTo(2);
+    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-sheet.webp');
   });
 
   it('keeps one destination box so a frame swap cannot jitter', () => {
@@ -109,10 +134,13 @@ describe('dancer frames', () => {
     expect(again.size).toBe(planted.size);
     expect(planted.x + planted.size / 2).toBeCloseTo(390 / 2, 5);
     expect(DANCER_TORSO_X).toBe(DANCER_SRC_SIZE / 2);
-    expect(PEAK_ARC[0]).toBe(DANCER_GROUNDED_BASELINE);
-    expect(PEAK_ARC).toEqual([488, 482, 472, 462, 474, 484]);
-    expect(dancerGlow('peak')).toBeGreaterThan(0);
-    expect(dancerGlow('high')).toBe(0);
+    expect(DANCER_GROUNDED_BASELINE).toBe(488);
+    expect(dancerPresence('dismal')).toBe(0.7);
+    expect(dancerPresence('neutral')).toBeGreaterThan(dancerPresence('dismal'));
+    expect(dancerPresence('high')).toBeGreaterThan(dancerPresence('neutral'));
+    expect(dancerPresence('peak')).toBe(0.84);
+    expect(breathBob('peak', 0.25)).toBeGreaterThan(breathBob('dismal', 0.25));
+    expect(breathBob('neutral', 0)).toBe(0);
   });
 
   it('punches harder for cleaner hits, leans with the lane, and springs back to rest', () => {
@@ -185,20 +213,70 @@ describe('dancer frames', () => {
     expect(chordCountForLane(notes, 1)).toBe(1);
   });
 
-  it('ships 512 square transparent dancer files cached by the worker', () => {
+  it('counts perfect streaks and picks the wink or the jump', () => {
+    let streak = 0;
+    for (let i = 0; i < 9; i++) streak = nextPerfectStreak(streak, 'perfect', false);
+    expect(streak).toBe(9);
+    expect(cheerFor(streak)).toBe('none');
+    streak = nextPerfectStreak(streak, 'perfect', false);
+    expect(streak).toBe(10);
+    expect(cheerFor(streak)).toBe('wink');
+    expect(cheerFor(20)).toBe('wink');
+    expect(cheerFor(90)).toBe('wink');
+    expect(cheerFor(100)).toBe('jump');
+    expect(cheerFor(110)).toBe('wink');
+    expect(cheerFor(200)).toBe('jump');
+    expect(nextPerfectStreak(10, 'great', false)).toBe(0);
+    expect(nextPerfectStreak(10, 'good', false)).toBe(0);
+    expect(nextPerfectStreak(10, 'miss', false)).toBe(0);
+    expect(nextPerfectStreak(50, 'perfect', true)).toBe(0);
+    expect(cheerEnvelope(350, 'wink')).toBeGreaterThan(0.9);
+    expect(cheerEnvelope(0, 'wink')).toBe(0);
+    expect(cheerEnvelope(WINK_MS, 'wink')).toBe(0);
+    expect(jumpLift(JUMP_MS / 2)).toBeGreaterThan(jumpLift(80));
+    expect(jumpLift(0)).toBe(0);
+    expect(jumpLift(JUMP_MS)).toBe(0);
+    expect(jumpSquash(JUMP_MS * 0.86)).toBeGreaterThan(0);
+    expect(jumpSquash(JUMP_MS * 0.2)).toBe(0);
+  });
+
+  it('shifts the hit zone from slate to a peak prism', () => {
+    expect(hitZoneStops('dismal')).toEqual(['#243049', '#8ea0c4', '#243049']);
+    expect(hitZoneStops('neutral')).toEqual(['#2ee9ff', '#b07cff', '#2ee9ff']);
+    expect(hitZoneStops('high')).toEqual(['#ff3d8a', '#2ee9ff', '#ff3d8a']);
+    expect(hitZoneStops('peak')).toEqual(['#ffe56a', '#ff4fd8', '#2ee9ff']);
+    expect(hitZoneAccent('neutral')).toBe('#b07cff');
+    expect(hitZoneAccent('peak')).toBe('#ff4fd8');
+    expect(hitPulse('perfect')).toBeGreaterThan(hitPulse('great'));
+    expect(hitPulse('great')).toBeGreaterThan(hitPulse('good'));
+    expect(hitPulse('miss')).toBeGreaterThan(hitPulse('good'));
+    expect(streakGlow(0)).toBe(0);
+    expect(streakGlow(50)).toBeCloseTo(0.5);
+    expect(streakGlow(100)).toBe(1);
+    expect(streakGlow(180)).toBe(1);
+  });
+
+  it('ships 3072 by 1024 dancer sheets cached by the worker', () => {
+    const ascii = (bytes: { [index: number]: number }, start: number, end: number): string => {
+      let out = '';
+      for (let i = start; i < end; i++) out += String.fromCharCode(bytes[i] ?? 0);
+      return out;
+    };
     for (const src of DANCER_SRCS) {
       const bytes = readFileSync(`public/${src.slice(2)}`);
-      expect(bytes[0]).toBe(0x89);
-      expect(bytes[1]).toBe(0x50);
-      expect(bytes[25]).toBe(6);
-      const width = ((bytes[16] ?? 0) << 24) | ((bytes[17] ?? 0) << 16) | ((bytes[18] ?? 0) << 8) | (bytes[19] ?? 0);
-      const height = ((bytes[20] ?? 0) << 24) | ((bytes[21] ?? 0) << 16) | ((bytes[22] ?? 0) << 8) | (bytes[23] ?? 0);
-      expect(width).toBe(512);
-      expect(height).toBe(512);
+      expect(ascii(bytes, 0, 4)).toBe('RIFF');
+      expect(ascii(bytes, 8, 12)).toBe('WEBP');
+      expect(ascii(bytes, 12, 16)).toBe('VP8X');
+      expect((bytes[20] ?? 0) & 0x10).toBe(0x10);
+      const width = 1 + ((bytes[24] ?? 0) | ((bytes[25] ?? 0) << 8) | ((bytes[26] ?? 0) << 16));
+      const height = 1 + ((bytes[27] ?? 0) | ((bytes[28] ?? 0) << 8) | ((bytes[29] ?? 0) << 16));
+      expect(width).toBe(3072);
+      expect(height).toBe(1024);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v6');
+    expect(worker).toContain('fourbeat-shell-v7');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
-    expect(worker).not.toContain('fourbeat-shell-v5');
+    expect(worker).not.toContain('fourbeat-shell-v6');
+    expect(worker).not.toContain('dancer-dismal-1.png');
   });
 });

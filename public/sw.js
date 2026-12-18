@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v6';
+const CACHE = 'fourbeat-shell-v7';
 const SHELL = [
   './',
   './index.html',
@@ -6,30 +6,10 @@ const SHELL = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './dancers/dancer-dismal-1.png',
-  './dancers/dancer-dismal-2.png',
-  './dancers/dancer-dismal-3.png',
-  './dancers/dancer-dismal-4.png',
-  './dancers/dancer-dismal-5.png',
-  './dancers/dancer-dismal-6.png',
-  './dancers/dancer-neutral-1.png',
-  './dancers/dancer-neutral-2.png',
-  './dancers/dancer-neutral-3.png',
-  './dancers/dancer-neutral-4.png',
-  './dancers/dancer-neutral-5.png',
-  './dancers/dancer-neutral-6.png',
-  './dancers/dancer-high-1.png',
-  './dancers/dancer-high-2.png',
-  './dancers/dancer-high-3.png',
-  './dancers/dancer-high-4.png',
-  './dancers/dancer-high-5.png',
-  './dancers/dancer-high-6.png',
-  './dancers/dancer-peak-1.png',
-  './dancers/dancer-peak-2.png',
-  './dancers/dancer-peak-3.png',
-  './dancers/dancer-peak-4.png',
-  './dancers/dancer-peak-5.png',
-  './dancers/dancer-peak-6.png',
+  './dancers/dancer-dismal-sheet.webp',
+  './dancers/dancer-neutral-sheet.webp',
+  './dancers/dancer-high-sheet.webp',
+  './dancers/dancer-peak-sheet.webp',
 ];
 
 self.addEventListener('install', (event) => {

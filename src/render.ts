@@ -5,19 +5,34 @@ import {
   DANCER_GROUNDED_BASELINE,
   DANCER_SRC_SIZE,
   DANCER_SRCS,
-  dancerFrame,
-  dancerGlow,
-  dancerIndex,
+  SHEET_CELL,
+  breathBob,
+  breathPulse,
+  breathSway,
+  cheerEnvelope,
+  cheerFor,
+  dancerPhase,
   dancerPose,
+  dancerPresence,
+  hitPulse,
+  hitZoneAccent,
+  hitZoneStops,
+  jumpLift,
+  jumpSquash,
+  nextPerfectStreak,
   motionScaleX,
   motionScaleY,
   sampleMotion,
+  sheetIndex,
+  streakGlow,
   writeDancerBox,
   writeImpulse,
+  writeSheetSample,
+  type Cheer,
   type DancerBox,
-  type DancerFrame,
   type DancerImpulse,
   type DancerMotion,
+  type SheetSample,
 } from './dancer';
 import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from './visual';
 
@@ -175,15 +190,31 @@ export class Renderer {
   private lastBeat = -1;
   private lineGrad: CanvasGradient | null = null;
   private lineW = 0;
+  private zoneTier: VisualTier = 'neutral';
+  private zonePulse = 0;
+  private zoneMiss = 0;
   private dancers: HTMLImageElement[];
   private breakUntil = 0;
   private poseShown: VisualTier = 'neutral';
-  private stepShown: DancerFrame = 1;
+  private stepShown = 0;
   private hitLane = 0;
   private holdImpact = false;
+  private perfectStreak = 0;
+  private cheer: Cheer = 'none';
+  private cheerAt = -1e9;
   private impulse: DancerImpulse = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
   private motion: DancerMotion = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0 };
   private dancerBox: DancerBox = { x: 0, y: 0, size: 0 };
+  private sheet: SheetSample = {
+    frameA: 0,
+    frameB: 0,
+    alphaA: 1,
+    alphaB: 0,
+    sxA: 0,
+    syA: 0,
+    sxB: 0,
+    syB: 0,
+  };
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -229,6 +260,23 @@ export class Renderer {
     this.hitLane = safeLane;
   }
 
+  noteResult(judgement: JudgementName, broken: number, at: number): void {
+    this.perfectStreak = nextPerfectStreak(this.perfectStreak, judgement, broken > 0);
+    const cheer = cheerFor(this.perfectStreak);
+    if (cheer !== 'none') {
+      this.cheer = cheer;
+      this.cheerAt = Number.isFinite(at) ? at : 0;
+    }
+    this.zonePulse = hitPulse(judgement);
+    this.zoneMiss = judgement === 'miss' ? 1 : 0;
+  }
+
+  showCheer(kind: Cheer): void {
+    this.cheer = kind;
+    this.cheerAt = performance.now();
+    this.perfectStreak = kind === 'jump' ? 100 : kind === 'wink' ? 10 : 0;
+  }
+
   holdDancer(held: boolean): void {
     this.holdImpact = held;
   }
@@ -246,8 +294,16 @@ export class Renderer {
     return this.poseShown;
   }
 
-  get stepName(): DancerFrame {
+  get stepName(): number {
     return this.stepShown;
+  }
+
+  get streak(): number {
+    return this.perfectStreak;
+  }
+
+  get cheerName(): Cheer {
+    return this.cheer;
   }
 
   get popAmp(): number {
@@ -397,6 +453,8 @@ export class Renderer {
     const look = writeLook(this.energy, this.look);
     this.shake = Math.max(0, this.shake - step * 4.8);
     this.flash = Math.max(0, this.flash - step * 3.4);
+    this.zonePulse = Math.max(0, this.zonePulse - step * 5.5);
+    this.zoneMiss = Math.max(0, this.zoneMiss - step * 5.5);
     for (let lane = 0; lane < 4; lane++) {
       this.laneGlow[lane] = Math.max(0, this.laneGlow[lane] - step * 1.8);
       this.missGlow[lane] = Math.max(0, this.missGlow[lane] - step * 2.4);
@@ -469,6 +527,10 @@ export class Renderer {
     }
 
     this.drawDancer(w, h, beatPos, look.tier, frame.now);
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = '#07060f';
+    ctx.fillRect(margin, h * 0.32, w - margin * 2, h * 0.68 - 8);
+    ctx.globalAlpha = 1;
     this.drawKind(FIREWORK);
 
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
@@ -504,8 +566,13 @@ export class Renderer {
       ctx.scale(1 + pop, 1 - pop * 0.65);
       ctx.translate(-center, -hitY);
       const glow = this.laneGlow[lane] ?? 0;
-      ctx.globalAlpha = frame.pressed[lane] ? 1 : (0.34 + look.lane * 0.4) + pulse * 0.22 * look.pulse + glow * 0.28;
-      ctx.lineWidth = frame.pressed[lane] || (this.bounce[lane] ?? 0) > 0.2 ? 3.5 : 2;
+      ctx.globalAlpha = 0.28 + this.zonePulse * 0.45;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = hitZoneAccent(look.tier);
+      roundRect(ctx, x + 2, y - 4, laneW - 4, noteH + 8, 16);
+      ctx.stroke();
+      ctx.globalAlpha = frame.pressed[lane] ? 1 : (0.55 + look.lane * 0.35) + pulse * 0.18 * look.pulse + glow * 0.28;
+      ctx.lineWidth = frame.pressed[lane] || (this.bounce[lane] ?? 0) > 0.2 ? 3.5 : 2.4;
       ctx.strokeStyle = (this.missGlow[lane] ?? 0) > 0.2 ? '#ff5d7c' : color;
       roundRect(ctx, x + 4, y - 2, laneW - 8, noteH + 4, 14);
       ctx.stroke();
@@ -515,11 +582,23 @@ export class Renderer {
       ctx.restore();
     }
 
-    this.ensureLine(margin);
+    this.ensureLine(margin, look.tier);
     if (this.lineGrad) {
-      ctx.globalAlpha = (0.2 + pulse * 0.5) * (0.4 + look.pulse * 0.6);
+      const thick = 2.5 + this.zonePulse * 3.5;
+      ctx.globalAlpha = 0.55 + this.zonePulse * 0.45 + pulse * 0.12 * look.pulse;
       ctx.fillStyle = this.lineGrad;
-      ctx.fillRect(margin, hitY - 1, w - margin * 2, 2);
+      ctx.fillRect(margin, hitY - thick / 2, w - margin * 2, thick);
+      const gold = streakGlow(this.perfectStreak);
+      if (gold > 0.02) {
+        ctx.globalAlpha = gold * (0.28 + this.zonePulse * 0.4);
+        ctx.fillStyle = '#ffe56a';
+        ctx.fillRect(margin, hitY - 1.5, w - margin * 2, 3);
+      }
+      if (this.zoneMiss > 0.05) {
+        ctx.globalAlpha = this.zoneMiss * 0.85;
+        ctx.fillStyle = '#ff5d7c';
+        ctx.fillRect(margin, hitY - 1.5, w - margin * 2, 3);
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -546,52 +625,119 @@ export class Renderer {
 
   private drawDancer(w: number, h: number, beatPos: number, tier: VisualTier, now: number): void {
     const pose = dancerPose(tier, now, this.breakUntil);
-    const step = dancerFrame(pose, beatPos);
+    const phase = dancerPhase(pose, beatPos);
+    const sample = writeSheetSample(phase, this.sheet);
     this.poseShown = pose;
-    this.stepShown = step;
+    this.stepShown = sample.frameA;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
-    const image = this.dancers[dancerIndex(pose, step)];
+    const image = this.dancers[sheetIndex(pose)];
     if (!image || !image.complete || image.naturalWidth < 2) return;
     const box = writeDancerBox(w, h, this.dancerBox);
     const motion = this.motion;
     const ctx = this.ctx;
-    const scaleX = motionScaleX(motion.squash);
-    const scaleY = motionScaleY(motion.pop);
+    const cheerElapsed = this.cheerElapsed(now);
+    const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : 0;
+    const landing = this.cheer === 'jump' ? jumpSquash(cheerElapsed) : 0;
+    const bob = breathBob(pose, beatPos);
+    const sway = breathSway(pose, beatPos);
+    const pulse = breathPulse(pose, beatPos);
+    const scaleX = motionScaleX(motion.squash + landing) * pulse;
+    const scaleY = motionScaleY(motion.pop - landing * 0.65) * pulse;
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
-    if (pose === 'peak') {
-      ctx.globalAlpha = dancerGlow(pose);
-      ctx.drawImage(image, box.x - 3, box.y - 3, box.size + 6, box.size + 6);
-    }
+    const presence = dancerPresence(pose);
+    const footX = box.x + box.size / 2 + motion.nudge + sway;
+    const footY = box.y + box.size * foot + motion.drop - bob - lift;
     if (motion.glow > 0.04) {
-      const cx = box.x + box.size / 2 + motion.nudge;
-      const cy = box.y + box.size * 0.46 + motion.drop;
       ctx.beginPath();
       ctx.fillStyle = LANE_COLORS[this.hitLane] ?? '#ffffff';
-      ctx.globalAlpha = Math.min(0.28, motion.glow * 0.28);
-      ctx.arc(cx, cy, box.size * (0.2 + motion.glow * 0.05), 0, Math.PI * 2);
+      ctx.globalAlpha = Math.min(0.16, motion.glow * 0.16);
+      ctx.arc(footX, footY - box.size * 0.28, box.size * (0.18 + motion.glow * 0.04), 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = Math.min(0.7, motion.glow * 0.75);
-      ctx.lineWidth = 3;
+      ctx.globalAlpha = Math.min(0.4, motion.glow * 0.4);
+      ctx.lineWidth = 2;
       ctx.strokeStyle = LANE_COLORS[this.hitLane] ?? '#ffffff';
       ctx.stroke();
     }
     ctx.save();
-    ctx.translate(box.x + box.size / 2 + motion.nudge, box.y + box.size * foot + motion.drop);
+    ctx.translate(footX, footY);
     ctx.rotate(motion.lean);
     ctx.scale(scaleX, scaleY);
-    ctx.globalAlpha = pose === 'dismal' ? 0.82 : 1;
-    ctx.drawImage(image, -box.size / 2, -box.size * foot, box.size, box.size);
+    ctx.imageSmoothingEnabled = true;
+    if (sample.alphaA > 0.004) {
+      ctx.globalAlpha = presence * sample.alphaA;
+      ctx.drawImage(image, sample.sxA, sample.syA, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
+    }
+    if (sample.alphaB > 0.004) {
+      ctx.globalAlpha = presence * sample.alphaB;
+      ctx.drawImage(image, sample.sxB, sample.syB, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
+    }
     ctx.restore();
+    this.drawCheer(footX, footY - box.size * foot + box.size * 0.23, box.size, cheerElapsed);
     ctx.globalAlpha = 1;
   }
 
-  private ensureLine(margin: number): void {
-    if (this.lineW === this.w && this.lineGrad) return;
+  private cheerElapsed(now: number): number {
+    if (this.cheer === 'none') return 1e9;
+    if (this.holdImpact) return this.cheer === 'jump' ? 480 : 260;
+    return now - this.cheerAt;
+  }
+
+  private drawCheer(faceX: number, faceY: number, size: number, elapsed: number): void {
+    const kind = this.cheer;
+    const env = cheerEnvelope(elapsed, kind);
+    if (env <= 0.02) return;
+    const twinkle = 0.82 + 0.18 * Math.sin(elapsed * 0.05);
+    if (kind === 'wink') {
+      this.drawStar(faceX + size * 0.07, faceY, size * 0.055 * twinkle, env);
+      this.drawSparkles(faceX + size * 0.07, faceY, size, env * 0.7);
+      return;
+    }
+    this.drawStar(faceX - size * 0.08, faceY, size * 0.06 * twinkle, env);
+    this.drawStar(faceX + size * 0.08, faceY, size * 0.06 * twinkle, env * 0.92);
+    this.drawSparkles(faceX, faceY, size * 1.35, env);
+  }
+
+  private drawSparkles(x: number, y: number, size: number, alpha: number): void {
+    this.drawStar(x + size * 0.12, y - size * 0.08, size * 0.018, alpha * 0.85);
+    this.drawStar(x - size * 0.1, y - size * 0.1, size * 0.014, alpha * 0.7);
+    this.drawStar(x + size * 0.04, y - size * 0.14, size * 0.012, alpha * 0.6);
+    this.drawStar(x - size * 0.14, y + size * 0.02, size * 0.016, alpha * 0.55);
+  }
+
+  private drawStar(x: number, y: number, radius: number, alpha: number): void {
+    if (alpha <= 0.02 || radius < 0.5) return;
+    const ctx = this.ctx;
+    const arm = radius * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x + arm, y - arm);
+    ctx.lineTo(x + radius, y);
+    ctx.lineTo(x + arm, y + arm);
+    ctx.lineTo(x, y + radius);
+    ctx.lineTo(x - arm, y + arm);
+    ctx.lineTo(x - radius, y);
+    ctx.lineTo(x - arm, y - arm);
+    ctx.closePath();
+    ctx.globalAlpha = Math.min(0.95, alpha);
+    ctx.fillStyle = '#fff6c2';
+    ctx.fill();
+    ctx.globalAlpha = Math.min(0.55, alpha * 0.6);
+    ctx.strokeStyle = '#ffe56a';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  }
+
+  private ensureLine(margin: number, tier: VisualTier): void {
+    if (this.lineW === this.w && this.zoneTier === tier && this.lineGrad) return;
     this.lineW = this.w;
+    this.zoneTier = tier;
+    const stops = hitZoneStops(tier);
     const gradient = this.ctx.createLinearGradient(margin, 0, this.w - margin, 0);
-    gradient.addColorStop(0, 'rgba(255,255,255,0)');
-    gradient.addColorStop(0.5, 'rgba(255,255,255,1)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    gradient.addColorStop(0, hexFade(stops[0], 0));
+    gradient.addColorStop(0.18, hexFade(stops[0], 1));
+    gradient.addColorStop(0.5, hexFade(stops[1], 1));
+    gradient.addColorStop(0.82, hexFade(stops[2], 1));
+    gradient.addColorStop(1, hexFade(stops[2], 0));
     this.lineGrad = gradient;
   }
 
@@ -665,6 +811,14 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+function hexFade(hex: string, alpha: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 function preloadDancers(): HTMLImageElement[] {

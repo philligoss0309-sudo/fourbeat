@@ -577,6 +577,7 @@ function syncFeedback(): void {
   renderer.impact(event.lane, event.name, event.groove);
   const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   renderer.strike(event.name, event.lane, chords, event.at);
+  renderer.noteResult(event.name, event.broken, event.at);
   if (event.name === 'miss') renderer.reactBreak(event.at);
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
   else engine.accent(event.name, event.lane, false);
@@ -795,6 +796,15 @@ const debug = {
   },
   get dancerDrop() {
     return renderer.dropAmp;
+  },
+  get perfectStreak() {
+    return renderer.streak;
+  },
+  get cheer() {
+    return renderer.cheerName;
+  },
+  showCheer(kind: 'none' | 'wink' | 'jump') {
+    renderer.showCheer(kind);
   },
   strike(name: 'perfect' | 'great' | 'good' | 'miss', lane: number, chords: number) {
     renderer.strike(name, lane, chords, performance.now());

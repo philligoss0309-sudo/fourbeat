@@ -1,59 +1,54 @@
 import type { JudgementName } from './types';
 import type { VisualTier } from './visual';
 
-/** Source art is a 512 square. Feet share y=488. Peak's jump is painted into the frames. */
+/** Each sheet cell is a 512 square. Feet share y=488 and the torso sits on x=256. */
 export const DANCER_SRC_SIZE = 512;
 export const DANCER_GROUNDED_BASELINE = 488;
-/** Peak loop: crouch, launch, rising, apex, descent, sparkle landing. Drawn in the same box. */
-export const PEAK_ARC = [488, 482, 472, 462, 474, 484] as const;
 export const DANCER_TORSO_X = 256;
-export const DANCER_FRAME_COUNT = 6;
+/** 3072×1024 sheet: 6 columns by 2 rows, 12 cyclic frames. */
+export const SHEET_FRAMES = 12;
+export const SHEET_COLS = 6;
+export const SHEET_CELL = 512;
 export const BREAK_HOLD_MS = 720;
 /** Hit spring settles inside this window. */
 export const IMPACT_MS = 180;
-
-export type DancerFrame = 1 | 2 | 3 | 4 | 5 | 6;
+export const WINK_MS = 700;
+export const JUMP_MS = 1100;
 
 export const DANCER_SRCS = [
-  './dancers/dancer-dismal-1.png',
-  './dancers/dancer-dismal-2.png',
-  './dancers/dancer-dismal-3.png',
-  './dancers/dancer-dismal-4.png',
-  './dancers/dancer-dismal-5.png',
-  './dancers/dancer-dismal-6.png',
-  './dancers/dancer-neutral-1.png',
-  './dancers/dancer-neutral-2.png',
-  './dancers/dancer-neutral-3.png',
-  './dancers/dancer-neutral-4.png',
-  './dancers/dancer-neutral-5.png',
-  './dancers/dancer-neutral-6.png',
-  './dancers/dancer-high-1.png',
-  './dancers/dancer-high-2.png',
-  './dancers/dancer-high-3.png',
-  './dancers/dancer-high-4.png',
-  './dancers/dancer-high-5.png',
-  './dancers/dancer-high-6.png',
-  './dancers/dancer-peak-1.png',
-  './dancers/dancer-peak-2.png',
-  './dancers/dancer-peak-3.png',
-  './dancers/dancer-peak-4.png',
-  './dancers/dancer-peak-5.png',
-  './dancers/dancer-peak-6.png',
+  './dancers/dancer-dismal-sheet.webp',
+  './dancers/dancer-neutral-sheet.webp',
+  './dancers/dancer-high-sheet.webp',
+  './dancers/dancer-peak-sheet.webp',
 ] as const;
 
-const POSE_AT: Record<VisualTier, number> = {
+const SHEET_AT: Record<VisualTier, number> = {
   dismal: 0,
-  neutral: 6,
-  high: 12,
-  peak: 18,
+  neutral: 1,
+  high: 2,
+  peak: 3,
 };
 
-/** Frames advanced per beat. Dismal is a quarter note, neutral an eighth, high and peak a triplet. */
+/** Frames of the 12-frame loop advanced per beat. */
 const FRAME_RATE: Record<VisualTier, number> = {
-  dismal: 1,
-  neutral: 2,
-  high: 3,
-  peak: 3,
+  dismal: 2,
+  neutral: 4,
+  high: 6,
+  peak: 6,
+};
+
+const BREATH: Record<VisualTier, number> = {
+  dismal: 1.5,
+  neutral: 2.8,
+  high: 3.8,
+  peak: 4.6,
+};
+
+const SWAY: Record<VisualTier, number> = {
+  dismal: 1.2,
+  neutral: 2.2,
+  high: 3.1,
+  peak: 3.8,
 };
 
 const POP: Record<Exclude<JudgementName, 'miss'>, number> = {
@@ -108,16 +103,50 @@ interface TimedNote {
   skipped: boolean;
 }
 
-/**
- * Dismal steps one frame per beat (a full loop every six beats).
- * Neutral steps on eighth notes (a full loop every three beats).
- * High and peak step on triplets (a full loop every two beats).
- */
-export function dancerFrame(pose: VisualTier, beatPos: number): DancerFrame {
+export type Cheer = 'none' | 'wink' | 'jump';
+
+export interface SheetSample {
+  frameA: number;
+  frameB: number;
+  alphaA: number;
+  alphaB: number;
+  sxA: number;
+  syA: number;
+  sxB: number;
+  syB: number;
+}
+
+/** Continuous frame in [0, 12). Dismal advances 2 per beat, neutral 4, high and peak 6. */
+export function dancerPhase(pose: VisualTier, beatPos: number): number {
   const pos = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
-  const steps = Math.floor(pos * FRAME_RATE[pose] + 1e-8);
-  const slot = ((steps % DANCER_FRAME_COUNT) + DANCER_FRAME_COUNT) % DANCER_FRAME_COUNT;
-  return (slot + 1) as DancerFrame;
+  let raw = (pos * FRAME_RATE[pose]) % SHEET_FRAMES;
+  if (raw < 0) raw += SHEET_FRAMES;
+  if (raw >= SHEET_FRAMES) raw = 0;
+  return raw;
+}
+
+function fadeStep(t: number): number {
+  const x = t <= 0 ? 0 : t >= 1 ? 1 : t;
+  return x * x * (3 - 2 * x);
+}
+
+/** Writes the two cells and the smoothstep blend for a fractional frame. */
+export function writeSheetSample(phase: number, out: SheetSample): SheetSample {
+  let frame = Number.isFinite(phase) ? phase % SHEET_FRAMES : 0;
+  if (frame < 0) frame += SHEET_FRAMES;
+  const frameA = Math.floor(frame) % SHEET_FRAMES;
+  const frac = frame - frameA;
+  const frameB = (frameA + 1) % SHEET_FRAMES;
+  const alphaB = fadeStep(frac);
+  out.frameA = frameA;
+  out.frameB = frameB;
+  out.alphaB = alphaB;
+  out.alphaA = 1 - alphaB;
+  out.sxA = (frameA % SHEET_COLS) * SHEET_CELL;
+  out.syA = Math.floor(frameA / SHEET_COLS) * SHEET_CELL;
+  out.sxB = (frameB % SHEET_COLS) * SHEET_CELL;
+  out.syB = Math.floor(frameB / SHEET_COLS) * SHEET_CELL;
+  return out;
 }
 
 /** A miss or a live combo break borrows the dismal loop, then the groove tier returns. */
@@ -126,17 +155,38 @@ export function dancerPose(tier: VisualTier, now: number, breakUntil: number): V
   return tier;
 }
 
-export function dancerIndex(pose: VisualTier, frame: DancerFrame): number {
-  return POSE_AT[pose] + (frame - 1);
+export function sheetIndex(pose: VisualTier): number {
+  return SHEET_AT[pose];
 }
 
-export function dancerSrc(pose: VisualTier, frame: DancerFrame): string {
-  return DANCER_SRCS[dancerIndex(pose, frame)] ?? DANCER_SRCS[0];
+export function sheetSrc(pose: VisualTier): string {
+  return DANCER_SRCS[SHEET_AT[pose]] ?? DANCER_SRCS[0];
 }
 
-/** Peak keeps a soft halo. The hit ring is separate and fades with the impact. */
-export function dancerGlow(tier: VisualTier): number {
-  return tier === 'peak' ? 0.2 : 0;
+/** Backdrop presence. She stays behind the highway, never fully opaque. */
+export function dancerPresence(tier: VisualTier): number {
+  if (tier === 'dismal') return 0.7;
+  if (tier === 'neutral') return 0.76;
+  if (tier === 'high') return 0.8;
+  return 0.84;
+}
+
+/** Gentle vertical breath, one cycle per beat. Positive lifts the sprite. */
+export function breathBob(tier: VisualTier, beatPos: number): number {
+  const pos = Number.isFinite(beatPos) ? beatPos : 0;
+  return Math.sin(pos * Math.PI * 2) * BREATH[tier];
+}
+
+/** Gentle side sway, one cycle every two beats. */
+export function breathSway(tier: VisualTier, beatPos: number): number {
+  const pos = Number.isFinite(beatPos) ? beatPos : 0;
+  return Math.sin(pos * Math.PI) * SWAY[tier];
+}
+
+export function breathPulse(tier: VisualTier, beatPos: number): number {
+  const pos = Number.isFinite(beatPos) ? beatPos : 0;
+  const amp = tier === 'dismal' ? 0.006 : tier === 'peak' ? 0.016 : 0.01;
+  return 1 + (0.5 + 0.5 * Math.sin(pos * Math.PI * 2)) * amp;
 }
 
 /** Notes are time-sorted. Counts the chord that contains the latest hit in `lane`. */
@@ -253,11 +303,81 @@ export function motionScaleY(pop: number): number {
   return clampRange(1 + pop, 0.78, 1.28);
 }
 
-/** One box for every frame. Peak's airborne frames are already lifted inside the PNG. */
+/** One box for every frame. The sheet cells already share a baseline, so the box never moves with the frame. */
 export function writeDancerBox(stageW: number, stageH: number, out: DancerBox): DancerBox {
   const size = Math.min(Math.max(1, stageW) * 0.7, Math.max(1, stageH) * 0.48);
   out.size = size;
   out.x = (stageW - size) / 2;
   out.y = Math.max(1, stageH) * 0.44 - size * (DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE);
   return out;
+}
+
+/** Perfects climb. Great, good, miss, and a combo break all plant the streak at zero. */
+export function nextPerfectStreak(streak: number, judgement: JudgementName, broken: boolean): number {
+  if (broken || judgement !== 'perfect') return 0;
+  const current = Number.isFinite(streak) ? Math.max(0, Math.floor(streak)) : 0;
+  return current + 1;
+}
+
+/** Ten perfects wink. Every hundred is the bigger jump instead. */
+export function cheerFor(streak: number): Cheer {
+  if (!Number.isFinite(streak) || streak <= 0) return 'none';
+  const count = Math.floor(streak);
+  if (count % 100 === 0) return 'jump';
+  if (count % 10 === 0) return 'wink';
+  return 'none';
+}
+
+function cheerSpan(kind: Cheer): number {
+  if (kind === 'jump') return JUMP_MS;
+  if (kind === 'wink') return WINK_MS;
+  return 0;
+}
+
+/** 0 outside the celebration, rising and falling once inside it. */
+export function cheerEnvelope(elapsedMs: number, kind: Cheer): number {
+  const span = cheerSpan(kind);
+  if (span <= 0 || !Number.isFinite(elapsedMs) || elapsedMs <= 0 || elapsedMs >= span) return 0;
+  return Math.sin((elapsedMs / span) * Math.PI);
+}
+
+/** Parabolic hop in pixels. Zero at the start and the landing. */
+export function jumpLift(elapsedMs: number): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0 || elapsedMs >= JUMP_MS) return 0;
+  const t = elapsedMs / JUMP_MS;
+  return 4 * t * (1 - t) * 26;
+}
+
+/** Squash that arrives with the landing of the joyful jump. */
+export function jumpSquash(elapsedMs: number): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0 || elapsedMs >= JUMP_MS) return 0;
+  const t = elapsedMs / JUMP_MS;
+  if (t < 0.72) return 0;
+  const u = (t - 0.72) / 0.28;
+  return Math.sin(u * Math.PI) * 0.09;
+}
+
+/** Edge, center, edge. The center is the bright accent. */
+export function hitZoneStops(tier: VisualTier): readonly [string, string, string] {
+  if (tier === 'dismal') return ['#243049', '#8ea0c4', '#243049'];
+  if (tier === 'neutral') return ['#2ee9ff', '#b07cff', '#2ee9ff'];
+  if (tier === 'high') return ['#ff3d8a', '#2ee9ff', '#ff3d8a'];
+  return ['#ffe56a', '#ff4fd8', '#2ee9ff'];
+}
+
+export function hitZoneAccent(tier: VisualTier): string {
+  return hitZoneStops(tier)[1];
+}
+
+export function hitPulse(judgement: JudgementName): number {
+  if (judgement === 'perfect') return 1;
+  if (judgement === 'great') return 0.72;
+  if (judgement === 'good') return 0.42;
+  return 0.9;
+}
+
+/** 0 at no streak, 1 once a hundred perfects are in a row. */
+export function streakGlow(streak: number): number {
+  if (!Number.isFinite(streak) || streak <= 0) return 0;
+  return Math.min(1, streak / 100);
 }
