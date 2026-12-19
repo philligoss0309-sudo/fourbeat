@@ -280,6 +280,7 @@ input, textarea {
   flex-direction: column;
   gap: 12px;
   padding: 6px 2px 12px;
+  scroll-padding-block: 8px;
 }
 #app[data-screen="play"] .menu-scroll,
 #app[data-screen="results"] .menu-scroll {
@@ -850,9 +851,14 @@ button:focus-visible, input:focus-visible {
 }
 .char-badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 2px 5px;
+  top: 5px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  min-width: 62px;
+  text-align: center;
+  font-size: .6rem;
+  padding: 2px 7px;
   border-radius: 999px;
   background: rgba(7, 6, 15, 0.76);
   border: 1px solid color-mix(in srgb, var(--char-primary) 45%, rgba(255, 255, 255, 0.18));
@@ -1002,7 +1008,7 @@ button:focus-visible, input:focus-visible {
 .track-jacket img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .track-jacket small {
   position: absolute; left: 0; right: 0; bottom: 0; text-align: center;
-  font-family: var(--display); font-size: .5rem; letter-spacing: .1em; text-transform: uppercase; color: #fff;
+  font-family: var(--display); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: #fff;
   background: linear-gradient(to top, rgba(7,6,15,.9), rgba(7,6,15,0)); padding: 6px 0 2px;
 }
 .track[aria-pressed="true"] .track-jacket { border-color: #2ee9ff; box-shadow: 0 0 14px rgba(46,233,255,.5); }
@@ -1010,8 +1016,8 @@ button:focus-visible, input:focus-visible {
   display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px;
   border: 1px dashed rgba(110,231,183,.45); background: rgba(10,8,20,.7);
 }
-.jacket-feature img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(110,231,183,.55); }
-.jacket-feature b { display: block; font-family: var(--display); letter-spacing: .08em; color: #6ee7b7; }
+.jacket-feature img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(230,50,82,.5); }
+.jacket-feature b { display: block; font-family: var(--display); letter-spacing: .08em; color: #ff6b86; }
 .jacket-feature em { font-style: normal; color: var(--muted); font-size: .78rem; }
 
 #app[data-screen="menu"] .char-card {
@@ -1027,7 +1033,7 @@ button:focus-visible, input:focus-visible {
 }
 .char-badge { letter-spacing: .12em; font-weight: 700; }
 .char-card[aria-checked="true"] .char-badge {
-  background: linear-gradient(180deg, #d9c4ff, #b07cff); color: #140a26; border-color: transparent;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--char-primary) 55%, #fff), var(--char-primary)); color: #0b0614; border-color: transparent;
 }
 #app[data-screen="menu"] .char-thumb { width: 96px; height: 118px; }
 #app[data-screen="menu"] .char-thumb img { object-fit: contain; object-position: center bottom; }
@@ -1047,7 +1053,7 @@ button:focus-visible, input:focus-visible {
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--char-primary) 30%, transparent), #07060f 78%);
 }
 .idol-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 8%; display: block; }
-.idol-role { margin: 0; font-family: ui-monospace, monospace; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: var(--char-primary); }
+.idol-role { margin: 0; font-family: ui-monospace, monospace; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--char-primary); }
 .idol-quote { margin: 4px 0 8px; font-size: .9rem; line-height: 1.3; color: var(--ink); }
 .profile-toggle {
   min-height: 32px; padding: 4px 12px; border-radius: 999px;
@@ -1067,7 +1073,7 @@ button:focus-visible, input:focus-visible {
   border: 1.5px solid rgba(255,61,138,.85);
   box-shadow: 0 0 8px rgba(255,61,138,.6), 0 0 24px rgba(255,61,138,.35);
 }
-.insert-coin { font-family: ui-monospace, monospace; font-size: .6rem; letter-spacing: .24em; text-transform: uppercase; color: #0b3a44; opacity: .85; }
+.insert-coin { font-family: ui-monospace, monospace; font-size: .66rem; letter-spacing: .24em; text-transform: uppercase; color: #0b3a44; opacity: 1; }
 #play-label { font-family: var(--display); letter-spacing: .08em; text-transform: uppercase; }
 
 @media (max-width: 480px) {
@@ -1076,4 +1082,27 @@ button:focus-visible, input:focus-visible {
   .idol-portrait { width: 76px; height: 76px; }
   .track.has-jacket { grid-template-columns: 50px auto 1fr; }
   .track-jacket { width: 50px; height: 50px; }
+}
+
+/* ===== v9 UI & text cleanliness fixes ===== */
+#app[data-screen="results"] .topbar,
+#app[data-screen="results"] .pads,
+#app[data-screen="results"] .groove { visibility: hidden; }
+@media (max-width: 480px) {
+  #app[data-screen="results"] .share-actions,
+  #app[data-screen="play"] .share-actions { display: none; }
+  .hud { gap: 10px; }
+  #app[data-screen="menu"] .brand p { white-space: nowrap; letter-spacing: .08em; font-size: .6rem; }
+  #app[data-screen="menu"] .brand-mark { gap: 3px; }
+  #app[data-screen="menu"] .brand-mark i { width: 5px; }
+  .url-row { flex-wrap: wrap; }
+  .url-row input { flex-basis: 100%; font-size: 16px; }
+  #yt-load { width: 100%; }
+  .idol-profile > div:not(.wide) { grid-column: 1 / -1; }
+}
+@media (min-width: 481px) {
+  #app[data-screen="menu"] .char-badge { top: 3px; padding: 1px 5px; }
+}
+@media (hover: none) and (pointer: coarse) {
+  .hint .kbd-desktop { display: none; }
 }

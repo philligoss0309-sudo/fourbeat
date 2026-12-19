@@ -249,15 +249,33 @@ describe('charts', () => {
   });
 
   it('pairs the demo tracks with the right titles, tempi, offsets, and jackets', () => {
-    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual(['Arcade Afterglow', 'Peach Fuzz Rally', 'Zero-G Ginga']);
-    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual(['neon', 'ginger', 'sage']);
-    const [a, n, o] = TRACK_LIST.map((id) => buildTrack(id));
+    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual(['Arcade Afterglow', 'Peach Fuzz Rally', 'Zero-G Ginga', 'Flashbulb Encore']);
+    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual(['neon', 'ginger', 'sage', 'cherry']);
+    const [a, n, o, c] = TRACK_LIST.map((id) => buildTrack(id));
     expect(a!.bpm).toBe(135);
     expect(a!.firstBeatOffset).toBeCloseTo(0.195, 3);
     expect(n!.bpm).toBe(128);
     expect(n!.firstBeatOffset).toBeCloseTo(0.326, 3);
     expect(o!.bpm).toBeCloseTo(167.99, 2);
     expect(o!.firstBeatOffset).toBeCloseTo(0.226, 3);
+    expect(c!.bpm).toBe(125);
+    expect(c!.firstBeatOffset).toBeCloseTo(0.208, 3);
+    expect(c!.audioSrc).toBe('./audio/tracks/flashbulb-encore.mp3?v=1');
+  });
+
+  it('thins the Flashbulb Encore chart through the spotlight dip and stops at the outro', () => {
+    const track = buildTrack('flashbulb');
+    const dipStart = gridTime(125, 0.208, 108);
+    const dipEnd = gridTime(125, 0.208, 128);
+    expect(dipStart).toBeCloseTo(13.168, 2);
+    expect(dipEnd).toBeCloseTo(15.568, 2);
+    for (const difficulty of ['chill', 'normal', 'hard'] as const) {
+      const notes = chartFromAccents(track.accents, difficulty, 'synth:flashbulb', track.bpm);
+      const dip = notes.filter((note) => note.time >= dipStart && note.time < dipEnd);
+      const body = notes.filter((note) => note.time >= dipEnd && note.time < 55.8);
+      expect(body.length / (55.8 - dipEnd)).toBeGreaterThan((dip.length / (dipEnd - dipStart)) * 1.5);
+      for (const note of notes) expect(note.time).toBeLessThanOrEqual(gridTime(125, 0.208, 464) + 1e-6);
+    }
   });
 
   it('keeps Zero-G Ginga sparse through its atmospheric intro and locks the drop on the grid', () => {

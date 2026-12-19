@@ -84,7 +84,7 @@
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Synth tracks">
             <button class="track has-jacket" id="track-atrial" type="button" data-track="atrial" data-jacket="neon" aria-pressed="true">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=1" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=4" alt="" /><small>Neon</small></span>
               <span class="track-bpm">135</span>
               <span>
                 <strong>Arcade Afterglow</strong>
@@ -92,7 +92,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-night" type="button" data-track="night" data-jacket="ginger" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=4" alt="" /><small>Ginger</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=5" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">128</span>
               <span>
                 <strong>Peach Fuzz Rally</strong>
@@ -100,19 +100,23 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-overdrive" type="button" data-track="overdrive" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=1" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=2" alt="" /><small>Sage</small></span>
               <span class="track-bpm">168</span>
               <span>
                 <strong>Zero-G Ginga</strong>
                 <em>Liquid jungle &middot; Sage</em>
               </span>
             </button>
+            <button class="track has-jacket" id="track-flashbulb" type="button" data-track="flashbulb" data-jacket="cherry" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=2" alt="" /><small>Cherry</small></span>
+              <span class="track-bpm">125</span>
+              <span>
+                <strong>Flashbulb Encore</strong>
+                <em>Disco house &middot; Cherry</em>
+              </span>
+            </button>
           </div>
 
-          <div id="jacket-cherry" class="jacket-feature synth-only menu-only" aria-label="Cherry signature cover">
-            <img src="./jackets/jacket-cherry.png?v=2" alt="Cherry track jacket" />
-            <span><b>Cherry</b><em>Signature cover &middot; crew jacket art</em></span>
-          </div>
 
           <div id="yt-panel" class="yt-only menu-only">
             <label class="field-label" for="yt-url">YouTube or YouTube Music link</label>
@@ -187,7 +191,7 @@
                 style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a"
               >
                 <span class="char-badge">EQUIPPED</span>
-                <span class="char-thumb char-thumb-neon" aria-hidden="true"><img src="./dancers/dancer-neutral-sheet.webp?v=1" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/dancer-neutral-1.png?v=4" alt="" /></span>
                 <strong class="char-name">Neon</strong>
                 <span class="char-acc">Purple twin tails</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -202,7 +206,7 @@
                 style="--char-primary:#ff8a2b;--char-secondary:#e3c98d;--char-accent:#2a7bff"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png?v=4" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png?v=5" alt="" /></span>
                 <strong class="char-name">Ginger</strong>
                 <span class="char-acc">Blue visor goggles</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -232,14 +236,14 @@
                 style="--char-primary:#6ee7b7;--char-secondary:#9ca3af;--char-accent:#ff5fa8"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/sage-neutral-1.png?v=1" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/sage-neutral-1.png?v=2" alt="" /></span>
                 <strong class="char-name">Sage</strong>
                 <span class="char-acc">Mint cat ears &amp; tail</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
               </button>
             </div>
             <div id="idol-spotlight" class="idol-spotlight" style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a">
-              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=1" alt="Neon bust portrait" /></div>
+              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=4" alt="Neon bust portrait" /></div>
               <div class="idol-copy">
                 <p class="idol-role"><span id="idol-name">Neon</span> &middot; <span id="idol-role">Lead Dancer</span></p>
                 <p id="idol-quote" class="idol-quote">&ldquo;Opening night starts now. Let&rsquo;s hit a full combo!&rdquo;</p>
@@ -267,7 +271,7 @@
             <button id="voice-toggle" class="tick" type="button" aria-pressed="true">Menu voice on</button>
           </div>
           <p class="hint menu-only">
-            Hit notes as they reach the line. Touch the pads, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys.
+            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys</span>.
             On a YouTube song, tap the beat four times and nudge sync until it locks.
           </p>
         </div>

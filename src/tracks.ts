@@ -38,7 +38,7 @@ interface FileTrackSpec {
   duration: number;
   audioSrc: string;
   jacket: Track['jacket'];
-  style: 'breakbeat' | 'rally' | 'jungle';
+  style: 'breakbeat' | 'rally' | 'jungle' | 'disco';
   sections: Section[];
   /** Steps at or after this are the outro: no new notes. */
   endStep: number;
@@ -98,9 +98,28 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     ],
     endStep: 640,
   },
+  flashbulb: {
+    id: 'flashbulb',
+    title: 'Flashbulb Encore',
+    subtitle: 'Disco house \u00b7 Cherry',
+    bpm: 125,
+    firstBeatOffset: 0.208,
+    duration: 60.029,
+    audioSrc: `./audio/tracks/flashbulb-encore.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'cherry',
+    style: 'disco',
+    // Full groove 0.21-13.17s, a ~2s spotlight dip 13.2-15.5s (steps 108-127, charted thin),
+    // full groove again from 15.5s, outro from ~55.8s (step 464).
+    sections: [
+      { from: 0, style: 'groove' },
+      { from: 108, style: 'breakdown' },
+      { from: 128, style: 'groove' },
+    ],
+    endStep: 464,
+  },
 };
 
-export const TRACK_LIST: TrackId[] = ['atrial', 'night', 'overdrive'];
+export const TRACK_LIST: TrackId[] = ['atrial', 'night', 'overdrive', 'flashbulb'];
 
 export function gridTime(bpm: number, firstBeatOffset: number, step: number): number {
   return firstBeatOffset + (step * 60) / bpm / 4;
@@ -133,6 +152,16 @@ function barPattern(style: FileTrackSpec['style'], section: Section['style'], ba
     add(0, 'bass', true);
     add(11, 'bass', false);
     if (bar % 2 === 0) add(7, 'lead', true);
+    if (fill) add(15, 'snare', false);
+  } else if (style === 'disco') {
+    // Disco house: four-on-the-floor kick, clap on 2 and 4, off-beat open hats, octave bass.
+    for (const step of [0, 4, 8, 12]) add(step, 'kick', true);
+    for (const step of [4, 12]) add(step, 'snare', true);
+    for (const step of [2, 6, 10, 14]) add(step, 'hat', step === 6 || step === 14);
+    add(0, 'bass', true);
+    add(6, 'bass', false);
+    add(10, 'bass', false);
+    if (bar % 2 === 1) add(11, 'lead', true);
     if (fill) add(15, 'snare', false);
   } else if (style === 'rally') {
     for (const step of [0, 8]) add(step, 'kick', true);

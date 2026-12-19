@@ -1,6 +1,6 @@
 import type { JudgementName } from './types';
 import type { VisualTier } from './visual';
-import { neonSheetSrc } from './characters';
+import { FRAME_TIERS, characterTierFrameSrcs } from './characters';
 
 /** Each sheet cell is a 512 square. Feet share y=488 and the torso sits on x=256. */
 export const DANCER_SRC_SIZE = 512;
@@ -16,12 +16,8 @@ export const IMPACT_MS = 180;
 export const WINK_MS = 700;
 export const JUMP_MS = 1100;
 
-export const DANCER_SRCS = [
-  neonSheetSrc('dismal'),
-  neonSheetSrc('neutral'),
-  neonSheetSrc('high'),
-  neonSheetSrc('peak'),
-] as const;
+/** Neon HD v4 ships as 24 individual 512x512 PNG frames (6 per tier). */
+export const DANCER_SRCS: readonly string[] = FRAME_TIERS.flatMap((tier) => characterTierFrameSrcs('neon', tier));
 
 const SHEET_AT: Record<VisualTier, number> = {
   dismal: 0,
@@ -160,8 +156,9 @@ export function sheetIndex(pose: VisualTier): number {
   return SHEET_AT[pose];
 }
 
+/** First Neon PNG frame of a pose tier. */
 export function sheetSrc(pose: VisualTier): string {
-  return DANCER_SRCS[SHEET_AT[pose]] ?? DANCER_SRCS[0];
+  return characterTierFrameSrcs('neon', pose)[0] as string;
 }
 
 /** Backdrop presence. She stays behind the highway, never fully opaque. */

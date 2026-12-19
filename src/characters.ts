@@ -24,7 +24,7 @@ export interface CharacterMeta {
   primary: string;
   secondary: string;
   accent: string;
-  kind: 'sheet' | 'frames';
+  kind: 'frames';
   /** Bump when this character's art (sprites, portrait, jacket) is replaced so every cache fetches fresh files. */
   spriteVersion: number;
   previewSrc: string;
@@ -44,9 +44,9 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     primary: '#b07cff',
     secondary: '#2ee9ff',
     accent: '#ff3d8a',
-    kind: 'sheet',
-    spriteVersion: 1,
-    previewSrc: versionedAsset('./dancers/dancer-neutral-sheet.webp', 1),
+    kind: 'frames',
+    spriteVersion: 4,
+    previewSrc: versionedAsset('./dancers/dancer-neutral-1.png', 4),
   },
   ginger: {
     id: 'ginger',
@@ -57,8 +57,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#e3c98d',
     accent: '#2a7bff',
     kind: 'frames',
-    spriteVersion: 4,
-    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 4),
+    spriteVersion: 5,
+    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 5),
     tierFrames: { high: 8, peak: 8 },
   },
   cherry: {
@@ -82,8 +82,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#9ca3af',
     accent: '#ff5fa8',
     kind: 'frames',
-    spriteVersion: 1,
-    previewSrc: versionedAsset('./dancers/sage-neutral-1.png', 1),
+    spriteVersion: 2,
+    previewSrc: versionedAsset('./dancers/sage-neutral-1.png', 2),
   },
 };
 
@@ -95,34 +95,34 @@ export function characterMeta(id: CharacterId): CharacterMeta {
   return CHARACTERS[id] ?? CHARACTERS.neon;
 }
 
-/** Frame count for one tier of a PNG-frame character (6 by default, Ginger high/peak 8). */
-export function tierFrameCount(id: Exclude<CharacterId, 'neon'>, tier: VisualTier): number {
+/** File prefix for a character's PNG frames (Neon ships as dancer-{tier}-{n}.png). */
+export function framePrefix(id: CharacterId): string {
+  return id === 'neon' ? 'dancer' : id;
+}
+
+/** Frame count for one tier of a character (6 by default, Ginger high/peak 8). */
+export function tierFrameCount(id: CharacterId, tier: VisualTier): number {
   return CHARACTERS[id].tierFrames?.[tier] ?? PNG_FRAME_COUNT;
 }
 
-/** Returns every frame URL for one tier of a PNG-frame character, grouped by tier index 0..3. */
-export function characterTierFrameSrcs(id: Exclude<CharacterId, 'neon'>, tier: VisualTier): string[] {
+/** Returns every frame URL for one tier of a character, grouped by tier index 0..3. */
+export function characterTierFrameSrcs(id: CharacterId, tier: VisualTier): string[] {
   const out: string[] = [];
   for (let frame = 1; frame <= tierFrameCount(id, tier); frame++) {
-    out.push(versionedAsset(`./dancers/${id}-${tier}-${frame}.png`, CHARACTERS[id].spriteVersion));
+    out.push(versionedAsset(`./dancers/${framePrefix(id)}-${tier}-${frame}.png`, CHARACTERS[id].spriteVersion));
   }
   return out;
 }
 
-/** All static dancer asset paths for service worker precaching. */
+/** All static dancer asset paths for service worker precaching (100 sprites across 4 characters). */
 export function allCharacterAssetSrcs(): string[] {
   const out: string[] = [];
-  for (const id of ['ginger', 'cherry', 'sage'] as const) {
+  for (const id of CHARACTER_LIST) {
     for (const tier of FRAME_TIERS) {
       out.push(...characterTierFrameSrcs(id, tier));
     }
   }
   return out;
-}
-
-/** Versioned Neon sprite sheet URL for a tier. */
-export function neonSheetSrc(tier: VisualTier): string {
-  return versionedAsset('./dancers/dancer-' + tier + '-sheet.webp', CHARACTERS.neon.spriteVersion);
 }
 
 export function portraitSrc(id: CharacterId): string {

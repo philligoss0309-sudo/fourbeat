@@ -59,13 +59,13 @@ function hit(judgement: JudgementName, lane = 0, chords = 1): DancerImpulse {
 }
 
 describe('dancer frames', () => {
-  it('lists four relative sprite sheets', () => {
-    expect(DANCER_SRCS).toHaveLength(4);
+  it('lists 24 relative Neon HD v4 PNG frames', () => {
+    expect(DANCER_SRCS).toHaveLength(24);
     for (const pose of POSES) {
-      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-sheet.webp?v=1`);
+      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-1.png?v=4`);
       expect(DANCER_SRCS).toContain(sheetSrc(pose));
     }
-    expect(new Set(DANCER_SRCS).size).toBe(4);
+    expect(new Set(DANCER_SRCS).size).toBe(24);
   });
 
   it('cross-fades a 12-frame loop, paced faster as the groove climbs', () => {
@@ -123,7 +123,7 @@ describe('dancer frames', () => {
     expect(dancerPose('high', until - 1, until)).toBe('dismal');
     expect(dancerPose('peak', until, until)).toBe('peak');
     expect(dancerPhase(dancerPose('peak', 5_000, until), 1)).toBeCloseTo(2);
-    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-sheet.webp?v=1');
+    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-1.png?v=4');
   });
 
   it('keeps one destination box so a frame swap cannot jitter', () => {
@@ -256,27 +256,21 @@ describe('dancer frames', () => {
     expect(streakGlow(180)).toBe(1);
   });
 
-  it('ships 3072 by 1024 dancer sheets cached by the worker', () => {
-    const ascii = (bytes: { [index: number]: number }, start: number, end: number): string => {
-      let out = '';
-      for (let i = start; i < end; i++) out += String.fromCharCode(bytes[i] ?? 0);
-      return out;
-    };
+  it('ships 512 by 512 Neon HD v4 PNG frames cached by the worker', () => {
+    const u32 = (bytes: { [index: number]: number }, at: number): number =>
+      ((bytes[at] ?? 0) << 24) | ((bytes[at + 1] ?? 0) << 16) | ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
     for (const src of DANCER_SRCS) {
+      expect(src).toMatch(/^\.\/dancers\/dancer-(dismal|neutral|high|peak)-[1-6]\.png\?v=4$/);
       const bytes = readFileSync(`public/${src.slice(2).split('?')[0]}`);
-      expect(ascii(bytes, 0, 4)).toBe('RIFF');
-      expect(ascii(bytes, 8, 12)).toBe('WEBP');
-      expect(ascii(bytes, 12, 16)).toBe('VP8X');
-      expect((bytes[20] ?? 0) & 0x10).toBe(0x10);
-      const width = 1 + ((bytes[24] ?? 0) | ((bytes[25] ?? 0) << 8) | ((bytes[26] ?? 0) << 16));
-      const height = 1 + ((bytes[27] ?? 0) | ((bytes[28] ?? 0) << 8) | ((bytes[29] ?? 0) << 16));
-      expect(width).toBe(3072);
-      expect(height).toBe(1024);
+      expect(bytes[0]).toBe(0x89);
+      expect(String.fromCharCode(bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0)).toBe('PNG');
+      expect(u32(bytes, 16)).toBe(512);
+      expect(u32(bytes, 20)).toBe(512);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v15');
+    expect(worker).toContain('fourbeat-shell-v16');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
-    expect(worker).not.toContain('fourbeat-shell-v12');
-    expect(worker).not.toContain('dancer-dismal-1.png');
+    expect(worker).not.toContain('fourbeat-shell-v15');
+    expect(worker).not.toContain('-sheet.webp');
   });
 });

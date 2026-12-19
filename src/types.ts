@@ -2,7 +2,7 @@ export type Difficulty = 'chill' | 'normal' | 'hard';
 export type Mode = 'synth' | 'youtube';
 export type JudgementName = 'perfect' | 'great' | 'good' | 'miss';
 export type GradeLetter = 'S' | 'A' | 'B' | 'C' | 'D';
-export type TrackId = 'atrial' | 'night' | 'overdrive';
+export type TrackId = 'atrial' | 'night' | 'overdrive' | 'flashbulb';
 
 export interface Note {
   time: number;

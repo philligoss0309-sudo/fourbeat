@@ -4,8 +4,6 @@ import {
   BREAK_HOLD_MS,
   DANCER_GROUNDED_BASELINE,
   DANCER_SRC_SIZE,
-  DANCER_SRCS,
-  SHEET_CELL,
   breathBob,
   breathPulse,
   breathSway,
@@ -200,9 +198,8 @@ export class Renderer {
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
   private zoneMiss = 0;
-  private dancers: HTMLImageElement[];
   private character: CharacterId = DEFAULT_CHARACTER;
-  private frameSets = new Map<Exclude<CharacterId, 'neon'>, HTMLImageElement[][]>();
+  private frameSets = new Map<CharacterId, HTMLImageElement[][]>();
   private crowd: readonly CrowdFigure[] = buildCrowd();
   private crowdDensityShown = 0;
   private breakUntil = 0;
@@ -235,7 +232,6 @@ export class Renderer {
     this.aurora = makeAurora();
     this.vignette = makeVignette();
     this.pool = Array.from({ length: POOL }, freshSpark);
-    this.dancers = preloadDancers();
     const parent = canvas.parentElement;
     if (parent && typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(() => this.resize());
@@ -294,7 +290,7 @@ export class Renderer {
 
   setCharacter(id: CharacterId): void {
     this.character = id;
-    if (id !== 'neon') this.ensureFrameSet(id);
+    this.ensureFrameSet(id);
   }
 
   get characterName(): CharacterId {
@@ -305,7 +301,7 @@ export class Renderer {
     return this.crowdDensityShown;
   }
 
-  private ensureFrameSet(id: Exclude<CharacterId, 'neon'>): HTMLImageElement[][] {
+  private ensureFrameSet(id: CharacterId): HTMLImageElement[][] {
     let set = this.frameSets.get(id);
     if (set) return set;
     const base = import.meta.env.BASE_URL || './';
@@ -323,30 +319,22 @@ export class Renderer {
   }
 
   readyDancers(): number {
-    if (this.character !== 'neon') {
-      const set = this.ensureFrameSet(this.character);
-      let readyTiers = 0;
-      for (let t = 0; t < set.length; t++) {
-        const frames = set[t];
-        if (!frames || frames.length === 0) continue;
-        let allOk = true;
-        for (let f = 0; f < frames.length; f++) {
-          const img = frames[f];
-          if (!img || !img.complete || img.naturalWidth <= 0) {
-            allOk = false;
-            break;
-          }
+    const set = this.ensureFrameSet(this.character);
+    let readyTiers = 0;
+    for (let t = 0; t < set.length; t++) {
+      const frames = set[t];
+      if (!frames || frames.length === 0) continue;
+      let allOk = true;
+      for (let f = 0; f < frames.length; f++) {
+        const img = frames[f];
+        if (!img || !img.complete || img.naturalWidth <= 0) {
+          allOk = false;
+          break;
         }
-        if (allOk) readyTiers += 1;
       }
-      return readyTiers;
+      if (allOk) readyTiers += 1;
     }
-    let ready = 0;
-    for (let i = 0; i < this.dancers.length; i++) {
-      const image = this.dancers[i];
-      if (image && image.complete && image.naturalWidth > 0) ready += 1;
-    }
-    return ready;
+    return readyTiers;
   }
 
   get poseName(): VisualTier {
@@ -702,18 +690,14 @@ export class Renderer {
     this.stepShown = sample.frameA;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
     const tierIdx = sheetIndex(pose);
-    const isSheet = this.character === 'neon';
-    const sheetImage = isSheet ? this.dancers[tierIdx] : undefined;
-    const frameTier = this.character !== 'neon' ? this.ensureFrameSet(this.character)[tierIdx] : undefined;
+    const frameTier = this.ensureFrameSet(this.character)[tierIdx];
     let imgA: HTMLImageElement | undefined;
     let imgB: HTMLImageElement | undefined;
     let frameAlphaA = sample.alphaA;
     let frameAlphaB = sample.alphaB;
-    if (isSheet) {
-      if (!sheetImage || !sheetImage.complete || sheetImage.naturalWidth < 2) return;
-    } else {
+    {
       if (!frameTier || frameTier.length < 1) return;
-      // Per-tier frame count: the tier's own frame list length (6, or 8 for Ginger HD v4 high/peak).
+      // Per-tier frame count: the tier's own frame list length (6, or 8 for Ginger high/peak).
       const frameCount = frameTier.length;
       const fPhase = (phase * frameCount) / 12;
       const idxA = Math.floor(fPhase) % frameCount;
@@ -757,16 +741,7 @@ export class Renderer {
     ctx.rotate(motion.lean);
     ctx.scale(scaleX, scaleY);
     ctx.imageSmoothingEnabled = true;
-    if (isSheet && sheetImage) {
-      if (sample.alphaA > 0.004) {
-        ctx.globalAlpha = presence * sample.alphaA;
-        ctx.drawImage(sheetImage, sample.sxA, sample.syA, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
-      }
-      if (sample.alphaB > 0.004) {
-        ctx.globalAlpha = presence * sample.alphaB;
-        ctx.drawImage(sheetImage, sample.sxB, sample.syB, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
-      }
-    } else if (imgA) {
+    if (imgA) {
       if (frameAlphaA > 0.004) {
         ctx.globalAlpha = presence * frameAlphaA;
         ctx.drawImage(imgA, -box.size / 2, -box.size * foot, box.size, box.size);
@@ -924,20 +899,6 @@ function hexFade(hex: string, alpha: number): string {
   const g = (value >> 8) & 255;
   const b = value & 255;
   return `rgba(${r},${g},${b},${alpha})`;
-}
-
-function preloadDancers(): HTMLImageElement[] {
-  const base = import.meta.env.BASE_URL || './';
-  const root = new URL(base, window.location.href);
-  const images: HTMLImageElement[] = [];
-  for (let i = 0; i < DANCER_SRCS.length; i++) {
-    const src = DANCER_SRCS[i] ?? DANCER_SRCS[0];
-    const image = new Image();
-    image.decoding = 'async';
-    image.src = new URL(src, root).href;
-    images.push(image);
-  }
-  return images;
 }
 
 function lowerBound(notes: Note[], time: number): number {
