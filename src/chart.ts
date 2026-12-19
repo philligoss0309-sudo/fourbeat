@@ -43,99 +43,7 @@ function keepAccent(accent: Accent, difficulty: Difficulty, rand: () => number):
 }
 
 function makeNote(time: number, lane: number): Note {
-  return { time, lane, judged: false, skipped: false, duration: 0 };
-}
-
-function activeAt(notes: Note[], time: number): number {
-  let count = 0;
-  for (const note of notes) {
-    const duration = note.duration && note.duration > 0 ? note.duration : 0;
-    if (duration > 0) {
-      if (note.time <= time + 1e-4 && note.time + duration > time + 1e-4) count += 1;
-    } else if (Math.abs(note.time - time) < 1e-3) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-/**
- * Turn some taps into 1–3 beat holds when the lane stays free and no more
- * than two notes need a finger at once.
- */
-export function addHolds(notes: Note[], difficulty: Difficulty, bpm: number, seed: string): Note[] {
-  const safeBpm = Math.min(220, Math.max(60, bpm || 120));
-  const rand = mulberry32(hashString(`${seed}|holds-v1`));
-  const beat = 60 / safeBpm;
-  const minGap = beat * (difficulty === 'hard' ? 0.23 : 0.48);
-  const chance = difficulty === 'chill' ? 0.12 : difficulty === 'normal' ? 0.18 : 0.22;
-  const maxBeats = difficulty === 'chill' ? 2 : 3;
-  const kept: Note[] = [];
-
-  const laneFree = (self: Note, duration: number) => {
-    const end = self.time + duration + minGap;
-    for (const other of kept) {
-      if (other === self || other.lane !== self.lane) continue;
-      const otherEnd = other.time + (other.duration && other.duration > 0 ? other.duration : 0);
-      if (other.time < end - 1e-4 && otherEnd > self.time - minGap + 1e-4) return false;
-    }
-    for (const other of notes) {
-      if (other === self || other.lane !== self.lane || other.time <= self.time + 1e-4) continue;
-      if (other.time < self.time + duration + minGap - 1e-4) return false;
-    }
-    return true;
-  };
-
-  const crowded = (self: Note, duration: number) => {
-    const previous = self.duration;
-    self.duration = duration;
-    const samples = [self.time, self.time + duration * 0.5, self.time + Math.max(0, duration - 0.001)];
-    for (const other of kept) {
-      if (other.time > self.time && other.time < self.time + duration) samples.push(other.time);
-    }
-    let busy = false;
-    for (const sample of samples) {
-      if (activeAt(kept, sample) > 2) busy = true;
-    }
-    self.duration = previous;
-    return busy;
-  };
-
-  for (const note of notes) {
-    const blocked = kept.some((other) => {
-      if (other.lane !== note.lane) return false;
-      const otherEnd = other.time + (other.duration && other.duration > 0 ? other.duration : 0);
-      return note.time < otherEnd + minGap - 1e-4 && note.time > other.time - 1e-4;
-    });
-    if (blocked) continue;
-    if (activeAt(kept, note.time) >= 2) continue;
-    kept.push(note);
-    if (rand() >= chance) continue;
-    let beats = 1 + Math.floor(rand() * maxBeats);
-    let placed = false;
-    while (beats >= 1) {
-      const duration = beats * beat;
-      if (laneFree(note, duration) && !crowded(note, duration)) {
-        note.duration = duration;
-        placed = true;
-        break;
-      }
-      beats -= 1;
-    }
-    if (!placed) note.duration = 0;
-  }
-
-  if (!kept.some((note) => (note.duration || 0) > 0)) {
-    for (const note of kept) {
-      const duration = beat;
-      if (laneFree(note, duration) && !crowded(note, duration)) {
-        note.duration = duration;
-        break;
-      }
-    }
-  }
-
-  return kept;
+  return { time, lane, judged: false, skipped: false };
 }
 
 /**
@@ -219,7 +127,7 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
   }
 
   notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  return addHolds(notes, difficulty, safeBpm, `${seed}|${Math.round(safeBpm)}|${difficulty}`);
+  return notes;
 }
 
 export function clampDuration(duration: number): number {

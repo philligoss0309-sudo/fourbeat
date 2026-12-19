@@ -25,6 +25,7 @@ function assertPlayable(notes: Note[], bpm: number, difficulty: Difficulty): voi
     expect(note.lane).toBeGreaterThanOrEqual(0);
     expect(note.lane).toBeLessThan(4);
     expect(note.time).toBeGreaterThanOrEqual(previous - 1e-9);
+    expect('duration' in note).toBe(false);
     previous = note.time;
   }
   const at = new Map<number, number>();
@@ -39,22 +40,9 @@ function assertPlayable(notes: Note[], bpm: number, difficulty: Difficulty): voi
   for (let lane = 0; lane < 4; lane++) {
     const laneNotes = notes.filter((note) => note.lane === lane);
     for (let i = 1; i < laneNotes.length; i++) {
-      const previous = laneNotes[i - 1];
-      const gap = laneNotes[i].time - (previous.time + (previous.duration || 0));
+      const gap = laneNotes[i].time - laneNotes[i - 1].time;
       expect(gap).toBeGreaterThanOrEqual(minGap - 0.002);
     }
-  }
-  for (const note of notes) {
-    let active = 0;
-    for (const other of notes) {
-      const duration = other.duration || 0;
-      if (duration > 0) {
-        if (other.time <= note.time + 1e-4 && other.time + duration > note.time + 1e-4) active += 1;
-      } else if (Math.abs(other.time - note.time) < 1e-3) {
-        active += 1;
-      }
-    }
-    expect(active).toBeLessThanOrEqual(2);
   }
 }
 
@@ -241,7 +229,6 @@ describe('charts', () => {
       for (const difficulty of ['chill', 'normal', 'hard'] as const) {
         const notes = chartFromAccents(track.accents, difficulty, `synth:${id}`, track.bpm);
         assertPlayable(notes, track.bpm, difficulty);
-        expect(notes.some((note) => (note.duration || 0) > 0)).toBe(true);
         expect(notes[0]?.time).toBeGreaterThanOrEqual(stepTime(track.bpm, 16) - 0.001);
         for (const note of notes) expect(times.has(note.time.toFixed(5))).toBe(true);
       }
@@ -259,9 +246,7 @@ describe('charts', () => {
     const video = 'dQw4w9WgXcQ';
     const first = generateYoutubeChart(video, 128, 'hard', 90);
     const second = generateYoutubeChart(video, 128, 'hard', 90);
-    expect(first.map((note) => [note.time, note.lane, note.duration || 0])).toEqual(
-      second.map((note) => [note.time, note.lane, note.duration || 0]),
-    );
+    expect(first.map((note) => [note.time, note.lane])).toEqual(second.map((note) => [note.time, note.lane]));
 
     const other = generateYoutubeChart('jNQXAC9IVRw', 128, 'hard', 90);
     expect(other.map((note) => [note.time, note.lane])).not.toEqual(first.map((note) => [note.time, note.lane]));
@@ -269,7 +254,6 @@ describe('charts', () => {
     for (const difficulty of ['chill', 'normal', 'hard'] as const) {
       const notes = generateYoutubeChart(video, 160, difficulty, 90);
       assertPlayable(notes, 160, difficulty);
-      expect(notes.some((note) => (note.duration || 0) > 0)).toBe(true);
     }
     const chill = generateYoutubeChart(video, 128, 'chill', 90);
     const normal = generateYoutubeChart(video, 128, 'normal', 90);
