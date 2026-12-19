@@ -1,4 +1,4 @@
-import type { CharacterId } from './characters';
+import { portraitSrc, jacketSrc, type CharacterId } from './characters';
 
 export interface IdolProfile {
   id: CharacterId;
@@ -19,8 +19,8 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
   neon: {
     id: 'neon',
     role: 'Lead Dancer',
-    portrait: './portraits/neon-bust.png',
-    jacket: './jackets/jacket-neon.png',
+    portrait: portraitSrc('neon'),
+    jacket: jacketSrc('neon'),
     quote: 'Opening night starts now. Let’s hit a full combo!',
     food: 'Strawberry parfaits & fizzy berry soda',
     blood: 'O',
@@ -33,8 +33,8 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
   ginger: {
     id: 'ginger',
     role: 'Sporty Groove',
-    portrait: './portraits/ginger-bust.png',
-    jacket: './jackets/jacket-ginger.png',
+    portrait: portraitSrc('ginger'),
+    jacket: jacketSrc('ginger'),
     quote: 'Boot-scootin\u2019 warm-ups first, sugar. Then we bring the bass!',
     food: 'Honey-butter biscuits & peach cobbler',
     blood: 'B',
@@ -47,8 +47,8 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
   cherry: {
     id: 'cherry',
     role: 'Idol Showstopper',
-    portrait: './portraits/cherry-bust.png',
-    jacket: './jackets/jacket-cherry.png',
+    portrait: portraitSrc('cherry'),
+    jacket: jacketSrc('cherry'),
     quote: 'Cameras ready? Good. This one\u2019s my encore!',
     food: 'Chocolate-dipped cherries & iced vanilla lattes',
     blood: 'A',
@@ -61,8 +61,8 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
   sage: {
     id: 'sage',
     role: 'Capoeira Cat-Girl',
-    portrait: './portraits/sage-bust.png',
-    jacket: './jackets/jacket-sage.png',
+    portrait: portraitSrc('sage'),
+    jacket: jacketSrc('sage'),
     quote: 'Mmm, this groove is so fun. Let\u2019s just vibe.',
     food: 'Matcha mochi & spicy tuna hand rolls',
     blood: 'AB',

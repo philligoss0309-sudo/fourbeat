@@ -5,4 +5,5 @@ declare module 'node:fs' {
     toString(encoding: string): string;
   }
   export function readFileSync(path: string): Bytes;
+  export function readdirSync(path: string): string[];
 }

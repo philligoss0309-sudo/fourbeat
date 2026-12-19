@@ -62,7 +62,7 @@ describe('dancer frames', () => {
   it('lists four relative sprite sheets', () => {
     expect(DANCER_SRCS).toHaveLength(4);
     for (const pose of POSES) {
-      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-sheet.webp`);
+      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-sheet.webp?v=1`);
       expect(DANCER_SRCS).toContain(sheetSrc(pose));
     }
     expect(new Set(DANCER_SRCS).size).toBe(4);
@@ -123,7 +123,7 @@ describe('dancer frames', () => {
     expect(dancerPose('high', until - 1, until)).toBe('dismal');
     expect(dancerPose('peak', until, until)).toBe('peak');
     expect(dancerPhase(dancerPose('peak', 5_000, until), 1)).toBeCloseTo(2);
-    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-sheet.webp');
+    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-sheet.webp?v=1');
   });
 
   it('keeps one destination box so a frame swap cannot jitter', () => {
@@ -263,7 +263,7 @@ describe('dancer frames', () => {
       return out;
     };
     for (const src of DANCER_SRCS) {
-      const bytes = readFileSync(`public/${src.slice(2)}`);
+      const bytes = readFileSync(`public/${src.slice(2).split('?')[0]}`);
       expect(ascii(bytes, 0, 4)).toBe('RIFF');
       expect(ascii(bytes, 8, 12)).toBe('WEBP');
       expect(ascii(bytes, 12, 16)).toBe('VP8X');
@@ -274,7 +274,7 @@ describe('dancer frames', () => {
       expect(height).toBe(1024);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v13');
+    expect(worker).toContain('fourbeat-shell-v14');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
     expect(worker).not.toContain('fourbeat-shell-v12');
     expect(worker).not.toContain('dancer-dismal-1.png');

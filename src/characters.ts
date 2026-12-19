@@ -7,6 +7,15 @@ export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
 export const PNG_FRAME_COUNT = 6;
 
+/** Appends the cache-busting version query, e.g. ./dancers/ginger-neutral-1.png?v=3 */
+export function versionedAsset(src: string, version: number): string {
+  return src + '?v=' + version;
+}
+
+export function spriteVersion(id: CharacterId): number {
+  return CHARACTERS[id].spriteVersion;
+}
+
 export interface CharacterMeta {
   id: CharacterId;
   name: string;
@@ -16,6 +25,8 @@ export interface CharacterMeta {
   secondary: string;
   accent: string;
   kind: 'sheet' | 'frames';
+  /** Bump when this character's art (sprites, portrait, jacket) is replaced so every cache fetches fresh files. */
+  spriteVersion: number;
   previewSrc: string;
 }
 
@@ -29,7 +40,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#2ee9ff',
     accent: '#ff3d8a',
     kind: 'sheet',
-    previewSrc: './dancers/dancer-neutral-sheet.webp',
+    spriteVersion: 1,
+    previewSrc: versionedAsset('./dancers/dancer-neutral-sheet.webp', 1),
   },
   ginger: {
     id: 'ginger',
@@ -40,7 +52,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#e3c98d',
     accent: '#2a7bff',
     kind: 'frames',
-    previewSrc: './dancers/ginger-neutral-1.png',
+    spriteVersion: 3,
+    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 3),
   },
   cherry: {
     id: 'cherry',
@@ -51,7 +64,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#f7e8d8',
     accent: '#6b1830',
     kind: 'frames',
-    previewSrc: './dancers/cherry-neutral-1.png',
+    spriteVersion: 2,
+    previewSrc: versionedAsset('./dancers/cherry-neutral-1.png', 2),
   },
   sage: {
     id: 'sage',
@@ -62,7 +76,8 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#9ca3af',
     accent: '#ff5fa8',
     kind: 'frames',
-    previewSrc: './dancers/sage-neutral-1.png',
+    spriteVersion: 1,
+    previewSrc: versionedAsset('./dancers/sage-neutral-1.png', 1),
   },
 };
 
@@ -78,7 +93,7 @@ export function characterMeta(id: CharacterId): CharacterMeta {
 export function characterTierFrameSrcs(id: Exclude<CharacterId, 'neon'>, tier: VisualTier): string[] {
   const out: string[] = [];
   for (let frame = 1; frame <= PNG_FRAME_COUNT; frame++) {
-    out.push(`./dancers/${id}-${tier}-${frame}.png`);
+    out.push(versionedAsset(`./dancers/${id}-${tier}-${frame}.png`, CHARACTERS[id].spriteVersion));
   }
   return out;
 }
@@ -92,4 +107,17 @@ export function allCharacterAssetSrcs(): string[] {
     }
   }
   return out;
+}
+
+/** Versioned Neon sprite sheet URL for a tier. */
+export function neonSheetSrc(tier: VisualTier): string {
+  return versionedAsset('./dancers/dancer-' + tier + '-sheet.webp', CHARACTERS.neon.spriteVersion);
+}
+
+export function portraitSrc(id: CharacterId): string {
+  return versionedAsset('./portraits/' + id + '-bust.png', CHARACTERS[id].spriteVersion);
+}
+
+export function jacketSrc(id: CharacterId): string {
+  return versionedAsset('./jackets/jacket-' + id + '.png', CHARACTERS[id].spriteVersion);
 }

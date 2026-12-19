@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  CHARACTER_LIST,
+  CHARACTERS,
+  FRAME_TIERS,
+  allCharacterAssetSrcs,
+  jacketSrc,
+  portraitSrc,
+} from './characters';
+import { DANCER_SRCS } from './dancer';
+
+const worker = readFileSync('public/sw.js').toString('utf8');
+const shell = [...worker.matchAll(/'(\.\/[^']+)'/g)].map((m) => m[1] as string);
+const art = (src: string) => /^\.\/(dancers|portraits|jackets)\//.test(src);
+
+describe('sprite cache-busting versions', () => {
+  it('pins each character to its art version', () => {
+    expect(CHARACTERS.neon.spriteVersion).toBe(1);
+    expect(CHARACTERS.ginger.spriteVersion).toBe(3);
+    expect(CHARACTERS.cherry.spriteVersion).toBe(2);
+    expect(CHARACTERS.sage.spriteVersion).toBe(1);
+  });
+
+  it('versions every sprite, portrait, and jacket URL the app requests', () => {
+    const urls = [
+      ...allCharacterAssetSrcs(),
+      ...DANCER_SRCS,
+      ...CHARACTER_LIST.map((id) => CHARACTERS[id].previewSrc),
+      ...CHARACTER_LIST.map((id) => portraitSrc(id)),
+      ...CHARACTER_LIST.map((id) => jacketSrc(id)),
+    ];
+    expect(allCharacterAssetSrcs()).toHaveLength(72);
+    for (const url of urls) {
+      const id = CHARACTER_LIST.find((c) => url.includes(c === 'neon' ? 'dancer-' : c) || url.includes(c));
+      expect(id, url).toBeDefined();
+      expect(url.endsWith('?v=' + CHARACTERS[id!].spriteVersion), url).toBe(true);
+      expect(readdirSync('public/' + url.slice(2).split('/')[0])).toContain(url.slice(2).split('/')[1]!.split('?')[0]);
+    }
+    expect(allCharacterAssetSrcs().filter((u) => u.includes('ginger-')).every((u) => u.endsWith('?v=3'))).toBe(true);
+    expect(FRAME_TIERS).toHaveLength(4);
+  });
+
+  it('precaches exactly the same versioned art URLs in public/sw.js', () => {
+    const expected = new Set([
+      ...allCharacterAssetSrcs(),
+      ...DANCER_SRCS,
+      ...CHARACTER_LIST.map((id) => portraitSrc(id)),
+      ...CHARACTER_LIST.map((id) => jacketSrc(id)),
+    ]);
+    const cached = new Set(shell.filter(art));
+    expect([...cached].sort()).toEqual([...expected].sort());
+    for (const src of cached) expect(src).toMatch(/\?v=\d+$/);
+  });
+
+  it('versions the static menu art in index.html the same way', () => {
+    const html = readFileSync('index.html').toString('utf8');
+    const srcs = [...html.matchAll(/src="(\.\/(?:dancers|portraits|jackets)\/[^"]+)"/g)].map((m) => m[1] as string);
+    expect(srcs.length).toBeGreaterThanOrEqual(9);
+    for (const src of srcs) {
+      const id = src.includes('/dancer-') ? 'neon' : CHARACTER_LIST.find((c) => src.includes(c))!;
+      expect(src.endsWith('?v=' + CHARACTERS[id].spriteVersion), src).toBe(true);
+    }
+  });
+
+  it('ships cache v14, deletes older caches, and activates immediately', () => {
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v14'");
+    expect(worker).toContain('key !== CACHE');
+    expect(worker).toContain('caches.delete(key)');
+    expect(worker).toContain('self.skipWaiting()');
+    expect(worker).toContain('self.clients.claim()');
+    expect(worker).not.toContain('ignoreSearch');
+  });
+
+  it('keeps public/dancers free of leftover sprite files', () => {
+    const expected = new Set<string>();
+    for (const t of FRAME_TIERS) expected.add('dancer-' + t + '-sheet.webp');
+    for (const c of ['ginger', 'cherry', 'sage']) for (const t of FRAME_TIERS) for (let f = 1; f <= 6; f++) expected.add(c + '-' + t + '-' + f + '.png');
+    expect(readdirSync('public/dancers').sort()).toEqual([...expected].sort());
+  });
+});

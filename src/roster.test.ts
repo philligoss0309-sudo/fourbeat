@@ -29,7 +29,7 @@ describe('character roster and assets', () => {
         const srcs = characterTierFrameSrcs(id, tier);
         expect(srcs).toHaveLength(PNG_FRAME_COUNT);
         for (const src of srcs) {
-          expect(readFileSync(`public/${src.slice(2)}`).length).toBeGreaterThan(0);
+          expect(readFileSync(`public/${src.slice(2).split('?')[0]}`).length).toBeGreaterThan(0);
         }
       }
     }

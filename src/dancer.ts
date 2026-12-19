@@ -1,5 +1,6 @@
 import type { JudgementName } from './types';
 import type { VisualTier } from './visual';
+import { neonSheetSrc } from './characters';
 
 /** Each sheet cell is a 512 square. Feet share y=488 and the torso sits on x=256. */
 export const DANCER_SRC_SIZE = 512;
@@ -16,10 +17,10 @@ export const WINK_MS = 700;
 export const JUMP_MS = 1100;
 
 export const DANCER_SRCS = [
-  './dancers/dancer-dismal-sheet.webp',
-  './dancers/dancer-neutral-sheet.webp',
-  './dancers/dancer-high-sheet.webp',
-  './dancers/dancer-peak-sheet.webp',
+  neonSheetSrc('dismal'),
+  neonSheetSrc('neutral'),
+  neonSheetSrc('high'),
+  neonSheetSrc('peak'),
 ] as const;
 
 const SHEET_AT: Record<VisualTier, number> = {
