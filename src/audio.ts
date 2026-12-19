@@ -30,6 +30,10 @@ export class SynthEngine {
   private latched = false;
   private latchTime = 0;
   private gestureUnlocked = false;
+  private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  private fileSource: AudioBufferSourceNode | null = null;
+  private fallback: HTMLAudioElement | null = null;
+  private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
 
   /**
    * Create the context and call resume() in the same turn as a tap.
@@ -68,7 +72,117 @@ export class SynthEngine {
   songTime(): number {
     if (this.latched) return this.latchTime;
     if (!this.running || !this.ctx) return 0;
+    if (this.fallback && this.fileState === 'element' && !this.fallback.paused) {
+      // Element fallback: follow the media clock once it is actually moving.
+      const media = this.fallback.currentTime;
+      if (media > 0) return media;
+    }
     return this.ctx.currentTime - this.startAt;
+  }
+
+  /** How the current file-backed song is playing (debug/tests). */
+  filePlayback(): string {
+    return this.fileState;
+  }
+
+  fileDuration(): number {
+    return this.fallback?.duration || 0;
+  }
+
+  /** Fetch + decode a song ahead of time so Play starts instantly. Safe to call repeatedly. */
+  preloadFile(url: string): void {
+    if (this.buffers.has(url)) return;
+    let ctx: AudioContext;
+    try {
+      ctx = this.ensure();
+    } catch {
+      return;
+    }
+    const job = fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then(
+        (bytes) =>
+          new Promise<AudioBuffer | null>((resolve) => {
+            // Callback form works on older iOS Safari too.
+            const maybe = ctx.decodeAudioData(
+              bytes,
+              (buffer) => resolve(buffer),
+              () => resolve(null),
+            ) as unknown as Promise<AudioBuffer> | undefined;
+            if (maybe && typeof maybe.then === 'function') maybe.then((buffer) => resolve(buffer), () => resolve(null));
+          }),
+      )
+      .catch(() => null);
+    this.buffers.set(url, job);
+  }
+
+  /**
+   * Play a mastered song file. The song clock starts on AudioContext time at
+   * startAt, and the decoded buffer is scheduled for exactly that moment, so
+   * chart time 0 is the first sample of the file. If decoding is still running,
+   * the buffer joins late at the matching offset so notes stay on the music.
+   * If decoding fails, an HTMLAudioElement plays the file instead.
+   */
+  playFile(url: string): void {
+    const ctx = this.ensure();
+    this.haltSound();
+    this.latched = false;
+    this.events = [];
+    this.cursor = 0;
+    this.startAt = ctx.currentTime + 0.06;
+    this.running = true;
+    this.generation += 1;
+    const generation = this.generation;
+    this.fileState = 'loading';
+    if (this.master) this.master.gain.setValueAtTime(0.85, ctx.currentTime);
+    this.preloadFile(url);
+    const job = this.buffers.get(url) ?? Promise.resolve(null);
+    void job.then((buffer) => {
+      if (generation !== this.generation || !this.running) return;
+      if (buffer) this.startBuffer(buffer, generation);
+      else this.startElement(url);
+    });
+  }
+
+  private startBuffer(buffer: AudioBuffer, generation: number): void {
+    const ctx = this.ctx;
+    if (!ctx || generation !== this.generation) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.9;
+    source.connect(gain);
+    gain.connect(this.master ?? ctx.destination);
+    const late = ctx.currentTime - this.startAt;
+    if (late <= 0) source.start(this.startAt);
+    else if (late < buffer.duration) source.start(0, late);
+    this.fileSource = source;
+    this.fileState = 'buffer';
+    this.track(source);
+  }
+
+  private startElement(url: string): void {
+    try {
+      const audio = this.fallback ?? new Audio();
+      this.fallback = audio;
+      audio.preload = 'auto';
+      audio.src = url;
+      const late = this.ctx ? this.ctx.currentTime - this.startAt : 0;
+      try {
+        audio.currentTime = Math.max(0, late);
+      } catch {
+        /* metadata not ready yet */
+      }
+      this.fileState = 'element';
+      void audio.play().catch(() => {
+        this.fileState = 'silent';
+      });
+    } catch {
+      this.fileState = 'silent';
+    }
   }
 
   isAudible(): boolean {
@@ -90,11 +204,15 @@ export class SynthEngine {
   }
 
   pause(): void {
+    if (this.fallback && this.fileState === 'element') this.fallback.pause();
     if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend().catch(() => {});
   }
 
   resumePlayback(): void {
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+    if (this.fallback && this.fileState === 'element' && this.fallback.paused) {
+      void this.fallback.play().catch(() => {});
+    }
   }
 
   latch(): void {
@@ -224,6 +342,27 @@ export class SynthEngine {
 
   private haltSound(): void {
     this.running = false;
+    if (this.fileSource) {
+      try {
+        this.fileSource.stop();
+      } catch {
+        /* already stopped */
+      }
+      try {
+        this.fileSource.disconnect();
+      } catch {
+        /* ignore */
+      }
+      this.fileSource = null;
+    }
+    if (this.fallback) {
+      try {
+        this.fallback.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.fileState = 'idle';
     this.generation += 1;
     if (this.timer) {
       window.clearTimeout(this.timer);

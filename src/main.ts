@@ -213,6 +213,7 @@ document.addEventListener(
   () => {
     engine.unlock();
     barks.unlock();
+    if (mode === 'synth') preloadTracks();
   },
   { capture: true },
 );
@@ -360,6 +361,7 @@ function setMode(next: Mode): void {
 
 function selectTrack(id: TrackId): void {
   trackId = id;
+  engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
   for (const track of TRACK_LIST) {
     must<HTMLButtonElement>(`track-${track}`).setAttribute('aria-pressed', String(track === id));
   }
@@ -534,13 +536,22 @@ async function onPlay(): Promise<void> {
   blurFocus();
 }
 
+function resolveAsset(src: string): string {
+  const base = import.meta.env.BASE_URL || './';
+  return new URL(src, new URL(base, window.location.href)).href;
+}
+
+function preloadTracks(): void {
+  for (const id of TRACK_LIST) engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
+}
+
 function startSynth(): void {
   const track = buildTrack(trackId);
   const notes = chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
   roundStartedAt = performance.now();
   shownAt = -1;
   chartVideoId = '';
-  engine.play(track.events);
+  engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
   pauseLayer.hidden = true;
   results.hidden = true;
@@ -873,6 +884,18 @@ const debug = {
   },
   get noteCount() {
     return game.notes.length;
+  },
+  get track() {
+    return trackId;
+  },
+  get trackTitle() {
+    return trackMeta(trackId).title;
+  },
+  get musicPlayback() {
+    return engine.filePlayback();
+  },
+  get notes() {
+    return game.notes.map((note) => ({ time: note.time, lane: note.lane }));
   },
   get ytCode() {
     return yt.errorCode;

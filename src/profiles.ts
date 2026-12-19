@@ -74,9 +74,9 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
   },
 };
 
-/** Built-in trial track -> character whose v2 jacket fronts that song card. */
+/** Built-in demo track -> character whose jacket fronts that song card. Cherry's jacket is on the crew jacket row. */
 export const TRACK_JACKET_OWNER = {
   atrial: 'neon',
   night: 'ginger',
-  overdrive: 'cherry',
+  overdrive: 'sage',
 } as const;

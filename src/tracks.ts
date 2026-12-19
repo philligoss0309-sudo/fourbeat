@@ -1,381 +1,203 @@
-import { stepTime } from './time';
-import type { Accent, MusicEvent, TrackId } from './types';
+import type { Accent, TrackId } from './types';
+import { hashString, mulberry32 } from './prng';
 
+/**
+ * Built-in Instant Play songs: mastered MP3 demos played through Web Audio.
+ * Charts are generated on each song's own beat grid:
+ *   note time = firstBeatOffset + step * (60 / bpm / 4)
+ * Track ids stay 'atrial' | 'night' | 'overdrive' so saved preferences keep working.
+ */
 export interface Track {
   id: TrackId;
   title: string;
   subtitle: string;
   bpm: number;
+  /** Seconds from the start of the audio file to the first grid beat. */
+  firstBeatOffset: number;
+  /** Length of the audio file in seconds. */
   duration: number;
-  events: MusicEvent[];
+  /** Relative URL of the mastered MP3 (works at / and /fourbeat/). */
+  audioSrc: string;
   accents: Accent[];
+  /** Character whose jacket fronts this song card. */
+  jacket: 'neon' | 'ginger' | 'cherry' | 'sage';
 }
 
-interface Chord {
-  root: number;
-  third: number;
+interface Section {
+  /** First 16th step of the section (0 = first grid beat). */
+  from: number;
+  style: 'groove' | 'sparse' | 'breakdown' | 'drive';
 }
 
-interface BassHit {
-  step: number;
-  add: number | 'third';
-  strong: boolean;
-}
-
-interface TrackSpec {
+interface FileTrackSpec {
   id: TrackId;
   title: string;
   subtitle: string;
   bpm: number;
-  loops: number;
-  bright: boolean;
-  bassRoot: number;
-  leadRoot: number;
-  kick: string[];
-  snare: string[];
-  hat: string[];
-  chords: Chord[];
-  bass: BassHit[];
-  lead: Array<Array<[number, number]>>;
+  firstBeatOffset: number;
+  duration: number;
+  audioSrc: string;
+  jacket: Track['jacket'];
+  style: 'breakbeat' | 'rally' | 'jungle';
+  sections: Section[];
+  /** Steps at or after this are the outro: no new notes. */
+  endStep: number;
 }
 
-const HOUSE_BASS: BassHit[] = [
-  { step: 0, add: 0, strong: true },
-  { step: 3, add: 12, strong: false },
-  { step: 7, add: 7, strong: false },
-  { step: 8, add: 0, strong: true },
-  { step: 10, add: 'third', strong: true },
-  { step: 14, add: 12, strong: false },
-];
+export const TRACK_AUDIO_VERSION = 1;
 
-const PULSE_BASS: BassHit[] = [
-  { step: 0, add: 0, strong: true },
-  { step: 3, add: 12, strong: false },
-  { step: 8, add: 0, strong: true },
-  { step: 10, add: 'third', strong: true },
-  { step: 14, add: 7, strong: false },
-];
-
-const GALLOP_BASS: BassHit[] = [
-  { step: 0, add: 0, strong: true },
-  { step: 2, add: 0, strong: false },
-  { step: 3, add: 12, strong: false },
-  { step: 8, add: 0, strong: true },
-  { step: 10, add: 7, strong: true },
-  { step: 11, add: 12, strong: false },
-];
-
-function row(chars: string): string {
-  if (chars.length !== 16) throw new Error(`Drum row must be 16 steps, got ${chars.length}: ${chars}`);
-  return chars;
-}
-
-const ATRIAL: TrackSpec = {
-  id: 'atrial',
-  title: 'Atrial Pulse',
-  subtitle: 'Heartbeat groove',
-  bpm: 112,
-  loops: 4,
-  bright: false,
-  bassRoot: 45,
-  leadRoot: 69,
-  kick: [
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k....'),
-    row('K..k....K..k..kk'),
-  ],
-  snare: [
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......SssS'),
-  ],
-  hat: [
-    row('..H.H.H...H.H.H.'),
-    row('..H.H.H...H.H.O.'),
-    row('..H.H.H...H.H.H.'),
-    row('..H.H.H...H.H.H.'),
-    row('..H......H......'),
-    row('..H.H.H...H.H.H.'),
-    row('..H.H.H...H.H.H.'),
-    row('..H.H.H...H.H.O.'),
-  ],
-  chords: [
-    { root: 0, third: 3 },
-    { root: 0, third: 3 },
-    { root: -4, third: 4 },
-    { root: -2, third: 4 },
-    { root: 0, third: 3 },
-    { root: 0, third: 3 },
-    { root: -5, third: 3 },
-    { root: -2, third: 4 },
-  ],
-  bass: PULSE_BASS,
-  lead: [
-    [[0, 0], [4, 3], [8, 7], [12, 10]],
-    [[0, 8], [4, 7], [8, 3], [12, 0]],
-    [],
-    [[4, 7], [8, 10], [12, 12], [14, 10]],
-    [[0, 0], [4, 3], [8, 7], [12, 10]],
-    [[0, 12], [4, 10], [8, 8], [12, 7]],
-    [],
-    [[0, 7], [4, 3], [8, 2], [12, 0]],
-  ],
-};
-
-const NIGHT: TrackSpec = {
-  id: 'night',
-  title: 'Night Shift',
-  subtitle: 'After-hours house',
-  bpm: 128,
-  loops: 5,
-  bright: false,
-  bassRoot: 38,
-  leadRoot: 62,
-  kick: Array.from({ length: 8 }, () => row('K...K...K...K...')),
-  snare: [
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......SssS'),
-  ],
-  hat: [
-    row('..H.H.H...H.H.H.'),
-    row('..H...H...H...O.'),
-    row('..H.H.H...H.H.H.'),
-    row('..H...H...H...H.'),
-    row('......H.........'),
-    row('..H.H.H...H.H.H.'),
-    row('..H...H...H...H.'),
-    row('..H...H...H.hhhh'),
-  ],
-  chords: [
-    { root: 0, third: 3 },
-    { root: -4, third: 4 },
-    { root: 3, third: 4 },
-    { root: -2, third: 4 },
-    { root: 0, third: 3 },
-    { root: -4, third: 4 },
-    { root: 3, third: 4 },
-    { root: -2, third: 4 },
-  ],
-  bass: HOUSE_BASS,
-  lead: [
-    [[0, 7], [4, 10], [8, 12], [12, 7]],
-    [[0, 5], [4, 3], [8, 0], [12, 0]],
-    [[4, 7], [8, 3], [12, 7]],
-    [[0, 12], [4, 10], [8, 7], [12, 3]],
-    [[0, 7], [4, 10], [8, 12], [12, 15]],
-    [[0, 12], [4, 10], [8, 7], [12, 3]],
-    [[2, 7], [6, 5], [10, 3], [14, 0]],
-    [[0, 0], [8, 0], [12, -2]],
-  ],
-};
-
-const RIFF_A: Array<[number, number]> = [
-  [0, 0],
-  [2, 0],
-  [4, 3],
-  [6, 5],
-  [8, 7],
-  [10, 10],
-  [12, 7],
-  [14, 3],
-];
-
-const RIFF_B: Array<[number, number]> = [
-  [0, 0],
-  [2, 3],
-  [4, 5],
-  [6, 7],
-  [8, 10],
-  [10, 7],
-  [12, 5],
-  [14, 0],
-];
-
-const OVERDRIVE: TrackSpec = {
-  id: 'overdrive',
-  title: 'Overdrive',
-  subtitle: 'Breakbeat rush',
-  bpm: 152,
-  loops: 6,
-  bright: true,
-  bassRoot: 40,
-  leadRoot: 64,
-  kick: [
-    row('K.....k.K..k....'),
-    row('K.....k.K..k....'),
-    row('K.....k.K..k....'),
-    row('K.....k.K..k....'),
-    row('K.......K.......'),
-    row('K.....k.K..k....'),
-    row('K.....k.K..k....'),
-    row('K.....k.K..k..kk'),
-  ],
-  snare: [
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......S...'),
-    row('....S.......SssS'),
-  ],
-  hat: [
-    row('h.H.H.H.h.H.H.H.'),
-    row('h.H.H.H.h.H.H.O.'),
-    row('h.H.H.H.h.H.H.H.'),
-    row('h.H.H.H.h.H.H.H.'),
-    row('h...H...h...H...'),
-    row('h.H.H.H.h.H.H.H.'),
-    row('h.H.H.H.h.H.H.H.'),
-    row('h.H.H.H.h.H.hhhh'),
-  ],
-  chords: [
-    { root: 0, third: 3 },
-    { root: -4, third: 4 },
-    { root: 3, third: 4 },
-    { root: -2, third: 4 },
-    { root: 0, third: 3 },
-    { root: -4, third: 4 },
-    { root: 3, third: 4 },
-    { root: -2, third: 4 },
-  ],
-  bass: GALLOP_BASS,
-  lead: [RIFF_A, RIFF_A, RIFF_B, RIFF_A, RIFF_A, RIFF_B, RIFF_A, RIFF_B],
-};
-
-const SPECS: Record<TrackId, TrackSpec> = {
-  atrial: ATRIAL,
-  night: NIGHT,
-  overdrive: OVERDRIVE,
+const SPECS: Record<TrackId, FileTrackSpec> = {
+  atrial: {
+    id: 'atrial',
+    title: 'Arcade Afterglow',
+    subtitle: 'Melodic breakbeat \u00b7 Neon',
+    bpm: 135,
+    firstBeatOffset: 0.195,
+    duration: 60.029,
+    audioSrc: `./audio/tracks/arcade-afterglow.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'neon',
+    style: 'breakbeat',
+    // Full groove, a quieter breakdown from ~28.6s to ~42.9s, groove returns, outro from ~57s.
+    sections: [
+      { from: 0, style: 'groove' },
+      { from: 256, style: 'breakdown' },
+      { from: 384, style: 'groove' },
+    ],
+    endStep: 512,
+  },
+  night: {
+    id: 'night',
+    title: 'Peach Fuzz Rally',
+    subtitle: 'Rally funk \u00b7 Ginger',
+    bpm: 128,
+    firstBeatOffset: 0.326,
+    duration: 60.029,
+    audioSrc: `./audio/tracks/peach-fuzz-rally.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'ginger',
+    style: 'rally',
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 496,
+  },
+  overdrive: {
+    id: 'overdrive',
+    title: 'Zero-G Ginga',
+    subtitle: 'Liquid jungle \u00b7 Sage',
+    bpm: 167.99,
+    firstBeatOffset: 0.226,
+    duration: 60.029,
+    audioSrc: `./audio/tracks/zero-g-ginga.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'sage',
+    style: 'jungle',
+    // Atmospheric intro (0-10s) stays sparse; the main beat locks in at ~11.66s (step 128),
+    // a breakdown around 34.5-42.9s, the drop returns, and the outro starts ~57.4s.
+    sections: [
+      { from: 0, style: 'sparse' },
+      { from: 128, style: 'drive' },
+      { from: 384, style: 'breakdown' },
+      { from: 480, style: 'drive' },
+    ],
+    endStep: 640,
+  },
 };
 
 export const TRACK_LIST: TrackId[] = ['atrial', 'night', 'overdrive'];
 
-function pushDrums(pattern: string, origin: number, bpm: number, events: MusicEvent[]): void {
-  if (pattern.length !== 16) throw new Error(`Drum row must be 16 steps, got ${pattern.length}: ${pattern}`);
-  for (let step = 0; step < 16; step++) {
-    const ch = pattern[step];
-    if (ch === '.') continue;
-    const time = stepTime(bpm, origin + step);
-    if (ch === 'K' || ch === 'k') events.push({ time, kind: 'kick', strong: ch === 'K' });
-    else if (ch === 'S' || ch === 's') events.push({ time, kind: 'snare', strong: ch === 'S' });
-    else if (ch === 'H' || ch === 'h') events.push({ time, kind: 'hat', strong: ch === 'H' });
-    else if (ch === 'O') events.push({ time, kind: 'openhat', strong: true });
-    else throw new Error(`Unknown drum symbol "${ch}"`);
+export function gridTime(bpm: number, firstBeatOffset: number, step: number): number {
+  return firstBeatOffset + (step * 60) / bpm / 4;
+}
+
+type Hit = { step: number; kind: Accent['kind']; strong: boolean };
+
+function barPattern(style: FileTrackSpec['style'], section: Section['style'], bar: number, rand: () => number): Hit[] {
+  const hits: Hit[] = [];
+  const add = (step: number, kind: Accent['kind'], strong: boolean) => hits.push({ step, kind, strong });
+  const fill = bar % 4 === 3;
+
+  if (section === 'sparse') {
+    // Atmospheric intro: one soft pulse per beat on the grid, nothing busy.
+    for (const step of [0, 4, 8, 12]) add(step, 'kick', step === 0 || step === 8);
+    return hits;
   }
-}
+  if (section === 'breakdown') {
+    for (const step of [0, 8]) add(step, 'kick', true);
+    add(12, 'snare', bar % 2 === 1);
+    if (bar % 2 === 1) add(4, 'hat', true);
+    return hits;
+  }
 
-function clampMidi(midi: number, low: number, high: number): number {
-  let note = midi;
-  while (note < low) note += 12;
-  while (note > high) note -= 12;
-  return note;
-}
-
-function accentsFrom(events: MusicEvent[]): Accent[] {
-  const accents: Accent[] = [];
-  for (const event of events) {
-    if (event.kind === 'click') continue;
-    const kind = event.kind === 'openhat' ? 'hat' : event.kind;
-    if (kind === 'kick' || kind === 'snare' || kind === 'hat' || kind === 'bass' || kind === 'lead') {
-      accents.push({ time: event.time, kind, strong: !!event.strong });
+  if (style === 'breakbeat') {
+    for (const step of [0, 10]) add(step, 'kick', true);
+    if (bar % 2 === 1) add(6, 'kick', false);
+    for (const step of [4, 12]) add(step, 'snare', true);
+    for (const step of [2, 6, 8, 14]) add(step, 'hat', true);
+    add(0, 'bass', true);
+    add(11, 'bass', false);
+    if (bar % 2 === 0) add(7, 'lead', true);
+    if (fill) add(15, 'snare', false);
+  } else if (style === 'rally') {
+    for (const step of [0, 8]) add(step, 'kick', true);
+    add(10, 'kick', false);
+    for (const step of [4, 12]) add(step, 'snare', true);
+    for (const step of [2, 6, 14]) add(step, 'hat', true);
+    add(3, 'bass', true);
+    add(11, 'bass', rand() < 0.7);
+    if (fill) add(15, 'hat', false);
+  } else {
+    // Jungle / drum & bass: kick on 1, snare on 2 and 4, syncopated kick, rolling hats.
+    add(0, 'kick', true);
+    add(10, 'kick', true);
+    if (bar % 2 === 1) add(6, 'kick', false);
+    for (const step of [4, 12]) {
+      add(step, 'snare', true);
+      add(step, 'hat', true); // snare + hat stack, so Hard can place two-lane hits
     }
+    for (const step of [2, 7, 11, 14]) add(step, 'hat', step === 2 || step === 14);
+    add(0, 'bass', true);
+    add(8, 'bass', false);
+    if (bar % 2 === 0) add(13, 'lead', false);
+    if (fill) add(15, 'snare', false);
   }
-  return accents;
+  return hits;
 }
 
-export function trackMeta(id: TrackId): Pick<Track, 'id' | 'title' | 'subtitle' | 'bpm'> {
+function sectionAt(sections: Section[], step: number): Section {
+  let current = sections[0] as Section;
+  for (const section of sections) if (step >= section.from) current = section;
+  return current;
+}
+
+export function trackMeta(id: TrackId): Pick<Track, 'id' | 'title' | 'subtitle' | 'bpm' | 'audioSrc' | 'jacket'> {
   const spec = SPECS[id];
-  return { id: spec.id, title: spec.title, subtitle: spec.subtitle, bpm: spec.bpm };
+  return { id: spec.id, title: spec.title, subtitle: spec.subtitle, bpm: spec.bpm, audioSrc: spec.audioSrc, jacket: spec.jacket };
 }
 
 export function buildTrack(id: TrackId): Track {
   const spec = SPECS[id];
-  if (spec.kick.length !== 8 || spec.snare.length !== 8 || spec.hat.length !== 8 || spec.chords.length !== 8 || spec.lead.length !== 8) {
-    throw new Error(`Track ${id} must have 8-bar phrases`);
-  }
-
-  const { bpm } = spec;
-  const stepDur = stepTime(bpm, 1);
-  const events: MusicEvent[] = [];
-
-  for (const beat of [0, 4, 8, 12]) {
-    events.push({ time: stepTime(bpm, beat), kind: 'click', strong: beat === 0 });
-  }
-
-  for (let loop = 0; loop < spec.loops; loop++) {
-    for (let bar = 0; bar < 8; bar++) {
-      const origin = (1 + loop * 8 + bar) * 16;
-      pushDrums(spec.kick[bar], origin, bpm, events);
-      pushDrums(spec.snare[bar], origin, bpm, events);
-      pushDrums(spec.hat[bar], origin, bpm, events);
-
-      const chord = spec.chords[bar];
-      for (const hit of spec.bass) {
-        const add = hit.add === 'third' ? chord.third : hit.add;
-        const midi = clampMidi(spec.bassRoot + chord.root + add, 34, 58);
-        events.push({
-          time: stepTime(bpm, origin + hit.step),
-          kind: 'bass',
-          midi,
-          strong: hit.strong,
-          dur: stepDur * (hit.strong ? 3.2 : 1.7),
-        });
-      }
-
-      for (const [step, semi] of spec.lead[bar]) {
-        const midi = clampMidi(spec.leadRoot + semi, 55, 84);
-        events.push({
-          time: stepTime(bpm, origin + step),
-          kind: 'lead',
-          midi,
-          strong: step % 4 === 0,
-          bright: spec.bright,
-          dur: stepDur * (spec.bright ? 1.45 : 1.8),
-        });
-      }
+  const rand = mulberry32(hashString(`${id}|demo-chart-v1`));
+  const accents: Accent[] = [];
+  const totalSteps = Math.floor(((spec.duration - spec.firstBeatOffset) * spec.bpm * 4) / 60);
+  const last = Math.min(spec.endStep, totalSteps - 2);
+  // Leave the first bar free so the opening notes scroll in naturally.
+  for (let step = 16; step < last; step++) {
+    const origin = step % 16;
+    const bar = Math.floor(step / 16);
+    const section = sectionAt(spec.sections, step);
+    const pattern = barPattern(spec.style, section.style, bar, rand);
+    for (const hit of pattern) {
+      if (hit.step !== origin) continue;
+      accents.push({ time: gridTime(spec.bpm, spec.firstBeatOffset, step), kind: hit.kind, strong: hit.strong });
     }
   }
-
-  const endStep = (1 + spec.loops * 8) * 16;
-  const endTime = stepTime(bpm, endStep);
-  events.push({ time: endTime, kind: 'kick', strong: true });
-  events.push({ time: endTime, kind: 'openhat', strong: true });
-  events.push({
-    time: endTime,
-    kind: 'lead',
-    midi: spec.leadRoot,
-    strong: true,
-    bright: spec.bright,
-    dur: stepDur * 6,
-  });
-
-  events.sort((a, b) => a.time - b.time);
-  const duration = endTime + (60 / bpm) * 1.5;
+  accents.sort((a, b) => a.time - b.time);
   return {
     id: spec.id,
     title: spec.title,
     subtitle: spec.subtitle,
-    bpm,
-    duration,
-    events,
-    accents: accentsFrom(events),
+    bpm: spec.bpm,
+    firstBeatOffset: spec.firstBeatOffset,
+    duration: spec.duration,
+    audioSrc: spec.audioSrc,
+    accents,
+    jacket: spec.jacket,
   };
 }

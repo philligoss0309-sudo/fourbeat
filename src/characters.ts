@@ -7,7 +7,7 @@ export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
 export const PNG_FRAME_COUNT = 6;
 
-/** Appends the cache-busting version query, e.g. ./dancers/ginger-neutral-1.png?v=3 */
+/** Appends the cache-busting version query, e.g. ./dancers/ginger-neutral-1.png?v=4 */
 export function versionedAsset(src: string, version: number): string {
   return src + '?v=' + version;
 }
@@ -28,6 +28,11 @@ export interface CharacterMeta {
   /** Bump when this character's art (sprites, portrait, jacket) is replaced so every cache fetches fresh files. */
   spriteVersion: number;
   previewSrc: string;
+  /**
+   * PNG frames per tier for 'frames' characters. Most tiers use PNG_FRAME_COUNT (6);
+   * Ginger HD v4 draws 8 frames on high and peak.
+   */
+  tierFrames?: Partial<Record<VisualTier, number>>;
 }
 
 export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
@@ -52,8 +57,9 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#e3c98d',
     accent: '#2a7bff',
     kind: 'frames',
-    spriteVersion: 3,
-    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 3),
+    spriteVersion: 4,
+    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 4),
+    tierFrames: { high: 8, peak: 8 },
   },
   cherry: {
     id: 'cherry',
@@ -89,10 +95,15 @@ export function characterMeta(id: CharacterId): CharacterMeta {
   return CHARACTERS[id] ?? CHARACTERS.neon;
 }
 
-/** Returns all 24 frame URLs for a PNG-frame character, grouped by tier index 0..3. */
+/** Frame count for one tier of a PNG-frame character (6 by default, Ginger high/peak 8). */
+export function tierFrameCount(id: Exclude<CharacterId, 'neon'>, tier: VisualTier): number {
+  return CHARACTERS[id].tierFrames?.[tier] ?? PNG_FRAME_COUNT;
+}
+
+/** Returns every frame URL for one tier of a PNG-frame character, grouped by tier index 0..3. */
 export function characterTierFrameSrcs(id: Exclude<CharacterId, 'neon'>, tier: VisualTier): string[] {
   const out: string[] = [];
-  for (let frame = 1; frame <= PNG_FRAME_COUNT; frame++) {
+  for (let frame = 1; frame <= tierFrameCount(id, tier); frame++) {
     out.push(versionedAsset(`./dancers/${id}-${tier}-${frame}.png`, CHARACTERS[id].spriteVersion));
   }
   return out;

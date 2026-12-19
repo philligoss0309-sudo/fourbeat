@@ -38,7 +38,6 @@ import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from
 import {
   DEFAULT_CHARACTER,
   FRAME_TIERS,
-  PNG_FRAME_COUNT,
   characterTierFrameSrcs,
   type CharacterId,
 } from './characters';
@@ -713,10 +712,12 @@ export class Renderer {
     if (isSheet) {
       if (!sheetImage || !sheetImage.complete || sheetImage.naturalWidth < 2) return;
     } else {
-      if (!frameTier || frameTier.length < PNG_FRAME_COUNT) return;
-      const fPhase = (phase * PNG_FRAME_COUNT) / 12;
-      const idxA = Math.floor(fPhase) % PNG_FRAME_COUNT;
-      const idxB = (idxA + 1) % PNG_FRAME_COUNT;
+      if (!frameTier || frameTier.length < 1) return;
+      // Per-tier frame count: the tier's own frame list length (6, or 8 for Ginger HD v4 high/peak).
+      const frameCount = frameTier.length;
+      const fPhase = (phase * frameCount) / 12;
+      const idxA = Math.floor(fPhase) % frameCount;
+      const idxB = (idxA + 1) % frameCount;
       const frac = fPhase - Math.floor(fPhase);
       frameAlphaB = frac * frac * (3 - 2 * frac);
       frameAlphaA = 1 - frameAlphaB;

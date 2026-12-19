@@ -3,8 +3,8 @@ import { chartFromAccents, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, letterGrade } from './grade';
 import { Run, classify, scoreMultiplier, windowsFor } from './game';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput } from './parseUrl';
-import { stepTime } from './time';
-import { TRACK_LIST, buildTrack } from './tracks';
+import { readFileSync } from 'node:fs';
+import { TRACK_LIST, buildTrack, gridTime, trackMeta } from './tracks';
 import { GROOVE_START, type Difficulty, type Note } from './types';
 import { friendlyYouTubeError } from './youtube';
 
@@ -215,21 +215,27 @@ describe('judgement windows', () => {
 });
 
 describe('charts', () => {
-  it('builds a deterministic, playable chart for each synth track', () => {
+  it('builds a deterministic, playable chart for each demo MP3 track', () => {
     for (const id of TRACK_LIST) {
       const track = buildTrack(id);
-      expect(track.events.some((event) => event.kind === 'kick')).toBe(true);
-      expect(track.events.some((event) => event.kind === 'snare')).toBe(true);
-      expect(track.events.some((event) => event.kind === 'hat' || event.kind === 'openhat')).toBe(true);
-      expect(track.events.some((event) => event.kind === 'bass')).toBe(true);
-      expect(track.events.some((event) => event.kind === 'lead')).toBe(true);
+      expect(track.accents.some((accent) => accent.kind === 'kick')).toBe(true);
+      expect(track.accents.some((accent) => accent.kind === 'snare')).toBe(true);
+      expect(track.accents.some((accent) => accent.kind === 'hat')).toBe(true);
       expect(track.duration).toBeGreaterThan(55);
       expect(track.duration).toBeLessThan(100);
-      const times = new Set(track.events.map((event) => event.time.toFixed(5)));
+      expect(track.audioSrc).toMatch(/^\.\/audio\/tracks\/[a-z-]+\.mp3\?v=1$/);
+      expect(readFileSync('public/' + track.audioSrc.slice(2).split('?')[0]).length).toBeGreaterThan(100000);
+      const step = 60 / track.bpm / 4;
+      for (const accent of track.accents) {
+        const k = (accent.time - track.firstBeatOffset) / step;
+        expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
+        expect(accent.time).toBeLessThan(track.duration - 0.5);
+      }
+      const times = new Set(track.accents.map((accent) => accent.time.toFixed(5)));
       for (const difficulty of ['chill', 'normal', 'hard'] as const) {
         const notes = chartFromAccents(track.accents, difficulty, `synth:${id}`, track.bpm);
         assertPlayable(notes, track.bpm, difficulty);
-        expect(notes[0]?.time).toBeGreaterThanOrEqual(stepTime(track.bpm, 16) - 0.001);
+        expect(notes[0]?.time).toBeGreaterThanOrEqual(gridTime(track.bpm, track.firstBeatOffset, 16) - 0.001);
         for (const note of notes) expect(times.has(note.time.toFixed(5))).toBe(true);
       }
       const chill = chartFromAccents(track.accents, 'chill', `synth:${id}`, track.bpm);
@@ -239,6 +245,39 @@ describe('charts', () => {
       expect(hard.length).toBeGreaterThan(normal.length);
       expect(doubles(chill)).toBe(0);
       expect(doubles(hard)).toBeGreaterThan(2);
+    }
+  });
+
+  it('pairs the demo tracks with the right titles, tempi, offsets, and jackets', () => {
+    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual(['Arcade Afterglow', 'Peach Fuzz Rally', 'Zero-G Ginga']);
+    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual(['neon', 'ginger', 'sage']);
+    const [a, n, o] = TRACK_LIST.map((id) => buildTrack(id));
+    expect(a!.bpm).toBe(135);
+    expect(a!.firstBeatOffset).toBeCloseTo(0.195, 3);
+    expect(n!.bpm).toBe(128);
+    expect(n!.firstBeatOffset).toBeCloseTo(0.326, 3);
+    expect(o!.bpm).toBeCloseTo(167.99, 2);
+    expect(o!.firstBeatOffset).toBeCloseTo(0.226, 3);
+  });
+
+  it('keeps Zero-G Ginga sparse through its atmospheric intro and locks the drop on the grid', () => {
+    const track = buildTrack('overdrive');
+    const drop = gridTime(track.bpm, track.firstBeatOffset, 128);
+    expect(drop).toBeGreaterThan(11.4);
+    expect(drop).toBeLessThan(12.0);
+    for (const difficulty of ['chill', 'normal', 'hard'] as const) {
+      const notes = chartFromAccents(track.accents, difficulty, `synth:overdrive`, track.bpm);
+      const intro = notes.filter((note) => note.time < 10);
+      const body = notes.filter((note) => note.time >= drop && note.time < 34);
+      expect(intro.length).toBeGreaterThan(0);
+      // Intro notes land on beats only.
+      for (const note of intro) {
+        const beat = (note.time - track.firstBeatOffset) / (60 / track.bpm);
+        expect(Math.abs(beat - Math.round(beat))).toBeLessThan(1e-6);
+      }
+      const introRate = intro.length / 10;
+      const bodyRate = body.length / (34 - drop);
+      expect(bodyRate).toBeGreaterThan(introRate * 1.5);
     }
   });
 

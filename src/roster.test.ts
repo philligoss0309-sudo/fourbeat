@@ -5,7 +5,7 @@ import {
   CHARACTER_LIST,
   CHARACTERS,
   FRAME_TIERS,
-  PNG_FRAME_COUNT,
+  tierFrameCount,
   allCharacterAssetSrcs,
   characterTierFrameSrcs,
   isCharacterId,
@@ -27,13 +27,13 @@ describe('character roster and assets', () => {
     for (const id of ['ginger', 'cherry', 'sage'] as const) {
       for (const tier of FRAME_TIERS) {
         const srcs = characterTierFrameSrcs(id, tier);
-        expect(srcs).toHaveLength(PNG_FRAME_COUNT);
+        expect(srcs).toHaveLength(tierFrameCount(id, tier));
         for (const src of srcs) {
           expect(readFileSync(`public/${src.slice(2).split('?')[0]}`).length).toBeGreaterThan(0);
         }
       }
     }
-    expect(allCharacterAssetSrcs()).toHaveLength(72);
+    expect(allCharacterAssetSrcs()).toHaveLength(76);
   });
 
   it('ships all 8 baked ElevenLabs menu voice barks', () => {
