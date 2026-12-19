@@ -274,9 +274,9 @@ describe('dancer frames', () => {
       expect(height).toBe(1024);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v7');
+    expect(worker).toContain('fourbeat-shell-v8');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
-    expect(worker).not.toContain('fourbeat-shell-v6');
+    expect(worker).not.toContain('fourbeat-shell-v7');
     expect(worker).not.toContain('dancer-dismal-1.png');
   });
 });

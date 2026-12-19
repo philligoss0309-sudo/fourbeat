@@ -10,6 +10,7 @@ import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
 import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
+import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
 
 type Screen = 'menu' | 'play' | 'results';
@@ -230,6 +231,16 @@ window.addEventListener('keydown', (event) => {
 
 stage.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
 must<HTMLElement>('pads').addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
+for (const surface of [stage, canvas, ...pads]) {
+  surface.addEventListener('contextmenu', (event) => event.preventDefault());
+}
+mountFriendActions({
+  installBtn: must<HTMLButtonElement>('install-btn'),
+  shareBtn: must<HTMLButtonElement>('share-btn'),
+  tip: must<HTMLElement>('install-tip'),
+  tipClose: must<HTMLButtonElement>('install-tip-close'),
+  toast,
+});
 
 function must<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);

@@ -15,6 +15,14 @@
     <meta name="apple-mobile-web-app-title" content="Fourbeat" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta property="og:title" content="Fourbeat" />
+    <meta
+      property="og:description"
+      content="Fourbeat is a four-lane rhythm game for YouTube playlists and instant synth tracks."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./icon-512.png" />
+    <meta name="twitter:card" content="summary" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <title>Fourbeat</title>
@@ -45,9 +53,13 @@
             </div>
           </div>
           <div class="hud play-only" id="hud">
-            <div class="stat"><b id="score">0</b><span>Score</span></div>
-            <div class="stat"><b id="combo">0</b><span>Combo</span></div>
-            <div class="stat"><b id="acc">—</b><span>Accuracy</span></div>
+            <div class="stat" aria-label="Score"><b id="score">0</b><span>Score</span></div>
+            <div class="stat" aria-label="Combo"><b id="combo">0</b><span>Combo</span></div>
+            <div class="stat" aria-label="Accuracy"><b id="acc">—</b><span>Accuracy</span></div>
+          </div>
+          <div class="share-actions">
+            <button id="install-btn" class="chip" type="button" hidden>Install</button>
+            <button id="share-btn" class="chip" type="button">Share</button>
           </div>
           <div class="top-actions play-only">
             <button id="sync-toggle" class="ghost yt-only" type="button" aria-expanded="false">Sync</button>
@@ -55,6 +67,10 @@
             <button id="quit-btn" class="ghost" type="button">Quit</button>
           </div>
         </header>
+        <div id="install-tip" class="install-tip" hidden role="status">
+          <p>Tap Share → Add to Home Screen to install Fourbeat</p>
+          <button id="install-tip-close" type="button" aria-label="Dismiss install tip">Close</button>
+        </div>
         <div id="groove" class="groove play-only" aria-hidden="true"><i id="groove-fill"></i></div>
 
         <div class="menu-scroll" id="menu-scroll">
