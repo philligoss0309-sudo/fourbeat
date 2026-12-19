@@ -61,11 +61,13 @@ describe('installable app shell', () => {
     expect(worker).toContain('skipWaiting');
     expect(worker).toContain('clients.claim');
     expect(worker).toContain('url.origin !== self.location.origin');
-    expect(worker).toContain('fourbeat-shell-v11');
+    expect(worker).toContain('fourbeat-shell-v12');
     expect(worker).toContain('./dancers/ginger-neutral-1.png');
     expect(worker).toContain('./dancers/cherry-neutral-1.png');
     expect(worker).toContain('./audio/barks/menu-open.mp3');
     expect(worker).toContain('./audio/barks/start.mp3');
+    expect(worker).toContain('./dancers/sage-neutral-1.png');
+    expect(worker).toContain('./audio/barks/char-sage.mp3');
     expect(worker).toContain('./dancers/dancer-dismal-sheet.webp');
     expect(worker).toContain('./dancers/dancer-neutral-sheet.webp');
     expect(worker).toContain('./dancers/dancer-high-sheet.webp');

@@ -1,8 +1,8 @@
 import type { VisualTier } from './visual';
 
-export type CharacterId = 'neon' | 'ginger' | 'cherry';
+export type CharacterId = 'neon' | 'ginger' | 'cherry' | 'sage';
 
-export const CHARACTER_LIST: readonly CharacterId[] = ['neon', 'ginger', 'cherry'];
+export const CHARACTER_LIST: readonly CharacterId[] = ['neon', 'ginger', 'cherry', 'sage'];
 export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
 export const PNG_FRAME_COUNT = 6;
@@ -53,10 +53,21 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     kind: 'frames',
     previewSrc: './dancers/cherry-neutral-1.png',
   },
+  sage: {
+    id: 'sage',
+    name: 'Sage',
+    badge: 'UNLOCK',
+    accessory: 'Mint cat ears & tail',
+    primary: '#6ee7b7',
+    secondary: '#9ca3af',
+    accent: '#ff5fa8',
+    kind: 'frames',
+    previewSrc: './dancers/sage-neutral-1.png',
+  },
 };
 
 export function isCharacterId(value: unknown): value is CharacterId {
-  return value === 'neon' || value === 'ginger' || value === 'cherry';
+  return value === 'neon' || value === 'ginger' || value === 'cherry' || value === 'sage';
 }
 
 export function characterMeta(id: CharacterId): CharacterMeta {
@@ -75,7 +86,7 @@ export function characterTierFrameSrcs(id: Exclude<CharacterId, 'neon'>, tier: V
 /** All static dancer asset paths for service worker precaching. */
 export function allCharacterAssetSrcs(): string[] {
   const out: string[] = [];
-  for (const id of ['ginger', 'cherry'] as const) {
+  for (const id of ['ginger', 'cherry', 'sage'] as const) {
     for (const tier of FRAME_TIERS) {
       out.push(...characterTierFrameSrcs(id, tier));
     }

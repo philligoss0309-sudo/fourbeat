@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v11';
+const CACHE = 'fourbeat-shell-v12';
 const SHELL = [
   './',
   './index.html',
@@ -66,6 +66,31 @@ const SHELL = [
   './audio/barks/char-ginger.mp3',
   './audio/barks/char-cherry.mp3',
   './audio/barks/start.mp3',
+  './dancers/sage-dismal-1.png',
+  './dancers/sage-dismal-2.png',
+  './dancers/sage-dismal-3.png',
+  './dancers/sage-dismal-4.png',
+  './dancers/sage-dismal-5.png',
+  './dancers/sage-dismal-6.png',
+  './dancers/sage-neutral-1.png',
+  './dancers/sage-neutral-2.png',
+  './dancers/sage-neutral-3.png',
+  './dancers/sage-neutral-4.png',
+  './dancers/sage-neutral-5.png',
+  './dancers/sage-neutral-6.png',
+  './dancers/sage-high-1.png',
+  './dancers/sage-high-2.png',
+  './dancers/sage-high-3.png',
+  './dancers/sage-high-4.png',
+  './dancers/sage-high-5.png',
+  './dancers/sage-high-6.png',
+  './dancers/sage-peak-1.png',
+  './dancers/sage-peak-2.png',
+  './dancers/sage-peak-3.png',
+  './dancers/sage-peak-4.png',
+  './dancers/sage-peak-5.png',
+  './dancers/sage-peak-6.png',
+  './audio/barks/char-sage.mp3',
 ];
 
 self.addEventListener('install', (event) => {

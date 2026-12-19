@@ -8,6 +8,7 @@ export type BarkName =
   | 'char-neon'
   | 'char-ginger'
   | 'char-cherry'
+  | 'char-sage'
   | 'start';
 
 export const BARK_LIST: readonly BarkName[] = [
@@ -18,6 +19,7 @@ export const BARK_LIST: readonly BarkName[] = [
   'char-neon',
   'char-ginger',
   'char-cherry',
+  'char-sage',
   'start',
 ];
 
@@ -29,12 +31,14 @@ export const BARK_SRCS: Record<BarkName, string> = {
   'char-neon': './audio/barks/char-neon.mp3',
   'char-ginger': './audio/barks/char-ginger.mp3',
   'char-cherry': './audio/barks/char-cherry.mp3',
+  'char-sage': './audio/barks/char-sage.mp3',
   start: './audio/barks/start.mp3',
 };
 
 export function characterBark(id: CharacterId): BarkName {
   if (id === 'ginger') return 'char-ginger';
   if (id === 'cherry') return 'char-cherry';
+  if (id === 'sage') return 'char-sage';
   return 'char-neon';
 }
 
@@ -65,7 +69,7 @@ export class VoiceBarks {
   unlock(): void {
     if (this.unlocked) return;
     this.unlocked = true;
-    for (const name of ['menu-open', 'char-neon', 'char-ginger', 'char-cherry', 'start'] as const) {
+    for (const name of ['menu-open', 'char-neon', 'char-ginger', 'char-cherry', 'char-sage', 'start'] as const) {
       try {
         this.getAudio(name).load();
       } catch {
