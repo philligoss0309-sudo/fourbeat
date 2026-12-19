@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { BARK_LIST, BARK_SRCS, characterBark } from './barks';
+import {
+  CHARACTER_LIST,
+  CHARACTERS,
+  FRAME_TIERS,
+  PNG_FRAME_COUNT,
+  allCharacterAssetSrcs,
+  characterTierFrameSrcs,
+  isCharacterId,
+} from './characters';
+import { buildCrowd, crowdDensity } from './crowd';
+
+describe('character roster and assets', () => {
+  it('defines Neon, Ginger, and Cherry with distinct palettes and complete sprite files', () => {
+    expect(CHARACTER_LIST).toEqual(['neon', 'ginger', 'cherry']);
+    expect(isCharacterId('neon')).toBe(true);
+    expect(isCharacterId('ginger')).toBe(true);
+    expect(isCharacterId('cherry')).toBe(true);
+    expect(isCharacterId('sage')).toBe(false);
+
+    expect(CHARACTERS.ginger.primary).not.toBe(CHARACTERS.cherry.primary);
+    expect(CHARACTERS.neon.primary).not.toBe(CHARACTERS.ginger.primary);
+
+    for (const id of ['ginger', 'cherry'] as const) {
+      for (const tier of FRAME_TIERS) {
+        const srcs = characterTierFrameSrcs(id, tier);
+        expect(srcs).toHaveLength(PNG_FRAME_COUNT);
+        for (const src of srcs) {
+          expect(readFileSync(`public/${src.slice(2)}`).length).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(allCharacterAssetSrcs()).toHaveLength(48);
+  });
+
+  it('ships all 8 baked ElevenLabs menu voice barks', () => {
+    expect(BARK_LIST).toHaveLength(8);
+    expect(characterBark('neon')).toBe('char-neon');
+    expect(characterBark('ginger')).toBe('char-ginger');
+    expect(characterBark('cherry')).toBe('char-cherry');
+    for (const name of BARK_LIST) {
+      const rel = BARK_SRCS[name];
+      expect(rel.startsWith('./audio/barks/')).toBe(true);
+      expect(readFileSync(`public/${rel.slice(2)}`).length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('ambient crowd silhouette layer', () => {
+  it('precomputes deterministic silhouettes and scales smoothly from dismal to peak', () => {
+    const crowd = buildCrowd();
+    expect(crowd.length).toBeGreaterThanOrEqual(24);
+    for (const fig of crowd) {
+      expect(fig.x).toBeGreaterThan(0);
+      expect(fig.x).toBeLessThan(1);
+      expect(fig.threshold).toBeGreaterThan(0);
+      expect(fig.threshold).toBeLessThanOrEqual(1);
+    }
+
+    const dDismal = crowdDensity('dismal', 20);
+    const dNeutral = crowdDensity('neutral', 55);
+    const dHigh = crowdDensity('high', 80);
+    const dPeak = crowdDensity('peak', 96);
+
+    expect(dDismal).toBe(0);
+    expect(dNeutral).toBeGreaterThan(0);
+    expect(dHigh).toBeGreaterThan(dNeutral);
+    expect(dPeak).toBeGreaterThan(dHigh);
+    expect(dPeak).toBeLessThanOrEqual(1);
+  });
+});

@@ -36,7 +36,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app" data-screen="menu" data-mode="synth" data-diff="normal" data-tier="neutral">
+    <div id="app" data-screen="menu" data-mode="synth" data-diff="normal" data-tier="neutral" data-character="neon">
       <div class="backdrop" aria-hidden="true">
         <div class="orb orb-a"></div>
         <div class="orb orb-b"></div>
@@ -159,13 +159,71 @@
             </div>
           </div>
 
+          <section id="char-section" class="char-section menu-only" aria-label="Character select">
+            <button id="char-toggle" class="char-head" type="button" aria-expanded="true" aria-controls="char-grid">
+              <span class="char-head-label">Dancer</span>
+              <strong id="char-current">Neon</strong>
+              <span class="char-head-pill">Roster</span>
+            </button>
+            <div id="char-grid" class="char-grid" role="radiogroup" aria-label="Choose dancer">
+              <button
+                id="char-neon"
+                class="char-card"
+                type="button"
+                role="radio"
+                data-character="neon"
+                aria-checked="true"
+                style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a"
+              >
+                <span class="char-badge">LEAD</span>
+                <span class="char-thumb char-thumb-neon" aria-hidden="true"><img src="./dancers/dancer-neutral-sheet.webp" alt="" loading="lazy" /></span>
+                <strong class="char-name">Neon</strong>
+                <span class="char-acc">Purple twin tails</span>
+                <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+              <button
+                id="char-ginger"
+                class="char-card"
+                type="button"
+                role="radio"
+                data-character="ginger"
+                aria-checked="false"
+                style="--char-primary:#ff8a2b;--char-secondary:#e3c98d;--char-accent:#2a7bff"
+              >
+                <span class="char-badge">UNLOCK</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png" alt="" loading="lazy" /></span>
+                <strong class="char-name">Ginger</strong>
+                <span class="char-acc">Blue visor goggles</span>
+                <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+              <button
+                id="char-cherry"
+                class="char-card"
+                type="button"
+                role="radio"
+                data-character="cherry"
+                aria-checked="false"
+                style="--char-primary:#e63252;--char-secondary:#f7e8d8;--char-accent:#6b1830"
+              >
+                <span class="char-badge">UNLOCK</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cherry-neutral-1.png" alt="" loading="lazy" /></span>
+                <strong class="char-name">Cherry</strong>
+                <span class="char-acc">Twin-cherry bow</span>
+                <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+            </div>
+          </section>
+
           <div class="difficulty menu-only" role="radiogroup" aria-label="Difficulty">
             <button id="diff-chill" type="button" role="radio" data-diff="chill" aria-checked="false">Chill</button>
             <button id="diff-normal" type="button" role="radio" data-diff="normal" aria-checked="true">Normal</button>
             <button id="diff-hard" type="button" role="radio" data-diff="hard" aria-checked="false">Hard</button>
           </div>
           <p id="diff-blurb" class="field-note menu-only">The full groove, with a few doubles.</p>
-          <button id="tick-toggle" class="tick menu-only" type="button" aria-pressed="true">Hit ticks on</button>
+          <div class="toggle-row menu-only">
+            <button id="tick-toggle" class="tick" type="button" aria-pressed="true">Hit ticks on</button>
+            <button id="voice-toggle" class="tick" type="button" aria-pressed="true">Menu voice on</button>
+          </div>
           <p class="hint menu-only">
             Hit notes as they reach the line. Touch the pads, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys.
             On a YouTube song, tap the beat four times and nudge sync until it locks.

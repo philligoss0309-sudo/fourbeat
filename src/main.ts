@@ -8,6 +8,14 @@ import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
+import { VoiceBarks, characterBark } from './barks';
+import {
+  CHARACTER_LIST,
+  DEFAULT_CHARACTER,
+  characterMeta,
+  isCharacterId,
+  type CharacterId,
+} from './characters';
 import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
 import { mountFriendActions } from './pwa';
@@ -70,6 +78,10 @@ const bpmSliderValue = must<HTMLElement>('bpm-slider-value');
 const offsetSlider = must<HTMLInputElement>('offset');
 const offsetReadout = must<HTMLElement>('offset-readout');
 const tickBtn = must<HTMLButtonElement>('tick-toggle');
+const voiceBtn = must<HTMLButtonElement>('voice-toggle');
+const charToggle = must<HTMLButtonElement>('char-toggle');
+const charCurrent = must<HTMLElement>('char-current');
+const charGrid = must<HTMLElement>('char-grid');
 const diffBlurb = must<HTMLElement>('diff-blurb');
 const toastEl = must<HTMLElement>('toast');
 const modeSynth = must<HTMLButtonElement>('mode-synth');
@@ -81,6 +93,7 @@ const yt = new YouTubePlayer();
 const game = new Run();
 const input = new Input();
 const renderer = new Renderer(canvas);
+const barks = new VoiceBarks();
 
 let screen: Screen = 'menu';
 let mode: Mode = 'synth';
@@ -89,6 +102,8 @@ let difficulty: Difficulty = 'normal';
 let bpm = 120;
 let offsetMs = 0;
 let tickOn = true;
+let voiceOn = true;
+let characterId: CharacterId = DEFAULT_CHARACTER;
 let chartVideoId = '';
 let playedVideoId = '';
 let playedIndex = 0;
@@ -167,8 +182,31 @@ for (const name of ['chill', 'normal', 'hard'] as const) {
   must<HTMLButtonElement>(`diff-${name}`).addEventListener('click', () => setDifficulty(name));
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
+voiceBtn.addEventListener('click', () => setVoice(!voiceOn));
+charToggle.addEventListener('click', () => {
+  barks.unlock();
+  const open = charGrid.hidden;
+  charGrid.hidden = !open;
+  charToggle.setAttribute('aria-expanded', String(open));
+  if (open) barks.play('menu-open');
+});
+for (const id of CHARACTER_LIST) {
+  must<HTMLButtonElement>(`char-${id}`).addEventListener('click', () => {
+    barks.unlock();
+    const same = characterId === id;
+    selectCharacter(id, false);
+    barks.play(same ? 'equipped' : characterBark(id));
+  });
+}
 installZoomGuard();
-document.addEventListener('pointerdown', () => engine.unlock(), { capture: true });
+document.addEventListener(
+  'pointerdown',
+  () => {
+    engine.unlock();
+    barks.unlock();
+  },
+  { capture: true },
+);
 playBtn.addEventListener('pointerdown', () => engine.unlock());
 playBtn.addEventListener('click', () => void onPlay());
 pauseBtn.addEventListener('click', () => (game.status === 'playing' ? pauseRun() : resumeRun()));
@@ -272,6 +310,8 @@ function save(): void {
     track: trackId,
     difficulty,
     tick: tickOn,
+    voice: voiceOn,
+    character: characterId,
     bpm,
     offsetMs,
     ytUrl: ytUrl.value,
@@ -334,6 +374,27 @@ function setTick(on: boolean): void {
   tickBtn.setAttribute('aria-pressed', String(on));
   tickBtn.textContent = on ? 'Hit ticks on' : 'Hit ticks off';
   save();
+}
+
+function setVoice(on: boolean): void {
+  voiceOn = on;
+  barks.enabled = on;
+  if (!on) barks.stop();
+  voiceBtn.setAttribute('aria-pressed', String(on));
+  voiceBtn.textContent = on ? 'Menu voice on' : 'Menu voice off';
+  save();
+}
+
+function selectCharacter(id: CharacterId, silent = true): void {
+  characterId = id;
+  app.dataset.character = id;
+  charCurrent.textContent = characterMeta(id).name;
+  for (const item of CHARACTER_LIST) {
+    must<HTMLButtonElement>(`char-${item}`).setAttribute('aria-checked', String(item === id));
+  }
+  renderer.setCharacter(id);
+  save();
+  if (!silent) barks.play(characterBark(id));
 }
 
 function updatePlayLabel(): void {
@@ -405,6 +466,8 @@ async function loadFromInput(): Promise<void> {
 
 async function onPlay(): Promise<void> {
   engine.resume();
+  barks.unlock();
+  barks.play('start');
   if (mode === 'synth') {
     startSynth();
     return;
@@ -729,6 +792,8 @@ function loadPrefs(): void {
     track: TrackId;
     difficulty: Difficulty;
     tick: boolean;
+    voice: boolean;
+    character: CharacterId;
     bpm: number;
     offsetMs: number;
     ytUrl: string;
@@ -744,6 +809,8 @@ function loadPrefs(): void {
   if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') setDifficulty(prefs.difficulty);
   else setDifficulty('normal');
   setTick(prefs.tick !== false);
+  setVoice(prefs.voice !== false);
+  selectCharacter(isCharacterId(prefs.character) ? prefs.character : DEFAULT_CHARACTER, true);
   applyBpm(typeof prefs.bpm === 'number' ? prefs.bpm : 120, false);
   applyOffset(typeof prefs.offsetMs === 'number' ? prefs.offsetMs : 0);
   ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
@@ -789,6 +856,18 @@ const debug = {
   },
   get fireworks() {
     return renderer.fireworkCount();
+  },
+  get character() {
+    return characterId;
+  },
+  setCharacter(id: CharacterId) {
+    if (isCharacterId(id)) selectCharacter(id, true);
+  },
+  get voiceOn() {
+    return voiceOn;
+  },
+  get crowdDensity() {
+    return renderer.crowdDensity;
   },
   get dancerReady() {
     return renderer.readyDancers();

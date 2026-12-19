@@ -35,6 +35,14 @@ import {
   type SheetSample,
 } from './dancer';
 import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from './visual';
+import {
+  DEFAULT_CHARACTER,
+  FRAME_TIERS,
+  PNG_FRAME_COUNT,
+  characterTierFrameSrcs,
+  type CharacterId,
+} from './characters';
+import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
 
 const POOL = 168;
 const SPARK = 0;
@@ -194,6 +202,10 @@ export class Renderer {
   private zonePulse = 0;
   private zoneMiss = 0;
   private dancers: HTMLImageElement[];
+  private character: CharacterId = DEFAULT_CHARACTER;
+  private frameSets = new Map<Exclude<CharacterId, 'neon'>, HTMLImageElement[][]>();
+  private crowd: readonly CrowdFigure[] = buildCrowd();
+  private crowdDensityShown = 0;
   private breakUntil = 0;
   private poseShown: VisualTier = 'neutral';
   private stepShown = 0;
@@ -281,7 +293,55 @@ export class Renderer {
     this.holdImpact = held;
   }
 
+  setCharacter(id: CharacterId): void {
+    this.character = id;
+    if (id !== 'neon') this.ensureFrameSet(id);
+  }
+
+  get characterName(): CharacterId {
+    return this.character;
+  }
+
+  get crowdDensity(): number {
+    return this.crowdDensityShown;
+  }
+
+  private ensureFrameSet(id: Exclude<CharacterId, 'neon'>): HTMLImageElement[][] {
+    let set = this.frameSets.get(id);
+    if (set) return set;
+    const base = import.meta.env.BASE_URL || './';
+    const root = new URL(base, window.location.href);
+    set = FRAME_TIERS.map((tier) =>
+      characterTierFrameSrcs(id, tier).map((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = new URL(src, root).href;
+        return img;
+      }),
+    );
+    this.frameSets.set(id, set);
+    return set;
+  }
+
   readyDancers(): number {
+    if (this.character !== 'neon') {
+      const set = this.ensureFrameSet(this.character);
+      let readyTiers = 0;
+      for (let t = 0; t < set.length; t++) {
+        const frames = set[t];
+        if (!frames || frames.length === 0) continue;
+        let allOk = true;
+        for (let f = 0; f < frames.length; f++) {
+          const img = frames[f];
+          if (!img || !img.complete || img.naturalWidth <= 0) {
+            allOk = false;
+            break;
+          }
+        }
+        if (allOk) readyTiers += 1;
+      }
+      return readyTiers;
+    }
     let ready = 0;
     for (let i = 0; i < this.dancers.length; i++) {
       const image = this.dancers[i];
@@ -499,6 +559,18 @@ export class Renderer {
     ctx.drawImage(this.vignette, 0, 0, w, h);
     ctx.globalAlpha = 1;
 
+    this.crowdDensityShown = drawCrowdLayer(
+      ctx,
+      this.crowd,
+      w,
+      h,
+      beatPos,
+      look,
+      pulse,
+      hitZoneAccent(look.tier),
+      Math.max(this.zonePulse, this.flash),
+    );
+
     const margin = 12;
     const gap = 8;
     const laneW = (w - margin * 2 - gap * 3) / 4;
@@ -630,8 +702,29 @@ export class Renderer {
     this.poseShown = pose;
     this.stepShown = sample.frameA;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
-    const image = this.dancers[sheetIndex(pose)];
-    if (!image || !image.complete || image.naturalWidth < 2) return;
+    const tierIdx = sheetIndex(pose);
+    const isSheet = this.character === 'neon';
+    const sheetImage = isSheet ? this.dancers[tierIdx] : undefined;
+    const frameTier = this.character !== 'neon' ? this.ensureFrameSet(this.character)[tierIdx] : undefined;
+    let imgA: HTMLImageElement | undefined;
+    let imgB: HTMLImageElement | undefined;
+    let frameAlphaA = sample.alphaA;
+    let frameAlphaB = sample.alphaB;
+    if (isSheet) {
+      if (!sheetImage || !sheetImage.complete || sheetImage.naturalWidth < 2) return;
+    } else {
+      if (!frameTier || frameTier.length < PNG_FRAME_COUNT) return;
+      const fPhase = (phase * PNG_FRAME_COUNT) / 12;
+      const idxA = Math.floor(fPhase) % PNG_FRAME_COUNT;
+      const idxB = (idxA + 1) % PNG_FRAME_COUNT;
+      const frac = fPhase - Math.floor(fPhase);
+      frameAlphaB = frac * frac * (3 - 2 * frac);
+      frameAlphaA = 1 - frameAlphaB;
+      this.stepShown = idxA;
+      imgA = frameTier[idxA];
+      imgB = frameTier[idxB];
+      if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
+    }
     const box = writeDancerBox(w, h, this.dancerBox);
     const motion = this.motion;
     const ctx = this.ctx;
@@ -663,13 +756,24 @@ export class Renderer {
     ctx.rotate(motion.lean);
     ctx.scale(scaleX, scaleY);
     ctx.imageSmoothingEnabled = true;
-    if (sample.alphaA > 0.004) {
-      ctx.globalAlpha = presence * sample.alphaA;
-      ctx.drawImage(image, sample.sxA, sample.syA, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
-    }
-    if (sample.alphaB > 0.004) {
-      ctx.globalAlpha = presence * sample.alphaB;
-      ctx.drawImage(image, sample.sxB, sample.syB, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
+    if (isSheet && sheetImage) {
+      if (sample.alphaA > 0.004) {
+        ctx.globalAlpha = presence * sample.alphaA;
+        ctx.drawImage(sheetImage, sample.sxA, sample.syA, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
+      }
+      if (sample.alphaB > 0.004) {
+        ctx.globalAlpha = presence * sample.alphaB;
+        ctx.drawImage(sheetImage, sample.sxB, sample.syB, SHEET_CELL, SHEET_CELL, -box.size / 2, -box.size * foot, box.size, box.size);
+      }
+    } else if (imgA) {
+      if (frameAlphaA > 0.004) {
+        ctx.globalAlpha = presence * frameAlphaA;
+        ctx.drawImage(imgA, -box.size / 2, -box.size * foot, box.size, box.size);
+      }
+      if (frameAlphaB > 0.004 && imgB && imgB.complete && imgB.naturalWidth >= 2) {
+        ctx.globalAlpha = presence * frameAlphaB;
+        ctx.drawImage(imgB, -box.size / 2, -box.size * foot, box.size, box.size);
+      }
     }
     ctx.restore();
     this.drawCheer(footX, footY - box.size * foot + box.size * 0.23, box.size, cheerElapsed);
