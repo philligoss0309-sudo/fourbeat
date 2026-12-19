@@ -20,6 +20,7 @@ import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
+import { IDOL_PROFILES } from './profiles';
 
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -183,6 +184,14 @@ for (const name of ['chill', 'normal', 'hard'] as const) {
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
 voiceBtn.addEventListener('click', () => setVoice(!voiceOn));
+must<HTMLButtonElement>('profile-toggle').addEventListener('click', () => {
+  const panel = must<HTMLElement>('idol-profile');
+  const open = panel.hidden;
+  panel.hidden = !open;
+  const btn = must<HTMLButtonElement>('profile-toggle');
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? 'Profile \u25b4' : 'Profile \u25be';
+});
 charToggle.addEventListener('click', () => {
   barks.unlock();
   const open = charGrid.hidden;
@@ -390,15 +399,41 @@ function selectCharacter(id: CharacterId, silent = true): void {
   app.dataset.character = id;
   charCurrent.textContent = characterMeta(id).name;
   for (const item of CHARACTER_LIST) {
-    must<HTMLButtonElement>(`char-${item}`).setAttribute('aria-checked', String(item === id));
+    const card = must<HTMLButtonElement>(`char-${item}`);
+    card.setAttribute('aria-checked', String(item === id));
+    const badge = card.querySelector('.char-badge');
+    if (badge) badge.textContent = item === id ? 'EQUIPPED' : 'READY';
   }
+  paintIdolSpotlight(id);
   renderer.setCharacter(id);
   save();
   if (!silent) barks.play(characterBark(id));
 }
 
+function paintIdolSpotlight(id: CharacterId): void {
+  const profile = IDOL_PROFILES[id];
+  const meta = characterMeta(id);
+  const spot = must<HTMLElement>('idol-spotlight');
+  spot.style.setProperty('--char-primary', meta.primary);
+  spot.style.setProperty('--char-secondary', meta.secondary);
+  spot.style.setProperty('--char-accent', meta.accent);
+  const img = must<HTMLImageElement>('idol-portrait');
+  img.src = profile.portrait;
+  img.alt = meta.name + ' bust portrait';
+  must<HTMLElement>('idol-name').textContent = meta.name;
+  must<HTMLElement>('idol-role').textContent = profile.role;
+  must<HTMLElement>('idol-quote').textContent = '\u201c' + profile.quote + '\u201d';
+  must<HTMLElement>('idol-food').textContent = profile.food;
+  must<HTMLElement>('idol-blood').textContent = profile.blood;
+  must<HTMLElement>('idol-likes').textContent = profile.likes;
+  must<HTMLElement>('idol-dislikes').textContent = profile.dislikes;
+  must<HTMLElement>('idol-crew').textContent = profile.crew;
+  must<HTMLElement>('idol-summary').textContent = profile.summary;
+}
+
 function updatePlayLabel(): void {
-  playBtn.textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : 'Play with YouTube';
+  const label = document.getElementById('play-label');
+  (label ?? playBtn).textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : 'Play with YouTube';
 }
 
 function highlightPresets(value: number): void {

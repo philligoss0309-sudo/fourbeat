@@ -43,6 +43,8 @@
         <div class="orb orb-c"></div>
       </div>
 
+      <div class="cab-bg menu-only" aria-hidden="true"><i class="cab-glow"></i><i class="cab-grid"></i><i class="cab-scan"></i></div>
+
       <div class="shell">
         <header class="topbar">
           <div class="brand">
@@ -74,33 +76,42 @@
         <div id="groove" class="groove play-only" aria-hidden="true"><i id="groove-fill"></i></div>
 
         <div class="menu-scroll" id="menu-scroll">
+          <p class="cab-label menu-only"><i></i>Select Source<span>01</span></p>
           <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
             <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
             <button id="mode-yt" type="button" role="tab" aria-pressed="false">YouTube</button>
           </div>
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Synth tracks">
-            <button class="track" id="track-atrial" type="button" data-track="atrial" aria-pressed="true">
+            <button class="track has-jacket" id="track-atrial" type="button" data-track="atrial" data-jacket="neon" aria-pressed="true">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png" alt="" /><small>Neon</small></span>
               <span class="track-bpm">112</span>
               <span>
                 <strong>Atrial Pulse</strong>
                 <em>Heartbeat groove</em>
               </span>
             </button>
-            <button class="track" id="track-night" type="button" data-track="night" aria-pressed="false">
+            <button class="track has-jacket" id="track-night" type="button" data-track="night" data-jacket="ginger" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">128</span>
               <span>
                 <strong>Night Shift</strong>
                 <em>After-hours house</em>
               </span>
             </button>
-            <button class="track" id="track-overdrive" type="button" data-track="overdrive" aria-pressed="false">
+            <button class="track has-jacket" id="track-overdrive" type="button" data-track="overdrive" data-jacket="cherry" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png" alt="" /><small>Cherry</small></span>
               <span class="track-bpm">152</span>
               <span>
                 <strong>Overdrive</strong>
                 <em>Breakbeat rush</em>
               </span>
             </button>
+          </div>
+
+          <div id="jacket-sage" class="jacket-feature synth-only menu-only" aria-label="Sage signature cover">
+            <img src="./jackets/jacket-sage.png" alt="Sage track jacket" />
+            <span><b>Sage</b><em>Signature cover &middot; crew jacket art</em></span>
           </div>
 
           <div id="yt-panel" class="yt-only menu-only">
@@ -161,7 +172,7 @@
 
           <section id="char-section" class="char-section menu-only" aria-label="Character select">
             <button id="char-toggle" class="char-head" type="button" aria-expanded="true" aria-controls="char-grid">
-              <span class="char-head-label">Dancer</span>
+              <span class="char-head-label">Select Dancer</span>
               <strong id="char-current">Neon</strong>
               <span class="char-head-pill">Roster</span>
             </button>
@@ -175,8 +186,8 @@
                 aria-checked="true"
                 style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a"
               >
-                <span class="char-badge">LEAD</span>
-                <span class="char-thumb char-thumb-neon" aria-hidden="true"><img src="./dancers/dancer-neutral-sheet.webp" alt="" loading="lazy" /></span>
+                <span class="char-badge">EQUIPPED</span>
+                <span class="char-thumb char-thumb-neon" aria-hidden="true"><img src="./dancers/dancer-neutral-sheet.webp" alt="" /></span>
                 <strong class="char-name">Neon</strong>
                 <span class="char-acc">Purple twin tails</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -190,8 +201,8 @@
                 aria-checked="false"
                 style="--char-primary:#ff8a2b;--char-secondary:#e3c98d;--char-accent:#2a7bff"
               >
-                <span class="char-badge">UNLOCK</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png" alt="" loading="lazy" /></span>
+                <span class="char-badge">READY</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png" alt="" /></span>
                 <strong class="char-name">Ginger</strong>
                 <span class="char-acc">Blue visor goggles</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -205,8 +216,8 @@
                 aria-checked="false"
                 style="--char-primary:#e63252;--char-secondary:#f7e8d8;--char-accent:#6b1830"
               >
-                <span class="char-badge">UNLOCK</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cherry-neutral-1.png" alt="" loading="lazy" /></span>
+                <span class="char-badge">READY</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cherry-neutral-1.png" alt="" /></span>
                 <strong class="char-name">Cherry</strong>
                 <span class="char-acc">Twin-cherry bow</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -220,13 +231,29 @@
                 aria-checked="false"
                 style="--char-primary:#6ee7b7;--char-secondary:#9ca3af;--char-accent:#ff5fa8"
               >
-                <span class="char-badge">UNLOCK</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/sage-neutral-1.png" alt="" loading="lazy" /></span>
+                <span class="char-badge">READY</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/sage-neutral-1.png" alt="" /></span>
                 <strong class="char-name">Sage</strong>
                 <span class="char-acc">Mint cat ears &amp; tail</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
               </button>
             </div>
+            <div id="idol-spotlight" class="idol-spotlight" style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a">
+              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png" alt="Neon bust portrait" /></div>
+              <div class="idol-copy">
+                <p class="idol-role"><span id="idol-name">Neon</span> &middot; <span id="idol-role">Lead Dancer</span></p>
+                <p id="idol-quote" class="idol-quote">&ldquo;Opening night starts now. Let&rsquo;s hit a full combo!&rdquo;</p>
+                <button id="profile-toggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="idol-profile">Profile &#9662;</button>
+              </div>
+            </div>
+            <dl id="idol-profile" class="idol-profile" hidden>
+              <div><dt>Favorite Food</dt><dd id="idol-food"></dd></div>
+              <div><dt>Blood Type</dt><dd id="idol-blood"></dd></div>
+              <div><dt>Likes</dt><dd id="idol-likes"></dd></div>
+              <div><dt>Dislikes</dt><dd id="idol-dislikes"></dd></div>
+              <div class="wide"><dt>Crew Dynamic</dt><dd id="idol-crew"></dd></div>
+              <div class="wide"><dt>Idol Profile</dt><dd id="idol-summary"></dd></div>
+            </dl>
           </section>
 
           <div class="difficulty menu-only" role="radiogroup" aria-label="Difficulty">
@@ -246,7 +273,7 @@
         </div>
 
         <div class="menu-actions menu-only">
-          <button id="play-btn" type="button">Play Atrial Pulse</button>
+          <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Atrial Pulse</span></button>
         </div>
 
         <div class="play-col" id="play-col">

@@ -1,0 +1,82 @@
+import type { CharacterId } from './characters';
+
+export interface IdolProfile {
+  id: CharacterId;
+  role: string;
+  portrait: string;
+  jacket: string;
+  quote: string;
+  food: string;
+  blood: string;
+  likes: string;
+  dislikes: string;
+  crew: string;
+  summary: string;
+}
+
+/** Idol profile cards from /workspace/fourbeat/CHARACTER_PROFILES.md (Narrative & Progression). */
+export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
+  neon: {
+    id: 'neon',
+    role: 'Lead Dancer',
+    portrait: './portraits/neon-bust.png',
+    jacket: './jackets/jacket-neon.png',
+    quote: 'Opening night starts now. Let’s hit a full combo!',
+    food: 'Strawberry parfaits & fizzy berry soda',
+    blood: 'O',
+    likes: 'Night-time arcade runs, hyping up the crowd, matching glow sticks, nailing a clean full combo',
+    dislikes: 'Dead batteries, gloomy rooms, skipping warm-ups',
+    crew: 'Adores the whole squad as the unofficial team captain, and loves trading high-fives with Ginger before every set.',
+    summary:
+      'Neon is Fourbeat\u2019s bright, unstoppable frontwoman who treats every track like opening night at a sold-out arena. Rocking futuristic glow accents and balanced all-around choreography, she turns nervous warm-ups into pure main-stage electric energy the second the beat drops. Whether you\u2019re chasing your first combo or riding a Peak fever streak, she\u2019s always smiling right back at you and cheering you on.',
+  },
+  ginger: {
+    id: 'ginger',
+    role: 'Sporty Groove',
+    portrait: './portraits/ginger-bust.png',
+    jacket: './jackets/jacket-ginger.png',
+    quote: 'Boot-scootin\u2019 warm-ups first, sugar. Then we bring the bass!',
+    food: 'Honey-butter biscuits & peach cobbler',
+    blood: 'B',
+    likes: 'Bass-heavy grooves, boot-scootin\u2019 warm-ups, showing off her hip-shake, sunny road trips',
+    dislikes: 'Sitting still, tight dress codes, people who don\u2019t dance at parties',
+    crew: 'Best hype-buddies with Neon, and loves teasing Cherry whenever she gets too dramatic before going onstage.',
+    summary:
+      'Ginger brings warm Texas charm and boundless sporty energy to the Fourbeat stage, goggles pushed up and ponytail bouncing to every bassline. Dressed in her signature orange top, khaki mini-shorts over black spats, and stomping boots, she steals the spotlight with cheeky over-the-shoulder glances and playful hip-shake moves. She\u2019s equal parts down-home sweetheart and fearless show-off who turns every high-tempo track into a backyard block party.',
+  },
+  cherry: {
+    id: 'cherry',
+    role: 'Idol Showstopper',
+    portrait: './portraits/cherry-bust.png',
+    jacket: './jackets/jacket-cherry.png',
+    quote: 'Cameras ready? Good. This one\u2019s my encore!',
+    food: 'Chocolate-dipped cherries & iced vanilla lattes',
+    blood: 'A',
+    likes: 'Camera flashes, dramatic entrances, sparkly lip gloss, knowing everyone is looking at her',
+    dislikes: 'Bad lighting, wrinkled ribbons, missing a beat in front of the crowd',
+    crew: 'Secretly looks up to Neon\u2019s effortless confidence, banter-sparring with Ginger, and always tries to get Sage to wear matching heels (Sage never does).',
+    summary:
+      'Cherry is Fourbeat\u2019s resident spotlight queen, serving bubbly Valley Girl drama and classic heart-fluttering idol charm from the very first measure. Styled in her rich red corset top, pleated mini-skirt, and garter thigh-highs, she shifts from a bashful pout on a rough streak to a full winking, kiss-blowing showstopper at Peak. She lives for the cameras and the cheers, making every single combo feel like her own personal encore.',
+  },
+  sage: {
+    id: 'sage',
+    role: 'Capoeira Cat-Girl',
+    portrait: './portraits/sage-bust.png',
+    jacket: './jackets/jacket-sage.png',
+    quote: 'Mmm, this groove is so fun. Let\u2019s just vibe.',
+    food: 'Matcha mochi & spicy tuna hand rolls',
+    blood: 'AB',
+    likes: 'Barefoot dance floors, sunlit naps, wild mid-air spins, vibing to a smooth groove',
+    dislikes: 'Wearing shoes, strict rules, anyone killing the mood',
+    crew: 'Adores Cherry\u2019s over-the-top hype because it makes her laugh, and loves turning Ginger\u2019s warm-ups into impromptu handstand contests.',
+    summary:
+      'Sage is Fourbeat\u2019s effortlessly cool cat-girl breakdancer who treats gravity like a polite suggestion and every song like a fun hangout. Barefoot in pink ankle wraps, baggy gray cargos, and her sleek painted-on top, she flows straight from a relaxed capoeira sway into sweeping kicks and one-hand mid-air splits. Her chill, sun-warmed energy keeps the whole crew grounded right up until she flips upside down and steals the entire room.',
+  },
+};
+
+/** Built-in trial track -> character whose v2 jacket fronts that song card. */
+export const TRACK_JACKET_OWNER = {
+  atrial: 'neon',
+  night: 'ginger',
+  overdrive: 'cherry',
+} as const;

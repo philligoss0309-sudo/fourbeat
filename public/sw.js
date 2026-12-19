@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v12';
+const CACHE = 'fourbeat-shell-v13';
 const SHELL = [
   './',
   './index.html',
@@ -6,6 +6,14 @@ const SHELL = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
+  './portraits/neon-bust.png',
+  './jackets/jacket-neon.png',
+  './portraits/ginger-bust.png',
+  './jackets/jacket-ginger.png',
+  './portraits/cherry-bust.png',
+  './jackets/jacket-cherry.png',
+  './portraits/sage-bust.png',
+  './jackets/jacket-sage.png',
   './dancers/dancer-dismal-sheet.webp',
   './dancers/dancer-neutral-sheet.webp',
   './dancers/dancer-high-sheet.webp',

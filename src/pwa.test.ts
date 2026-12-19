@@ -61,7 +61,7 @@ describe('installable app shell', () => {
     expect(worker).toContain('skipWaiting');
     expect(worker).toContain('clients.claim');
     expect(worker).toContain('url.origin !== self.location.origin');
-    expect(worker).toContain('fourbeat-shell-v12');
+    expect(worker).toContain('fourbeat-shell-v13');
     expect(worker).toContain('./dancers/ginger-neutral-1.png');
     expect(worker).toContain('./dancers/cherry-neutral-1.png');
     expect(worker).toContain('./audio/barks/menu-open.mp3');
