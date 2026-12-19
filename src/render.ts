@@ -1,5 +1,5 @@
 import type { Difficulty, JudgementName, Note } from './types';
-import { APPROACH, LANE_COLORS } from './types';
+import { APPROACH, LANE_COLORS, holdLength } from './types';
 import {
   BREAK_HOLD_MS,
   DANCER_GROUNDED_BASELINE,
@@ -327,6 +327,24 @@ export class Renderer {
     return count;
   }
 
+  holdPulse(lane: number): void {
+    const safeLane = Math.max(0, Math.min(3, Math.floor(lane)));
+    this.laneGlow[safeLane] = 1;
+    this.bounce[safeLane] = 1;
+    const ring = this.take();
+    if (!ring) return;
+    ring.life = 0.22;
+    ring.max = 0.22;
+    ring.x = this.centers[safeLane] || this.w / 2;
+    ring.y = this.hitY || this.h * 0.78;
+    ring.vx = 0;
+    ring.vy = 0;
+    ring.size = 14;
+    ring.color = safeLane;
+    ring.kind = RING;
+    ring.gravity = 0;
+  }
+
   impact(lane: number, judgement: JudgementName, groove: number): void {
     const safeLane = lane >= 0 && lane < 4 ? lane : 0;
     this.bounce[safeLane] = 1;
@@ -533,25 +551,35 @@ export class Renderer {
     ctx.globalAlpha = 1;
     this.drawKind(FIREWORK);
 
-    const first = lowerBound(frame.notes, frame.chartTime - 0.4);
+    const first = lowerBound(frame.notes, frame.chartTime - 3.6);
+    for (let i = first; i < frame.notes.length; i++) {
+      const note = frame.notes[i];
+      if (!note || note.time > frame.chartTime + approach + 0.08) break;
+      if (note.skipped || holdLength(note) <= 0) continue;
+      this.drawHold(note, margin, laneW, gap, hitY, pxPerSec, frame.chartTime, h);
+    }
     for (let i = first; i < frame.notes.length; i++) {
       const note = frame.notes[i];
       if (!note || note.time > frame.chartTime + approach + 0.08) break;
       if (note.skipped) continue;
-      if (note.judged && note.judgement !== 'miss') continue;
+      const hold = holdLength(note) > 0;
+      if (note.judged && note.judgement !== 'miss' && !note.holding) continue;
+      if (hold && note.holdBroken) continue;
       const age = note.judged && note.judgedAt ? (frame.now - note.judgedAt) / 1000 : 0;
-      if (note.judged && age > 0.18) continue;
+      if (note.judged && !note.holding && age > 0.18) continue;
       const x = margin + note.lane * (laneW + gap);
-      const y = hitY - (note.time - frame.chartTime) * pxPerSec - noteH / 2;
+      const headTime = note.holding ? frame.chartTime : note.time;
+      const y = hitY - (headTime - frame.chartTime) * pxPerSec - noteH / 2;
       if (y > h + 20 || y < -noteH - 30) continue;
       const sprite = this.sprites[note.lane];
-      ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
+      ctx.globalAlpha = note.holding ? 1 : note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
       if (sprite) ctx.drawImage(sprite, x - laneW * 0.08, y - noteH * 0.18, laneW * 1.16, noteH * 1.36);
       ctx.lineWidth = Math.max(2.4, noteH * 0.09);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = note.judged ? '#ffd0da' : '#ffffff';
+      ctx.strokeStyle = note.judged && !note.holding ? '#ffd0da' : '#ffffff';
       drawChevron(ctx, note.lane, x, y, laneW, noteH);
+      if (note.holding) this.streamHold(note.lane, frame.now);
     }
     ctx.globalAlpha = 1;
 
@@ -621,6 +649,66 @@ export class Renderer {
     this.drawKind(RING);
     ctx.globalAlpha = 1;
     ctx.restore();
+  }
+
+  private drawHold(
+    note: Note,
+    margin: number,
+    laneW: number,
+    gap: number,
+    hitY: number,
+    pxPerSec: number,
+    chartTime: number,
+    stageH: number,
+  ): void {
+    const duration = holdLength(note);
+    if (note.holdDone) return;
+    if (note.judged && note.judgement === 'miss' && !note.holdBroken) return;
+    const tailTime = note.time + duration;
+    let headY = hitY - (note.time - chartTime) * pxPerSec;
+    const tailY = hitY - (tailTime - chartTime) * pxPerSec;
+    if (note.holding) headY = hitY;
+    const top = Math.min(headY, tailY);
+    const bot = Math.max(headY, tailY);
+    if (bot < -24 || top > stageH + 24) return;
+    const x = margin + note.lane * (laneW + gap);
+    const width = Math.max(10, laneW * 0.34);
+    const left = x + (laneW - width) / 2;
+    const broken = Boolean(note.holdBroken);
+    const ctx = this.ctx;
+    const color = LANE_COLORS[note.lane] ?? '#ffffff';
+    ctx.save();
+    ctx.globalAlpha = broken ? 0.28 : note.holding ? 0.95 : 0.72;
+    ctx.fillStyle = broken ? '#6f687c' : color;
+    if (note.holding) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+    }
+    roundRect(ctx, left, top, width, Math.max(width, bot - top), width / 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.fillStyle = broken ? '#8d8698' : '#ffffff';
+    ctx.globalAlpha = broken ? 0.35 : 0.9;
+    ctx.arc(x + laneW / 2, tailY, width * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private streamHold(lane: number, now: number): void {
+    const spark = this.take();
+    if (!spark) return;
+    const phase = (now / 40 + lane * 17) % 1;
+    spark.life = 0.28;
+    spark.max = 0.28;
+    spark.x = (this.centers[lane] || this.w / 2) + (phase - 0.5) * 10;
+    spark.y = this.hitY || this.h * 0.78;
+    spark.vx = (phase - 0.5) * 36;
+    spark.vy = -150 - phase * 80;
+    spark.size = 1.6 + phase * 1.4;
+    spark.color = lane;
+    spark.kind = SPARK;
+    spark.gravity = 40;
   }
 
   private drawDancer(w: number, h: number, beatPos: number, tier: VisualTier, now: number): void {

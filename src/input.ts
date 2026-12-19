@@ -12,6 +12,7 @@ const KEY_LANES: Record<string, number> = {
 export class Input {
   pressed = [false, false, false, false];
   onDown: (lane: number) => void = () => {};
+  onUp: (lane: number) => void = () => {};
   private keys = [false, false, false, false];
   private pointers = new Map<number, number>();
   private touchCounts = [0, 0, 0, 0];
@@ -55,7 +56,9 @@ export class Input {
     if (lane === undefined) return;
     event.preventDefault();
     this.keys[lane] = false;
+    const wasDown = this.pressed[lane];
     this.sync();
+    if (wasDown && !this.pressed[lane]) this.onUp(lane);
   };
 
   private onPointerDown = (event: PointerEvent, lane: number): void => {
@@ -81,13 +84,17 @@ export class Input {
     if (lane === undefined) return;
     this.pointers.delete(event.pointerId);
     this.touchCounts[lane] = Math.max(0, this.touchCounts[lane] - 1);
+    const wasDown = this.pressed[lane];
     this.sync();
+    if (wasDown && !this.pressed[lane]) this.onUp(lane);
   };
 
   private releaseAll = (): void => {
+    const was = this.pressed.slice();
     this.keys = [false, false, false, false];
     this.touchCounts = [0, 0, 0, 0];
     this.pointers.clear();
     this.sync();
+    for (let lane = 0; lane < 4; lane++) if (was[lane]) this.onUp(lane);
   };
 }

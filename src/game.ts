@@ -1,5 +1,5 @@
 import type { Difficulty, JudgementName, Mode, Note, ScoreState, Windows } from './types';
-import { WINDOWS, emptyScore } from './types';
+import { HOLD_GRACE, WINDOWS, emptyScore, holdLength } from './types';
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
   const base = WINDOWS[difficulty];
@@ -30,6 +30,14 @@ export interface JudgeEvent {
   groove: number;
   /** Empty-lane mash. It stings, and it is not an accuracy miss. */
   empty: boolean;
+}
+
+export interface HoldEvent {
+  kind: 'complete' | 'break';
+  at: number;
+  lane: number;
+  combo: number;
+  broken: number;
 }
 
 const GROOVE_DELTA: Record<JudgementName, number> = {
@@ -65,8 +73,10 @@ export class Run {
   difficulty: Difficulty = 'normal';
   mode: Mode = 'synth';
   lastJudge: JudgeEvent | null = null;
+  lastHold: HoldEvent | null = null;
   onFinish: (() => void) | null = null;
   private cursor = 0;
+  private held = [false, false, false, false];
 
   load(notes: Note[], opts: { bpm: number; duration: number; difficulty: Difficulty; mode: Mode }): void {
     this.notes = notes;
@@ -77,25 +87,36 @@ export class Run {
     this.difficulty = opts.difficulty;
     this.mode = opts.mode;
     this.lastJudge = null;
+    this.lastHold = null;
+    this.held = [false, false, false, false];
     this.status = 'playing';
+  }
+
+  holdingLane(lane: number): boolean {
+    return this.notes.some((note) => note.holding && note.lane === lane);
   }
 
   windows(): Windows {
     return windowsFor(this.mode, this.difficulty);
   }
 
-  update(chartTime: number): void {
+  update(chartTime: number, pressed?: boolean[]): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
+    if (pressed) {
+      for (let lane = 0; lane < 4; lane++) this.held[lane] = Boolean(pressed[lane]);
+    }
     const windows = this.windows();
     while (this.cursor < this.notes.length) {
       const note = this.notes[this.cursor];
-      if (note.time >= chartTime - windows.good) break;
+      if (!note || note.time >= chartTime - windows.good) break;
       if (!note.judged && !note.skipped) this.apply(note, 'miss');
       this.cursor += 1;
     }
+    this.advanceHolds(chartTime);
     if (!this.notes.length) return;
-    const last = this.notes[this.notes.length - 1]?.time ?? 0;
-    if (chartTime > Math.max(last, this.duration) + 0.75) this.finish(chartTime);
+    let last = this.duration;
+    for (const note of this.notes) last = Math.max(last, note.time + holdLength(note));
+    if (chartTime > last + 0.75) this.finish(chartTime);
   }
 
   tryHit(lane: number, chartTime: number): JudgementName | null {
@@ -117,7 +138,25 @@ export class Run {
     const name = classify(bestDelta, windows);
     if (!name) return null;
     this.apply(best, name);
+    if (holdLength(best) > 0) {
+      best.holding = true;
+      best.holdBroken = false;
+      best.holdDone = false;
+      best.holdTick = 0;
+      this.held[best.lane] = true;
+    }
     return name;
+  }
+
+  /** Finger or key lifted. A release inside the grace window still finishes the hold. */
+  release(lane: number, chartTime: number): void {
+    if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
+    this.held[lane] = false;
+    const note = this.notes.find((item) => item.holding && item.lane === lane);
+    if (!note) return;
+    const tail = note.time + holdLength(note);
+    if (chartTime >= tail - HOLD_GRACE) this.completeHold(note);
+    else this.breakHold(note);
   }
 
   /**
@@ -161,10 +200,16 @@ export class Run {
   seek(chartTime: number): void {
     this.score = emptyScore();
     this.lastJudge = null;
+    this.lastHold = null;
+    this.held = [false, false, false, false];
     const cutoff = chartTime - this.windows().good;
     for (const note of this.notes) {
       note.judgement = undefined;
       note.judgedAt = undefined;
+      note.holding = false;
+      note.holdBroken = false;
+      note.holdDone = false;
+      note.holdTick = 0;
       if (note.time < cutoff) {
         note.judged = true;
         note.skipped = true;
@@ -182,6 +227,10 @@ export class Run {
     this.status = 'results';
     const windows = this.windows();
     for (const note of this.notes) {
+      if (note.holding) {
+        if (this.held[note.lane] || chartTime >= note.time + holdLength(note) - HOLD_GRACE) this.completeHold(note);
+        else this.breakHold(note);
+      }
       if (note.judged || note.skipped) continue;
       if (note.time <= chartTime + windows.good) this.apply(note, 'miss');
       else {
@@ -190,6 +239,68 @@ export class Run {
       }
     }
     this.onFinish?.();
+  }
+
+  private advanceHolds(chartTime: number): void {
+    for (const note of this.notes) {
+      if (!note.holding) continue;
+      const tail = note.time + holdLength(note);
+      const held = this.held[note.lane] === true;
+      if (!held && chartTime < tail - HOLD_GRACE) {
+        this.breakHold(note);
+        continue;
+      }
+      if (chartTime >= tail || (!held && chartTime >= tail - HOLD_GRACE)) {
+        this.completeHold(note);
+        continue;
+      }
+      this.tickHold(note, chartTime);
+    }
+  }
+
+  private tickHold(note: Note, chartTime: number): void {
+    const step = 30 / Math.max(1, this.bpm);
+    const tail = note.time + holdLength(note);
+    let tick = note.holdTick ?? 0;
+    while (note.time + (tick + 1) * step <= chartTime + 1e-4 && note.time + (tick + 1) * step < tail - 1e-4) {
+      tick += 1;
+      this.score.score += Math.round(40 * scoreMultiplier(this.score.combo, this.score.groove));
+      this.score.groove = Math.min(100, this.score.groove + 0.8);
+    }
+    note.holdTick = tick;
+  }
+
+  private completeHold(note: Note): void {
+    if (!note.holding) return;
+    note.holding = false;
+    note.holdDone = true;
+    note.holdBroken = false;
+    this.score.score += Math.round(280 * scoreMultiplier(this.score.combo, this.score.groove));
+    this.score.groove = Math.min(100, this.score.groove + 3);
+    this.lastHold = {
+      kind: 'complete',
+      at: typeof performance !== 'undefined' ? performance.now() : 0,
+      lane: note.lane,
+      combo: this.score.combo,
+      broken: 0,
+    };
+  }
+
+  private breakHold(note: Note): void {
+    if (!note.holding) return;
+    const previous = this.score.combo;
+    note.holding = false;
+    note.holdBroken = true;
+    note.holdDone = false;
+    this.score.combo = 0;
+    this.score.groove = Math.max(0, this.score.groove - 8);
+    this.lastHold = {
+      kind: 'break',
+      at: typeof performance !== 'undefined' ? performance.now() : 0,
+      lane: note.lane,
+      combo: 0,
+      broken: previous >= 8 ? previous : 0,
+    };
   }
 
   private apply(note: Note, name: JudgementName): void {

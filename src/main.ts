@@ -98,6 +98,7 @@ let arm: Arm = null;
 let waitingForId = false;
 let roundStartedAt = 0;
 let shownAt = -1;
+let holdShownAt = -1;
 let toastTimer = 0;
 let looping = false;
 let raf = 0;
@@ -154,8 +155,14 @@ yt.onVideo = (id, title) => {
 input.attach(pads);
 input.onDown = (lane) => {
   if (game.status !== 'playing') return;
+  if (game.holdingLane(lane)) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
+};
+input.onUp = (lane) => {
+  if (game.status !== 'playing') return;
+  game.release(lane, currentChartTime());
+  syncHold();
 };
 
 modeSynth.addEventListener('click', () => setMode('synth'));
@@ -594,6 +601,24 @@ function syncFeedback(): void {
   else engine.accent(event.name, event.lane, false);
 }
 
+function syncHold(): void {
+  const event = game.lastHold;
+  if (!event || event.at === holdShownAt) return;
+  holdShownAt = event.at;
+  if (event.kind === 'complete') {
+    renderer.holdPulse(event.lane);
+    return;
+  }
+  renderer.impact(event.lane, 'miss', game.score.groove);
+  if (event.broken > 0) {
+    floatCombo.textContent = String(event.broken);
+    floatCombo.className = 'break';
+    comboEl.classList.remove('shatter');
+    void comboEl.offsetWidth;
+    comboEl.classList.add('shatter');
+  }
+}
+
 function paintJudge(event: JudgeEvent): void {
   const callout = event.broken > 0 ? 'break' : event.empty ? 'offbeat' : event.name;
   judgeEl.textContent = callout;
@@ -688,10 +713,11 @@ function frame(now: number): void {
   const chartTime = currentChartTime();
   if (game.status === 'playing') {
     maybeUpgradeDuration();
-    game.update(chartTime);
+    game.update(chartTime, input.pressed);
     if (mode === 'youtube' && yt.consumeEnded() && game.status === 'playing') game.finish(chartTime);
   }
   syncFeedback();
+  syncHold();
   renderer.render({
     chartTime,
     bpm: game.status === 'idle' ? bpm : game.bpm,
@@ -828,7 +854,7 @@ const debug = {
     const note = game.notes.find(
       (item) => !item.judged && !item.skipped && item.time >= time - 0.05 && (lane === undefined || item.lane === lane),
     );
-    return note ? { time: note.time, lane: note.lane } : null;
+    return note ? { time: note.time, lane: note.lane, duration: note.duration || 0 } : null;
   },
 };
 

@@ -61,7 +61,7 @@ describe('installable app shell', () => {
     expect(worker).toContain('skipWaiting');
     expect(worker).toContain('clients.claim');
     expect(worker).toContain('url.origin !== self.location.origin');
-    expect(worker).toContain('fourbeat-shell-v8');
+    expect(worker).toContain('fourbeat-shell-v9');
     expect(worker).toContain('./dancers/dancer-dismal-sheet.webp');
     expect(worker).toContain('./dancers/dancer-neutral-sheet.webp');
     expect(worker).toContain('./dancers/dancer-high-sheet.webp');

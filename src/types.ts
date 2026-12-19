@@ -11,6 +11,19 @@ export interface Note {
   skipped: boolean;
   judgement?: JudgementName;
   judgedAt?: number;
+  /** Seconds. Missing or 0 is a tap note. */
+  duration?: number;
+  holding?: boolean;
+  holdBroken?: boolean;
+  holdDone?: boolean;
+  holdTick?: number;
+}
+
+/** Lift a thumb this close to the tail and the hold still completes. */
+export const HOLD_GRACE = 0.13;
+
+export function holdLength(note: Pick<Note, 'duration'>): number {
+  return note.duration && note.duration > 0 ? note.duration : 0;
 }
 
 export interface Windows {
