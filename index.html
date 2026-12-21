@@ -61,6 +61,10 @@
             <div class="hud-badges">
               <span id="clear-badge" class="clear-badge" data-clear="ap" aria-label="Live clear status">AP</span>
               <span id="assist-badge" class="assist-badge" hidden aria-label="No-Fail Assist active">ASSIST</span>
+              <span id="practice-badge" class="practice-badge" hidden aria-label="Practice Mode active">PRACTICE</span>
+              <span id="auto-badge" class="auto-badge" hidden aria-label="Auto-Play Showcase active">AUTO</span>
+              <span id="gamepad-badge" class="gamepad-badge" hidden aria-label="Gamepad connected">PAD</span>
+              <span id="ghost-hud" class="ghost-hud" hidden aria-label="Ghost pace delta">👻 +0</span>
             </div>
           </div>
           <div class="share-actions">
@@ -79,6 +83,11 @@
         <div id="groove" class="groove play-only" aria-hidden="true"><i id="groove-fill"></i></div>
 
         <div class="menu-scroll" id="menu-scroll">
+          <div class="streak-bar menu-only" id="streak-bar">
+            <span id="streak-pill" class="streak-pill" aria-label="Daily play streak">🔥 0d Streak</span>
+            <span id="equipped-title-pill" class="title-pill" aria-label="Equipped profile title">Arcade Rookie</span>
+            <button id="cosmetics-btn" class="cosmetics-btn" type="button">★ Unlocks <i id="cosmetics-new-dot" class="new-dot" hidden aria-hidden="true"></i></button>
+          </div>
           <p class="cab-label menu-only"><i></i>Select Source<span>01</span></p>
           <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
             <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
@@ -195,6 +204,9 @@
               <label class="slider-label" for="offset">Sync <span id="offset-readout">0 ms · centered</span></label>
               <input id="offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Audio offset in milliseconds" />
               <p class="field-note">Notes feel early? Slide left (&minus;ms). Notes feel late? Slide right (+ms). Per-video BPM &amp; offset save automatically.</p>
+              <div class="yt-share-row">
+                <button id="yt-copy-chart" type="button" class="ghost yt-copy-chart-btn">🔗 Copy Chart Link</button>
+              </div>
             </div>
           </div>
 
@@ -307,6 +319,14 @@
 
         <div class="play-col" id="play-col">
           <div id="sync-drawer" class="sync-drawer"></div>
+          <div id="practice-bar" class="practice-bar play-only" hidden aria-label="Practice Mode controls">
+            <span id="practice-bar-rate" class="practice-bar-rate">1.0×</span>
+            <button id="prac-set-a" type="button">Set A</button>
+            <button id="prac-set-b" type="button">Set B</button>
+            <button id="prac-jump-a" type="button" disabled>↺ A</button>
+            <button id="prac-clear" type="button" disabled>Clear</button>
+            <span id="practice-bar-loop" class="practice-bar-loop">A–B Off</span>
+          </div>
           <div class="stage" id="stage">
             <canvas id="game" width="480" height="640" aria-label="Note highway"></canvas>
             <div class="stage-ui" aria-hidden="true">
@@ -326,6 +346,27 @@
                 <div class="pause-progress">
                   <div class="pause-bar"><i id="pause-progress-fill"></i></div>
                   <div class="pause-times"><span id="pause-elapsed">00:00</span><span id="pause-total">01:00</span></div>
+                </div>
+                <div class="pause-practice" aria-label="Practice Mode">
+                  <div class="pause-practice-head">
+                    <span>Practice Rate &amp; A–B Loop</span>
+                    <span id="pause-loop-status" class="pause-loop-status">1.0× · No Loop</span>
+                  </div>
+                  <div class="pause-rate-row" role="radiogroup" aria-label="Practice Speed">
+                    <button type="button" role="radio" data-practice-rate="0.5" aria-checked="false">0.5×</button>
+                    <button type="button" role="radio" data-practice-rate="0.75" aria-checked="false">0.75×</button>
+                    <button type="button" role="radio" data-practice-rate="0.9" aria-checked="false">0.9×</button>
+                    <button type="button" role="radio" data-practice-rate="1" aria-checked="true">1.0×</button>
+                    <button type="button" role="radio" data-practice-rate="1.1" aria-checked="false">1.1×</button>
+                    <button type="button" role="radio" data-practice-rate="1.25" aria-checked="false">1.25×</button>
+                    <button type="button" role="radio" data-practice-rate="1.5" aria-checked="false">1.5×</button>
+                  </div>
+                  <div class="pause-loop-row">
+                    <button id="pause-set-a" type="button" class="ghost">Set A</button>
+                    <button id="pause-set-b" type="button" class="ghost">Set B</button>
+                    <button id="pause-jump-a" type="button" class="ghost" disabled>↺ Jump A</button>
+                    <button id="pause-clear-loop" type="button" class="ghost" disabled>Clear</button>
+                  </div>
                 </div>
                 <div class="pause-actions">
                   <button id="resume-btn" class="pause-btn-resume" type="button">
@@ -369,6 +410,16 @@
             <div><dt>Max combo</dt><dd id="results-combo">0</dd></div>
           </dl>
           <p id="results-detail" class="results-detail"></p>
+          <p id="results-mode-note" class="results-mode-note" hidden></p>
+          <div class="results-heatmap-wrap">
+            <div class="results-heatmap-head"><span>Hit-Accuracy Heatmap</span><span id="results-timing-mean">Mean 0.0 ms · σ 0.0 ms</span></div>
+            <canvas id="results-heatmap" width="360" height="84" aria-label="Hit accuracy timing heatmap"></canvas>
+            <p id="results-timing-dist" class="results-timing-dist">Early 0% · Perfect 0% · Late 0%</p>
+          </div>
+          <div id="results-ghost-row" class="results-ghost-row">
+            <button id="ghost-copy-btn" type="button" class="ghost">👻 Copy Ghost Link</button>
+            <button id="ghost-open-import" type="button" class="ghost">Import Ghost</button>
+          </div>
           <p class="results-scale">S ≥ 97 · A ≥ 90 · B ≥ 80 · C ≥ 68</p>
           <div class="results-actions">
             <button id="retry-btn" type="button">Retry</button>
@@ -561,6 +612,61 @@
               <input id="vis-vol-voice" type="range" min="0" max="100" step="5" value="85" aria-label="Voices Volume" />
             </div>
 
+            <div class="vis-divider"><span>Practice, Audio &amp; Showcase</span></div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Practice Speed / Rate</span>
+                <span id="vis-rate-val" class="vis-val">1.0×</span>
+              </div>
+              <div class="vis-rate-row" role="radiogroup" aria-label="Practice Speed Rate">
+                <button type="button" role="radio" data-vis-rate="0.5" aria-checked="false">0.5×</button>
+                <button type="button" role="radio" data-vis-rate="0.75" aria-checked="false">0.75×</button>
+                <button type="button" role="radio" data-vis-rate="0.9" aria-checked="false">0.9×</button>
+                <button type="button" role="radio" data-vis-rate="1" aria-checked="true">1.0×</button>
+                <button type="button" role="radio" data-vis-rate="1.1" aria-checked="false">1.1×</button>
+                <button type="button" role="radio" data-vis-rate="1.25" aria-checked="false">1.25×</button>
+                <button type="button" role="radio" data-vis-rate="1.5" aria-checked="false">1.5×</button>
+              </div>
+              <small class="vis-subnote">Pitch-preserved playback. Runs at ≠ 1.0× or with A–B loop do not overwrite PBs or streaks.</small>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Character Hit Stings</strong>
+                <small>Pure Web Audio character chimes on 10-combo Perfect milestones (respects Hitsounds &amp; Bluetooth mute).</small>
+              </div>
+              <button id="vis-char-stings" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Character Hit Stings"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Ghost Dancer Pace</strong>
+                <small>Shows live +/- score delta against your PB or an imported friend Ghost during play.</small>
+              </div>
+              <button id="vis-show-ghost" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Ghost Dancer Pace"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Auto-Play Showcase</strong>
+                <small>Plays charts automatically with Perfect timing to preview patterns or watch dancers. Excluded from PB/streak/unlocks.</small>
+              </div>
+              <button id="vis-autoplay" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Auto-Play Showcase"><i></i></button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="ghost-import-input">Import Shareable Ghost Code</label>
+                <button id="ghost-clear-btn" type="button" class="vis-link-btn" hidden>Clear Imported</button>
+              </div>
+              <div class="ghost-import-row">
+                <input id="ghost-import-input" type="text" placeholder="Paste #ghost=... link or code" aria-label="Import ghost code or link" />
+                <button id="ghost-import-btn" type="button">Load</button>
+              </div>
+              <small id="ghost-active-status" class="vis-subnote">No imported ghost active. Local PB ghosts load automatically.</small>
+            </div>
+
             <div class="vis-divider"><span>Custom 4K Keybinds</span></div>
 
             <div class="vis-group">
@@ -580,6 +686,32 @@
           <div class="visuals-foot">
             <span>Accessible from Menu &amp; Pause</span>
             <button id="visuals-close" type="button">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="cosmetics-modal" class="visuals-modal" hidden>
+        <div class="visuals-card cosmetics-card" role="dialog" aria-labelledby="cosmetics-title">
+          <div class="visuals-head">
+            <h2 id="cosmetics-title">★ Cosmetics &amp; Daily Streak</h2>
+            <span class="visuals-badge">100% Cosmetic</span>
+          </div>
+          <div class="visuals-body">
+            <dl class="streak-summary" id="streak-summary">
+              <div><dt>Current Streak</dt><dd id="st-current">0d</dd></div>
+              <div><dt>Best Streak</dt><dd id="st-best">0d</dd></div>
+              <div><dt>Legit Clears</dt><dd id="st-clears">0</dd></div>
+              <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
+            </dl>
+            <p class="vis-subnote">All 4 dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
+            <div class="vis-divider"><span>Stage Accent Frames</span></div>
+            <div id="cosmetics-frames" class="cosmetics-grid"></div>
+            <div class="vis-divider"><span>Player Profile Titles</span></div>
+            <div id="cosmetics-titles" class="cosmetics-grid"></div>
+          </div>
+          <div class="visuals-foot">
+            <span>Saved locally · Zero server</span>
+            <button id="cosmetics-close" type="button">Done</button>
           </div>
         </div>
       </div>

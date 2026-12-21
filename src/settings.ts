@@ -1,4 +1,5 @@
 import type { Note } from './types';
+import { clampPracticeRate, type PracticeRate } from './v12';
 import {
   DEFAULT_KEYBINDS,
   clampLift,
@@ -38,6 +39,11 @@ export interface VisualSettings {
   hitsoundVolume: number;
   voiceVolume: number;
   keybinds: [string, string, string, string];
+  // v12 additions
+  characterStings: boolean;
+  showGhost: boolean;
+  autoPlay: boolean;
+  practiceRate: PracticeRate;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -76,6 +82,10 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   hitsoundVolume: 80,
   voiceVolume: 85,
   keybinds: [...DEFAULT_KEYBINDS],
+  characterStings: true,
+  showGhost: true,
+  autoPlay: false,
+  practiceRate: 1.0,
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -146,6 +156,10 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     hitsoundVolume: typeof obj.hitsoundVolume === 'number' ? clampVolume(obj.hitsoundVolume) : DEFAULT_VISUAL_SETTINGS.hitsoundVolume,
     voiceVolume: typeof obj.voiceVolume === 'number' ? clampVolume(obj.voiceVolume) : DEFAULT_VISUAL_SETTINGS.voiceVolume,
     keybinds: normalizeKeybinds(obj.keybinds),
+    characterStings: obj.characterStings !== false,
+    showGhost: obj.showGhost !== false,
+    autoPlay: obj.autoPlay === true,
+    practiceRate: clampPracticeRate(obj.practiceRate),
   };
 }
 

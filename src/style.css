@@ -1900,3 +1900,440 @@ button:focus-visible, input:focus-visible {
 #app[data-focus='1'] .backdrop {
   opacity: 0.16;
 }
+
+
+/* ============================================================================
+ * Fourbeat v12 Styles: Practice Mode, Heatmap, Ghost, Streak & Cosmetics
+ * ============================================================================ */
+
+.streak-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: rgba(14, 18, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 12px;
+}
+
+.streak-pill {
+  font-weight: 700;
+  color: #ffd23f;
+  letter-spacing: 0.02em;
+}
+
+.title-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(46, 233, 255, 0.14);
+  border: 1px solid rgba(46, 233, 255, 0.35);
+  color: #aaf6ff;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.cosmetics-btn {
+  margin-left: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 64, 251, 0.45);
+  background: rgba(224, 64, 251, 0.16);
+  color: #f8d4ff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cosmetics-btn:hover {
+  background: rgba(224, 64, 251, 0.28);
+}
+
+.new-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38f2a8;
+  box-shadow: 0 0 8px #38f2a8;
+  display: inline-block;
+}
+
+.practice-badge,
+.auto-badge,
+.gamepad-badge,
+.ghost-hud {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.practice-badge {
+  background: rgba(255, 210, 63, 0.18);
+  border: 1px solid rgba(255, 210, 63, 0.55);
+  color: #ffe380;
+}
+
+.auto-badge {
+  background: rgba(224, 64, 251, 0.2);
+  border: 1px solid rgba(224, 64, 251, 0.6);
+  color: #f6b8ff;
+}
+
+.gamepad-badge {
+  background: rgba(56, 242, 168, 0.16);
+  border: 1px solid rgba(56, 242, 168, 0.5);
+  color: #9ffbd6;
+}
+
+.ghost-hud {
+  background: rgba(46, 233, 255, 0.15);
+  border: 1px solid rgba(46, 233, 255, 0.4);
+  color: #b7f8ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.ghost-hud[data-ahead="0"] {
+  background: rgba(122, 139, 176, 0.2);
+  border-color: rgba(122, 139, 176, 0.5);
+  color: #cad5ef;
+}
+
+.practice-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: rgba(12, 16, 30, 0.82);
+  border: 1px solid rgba(255, 210, 63, 0.35);
+  font-size: 11px;
+  max-width: 100%;
+}
+
+.practice-bar-rate {
+  font-weight: 800;
+  color: #ffd23f;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 210, 63, 0.14);
+}
+
+.practice-bar button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #eef3ff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.practice-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.practice-bar-loop {
+  color: #a9b6d6;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-practice {
+  margin: 10px 0 12px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 210, 63, 0.28);
+  text-align: left;
+}
+
+.pause-practice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd23f;
+  margin-bottom: 7px;
+}
+
+.pause-loop-status {
+  color: #cfd8f3;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-rate-row,
+.vis-rate-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.pause-rate-row button,
+.vis-rate-row button {
+  padding: 5px 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #d6e0f8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pause-rate-row button[aria-checked="true"],
+.vis-rate-row button[aria-checked="true"] {
+  background: rgba(255, 210, 63, 0.24);
+  border-color: #ffd23f;
+  color: #fff6d1;
+}
+
+.pause-loop-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.pause-loop-row button {
+  padding: 6px 4px;
+  font-size: 11px;
+}
+
+.yt-share-row {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.yt-copy-chart-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.results-mode-note {
+  margin: 4px 0 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 210, 63, 0.14);
+  border: 1px solid rgba(255, 210, 63, 0.38);
+  color: #ffe380;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.results-heatmap-wrap {
+  margin: 10px 0 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(8, 12, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.results-heatmap-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #b7c4e5;
+  margin-bottom: 5px;
+}
+
+#results-heatmap {
+  width: 100%;
+  height: 84px;
+  display: block;
+  border-radius: 8px;
+  background: rgba(5, 8, 18, 0.9);
+}
+
+.results-timing-dist {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: #9fb0da;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-ghost-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0 6px;
+  flex-wrap: wrap;
+}
+
+.results-ghost-row button {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.ghost-import-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ghost-import-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 12, 24, 0.8);
+  color: #f0f4ff;
+  font-size: 12px;
+}
+
+.ghost-import-row button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(46, 233, 255, 0.45);
+  background: rgba(46, 233, 255, 0.16);
+  color: #d7fbff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.streak-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.streak-summary > div {
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+.streak-summary dt {
+  font-size: 10px;
+  color: #9fb0da;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.streak-summary dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.cosmetics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .cosmetics-grid {
+    grid-template-columns: 1fr;
+  }
+  .streak-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cosmetic-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+  cursor: pointer;
+  color: #eef3ff;
+}
+
+.cosmetic-item[data-state="locked"] {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.cosmetic-item[data-state="equipped"] {
+  border-color: #2ee9ff;
+  background: rgba(46, 233, 255, 0.12);
+}
+
+.cosmetic-item[data-state="new"] {
+  border-color: #38f2a8;
+  background: rgba(56, 242, 168, 0.1);
+}
+
+.cosmetic-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.cosmetic-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.cosmetic-badge[data-badge="locked"] {
+  background: rgba(122, 139, 176, 0.22);
+  color: #a9b6d6;
+}
+
+.cosmetic-badge[data-badge="new"] {
+  background: rgba(56, 242, 168, 0.24);
+  color: #7cffca;
+}
+
+.cosmetic-badge[data-badge="ready"] {
+  background: rgba(255, 210, 63, 0.2);
+  color: #ffe380;
+}
+
+.cosmetic-badge[data-badge="equipped"] {
+  background: rgba(46, 233, 255, 0.24);
+  color: #9bf6ff;
+}
+
+.cosmetic-item small {
+  font-size: 11px;
+  color: #a7b6da;
+}
+
+/* Equipped Stage Accent Frames (100% Cosmetic) */
+#app[data-frame="frame-prism"] .stage {
+  box-shadow: 0 0 0 2px rgba(46, 233, 255, 0.65), 0 0 28px rgba(224, 64, 251, 0.32);
+}
+
+#app[data-frame="frame-streak"] .stage {
+  box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.72), 0 0 28px rgba(255, 130, 46, 0.32);
+}
+
+#app[data-frame="frame-crown"] .stage {
+  box-shadow: 0 0 0 2px rgba(56, 242, 168, 0.75), 0 0 30px rgba(255, 210, 63, 0.35);
+}

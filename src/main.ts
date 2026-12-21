@@ -51,6 +51,49 @@ import {
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
 import {
+  COSMETIC_CATALOG,
+  EMPTY_AB_LOOP,
+  GamepadPoller,
+  canSaveLegitProgress,
+  clampPracticeRate,
+  collectAutoPlayHits,
+  computeTimingStats,
+  cosmeticBadgeState,
+  decodeGhostBlob,
+  encodeGhostBlob,
+  encodeYoutubeChartHash,
+  equipCosmetic,
+  evaluateCosmeticUnlocks,
+  formatPracticeBadge,
+  ghostPaceDelta,
+  ghostStoreKey,
+  hasUnseenCosmetics,
+  isAbLoopActive,
+  isPracticeActive,
+  loadCosmetics,
+  loadDailyStreak,
+  loadGhostStore,
+  localDateKey,
+  markCosmeticsSeen,
+  parseYoutubeChartHash,
+  recordGhostReplay,
+  recordLegitRunInStreak,
+  saveCosmetics,
+  saveDailyStreak,
+  saveGhostStore,
+  setLoopPointA,
+  setLoopPointB,
+  shouldPlayCharacterSting,
+  shouldTriggerAbLoop,
+  type AbLoop,
+  type CosmeticsState,
+  type DailyStreakState,
+  type GhostReplay,
+  type GhostSample,
+  type GhostStore,
+  type PracticeRate,
+} from './v12';
+import {
   DEFAULT_VISUAL_SETTINGS,
   clampLaneDim,
   clampOffsetMs,
@@ -154,6 +197,51 @@ const resultsScore = must<HTMLElement>('results-score');
 const resultsAcc = must<HTMLElement>('results-acc');
 const resultsCombo = must<HTMLElement>('results-combo');
 const resultsDetail = must<HTMLElement>('results-detail');
+const resultsModeNote = must<HTMLElement>('results-mode-note');
+const resultsHeatmap = must<HTMLCanvasElement>('results-heatmap');
+const resultsTimingMean = must<HTMLElement>('results-timing-mean');
+const resultsTimingDist = must<HTMLElement>('results-timing-dist');
+const ghostCopyBtn = must<HTMLButtonElement>('ghost-copy-btn');
+const ghostOpenImport = must<HTMLButtonElement>('ghost-open-import');
+const practiceBadge = must<HTMLElement>('practice-badge');
+const autoBadge = must<HTMLElement>('auto-badge');
+const gamepadBadge = must<HTMLElement>('gamepad-badge');
+const ghostHud = must<HTMLElement>('ghost-hud');
+const streakPill = must<HTMLElement>('streak-pill');
+const equippedTitlePill = must<HTMLElement>('equipped-title-pill');
+const cosmeticsBtn = must<HTMLButtonElement>('cosmetics-btn');
+const cosmeticsNewDot = must<HTMLElement>('cosmetics-new-dot');
+const cosmeticsModal = must<HTMLElement>('cosmetics-modal');
+const cosmeticsClose = must<HTMLButtonElement>('cosmetics-close');
+const cosmeticsFrames = must<HTMLElement>('cosmetics-frames');
+const cosmeticsTitles = must<HTMLElement>('cosmetics-titles');
+const stCurrent = must<HTMLElement>('st-current');
+const stBest = must<HTMLElement>('st-best');
+const stClears = must<HTMLElement>('st-clears');
+const stCombo = must<HTMLElement>('st-combo');
+const ytCopyChartBtn = must<HTMLButtonElement>('yt-copy-chart');
+const practiceBar = must<HTMLElement>('practice-bar');
+const practiceBarRate = must<HTMLElement>('practice-bar-rate');
+const practiceBarLoop = must<HTMLElement>('practice-bar-loop');
+const pracSetA = must<HTMLButtonElement>('prac-set-a');
+const pracSetB = must<HTMLButtonElement>('prac-set-b');
+const pracJumpA = must<HTMLButtonElement>('prac-jump-a');
+const pracClear = must<HTMLButtonElement>('prac-clear');
+const pauseLoopStatus = must<HTMLElement>('pause-loop-status');
+const pauseSetA = must<HTMLButtonElement>('pause-set-a');
+const pauseSetB = must<HTMLButtonElement>('pause-set-b');
+const pauseJumpA = must<HTMLButtonElement>('pause-jump-a');
+const pauseClearLoop = must<HTMLButtonElement>('pause-clear-loop');
+const pauseRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-practice-rate]')];
+const visRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-vis-rate]')];
+const visRateVal = must<HTMLElement>('vis-rate-val');
+const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
+const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
+const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
+const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
+const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
+const ghostClearBtn = must<HTMLButtonElement>('ghost-clear-btn');
+const ghostActiveStatus = must<HTMLElement>('ghost-active-status');
 const judgeEl = must<HTMLElement>('judge');
 const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
@@ -209,6 +297,17 @@ let voiceOn = true;
 let characterId: CharacterId = DEFAULT_CHARACTER;
 let visuals: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
 let personalBests: Record<string, PersonalBest> = {};
+let abLoop: AbLoop = { ...EMPTY_AB_LOOP };
+let runUsedNonLegit = false;
+let ghostStore: GhostStore = {};
+let importedGhost: GhostReplay | null = null;
+let lastRunGhost: GhostReplay | null = null;
+let ghostSamples: GhostSample[] = [];
+let lastGhostSampleSec = -1;
+let dailyStreak: DailyStreakState = loadDailyStreak();
+let cosmetics: CosmeticsState = loadCosmetics();
+const gamepadPoller = new GamepadPoller();
+let gamepadConnected = false;
 let ytVideoMeta: Record<string, YtVideoMeta> = {};
 let savedPlaylists: SavedPlaylist[] = [];
 const ytSkipGuard = new YtSkipGuard(8);
@@ -731,8 +830,10 @@ function applyVisualSettings(persist: boolean): void {
   engine.setHitsoundPreset(visuals.hitsoundPreset);
   engine.setMusicVolume(visuals.musicVolume);
   engine.setHitsoundVolume(visuals.hitsoundVolume);
+  engine.setPlaybackRate(visuals.practiceRate);
   barks.setVolume(visuals.voiceVolume);
   yt.setVolume(visuals.musicVolume);
+  yt.setPlaybackRate(visuals.practiceRate);
   input.setKeybinds(visuals.keybinds);
   syncKeybindLabels();
   const colors = paletteColors(visuals.lanePalette);
@@ -789,6 +890,22 @@ function applyVisualSettings(persist: boolean): void {
   visVolHitsVal.textContent = `${visuals.hitsoundVolume}%`;
   visVolVoice.value = String(visuals.voiceVolume);
   visVolVoiceVal.textContent = `${visuals.voiceVolume}%`;
+  visRateVal.textContent = `${visuals.practiceRate}×`;
+  for (const btn of visRateBtns) {
+    btn.setAttribute('aria-checked', String(Number(btn.dataset.visRate) === visuals.practiceRate));
+  }
+  for (const btn of pauseRateBtns) {
+    btn.setAttribute('aria-checked', String(Number(btn.dataset.practiceRate) === visuals.practiceRate));
+  }
+  visCharStingsBtn.setAttribute('aria-checked', String(visuals.characterStings));
+  visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
+  visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
+  autoBadge.hidden = !visuals.autoPlay;
+  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay }))) {
+    runUsedNonLegit = true;
+  }
+  syncPracticeUi();
+  syncGhostStatusUi();
 
   if (persist) save();
   requestAnimationFrame(() => renderer.resize());
@@ -826,6 +943,10 @@ function save(): void {
     hitsoundVolume: visuals.hitsoundVolume,
     voiceVolume: visuals.voiceVolume,
     keybinds: visuals.keybinds,
+    characterStings: visuals.characterStings,
+    showGhost: visuals.showGhost,
+    autoPlay: visuals.autoPlay,
+    practiceRate: visuals.practiceRate,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -1041,6 +1162,9 @@ async function onPlay(): Promise<void> {
   chartVideoId = '';
   shownAt = -1;
   roundStartedAt = performance.now();
+  ghostSamples = [];
+  lastGhostSampleSec = -1;
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
   results.hidden = true;
   pauseLayer.hidden = true;
@@ -1072,7 +1196,11 @@ function startSynth(): void {
   resumeCountdownUntil = 0;
   shownAt = -1;
   chartVideoId = '';
+  ghostSamples = [];
+  lastGhostSampleSec = -1;
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
+  engine.setPlaybackRate(visuals.practiceRate);
   engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
   pauseLayer.hidden = true;
@@ -1095,6 +1223,10 @@ function beginChart(videoId: string): void {
   waitingForId = false;
   shownAt = -1;
   roundStartedAt = performance.now();
+  ghostSamples = [];
+  lastGhostSampleSec = -1;
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  yt.setPlaybackRate(visuals.practiceRate);
   game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
 }
 
@@ -1293,19 +1425,72 @@ function showResults(): void {
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
   resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
-  if (mode === 'synth' && total > 0 && letter) {
-    const clear = liveClearStatus(game.score);
-    const { next, improved } = recordPersonalBest(personalBests, trackId, difficulty, {
+  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  if (!legit) {
+    const reasons: string[] = [];
+    if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
+    if (isPracticeActive(visuals.practiceRate, abLoop)) reasons.push('Practice Mode');
+    resultsModeNote.textContent = `${reasons.join(' + ') || 'Practice'} run — PB, Streak & Unlocks unchanged.`;
+    resultsModeNote.hidden = false;
+  } else {
+    resultsModeNote.hidden = true;
+  }
+  renderResultsHeatmap();
+  const activeTrackKey = mode === 'synth' ? trackId : (chartVideoId || playedVideoId || 'youtube');
+  if (total > 0 && letter) {
+    lastRunGhost = {
+      v: 1,
+      trackKey: activeTrackKey,
+      trackTitle: resultsTitle.textContent || activeTrackKey,
+      difficulty,
+      characterId,
       score: game.score.score,
-      accuracy,
+      accuracy: Math.round(accuracy * 10) / 10,
       grade: letter,
+      maxCombo: game.score.maxCombo,
+      samples: ghostSamples.slice(0, 240),
+      createdAt: localDateKey(),
+    };
+  } else {
+    lastRunGhost = null;
+  }
+  ghostCopyBtn.disabled = !lastRunGhost;
+  if (legit && total > 0 && letter) {
+    const clear = liveClearStatus(game.score);
+    if (mode === 'synth') {
+      const { next, improved } = recordPersonalBest(personalBests, trackId, difficulty, {
+        score: game.score.score,
+        accuracy,
+        grade: letter,
+        clear,
+      });
+      if (improved) {
+        personalBests = next;
+        savePersonalBests(personalBests);
+        renderPbBadges();
+      }
+    }
+    if (lastRunGhost) {
+      const { next: nextGhosts, improved: ghostImproved } = recordGhostReplay(ghostStore, lastRunGhost);
+      if (ghostImproved) {
+        ghostStore = nextGhosts;
+        saveGhostStore(ghostStore);
+      }
+    }
+    dailyStreak = recordLegitRunInStreak(dailyStreak, {
+      dateKey: localDateKey(),
+      trackId: mode === 'synth' ? trackId : undefined,
+      maxCombo: game.score.maxCombo,
       clear,
     });
-    if (improved) {
-      personalBests = next;
-      savePersonalBests(personalBests);
-      renderPbBadges();
+    saveDailyStreak(dailyStreak);
+    const { next: nextCos, newlyUnlocked } = evaluateCosmeticUnlocks(cosmetics, dailyStreak);
+    if (newlyUnlocked.length > 0) {
+      cosmetics = nextCos;
+      saveCosmetics(cosmetics);
+      toast(`★ Unlocked ${newlyUnlocked.length} new cosmetic${newlyUnlocked.length > 1 ? 's' : ''}!`);
     }
+    renderStreakAndCosmeticsUi();
   }
   resultsNext.hidden = !(mode === 'youtube' && yt.isPlaylist);
   results.hidden = false;
@@ -1325,7 +1510,20 @@ function syncFeedback(): void {
   renderer.noteResult(event.name, event.broken, event.at);
   if (event.name === 'miss') renderer.reactBreak(event.at);
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
-  else engine.accent(event.name, event.lane, false);
+  else {
+    engine.accent(event.name, event.lane, false);
+    if (
+      shouldPlayCharacterSting({
+        enabled: visuals.characterStings,
+        bluetoothMute: visuals.bluetoothMute,
+        hitsoundVolume: visuals.hitsoundVolume,
+        combo: event.combo,
+        judgement: event.name,
+      })
+    ) {
+      engine.playCharacterSting(characterId);
+    }
+  }
 }
 
 function paintJudge(event: JudgeEvent): void {
@@ -1403,6 +1601,17 @@ function paintHud(): void {
   const locked = !yt.isPlaylist;
   ytPrev.disabled = locked;
   ytNext.disabled = locked;
+  const ghost = activeGhostForCurrentTrack();
+  if (visuals.showGhost && ghost && game.status === 'playing') {
+    const delta = ghostPaceDelta(game.score.score, ghost, currentChartTime());
+    const sign = delta >= 0 ? '+' : '';
+    const label = `👻 ${sign}${delta.toLocaleString('en-US')}`;
+    if (ghostHud.textContent !== label) ghostHud.textContent = label;
+    ghostHud.dataset.ahead = delta >= 0 ? '1' : '0';
+    if (ghostHud.hidden) ghostHud.hidden = false;
+  } else if (!ghostHud.hidden) {
+    ghostHud.hidden = true;
+  }
 }
 
 function paintCountdown(): void {
@@ -1449,10 +1658,31 @@ function frame(now: number): void {
   }
   if (mode === 'youtube') yt.poll();
   const chartTime = currentChartTime();
+  pollGamepadInput();
   if (game.status === 'playing') {
     maybeUpgradeDuration();
-    game.update(chartTime);
-    if (mode === 'youtube' && yt.consumeEnded() && game.status === 'playing') game.finish(chartTime);
+    if (shouldTriggerAbLoop(abLoop, chartTime)) {
+      jumpToLoopA();
+    } else {
+      if (visuals.autoPlay) {
+        const autoHits = collectAutoPlayHits(game.notes, chartTime);
+        for (const note of autoHits) {
+          game.hitExact(note);
+          syncFeedback();
+        }
+      }
+      game.update(chartTime);
+      if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
+        lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
+        ghostSamples.push({
+          t: lastGhostSampleSec,
+          s: game.score.score,
+          c: game.score.combo,
+          g: Math.round(game.score.groove),
+        });
+      }
+      if (mode === 'youtube' && yt.consumeEnded() && game.status === 'playing') game.finish(chartTime);
+    }
   }
   syncFeedback();
   renderer.render({
@@ -1703,7 +1933,14 @@ function loadPrefs(): void {
   applyVisualSettings(false);
   ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
   setMode(prefs.mode === 'youtube' ? 'youtube' : 'synth');
+  ghostStore = loadGhostStore();
+  dailyStreak = loadDailyStreak();
+  cosmetics = loadCosmetics();
   renderPbBadges();
+  renderStreakAndCosmeticsUi();
+  syncPracticeUi();
+  syncGhostStatusUi();
+  applyUrlHashParams();
 }
 
 const debug = {
@@ -1819,10 +2056,378 @@ const debug = {
     );
     return note ? { time: note.time, lane: note.lane } : null;
   },
+  get practiceRate() {
+    return visuals.practiceRate;
+  },
+  get abLoop() {
+    return { ...abLoop };
+  },
+  get autoPlay() {
+    return visuals.autoPlay;
+  },
+  get streak() {
+    return { ...dailyStreak };
+  },
+  get cosmetics() {
+    return { ...cosmetics };
+  },
+  get timingStats() {
+    return computeTimingStats(game.hitSamples);
+  },
+  get activeGhost() {
+    return activeGhostForCurrentTrack();
+  },
+  finishNow() {
+    if (game.status === 'playing' || game.status === 'paused') game.finish(currentChartTime());
+  },
 };
+
+// ============================================================================
+// Fourbeat v12 UI & Engine Wiring
+// ============================================================================
+
+function syncPracticeUi(): void {
+  const active = isPracticeActive(visuals.practiceRate, abLoop);
+  const hasLoop = isAbLoopActive(abLoop);
+  practiceBadge.hidden = !active;
+  if (active) practiceBadge.textContent = formatPracticeBadge(visuals.practiceRate, abLoop);
+  practiceBar.hidden = !active && abLoop.a === null;
+  practiceBarRate.textContent = `${visuals.practiceRate}×`;
+  const loopText =
+    abLoop.a !== null && abLoop.b !== null
+      ? `A ${formatTimeMMSS(abLoop.a)} – B ${formatTimeMMSS(abLoop.b)}`
+      : abLoop.a !== null
+        ? `A ${formatTimeMMSS(abLoop.a)} – B ?`
+        : 'A–B Off';
+  practiceBarLoop.textContent = loopText;
+  pauseLoopStatus.textContent = `${visuals.practiceRate}× · ${hasLoop ? loopText : abLoop.a !== null ? loopText : 'No Loop'}`;
+  const canJump = abLoop.a !== null;
+  const canClear = abLoop.a !== null || abLoop.b !== null;
+  pracJumpA.disabled = !canJump;
+  pauseJumpA.disabled = !canJump;
+  pracClear.disabled = !canClear;
+  pauseClearLoop.disabled = !canClear;
+}
+
+function setPracticeRate(rate: PracticeRate): void {
+  visuals.practiceRate = clampPracticeRate(rate);
+  if (visuals.practiceRate !== 1.0 && game.status === 'playing') runUsedNonLegit = true;
+  applyVisualSettings(true);
+}
+
+function jumpToLoopA(): void {
+  if (abLoop.a === null) return;
+  const target = Math.max(0, abLoop.a);
+  if (mode === 'synth') engine.seekTo(target);
+  else yt.seekTo(target);
+  game.seekLoop(target);
+  shownAt = -1;
+}
+
+function handleSetLoopA(): void {
+  const t = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  abLoop = setLoopPointA(abLoop, t);
+  if (isAbLoopActive(abLoop) && game.status === 'playing') runUsedNonLegit = true;
+  syncPracticeUi();
+  toast(`Loop A set at ${formatTimeMMSS(abLoop.a ?? 0)}`);
+}
+
+function handleSetLoopB(): void {
+  const t = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
+  abLoop = setLoopPointB(abLoop, t, dur);
+  if (isAbLoopActive(abLoop)) {
+    runUsedNonLegit = true;
+    toast(`A–B loop active: ${formatTimeMMSS(abLoop.a ?? 0)} – ${formatTimeMMSS(abLoop.b ?? 0)}`);
+  }
+  syncPracticeUi();
+}
+
+function handleClearLoop(): void {
+  abLoop = { ...EMPTY_AB_LOOP };
+  syncPracticeUi();
+  toast('A–B loop cleared');
+}
+
+function activeGhostForCurrentTrack(): GhostReplay | null {
+  const key = mode === 'synth' ? trackId : (chartVideoId || playedVideoId || '');
+  if (importedGhost && (!key || importedGhost.trackKey === key)) return importedGhost;
+  if (!key) return null;
+  return ghostStore[ghostStoreKey(key, difficulty)] ?? null;
+}
+
+function syncGhostStatusUi(): void {
+  if (importedGhost) {
+    ghostActiveStatus.textContent = `Imported Ghost: ${importedGhost.trackTitle} (${importedGhost.difficulty.toUpperCase()} · ${importedGhost.score.toLocaleString('en-US')} · ${importedGhost.grade})`;
+    ghostClearBtn.hidden = false;
+  } else {
+    ghostActiveStatus.textContent = 'No imported ghost active. Local PB ghosts load automatically.';
+    ghostClearBtn.hidden = true;
+  }
+}
+
+function renderResultsHeatmap(): void {
+  const stats = computeTimingStats(game.hitSamples);
+  const sign = stats.meanMs > 0 ? '+' : '';
+  resultsTimingMean.textContent = `Mean ${sign}${stats.meanMs.toFixed(1)} ms · σ ${stats.stdDevMs.toFixed(1)} ms`;
+  resultsTimingDist.textContent = `Early ${stats.earlyPct}% (${stats.earlyCount}) · Perfect ${stats.perfectPct}% (${stats.perfectCount}) · Late ${stats.latePct}% (${stats.lateCount})`;
+
+  const ctx = resultsHeatmap.getContext('2d');
+  if (!ctx) return;
+  const w = resultsHeatmap.width;
+  const h = resultsHeatmap.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const midY = h / 2;
+  ctx.fillStyle = 'rgba(46, 233, 255, 0.05)';
+  ctx.fillRect(0, 0, w, midY);
+  ctx.fillStyle = 'rgba(224, 64, 251, 0.05)';
+  ctx.fillRect(0, midY, w, midY);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, midY);
+  ctx.lineTo(w, midY);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.setLineDash([4, 4]);
+  for (const offset of [-0.45, 0.45]) {
+    const y = midY + offset * (h / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(180, 198, 235, 0.65)';
+  ctx.font = '9px Outfit, sans-serif';
+  ctx.fillText('EARLY (-ms)', 6, 11);
+  ctx.fillText('LATE (+ms)', 6, h - 5);
+
+  const dur = Math.max(1, game.duration || (game.hitSamples[game.hitSamples.length - 1]?.time ?? 60));
+  const maxMs = 160;
+  for (const s of game.hitSamples) {
+    const x = Math.max(3, Math.min(w - 3, (s.time / dur) * w));
+    if (s.judgement === 'miss') {
+      ctx.fillStyle = '#7A8BB0';
+      ctx.fillRect(x - 1, h - 9, 2, 7);
+      continue;
+    }
+    const clamped = Math.max(-maxMs, Math.min(maxMs, s.deltaMs));
+    const y = midY + (clamped / maxMs) * (h * 0.44);
+    ctx.fillStyle =
+      s.judgement === 'perfect' ? '#2EE9FF' : s.judgement === 'great' ? '#FFD23F' : '#38F2A8';
+    ctx.beginPath();
+    ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderStreakAndCosmeticsUi(): void {
+  streakPill.textContent = `🔥 ${dailyStreak.currentStreak}d Streak`;
+  const titleItem = COSMETIC_CATALOG.find((c) => c.id === cosmetics.equippedTitle);
+  equippedTitlePill.textContent = titleItem ? titleItem.name : 'Arcade Rookie';
+  app.dataset.frame = cosmetics.equippedFrame;
+  cosmeticsNewDot.hidden = !hasUnseenCosmetics(cosmetics);
+
+  stCurrent.textContent = `${dailyStreak.currentStreak}d`;
+  stBest.textContent = `${dailyStreak.bestStreak}d`;
+  stClears.textContent = String(dailyStreak.totalClears);
+  stCombo.textContent = String(dailyStreak.bestCombo);
+
+  const renderGroup = (container: HTMLElement, kind: 'frame' | 'title') => {
+    container.innerHTML = '';
+    for (const item of COSMETIC_CATALOG.filter((c) => c.kind === kind)) {
+      const state = cosmeticBadgeState(cosmetics, item.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cosmetic-item';
+      btn.dataset.state = state;
+      btn.dataset.cosmeticId = item.id;
+      btn.disabled = state === 'locked';
+      const badgeLabel = state === 'new' ? 'NEW!' : state.toUpperCase();
+      btn.innerHTML = `<span class="cosmetic-item-head"><strong>${item.name}</strong><span class="cosmetic-badge" data-badge="${state}">${badgeLabel}</span></span><small>${state === 'locked' ? item.unlockHint : item.description}</small>`;
+      btn.addEventListener('click', () => {
+        if (state === 'locked') return;
+        cosmetics = equipCosmetic(cosmetics, item.id);
+        saveCosmetics(cosmetics);
+        renderStreakAndCosmeticsUi();
+        toast(`Equipped ${item.name}`);
+      });
+      container.appendChild(btn);
+    }
+  };
+  renderGroup(cosmeticsFrames, 'frame');
+  renderGroup(cosmeticsTitles, 'title');
+}
+
+function pollGamepadInput(): void {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+  let padsList: readonly (Gamepad | null)[] = [];
+  try {
+    padsList = navigator.getGamepads() ?? [];
+  } catch {
+    return;
+  }
+  const res = gamepadPoller.poll(padsList);
+  if (res.connected !== gamepadConnected) {
+    gamepadConnected = res.connected;
+    gamepadBadge.hidden = !gamepadConnected;
+    if (gamepadConnected) toast('🎮 Gamepad connected');
+  }
+  if (!res.connected) return;
+  for (const lane of res.laneDown) {
+    input.pressed[lane] = true;
+    if (game.status === 'playing' && !visuals.autoPlay) {
+      const hit = game.tryHit(lane, currentChartTime());
+      if (!hit) game.whiff(lane, currentChartTime());
+    }
+  }
+  for (const lane of res.laneUp) {
+    input.pressed[lane] = false;
+  }
+  if (res.pausePressed) {
+    if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
+    else if (game.status === 'paused') resumeRun();
+  }
+}
+
+function copyTextToClipboard(text: string, successMsg: string): void {
+  if (navigator.clipboard?.writeText) {
+    void navigator.clipboard.writeText(text).then(
+      () => toast(successMsg),
+      () => toast(successMsg),
+    );
+  } else {
+    toast(successMsg);
+  }
+}
+
+function applyUrlHashParams(): void {
+  const hash = window.location.hash || '';
+  if (!hash) return;
+  const ytSeed = parseYoutubeChartHash(hash);
+  if (ytSeed) {
+    setMode('youtube');
+    setDifficulty(ytSeed.difficulty);
+    applyBpm(ytSeed.bpm, false);
+    applyOffset(ytSeed.offsetMs);
+    ytUrl.value = `https://www.youtube.com/watch?v=${ytSeed.videoId}`;
+    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, ytSeed.videoId, { bpm: ytSeed.bpm, offsetMs: ytSeed.offsetMs });
+    saveYtVideoMeta(ytVideoMeta);
+    toast(`Loaded shared YouTube chart (${ytSeed.bpm} BPM · ${ytSeed.difficulty})`);
+    return;
+  }
+  if (hash.includes('ghost=')) {
+    const decoded = decodeGhostBlob(hash);
+    if (decoded) {
+      importedGhost = decoded;
+      syncGhostStatusUi();
+      toast(`👻 Imported Ghost: ${decoded.trackTitle} (${decoded.score.toLocaleString('en-US')})`);
+    }
+  }
+}
+
+for (const btn of pauseRateBtns) {
+  btn.addEventListener('click', () => setPracticeRate(clampPracticeRate(Number(btn.dataset.practiceRate))));
+}
+for (const btn of visRateBtns) {
+  btn.addEventListener('click', () => setPracticeRate(clampPracticeRate(Number(btn.dataset.visRate))));
+}
+pracSetA.addEventListener('click', handleSetLoopA);
+pauseSetA.addEventListener('click', handleSetLoopA);
+pracSetB.addEventListener('click', handleSetLoopB);
+pauseSetB.addEventListener('click', handleSetLoopB);
+pracJumpA.addEventListener('click', jumpToLoopA);
+pauseJumpA.addEventListener('click', () => {
+  jumpToLoopA();
+  resumeRun();
+});
+pracClear.addEventListener('click', handleClearLoop);
+pauseClearLoop.addEventListener('click', handleClearLoop);
+
+visCharStingsBtn.addEventListener('click', () => {
+  visuals.characterStings = !visuals.characterStings;
+  applyVisualSettings(true);
+});
+visShowGhostBtn.addEventListener('click', () => {
+  visuals.showGhost = !visuals.showGhost;
+  applyVisualSettings(true);
+});
+visAutoPlayBtn.addEventListener('click', () => {
+  visuals.autoPlay = !visuals.autoPlay;
+  applyVisualSettings(true);
+  if (visuals.autoPlay) toast('Auto-Play Showcase ON (excluded from PB/streak)');
+});
+
+ghostCopyBtn.addEventListener('click', () => {
+  if (!lastRunGhost) return;
+  const blob = encodeGhostBlob(lastRunGhost);
+  const url = `${window.location.origin}${window.location.pathname}#ghost=${blob}`;
+  copyTextToClipboard(url, '👻 Ghost replay link copied!');
+});
+
+ghostOpenImport.addEventListener('click', () => {
+  results.hidden = true;
+  openVisualsModal();
+  ghostImportInput.focus();
+});
+
+ghostImportBtn.addEventListener('click', () => {
+  const decoded = decodeGhostBlob(ghostImportInput.value);
+  if (!decoded) {
+    toast('Invalid ghost code or link');
+    return;
+  }
+  importedGhost = decoded;
+  ghostImportInput.value = '';
+  syncGhostStatusUi();
+  toast(`👻 Loaded Ghost: ${decoded.trackTitle} (${decoded.score.toLocaleString('en-US')})`);
+});
+
+ghostClearBtn.addEventListener('click', () => {
+  importedGhost = null;
+  syncGhostStatusUi();
+  toast('Imported ghost cleared');
+});
+
+ytCopyChartBtn.addEventListener('click', () => {
+  const parsed = parseYouTubeInput(ytUrl.value);
+  const id = yt.videoId || (parsed?.kind === 'video' ? parsed.id : '');
+  if (!id) {
+    toast('Load a YouTube video first to copy its chart link');
+    return;
+  }
+  const hash = encodeYoutubeChartHash({ videoId: id, bpm, offsetMs, difficulty });
+  const url = `${window.location.origin}${window.location.pathname}${hash}`;
+  copyTextToClipboard(url, '🔗 YouTube Chart-Seed link copied!');
+});
+
+cosmeticsBtn.addEventListener('click', () => {
+  renderStreakAndCosmeticsUi();
+  cosmeticsModal.hidden = false;
+});
+cosmeticsClose.addEventListener('click', () => {
+  cosmetics = markCosmeticsSeen(cosmetics);
+  saveCosmetics(cosmetics);
+  cosmeticsModal.hidden = true;
+  renderStreakAndCosmeticsUi();
+});
+cosmeticsModal.addEventListener('click', (event) => {
+  if (event.target === cosmeticsModal) {
+    cosmetics = markCosmeticsSeen(cosmetics);
+    saveCosmetics(cosmetics);
+    cosmeticsModal.hidden = true;
+    renderStreakAndCosmeticsUi();
+  }
+});
 
 (window as unknown as { __fourbeat: typeof debug }).__fourbeat = debug;
 
+window.addEventListener('hashchange', applyUrlHashParams);
 loadPrefs();
 renderer.resize();
 registerShell();

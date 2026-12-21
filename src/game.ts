@@ -1,4 +1,5 @@
 import type { Difficulty, JudgementName, Mode, Note, ScoreState, Windows } from './types';
+import type { HitSample } from './v12';
 import { WINDOWS, emptyScore } from './types';
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
@@ -69,6 +70,7 @@ export class Run {
   lastJudge: JudgeEvent | null = null;
   onFinish: (() => void) | null = null;
   noFail = false;
+  hitSamples: HitSample[] = [];
   private cursor = 0;
 
   load(notes: Note[], opts: { bpm: number; duration: number; difficulty: Difficulty; mode: Mode }): void {
@@ -80,6 +82,7 @@ export class Run {
     this.difficulty = opts.difficulty;
     this.mode = opts.mode;
     this.lastJudge = null;
+    this.hitSamples = [];
     this.status = 'playing';
   }
 
@@ -88,6 +91,7 @@ export class Run {
     this.score = emptyScore();
     this.cursor = 0;
     this.lastJudge = null;
+    this.hitSamples = [];
     for (const note of this.notes) {
       note.judged = false;
       note.skipped = false;
@@ -176,10 +180,36 @@ export class Run {
     };
   }
 
+  /** Auto-Play Showcase exact hit: applies a clean Perfect without altering chart timing. */
+  hitExact(note: Note): void {
+    if (this.status !== 'playing' || note.judged || note.skipped) return;
+    this.apply(note, 'perfect', 0);
+  }
+
+  /** Practice A-B section loop seek: resets notes from chartTime onward without wiping groove. */
+  seekLoop(chartTime: number): void {
+    this.lastJudge = null;
+    const cutoff = Math.max(0, chartTime - 0.02);
+    for (const note of this.notes) {
+      note.judgement = undefined;
+      note.judgedAt = undefined;
+      if (note.time < cutoff) {
+        note.judged = true;
+        note.skipped = true;
+      } else {
+        note.judged = false;
+        note.skipped = false;
+      }
+    }
+    this.cursor = 0;
+    while (this.cursor < this.notes.length && this.notes[this.cursor]?.skipped) this.cursor += 1;
+  }
+
   /** Drop the current score and skip notes that are already behind the playhead. */
   seek(chartTime: number): void {
     this.score = emptyScore();
     this.lastJudge = null;
+    this.hitSamples = [];
     const cutoff = chartTime - this.windows().good;
     for (const note of this.notes) {
       note.judgement = undefined;
@@ -216,6 +246,12 @@ export class Run {
     note.skipped = false;
     note.judgement = name;
     note.judgedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+    this.hitSamples.push({
+      time: note.time,
+      deltaMs: Math.round(timingDelta * 1000 * 10) / 10,
+      judgement: name,
+      lane: note.lane,
+    });
     const previous = this.score.combo;
     if (name === 'miss') {
       this.score.miss += 1;

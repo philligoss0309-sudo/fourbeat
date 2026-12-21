@@ -1,5 +1,7 @@
+import type { CharacterId } from './characters';
 import type { MusicEvent } from './types';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
+import { CHARACTER_STINGS, clampPracticeRate, type PracticeRate } from './v12';
 
 function envGain(gain: AudioParam, time: number, peak: number, attack: number, duration: number): void {
   const safePeak = Math.max(0.0002, peak);
@@ -43,6 +45,9 @@ export class SynthEngine {
   private fileSource: AudioBufferSourceNode | null = null;
   private fallback: HTMLAudioElement | null = null;
   private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
+  private playbackRate: PracticeRate = 1.0;
+  private startOffset = 0;
+  private currentFileUrl = '';
 
   /**
    * Create the context and call resume() in the same turn as a tap.
@@ -100,6 +105,38 @@ export class SynthEngine {
 
   setHitsoundPreset(preset: HitsoundPreset): void {
     this.hitsoundPreset = preset;
+  }
+
+  setPlaybackRate(rate: PracticeRate): void {
+    const next = clampPracticeRate(rate);
+    const prev = this.playbackRate;
+    if (next === prev) return;
+    const cur = this.running ? this.songTime() : 0;
+    this.playbackRate = next;
+    if (this.running && this.currentFileUrl) {
+      if (this.fileState === 'element' && this.fallback) {
+        this.applyElementPitchRate(this.fallback, next);
+        if (this.ctx) {
+          this.startOffset = cur;
+          this.startAt = this.ctx.currentTime;
+        }
+      } else if (next !== 1.0) {
+        // AudioBufferSourceNode shifts pitch; switch to pitch-preserved HTMLAudioElement for Practice Rate.
+        this.playFile(this.currentFileUrl, cur);
+      }
+    }
+  }
+
+  private applyElementPitchRate(audio: HTMLAudioElement, rate: number): void {
+    const anyAudio = audio as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
+    try {
+      anyAudio.preservesPitch = true;
+      anyAudio.webkitPreservesPitch = true;
+      anyAudio.mozPreservesPitch = true;
+      audio.playbackRate = rate;
+    } catch {
+      /* ignore unsupported rate */
+    }
   }
 
   /** Crisp metronome beat for the Guided Offset Wizard (audible even if hitsounds are muted). */
@@ -210,11 +247,11 @@ export class SynthEngine {
     if (this.latched) return this.latchTime;
     if (!this.running || !this.ctx) return 0;
     if (this.fallback && this.fileState === 'element' && !this.fallback.paused) {
-      // Element fallback: follow the media clock once it is actually moving.
+      // Element fallback / pitch-preserved Practice mode: follow media clock once moving.
       const media = this.fallback.currentTime;
       if (media > 0) return media;
     }
-    return this.ctx.currentTime - this.startAt;
+    return Math.max(0, this.startOffset + (this.ctx.currentTime - this.startAt) * this.playbackRate);
   }
 
   /** How the current file-backed song is playing (debug/tests). */
@@ -263,28 +300,54 @@ export class SynthEngine {
    * the buffer joins late at the matching offset so notes stay on the music.
    * If decoding fails, an HTMLAudioElement plays the file instead.
    */
-  playFile(url: string): void {
+  playFile(url: string, startOffsetSec = 0): void {
     const ctx = this.ensure();
     this.haltSound();
     this.latched = false;
     this.events = [];
     this.cursor = 0;
+    this.currentFileUrl = url;
+    this.startOffset = Math.max(0, startOffsetSec);
     this.startAt = ctx.currentTime + 0.06;
     this.running = true;
     this.generation += 1;
     const generation = this.generation;
     this.fileState = 'loading';
     if (this.master) this.master.gain.setValueAtTime(0.85, ctx.currentTime);
+    // Practice rate !== 1.0 uses HTMLAudioElement with preservesPitch=true (STUDIO_BIBLE §3.11).
+    if (this.playbackRate !== 1.0) {
+      this.startElement(url, this.startOffset);
+      return;
+    }
     this.preloadFile(url);
     const job = this.buffers.get(url) ?? Promise.resolve(null);
     void job.then((buffer) => {
       if (generation !== this.generation || !this.running) return;
-      if (buffer) this.startBuffer(buffer, generation);
-      else this.startElement(url);
+      if (buffer) this.startBuffer(buffer, generation, this.startOffset);
+      else this.startElement(url, this.startOffset);
     });
   }
 
-  private startBuffer(buffer: AudioBuffer, generation: number): void {
+  seekTo(timeSec: number): void {
+    const safe = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
+    if (!this.currentFileUrl) return;
+    if (this.fileState === 'element' && this.fallback) {
+      try {
+        this.fallback.currentTime = safe;
+        if (this.ctx) {
+          this.startOffset = safe;
+          this.startAt = this.ctx.currentTime;
+        }
+        if (this.running && this.fallback.paused) void this.fallback.play().catch(() => {});
+        return;
+      } catch {
+        /* fall through to playFile */
+      }
+    }
+    this.playFile(this.currentFileUrl, safe);
+  }
+
+  private startBuffer(buffer: AudioBuffer, generation: number, offsetSec = 0): void {
     const ctx = this.ctx;
     if (!ctx || generation !== this.generation) return;
     const source = ctx.createBufferSource();
@@ -295,24 +358,35 @@ export class SynthEngine {
     source.connect(gain);
     gain.connect(this.master ?? ctx.destination);
     const late = ctx.currentTime - this.startAt;
-    if (late <= 0) source.start(this.startAt);
-    else if (late < buffer.duration) source.start(0, late);
+    const sampleOffset = Math.max(0, offsetSec + Math.max(0, late));
+    if (late <= 0) source.start(this.startAt, offsetSec);
+    else if (sampleOffset < buffer.duration) source.start(0, sampleOffset);
     this.fileSource = source;
     this.fileState = 'buffer';
     this.track(source);
   }
 
-  private startElement(url: string): void {
+  private startElement(url: string, offsetSec = 0): void {
     try {
       const audio = this.fallback ?? new Audio();
       this.fallback = audio;
       audio.preload = 'auto';
-      audio.src = url;
-      const late = this.ctx ? this.ctx.currentTime - this.startAt : 0;
+      audio.volume = this.musicVolume / 100;
+      this.applyElementPitchRate(audio, this.playbackRate);
+      if (audio.src !== new URL(url, window.location.href).href) audio.src = url;
+      const late = this.ctx ? Math.max(0, this.ctx.currentTime - this.startAt) : 0;
+      const targetTime = Math.max(0, offsetSec + late * this.playbackRate);
       try {
-        audio.currentTime = Math.max(0, late);
+        audio.currentTime = targetTime;
       } catch {
-        /* metadata not ready yet */
+        const onReady = () => {
+          try {
+            audio.currentTime = targetTime;
+          } catch {
+            /* ignore */
+          }
+        };
+        audio.addEventListener('loadedmetadata', onReady, { once: true });
       }
       this.fileState = 'element';
       void audio.play().catch(() => {
@@ -467,6 +541,32 @@ export class SynthEngine {
     wGain.connect(this.ticks);
     wood.start(time);
     wood.stop(time + 0.034);
+  }
+
+  /** Pure Web Audio micro-audio hit sting (§3.7), respecting Hitsounds volume & Bluetooth mute. */
+  playCharacterSting(characterId: CharacterId): void {
+    if (this.bluetoothMute || this.hitsoundVolume <= 0) return;
+    if (!this.ctx || !this.ticks) return;
+    const spec = CHARACTER_STINGS[characterId] ?? CHARACTER_STINGS.neon;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const hpf = ctx.createBiquadFilter();
+    hpf.type = 'highpass';
+    hpf.frequency.setValueAtTime(spec.hpfHz, now);
+    hpf.connect(this.ticks);
+    const durSec = spec.durMs / 1000;
+    spec.freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = spec.wave;
+      const t0 = now + idx * 0.022;
+      osc.frequency.setValueAtTime(freq, t0);
+      envGain(gain.gain, t0, 0.14 - idx * 0.02, 0.004, durSec);
+      osc.connect(gain);
+      gain.connect(hpf);
+      osc.start(t0);
+      osc.stop(t0 + durSec + 0.02);
+    });
   }
 
   private missThud(time: number, empty: boolean): void {

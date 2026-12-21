@@ -1,4 +1,5 @@
 import type { YtTarget } from './parseUrl';
+import { nearestYoutubeRate, type PracticeRate } from './v12';
 
 interface YtPlayer {
   playVideo(): void;
@@ -15,6 +16,7 @@ interface YtPlayer {
   getPlaylistIndex(): number;
   playVideoAt(index: number): void;
   setVolume?(volume: number): void;
+  setPlaybackRate?(suggestedRate: number): void;
   destroy(): void;
 }
 
@@ -99,6 +101,7 @@ export class YouTubePlayer {
   onErrorMessage: ((message: string) => void) | null = null;
   onErrorDetail: ((code: number | 'script' | 'timeout' | 'empty', message: string) => void) | null = null;
   private desiredVolume = 85;
+  private rate = 1;
 
   private player: YtPlayer | null = null;
   private target: YtTarget | null = null;
@@ -182,11 +185,29 @@ export class YouTubePlayer {
   }
 
   seekZero(): void {
+    this.seekTo(0);
+  }
+
+  seekTo(seconds: number): void {
+    const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
     this.latched = false;
     this.primed = false;
     this.endedFlag = false;
+    this.anchorYt = safe;
+    this.anchorPerf = performance.now();
     try {
-      this.player?.seekTo(0, true);
+      this.player?.seekTo(safe, true);
+    } catch {
+      /* player not ready */
+    }
+  }
+
+  setPlaybackRate(rate: PracticeRate): void {
+    const mapped = nearestYoutubeRate(rate);
+    this.rate = mapped;
+    this.primed = false;
+    try {
+      this.player?.setPlaybackRate?.(mapped);
     } catch {
       /* player not ready */
     }
@@ -255,7 +276,7 @@ export class YouTubePlayer {
       this.anchorPerf = now;
       return raw;
     }
-    const expected = this.anchorYt + (this.playing ? (now - this.anchorPerf) / 1000 : 0);
+    const expected = this.anchorYt + (this.playing ? ((now - this.anchorPerf) / 1000) * this.rate : 0);
     const drift = raw - expected;
     if (!this.playing || Math.abs(drift) > 0.28) {
       const jumped = this.playing && Math.abs(drift) > 0.28;
@@ -299,7 +320,7 @@ export class YouTubePlayer {
 
   private currentTime(): number {
     if (!this.playing) return this.anchorYt;
-    return this.anchorYt + (performance.now() - this.anchorPerf) / 1000;
+    return this.anchorYt + ((performance.now() - this.anchorPerf) / 1000) * this.rate;
   }
 
   private create(): Promise<void> {
