@@ -37,15 +37,15 @@ describe('character roster and assets', () => {
   });
 
   it('ships all 8 baked ElevenLabs menu voice barks', () => {
-    expect(BARK_LIST).toHaveLength(9);
-    expect(characterBark('neon')).toBe('char-neon');
-    expect(characterBark('ginger')).toBe('char-ginger');
-    expect(characterBark('cherry')).toBe('char-cherry');
-    expect(characterBark('sage')).toBe('char-sage');
+    expect(BARK_LIST).toHaveLength(12);
+    expect(characterBark('neon')).toBe('neon-hype');
+    expect(characterBark('ginger')).toBe('ginger-hype');
+    expect(characterBark('cherry')).toBe('cherry-hype');
+    expect(characterBark('sage')).toBe('sage-hype');
     expect(CHARACTERS.sage.primary).toBe('#6ee7b7');
     for (const name of BARK_LIST) {
       const rel = BARK_SRCS[name];
-      expect(rel.startsWith('./audio/barks/')).toBe(true);
+      expect(rel.startsWith('./audio/vocals/')).toBe(true);
       expect(readFileSync(`public/${rel.slice(2)}`).length).toBeGreaterThan(0);
     }
   });

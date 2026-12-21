@@ -72,7 +72,7 @@
             <button id="share-btn" class="chip" type="button">Share</button>
           </div>
           <div class="top-actions play-only">
-            <button id="sync-toggle" class="ghost yt-only" type="button" aria-expanded="false">Sync</button>
+            <button id="sync-toggle" class="ghost ext-only" type="button" aria-expanded="false">Sync</button>
             <button id="pause-btn" class="ghost" type="button" aria-label="Pause">&#10074;&#10074; Pause</button>
           </div>
         </header>
@@ -92,59 +92,107 @@
           <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
             <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
             <button id="mode-yt" type="button" role="tab" aria-pressed="false">YouTube</button>
+            <button id="mode-sc" type="button" role="tab" aria-pressed="false">SoundCloud</button>
           </div>
 
-          <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Synth tracks">
-            <button class="track has-jacket" id="track-atrial" type="button" data-track="atrial" data-jacket="neon" aria-pressed="true">
+          <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Creator OST tracks">
+            <button class="track has-jacket" id="track-neon-01" type="button" data-track="neon-01" data-jacket="neon" aria-pressed="true">
               <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=4" alt="" /><small>Neon</small></span>
-              <span class="track-bpm">135</span>
+              <span class="track-bpm">156</span>
               <span>
-                <strong>Arcade Afterglow</strong>
-                <em>Melodic breakbeat &middot; Neon</em>
+                <strong>Hyperdrive Neon</strong>
+                <em>Arcade electro rush &middot; Neon</em>
               </span>
-                          <span class="track-meta-row">
-                <span class="track-pb" data-pb-track="atrial">—</span>
-                <span class="track-preview" role="button" tabindex="0" data-preview-track="atrial" aria-label="Preview Arcade Afterglow chorus" aria-pressed="false">&#9654; Chorus</span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="neon-01">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="neon-01" aria-label="Preview Hyperdrive Neon chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
-            <button class="track has-jacket" id="track-night" type="button" data-track="night" data-jacket="ginger" aria-pressed="false">
+            <button class="track has-jacket" id="track-neon-02" type="button" data-track="neon-02" data-jacket="neon" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=4" alt="" /><small>Neon</small></span>
+              <span class="track-bpm">164</span>
+              <span>
+                <strong>Overclocked Rush</strong>
+                <em>Speed-breakbeat rave &middot; Neon</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="neon-02">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="neon-02" aria-label="Preview Overclocked Rush chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-ginger-01" type="button" data-track="ginger-01" data-jacket="ginger" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=5" alt="" /><small>Ginger</small></span>
+              <span class="track-bpm">106</span>
+              <span>
+                <strong>Booty Bounce Blueprint</strong>
+                <em>Southern bounce hip-hop &middot; Ginger</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="ginger-01">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="ginger-01" aria-label="Preview Booty Bounce Blueprint chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-ginger-02" type="button" data-track="ginger-02" data-jacket="ginger" aria-pressed="false">
               <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=5" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">128</span>
               <span>
-                <strong>Peach Fuzz Rally</strong>
-                <em>Rally funk &middot; Ginger</em>
+                <strong>Subwoofer Rodeo</strong>
+                <em>Dirty South bass bounce &middot; Ginger</em>
               </span>
-                          <span class="track-meta-row">
-                <span class="track-pb" data-pb-track="night">—</span>
-                <span class="track-preview" role="button" tabindex="0" data-preview-track="night" aria-label="Preview Peach Fuzz Rally chorus" aria-pressed="false">&#9654; Chorus</span>
-              </span>
-            </button>
-            <button class="track has-jacket" id="track-overdrive" type="button" data-track="overdrive" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=2" alt="" /><small>Sage</small></span>
-              <span class="track-bpm">168</span>
-              <span>
-                <strong>Zero-G Ginga</strong>
-                <em>Liquid jungle &middot; Sage</em>
-              </span>
-                          <span class="track-meta-row">
-                <span class="track-pb" data-pb-track="overdrive">—</span>
-                <span class="track-preview" role="button" tabindex="0" data-preview-track="overdrive" aria-label="Preview Zero-G Ginga chorus" aria-pressed="false">&#9654; Chorus</span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="ginger-02">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="ginger-02" aria-label="Preview Subwoofer Rodeo chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
-            <button class="track has-jacket" id="track-flashbulb" type="button" data-track="flashbulb" data-jacket="cherry" aria-pressed="false">
+            <button class="track has-jacket" id="track-cherry-01" type="button" data-track="cherry-01" data-jacket="cherry" aria-pressed="false">
               <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=2" alt="" /><small>Cherry</small></span>
-              <span class="track-bpm">125</span>
+              <span class="track-bpm">122</span>
               <span>
-                <strong>Flashbulb Encore</strong>
-                <em>Disco house &middot; Cherry</em>
+                <strong>Midnight Velvet</strong>
+                <em>Dark deep house &middot; Cherry</em>
               </span>
-                          <span class="track-meta-row">
-                <span class="track-pb" data-pb-track="flashbulb">—</span>
-                <span class="track-preview" role="button" tabindex="0" data-preview-track="flashbulb" aria-label="Preview Flashbulb Encore chorus" aria-pressed="false">&#9654; Chorus</span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="cherry-01">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="cherry-01" aria-label="Preview Midnight Velvet chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-cherry-02" type="button" data-track="cherry-02" data-jacket="cherry" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=2" alt="" /><small>Cherry</small></span>
+              <span class="track-bpm">116</span>
+              <span>
+                <strong>Crimson Afterhours</strong>
+                <em>Dark nu-disco club &middot; Cherry</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="cherry-02">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="cherry-02" aria-label="Preview Crimson Afterhours chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-sage-01" type="button" data-track="sage-01" data-jacket="sage" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=2" alt="" /><small>Sage</small></span>
+              <span class="track-bpm">166</span>
+              <span>
+                <strong>Sunlit Liquid</strong>
+                <em>Liquid jungle DnB &middot; Sage</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="sage-01">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="sage-01" aria-label="Preview Sunlit Liquid chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-sage-02" type="button" data-track="sage-02" data-jacket="sage" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=2" alt="" /><small>Sage</small></span>
+              <span class="track-bpm">132</span>
+              <span>
+                <strong>Barefoot Drift</strong>
+                <em>Chill UK garage &middot; Sage</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="sage-02">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="sage-02" aria-label="Preview Barefoot Drift chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
           </div>
-
 
           <div id="yt-panel" class="yt-only menu-only">
             <label class="field-label" for="yt-url">YouTube or YouTube Music link</label>
@@ -183,7 +231,43 @@
             </div>
           </section>
 
-          <div id="sync-home" class="yt-only menu-only">
+          
+          <div id="sc-panel" class="sc-only menu-only">
+            <label class="field-label" for="sc-url">SoundCloud track or playlist link</label>
+            <p class="field-note">Paste any public SoundCloud track or <code>/sets/</code> playlist URL. No API key or sign-in needed. Private &amp; Go+ preview-only tracks auto-skip in playlists.</p>
+            <div class="url-row">
+              <input
+                id="sc-url"
+                type="text"
+                inputmode="url"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="https://soundcloud.com/artist/track-or-sets/playlist"
+              />
+              <button id="sc-load" type="button">Load</button>
+            </div>
+            <div class="yt-fav-bar">
+              <input id="sc-fav-label" type="text" maxlength="48" placeholder="Favorite label (optional)" aria-label="Favorite SoundCloud playlist label" />
+              <button id="sc-save-fav" type="button" class="ghost">★ Save</button>
+            </div>
+            <div id="sc-fav-list" class="yt-fav-list" aria-label="Saved SoundCloud links and playlists"></div>
+          </div>
+
+          <section id="sc-card" class="yt-card sc-card sc-only" hidden>
+            <div class="sc-frame">
+              <div id="sc-player"></div>
+            </div>
+            <p id="sc-error" class="yt-error" hidden></p>
+            <p id="sc-now-playing" class="now-playing">SoundCloud</p>
+            <div class="transport">
+              <button id="sc-prev" type="button">Prev</button>
+              <button id="sc-play" type="button">Play</button>
+              <button id="sc-next" type="button">Next</button>
+            </div>
+          </section>
+
+          <div id="sync-home" class="ext-only menu-only">
             <div id="sync-controls" class="sync-controls">
               <div class="sync-row">
                 <button id="tap-tempo" type="button">Tap tempo</button>
@@ -204,7 +288,7 @@
               <label class="slider-label" for="offset">Sync <span id="offset-readout">0 ms · centered</span></label>
               <input id="offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Audio offset in milliseconds" />
               <p class="field-note">Notes feel early? Slide left (&minus;ms). Notes feel late? Slide right (+ms). Per-video BPM &amp; offset save automatically.</p>
-              <div class="yt-share-row">
+              <div class="yt-share-row yt-only">
                 <button id="yt-copy-chart" type="button" class="ghost yt-copy-chart-btn">🔗 Copy Chart Link</button>
               </div>
             </div>
@@ -283,7 +367,10 @@
               <div class="idol-copy">
                 <p class="idol-role"><span id="idol-name">Neon</span> &middot; <span id="idol-role">Lead Dancer</span></p>
                 <p id="idol-quote" class="idol-quote">&ldquo;Opening night starts now. Let&rsquo;s hit a full combo!&rdquo;</p>
-                <button id="profile-toggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="idol-profile">Profile &#9662;</button>
+                <div class="idol-btn-row">
+                  <button id="profile-toggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="idol-profile">Profile &#9662;</button>
+                  <button id="story-toggle" class="profile-toggle story-toggle" type="button" aria-expanded="false" aria-controls="idol-story-panel">Story Beats <i id="story-new-dot" class="new-dot" hidden aria-hidden="true"></i></button>
+                </div>
               </div>
             </div>
             <dl id="idol-profile" class="idol-profile" hidden>
@@ -294,6 +381,20 @@
               <div class="wide"><dt>Crew Dynamic</dt><dd id="idol-crew"></dd></div>
               <div class="wide"><dt>Idol Profile</dt><dd id="idol-summary"></dd></div>
             </dl>
+            <div id="idol-story-panel" class="idol-story-panel" hidden>
+              <p class="story-optin-note">Opt-in backstage story beats &middot; 100% cosmetic, zero interruptions between songs.</p>
+              <div id="idol-story-list" class="story-beat-list"></div>
+              <div id="story-reader" class="story-reader" hidden>
+                <div class="story-reader-head">
+                  <div>
+                    <span id="story-reader-tag" class="story-reader-tag">Backstage Intro</span>
+                    <h4 id="story-reader-title">Coins Up, Lights On</h4>
+                  </div>
+                  <button id="story-reader-close" type="button" class="ghost">Close</button>
+                </div>
+                <div id="story-reader-lines" class="story-reader-lines"></div>
+              </div>
+            </div>
           </section>
 
           <div class="difficulty menu-only" role="radiogroup" aria-label="Difficulty">
@@ -314,7 +415,7 @@
         </div>
 
         <div class="menu-actions menu-only">
-          <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Arcade Afterglow</span></button>
+          <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Hyperdrive Neon</span></button>
         </div>
 
         <div class="play-col" id="play-col">
@@ -334,6 +435,14 @@
               <div id="count"></div>
               <div id="judge"></div>
               <div id="timing-tag"></div>
+              <div id="combo-cheer" class="combo-cheer" hidden aria-hidden="true">
+                <div class="combo-cheer-portrait"><img id="combo-cheer-img" src="./portraits/neon-bust.png?v=4" alt="" /></div>
+                <div class="combo-cheer-body">
+                  <span id="combo-cheer-badge" class="combo-cheer-badge">50 COMBO</span>
+                  <strong id="combo-cheer-name">Neon</strong>
+                  <p id="combo-cheer-line">Stage lights locked!</p>
+                </div>
+              </div>
             </div>
             <div id="pause-layer" class="pause-layer" hidden>
               <div class="pause-card" role="dialog" aria-labelledby="pause-title">
@@ -341,8 +450,8 @@
                   <span class="pause-pill"><i aria-hidden="true"></i>PAUSED</span>
                   <span id="pause-stats" class="pause-stats">0&times; COMBO &middot; &mdash;</span>
                 </div>
-                <h2 id="pause-title">Arcade Afterglow</h2>
-                <p id="pause-meta" class="pause-meta">Normal &middot; 135 BPM &middot; Neon</p>
+                <h2 id="pause-title">Hyperdrive Neon</h2>
+                <p id="pause-meta" class="pause-meta">Normal &middot; 156 BPM &middot; Neon</p>
                 <div class="pause-progress">
                   <div class="pause-bar"><i id="pause-progress-fill"></i></div>
                   <div class="pause-times"><span id="pause-elapsed">00:00</span><span id="pause-total">01:00</span></div>
@@ -361,6 +470,7 @@
                     <button type="button" role="radio" data-practice-rate="1.25" aria-checked="false">1.25×</button>
                     <button type="button" role="radio" data-practice-rate="1.5" aria-checked="false">1.5×</button>
                   </div>
+                  <p id="pause-rate-note" class="pause-rate-note" hidden>Rate mod locked at 1.0× for SoundCloud (A–B loop active)</p>
                   <div class="pause-loop-row">
                     <button id="pause-set-a" type="button" class="ghost">Set A</button>
                     <button id="pause-set-b" type="button" class="ghost">Set B</button>
@@ -403,7 +513,7 @@
           <p class="results-kicker">Track complete</p>
           <div id="grade" class="grade" data-grade="S">S</div>
           <p id="grade-label" class="grade-label">Flawless pulse</p>
-          <h2 id="results-title">Arcade Afterglow</h2>
+          <h2 id="results-title">Hyperdrive Neon</h2>
           <dl class="results-stats">
             <div><dt>Score</dt><dd id="results-score">0</dd></div>
             <div><dt>Accuracy</dt><dd id="results-acc">100%</dd></div>
@@ -708,6 +818,19 @@
             <div id="cosmetics-frames" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Player Profile Titles</span></div>
             <div id="cosmetics-titles" class="cosmetics-grid"></div>
+            <div class="vis-divider"><span>Opt-In Story Beats Gallery (12 Beats)</span></div>
+            <p class="vis-subnote">Click any unlocked beat to read. Strictly opt-in — never interrupts gameplay.</p>
+            <div id="cosmetics-stories" class="cosmetics-grid story-gallery-grid"></div>
+            <div id="gallery-story-reader" class="story-reader" hidden>
+              <div class="story-reader-head">
+                <div>
+                  <span id="gallery-story-tag" class="story-reader-tag">Backstage Intro</span>
+                  <h4 id="gallery-story-title">Coins Up, Lights On</h4>
+                </div>
+                <button id="gallery-story-close" type="button" class="ghost">Close</button>
+              </div>
+              <div id="gallery-story-lines" class="story-reader-lines"></div>
+            </div>
           </div>
           <div class="visuals-foot">
             <span>Saved locally · Zero server</span>

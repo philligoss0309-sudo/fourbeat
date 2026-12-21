@@ -223,24 +223,24 @@ describe('Fourbeat v11 — Core Rhythm Comforts', () => {
   });
 
   it('stores exact 8-bar Chorus Preview windows from STUDIO_BIBLE.md §3.11 and persists PBs', () => {
-    expect(CHORUS_PREVIEWS.atrial).toEqual({ startSec: 14.42, endSec: 28.64, fadeSec: 0.35 });
-    expect(CHORUS_PREVIEWS.night).toEqual({ startSec: 15.33, endSec: 30.33, fadeSec: 0.35 });
-    expect(CHORUS_PREVIEWS.overdrive).toEqual({ startSec: 13.71, endSec: 25.14, fadeSec: 0.35 });
-    expect(CHORUS_PREVIEWS.flashbulb).toEqual({ startSec: 15.57, endSec: 30.93, fadeSec: 0.35 });
+    expect(CHORUS_PREVIEWS['neon-01']).toEqual({ startSec: 26.507, endSec: 38.816, fadeSec: 0.35 });
+    expect(CHORUS_PREVIEWS['ginger-01']).toEqual({ startSec: 16.383, endSec: 34.496, fadeSec: 0.35 });
+    expect(CHORUS_PREVIEWS['cherry-01']).toEqual({ startSec: 14.229, endSec: 29.967, fadeSec: 0.35 });
+    expect(CHORUS_PREVIEWS['sage-01']).toEqual({ startSec: 23.463, endSec: 35.03, fadeSec: 0.35 });
 
     const storage = memoryStorage();
     let pbs = loadPersonalBests(storage);
-    const first = recordPersonalBest(pbs, 'atrial', 'normal', { score: 42000, accuracy: 96.4, grade: 'A', clear: 'fc' }, 100);
+    const first = recordPersonalBest(pbs, 'neon-01', 'normal', { score: 42000, accuracy: 96.4, grade: 'A', clear: 'fc' }, 100);
     expect(first.improved).toBe(true);
     pbs = first.next;
-    const worse = recordPersonalBest(pbs, 'atrial', 'normal', { score: 39000, accuracy: 91.0, grade: 'A', clear: null }, 200);
+    const worse = recordPersonalBest(pbs, 'neon-01', 'normal', { score: 39000, accuracy: 91.0, grade: 'A', clear: null }, 200);
     expect(worse.improved).toBe(false);
-    const better = recordPersonalBest(pbs, 'atrial', 'normal', { score: 51000, accuracy: 99.1, grade: 'S', clear: 'ap' }, 300);
+    const better = recordPersonalBest(pbs, 'neon-01', 'normal', { score: 51000, accuracy: 99.1, grade: 'S', clear: 'ap' }, 300);
     expect(better.improved).toBe(true);
     savePersonalBests(better.next, storage);
     const reloaded = loadPersonalBests(storage);
-    expect(reloaded[pbKey('atrial', 'normal')]?.grade).toBe('S');
-    expect(reloaded[pbKey('atrial', 'normal')]?.clear).toBe('ap');
+    expect(reloaded[pbKey('neon-01', 'normal')]?.grade).toBe('S');
+    expect(reloaded[pbKey('neon-01', 'normal')]?.clear).toBe('ap');
   });
 
   it('classifies Beat-Snap subdivisions accurately (quarter / eighth / sixteenth)', () => {

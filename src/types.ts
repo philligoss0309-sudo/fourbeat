@@ -1,8 +1,16 @@
 export type Difficulty = 'chill' | 'normal' | 'hard';
-export type Mode = 'synth' | 'youtube';
+export type Mode = 'synth' | 'youtube' | 'soundcloud';
 export type JudgementName = 'perfect' | 'great' | 'good' | 'miss';
 export type GradeLetter = 'S' | 'A' | 'B' | 'C' | 'D';
-export type TrackId = 'atrial' | 'night' | 'overdrive' | 'flashbulb';
+export type TrackId =
+  | 'neon-01'
+  | 'neon-02'
+  | 'ginger-01'
+  | 'ginger-02'
+  | 'cherry-01'
+  | 'cherry-02'
+  | 'sage-01'
+  | 'sage-02';
 
 export interface Note {
   time: number;

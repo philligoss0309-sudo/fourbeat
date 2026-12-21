@@ -1,5 +1,5 @@
 import type { Difficulty, GradeLetter, Note, ScoreState, TrackId } from './types';
-function clampOffsetMs(value: number): number {
+export function clampOffsetMs(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(Math.max(-200, Math.min(200, value)));
 }
@@ -280,10 +280,14 @@ export interface ChorusPreviewWindow {
 }
 
 export const CHORUS_PREVIEWS: Record<TrackId, ChorusPreviewWindow> = {
-  atrial: { startSec: 14.42, endSec: 28.64, fadeSec: 0.35 },
-  night: { startSec: 15.33, endSec: 30.33, fadeSec: 0.35 },
-  overdrive: { startSec: 13.71, endSec: 25.14, fadeSec: 0.35 },
-  flashbulb: { startSec: 15.57, endSec: 30.93, fadeSec: 0.35 },
+  'neon-01': { startSec: 26.507, endSec: 38.816, fadeSec: 0.35 },
+  'neon-02': { startSec: 26.68, endSec: 38.388, fadeSec: 0.35 },
+  'ginger-01': { startSec: 16.383, endSec: 34.496, fadeSec: 0.35 },
+  'ginger-02': { startSec: 15.147, endSec: 30.148, fadeSec: 0.35 },
+  'cherry-01': { startSec: 14.229, endSec: 29.967, fadeSec: 0.35 },
+  'cherry-02': { startSec: 33.587, endSec: 50.14, fadeSec: 0.35 },
+  'sage-01': { startSec: 23.463, endSec: 35.03, fadeSec: 0.35 },
+  'sage-02': { startSec: 58.378, endSec: 72.923, fadeSec: 0.35 },
 };
 
 /** Local Personal Best (PB) & Grade Badges */

@@ -5,19 +5,48 @@ import { Run, type JudgeEvent } from './game';
 import { Input } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
-import { TRACK_LIST, buildTrack, trackMeta } from './tracks';
+import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
-import { VoiceBarks, characterBark } from './barks';
+import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal } from './barks';
 import {
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
   characterMeta,
   isCharacterId,
+  portraitSrc,
   type CharacterId,
 } from './characters';
 import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
+import { SoundCloudPlayer } from './soundcloud';
+import {
+  ComboCheerTracker,
+  STORY_BEATS,
+  ScSkipGuard,
+  comboMeterStyleFor,
+  detectExternalSource,
+  effectivePracticeRate,
+  hasUnseenStoryBeats,
+  isRateModSupported,
+  isShortSoundCloudUrl,
+  loadScTrackMeta,
+  loadStoryProgress,
+  markStoryBeatRead,
+  markStoryBeatsSeen,
+  parseSoundCloudInput,
+  recordLegitRunForStory,
+  saveScTrackMeta,
+  saveStoryProgress,
+  storyBeatBadgeState,
+  storyBeatsForCharacter,
+  upsertScTrackMeta,
+  type ComboCheerEvent,
+  type ScTarget,
+  type ScTrackMeta,
+  type StoryBeat,
+  type StoryProgressState,
+} from './v13_1';
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
 import {
@@ -251,6 +280,38 @@ const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
 const ytCard = must<HTMLElement>('yt-card');
 const ytError = must<HTMLElement>('yt-error');
+const scUrl = must<HTMLInputElement>('sc-url');
+const scLoad = must<HTMLButtonElement>('sc-load');
+const scFavLabel = must<HTMLInputElement>('sc-fav-label');
+const scSaveFav = must<HTMLButtonElement>('sc-save-fav');
+const scFavList = must<HTMLElement>('sc-fav-list');
+const scCard = must<HTMLElement>('sc-card');
+const scError = must<HTMLElement>('sc-error');
+const scNowPlaying = must<HTMLElement>('sc-now-playing');
+const scPrev = must<HTMLButtonElement>('sc-prev');
+const scPlay = must<HTMLButtonElement>('sc-play');
+const scNext = must<HTMLButtonElement>('sc-next');
+const pauseRateNote = must<HTMLElement>('pause-rate-note');
+const comboCheerEl = must<HTMLElement>('combo-cheer');
+const comboCheerImg = must<HTMLImageElement>('combo-cheer-img');
+const comboCheerBadge = must<HTMLElement>('combo-cheer-badge');
+const comboCheerName = must<HTMLElement>('combo-cheer-name');
+const comboCheerLine = must<HTMLElement>('combo-cheer-line');
+const storyToggle = must<HTMLButtonElement>('story-toggle');
+const storyNewDot = must<HTMLElement>('story-new-dot');
+const idolStoryPanel = must<HTMLElement>('idol-story-panel');
+const idolStoryList = must<HTMLElement>('idol-story-list');
+const storyReader = must<HTMLElement>('story-reader');
+const storyReaderTag = must<HTMLElement>('story-reader-tag');
+const storyReaderTitle = must<HTMLElement>('story-reader-title');
+const storyReaderLines = must<HTMLElement>('story-reader-lines');
+const storyReaderClose = must<HTMLButtonElement>('story-reader-close');
+const cosmeticsStories = must<HTMLElement>('cosmetics-stories');
+const galleryStoryReader = must<HTMLElement>('gallery-story-reader');
+const galleryStoryTag = must<HTMLElement>('gallery-story-tag');
+const galleryStoryTitle = must<HTMLElement>('gallery-story-title');
+const galleryStoryLines = must<HTMLElement>('gallery-story-lines');
+const galleryStoryClose = must<HTMLButtonElement>('gallery-story-close');
 const nowPlaying = must<HTMLElement>('now-playing');
 const ytUrl = must<HTMLInputElement>('yt-url');
 const ytLoad = must<HTMLButtonElement>('yt-load');
@@ -277,6 +338,7 @@ const diffBlurb = must<HTMLElement>('diff-blurb');
 const toastEl = must<HTMLElement>('toast');
 const modeSynth = must<HTMLButtonElement>('mode-synth');
 const modeYt = must<HTMLButtonElement>('mode-yt');
+const modeSc = must<HTMLButtonElement>('mode-sc');
 const presets = [...document.querySelectorAll<HTMLButtonElement>('.preset')];
 
 const engine = new SynthEngine();
@@ -288,7 +350,16 @@ const barks = new VoiceBarks();
 
 let screen: Screen = 'menu';
 let mode: Mode = 'synth';
-let trackId: TrackId = 'atrial';
+let trackId: TrackId = 'neon-01';
+let scMeta: Record<string, ScTrackMeta> = loadScTrackMeta();
+let scPlaylists: SavedPlaylist[] = loadSavedPlaylistsFromKey('fourbeat-sc-playlists-v1');
+const scSkipGuard = new ScSkipGuard(10);
+const comboCheerTracker = new ComboCheerTracker();
+let comboCheerTimer = 0;
+let storyProgress: StoryProgressState = loadStoryProgress();
+let lastCountdownSpoken = '';
+let peakVocalPlayedThisRun = false;
+let runReachedPeak = false;
 let difficulty: Difficulty = 'normal';
 let bpm = 120;
 let offsetMs = 0;
@@ -337,8 +408,46 @@ let raf = 0;
 let lastNow = 0;
 const taps: number[] = [];
 
+const sc = new SoundCloudPlayer('sc-player', {
+  onTrackChange(trackKey, title, durationSec) {
+    scSkipGuard.recordPlayable();
+    scError.hidden = true;
+    scNowPlaying.textContent = title || 'SoundCloud track';
+    const saved = scMeta[trackKey];
+    if (saved) {
+      applyBpm(saved.bpm, false, false);
+      applyOffset(saved.offsetMs, false);
+    }
+    if (mode === 'soundcloud' && (game.status === 'playing' || game.status === 'paused')) {
+      beginSoundCloudChart(trackKey, durationSec);
+    }
+  },
+  onTrackUnplayable(trackKey, reason) {
+    if (sc.isPlaylist) {
+      const { shouldSkip } = scSkipGuard.recordSkip(trackKey);
+      if (shouldSkip) {
+        toast(`Skipped track: ${reason}`);
+        sc.next();
+        return;
+      }
+    }
+    scError.textContent = reason;
+    scError.hidden = false;
+    toast(reason);
+  },
+  onError(message) {
+    scError.textContent = message;
+    scError.hidden = false;
+  },
+  onClearError() {
+    scError.hidden = true;
+    scError.textContent = '';
+  },
+});
+
 game.onFinish = () => {
   if (mode === 'synth') engine.latch();
+  else if (mode === 'soundcloud') sc.pause();
   else yt.latchPause();
   showResults();
 };
@@ -419,6 +528,7 @@ input.onDown = (lane) => {
 
 modeSynth.addEventListener('click', () => setMode('synth'));
 modeYt.addEventListener('click', () => setMode('youtube'));
+modeSc.addEventListener('click', () => setMode('soundcloud'));
 for (const id of TRACK_LIST) {
   must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => {
     selectTrack(id);
@@ -648,14 +758,14 @@ charToggle.addEventListener('click', () => {
   const open = charGrid.hidden;
   charGrid.hidden = !open;
   charToggle.setAttribute('aria-expanded', String(open));
-  if (open) barks.play('menu-open');
+  if (open) barks.play(characterHypeVocal(characterId));
 });
 for (const id of CHARACTER_LIST) {
   must<HTMLButtonElement>(`char-${id}`).addEventListener('click', () => {
     barks.unlock();
     const same = characterId === id;
     selectCharacter(id, false);
-    barks.play(same ? 'equipped' : characterBark(id));
+    barks.play(same ? characterPeakVocal(id) : characterHypeVocal(id));
   });
 }
 installZoomGuard();
@@ -789,9 +899,14 @@ function must<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
+function currentSongTime(): number {
+  if (mode === 'youtube') return yt.displayTime();
+  if (mode === 'soundcloud') return sc.displayTime();
+  return engine.songTime();
+}
+
 function currentChartTime(): number {
-  if (mode === 'youtube') return yt.displayTime() + offsetMs / 1000;
-  return engine.songTime() + offsetMs / 1000;
+  return currentSongTime() + offsetMs / 1000;
 }
 
 function currentTarget(): YtTarget | null {
@@ -830,10 +945,12 @@ function applyVisualSettings(persist: boolean): void {
   engine.setHitsoundPreset(visuals.hitsoundPreset);
   engine.setMusicVolume(visuals.musicVolume);
   engine.setHitsoundVolume(visuals.hitsoundVolume);
-  engine.setPlaybackRate(visuals.practiceRate);
+  const effRate = effectivePracticeRate(mode, visuals.practiceRate);
+  engine.setPlaybackRate(effRate);
   barks.setVolume(visuals.voiceVolume);
   yt.setVolume(visuals.musicVolume);
-  yt.setPlaybackRate(visuals.practiceRate);
+  yt.setPlaybackRate(effRate);
+  sc.setVolume(visuals.musicVolume);
   input.setKeybinds(visuals.keybinds);
   syncKeybindLabels();
   const colors = paletteColors(visuals.lanePalette);
@@ -964,22 +1081,35 @@ function setScreen(next: Screen): void {
 }
 
 function setMode(next: Mode): void {
-  if (next === 'youtube') stopTrackPreview();
+  if (next !== 'synth') stopTrackPreview();
   mode = next;
   app.dataset.mode = next;
   modeSynth.setAttribute('aria-pressed', String(next === 'synth'));
   modeYt.setAttribute('aria-pressed', String(next === 'youtube'));
+  modeSc.setAttribute('aria-pressed', String(next === 'soundcloud'));
   updatePlayLabel();
+  syncPracticeUi();
   save();
-  if (next !== 'youtube') return;
-  ytCard.hidden = false;
-  const target = currentTarget();
-  if (!target) return;
-  requestAnimationFrame(() => {
-    void yt.ensure(target).catch(() => {
-      /* banner already explains how to recover */
+  if (next === 'youtube') {
+    ytCard.hidden = false;
+    const target = currentTarget();
+    if (!target) return;
+    requestAnimationFrame(() => {
+      void yt.ensure(target).catch(() => {
+        /* banner already explains how to recover */
+      });
     });
-  });
+  } else if (next === 'soundcloud') {
+    const scTarget = currentScTarget();
+    if (scTarget) {
+      scCard.hidden = false;
+      requestAnimationFrame(() => {
+        void sc.ensure(scTarget).catch(() => {
+          /* banner already explains how to recover */
+        });
+      });
+    }
+  }
 }
 
 function selectTrack(id: TrackId): void {
@@ -1032,7 +1162,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   paintIdolSpotlight(id);
   renderer.setCharacter(id);
   save();
-  if (!silent) barks.play(characterBark(id));
+  if (!silent) barks.play(characterHypeVocal(id));
 }
 
 function paintIdolSpotlight(id: CharacterId): void {
@@ -1054,11 +1184,12 @@ function paintIdolSpotlight(id: CharacterId): void {
   must<HTMLElement>('idol-dislikes').textContent = profile.dislikes;
   must<HTMLElement>('idol-crew').textContent = profile.crew;
   must<HTMLElement>('idol-summary').textContent = profile.summary;
+  renderCharacterStoryBeats(id);
 }
 
 function updatePlayLabel(): void {
   const label = document.getElementById('play-label');
-  (label ?? playBtn).textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : 'Play with YouTube';
+  (label ?? playBtn).textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : mode === 'soundcloud' ? 'Play with SoundCloud' : 'Play with YouTube';
 }
 
 function highlightPresets(value: number): void {
@@ -1075,9 +1206,12 @@ function applyBpm(next: number, rebuild: boolean, persistVideoMeta = true): bool
   if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
     ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
     saveYtVideoMeta(ytVideoMeta);
+  } else if (persistVideoMeta && mode === 'soundcloud' && sc.trackKey) {
+    scMeta = upsertScTrackMeta(scMeta, sc.trackKey, { bpm, offsetMs, title: sc.title });
+    saveScTrackMeta(scMeta);
   }
   save();
-  if (rebuild && mode === 'youtube' && (game.status === 'playing' || game.status === 'paused')) {
+  if (rebuild && (mode === 'youtube' || mode === 'soundcloud') && (game.status === 'playing' || game.status === 'paused')) {
     const paused = game.status === 'paused';
     rebuildChart();
     if (paused) game.status = 'paused';
@@ -1099,6 +1233,9 @@ function applyOffset(next: number, persistVideoMeta = true): void {
   if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
     ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
     saveYtVideoMeta(ytVideoMeta);
+  } else if (persistVideoMeta && mode === 'soundcloud' && sc.trackKey) {
+    scMeta = upsertScTrackMeta(scMeta, sc.trackKey, { bpm, offsetMs, title: sc.title });
+    saveScTrackMeta(scMeta);
   }
   save();
 }
@@ -1120,6 +1257,12 @@ function onTapTempo(): void {
 }
 
 async function loadFromInput(): Promise<void> {
+  if (detectExternalSource(ytUrl.value) === 'soundcloud') {
+    scUrl.value = ytUrl.value.trim();
+    setMode('soundcloud');
+    await loadSoundCloudFromInput();
+    return;
+  }
   const target = currentTarget();
   if (!target) {
     toast('Paste a YouTube or YouTube Music video or playlist link.');
@@ -1141,10 +1284,14 @@ async function onPlay(): Promise<void> {
   stopTrackPreview();
   engine.resume();
   barks.unlock();
-  barks.play('start');
+  barks.play(countdownVocal('GO'));
   resumeCountdownUntil = 0;
   if (mode === 'synth') {
     startSynth();
+    return;
+  }
+  if (mode === 'soundcloud') {
+    await startSoundCloud();
     return;
   }
   const target = currentTarget();
@@ -1198,9 +1345,14 @@ function startSynth(): void {
   chartVideoId = '';
   ghostSamples = [];
   lastGhostSampleSec = -1;
+  comboCheerTracker.reset();
+  hideComboCheer();
+  lastCountdownSpoken = '';
+  peakVocalPlayedThisRun = false;
+  runReachedPeak = false;
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
-  engine.setPlaybackRate(visuals.practiceRate);
+  engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
   engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
   pauseLayer.hidden = true;
@@ -1230,10 +1382,33 @@ function beginChart(videoId: string): void {
   game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
 }
 
+function beginSoundCloudChart(trackKey: string, durationSec: number): void {
+  const duration = clampDuration(durationSec || 120);
+  const notes = applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror);
+  chartVideoId = trackKey;
+  playedVideoId = trackKey;
+  playedIndex = sc.index;
+  shownAt = -1;
+  roundStartedAt = performance.now();
+  ghostSamples = [];
+  lastGhostSampleSec = -1;
+  comboCheerTracker.reset();
+  hideComboCheer();
+  lastCountdownSpoken = '';
+  peakVocalPlayedThisRun = false;
+  runReachedPeak = false;
+  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
+  game.load(notes, { bpm, duration, difficulty, mode: 'soundcloud' });
+}
+
 function rebuildChart(): void {
   if (!chartVideoId) return;
   const time = currentChartTime();
-  beginChart(chartVideoId);
+  if (mode === 'soundcloud') {
+    beginSoundCloudChart(chartVideoId, sc.duration() || game.duration || 120);
+  } else {
+    beginChart(chartVideoId);
+  }
   game.seek(time);
 }
 
@@ -1246,7 +1421,7 @@ function maybeUpgradeDuration(): void {
 }
 
 function updatePauseCard(): void {
-  const title = mode === 'synth' ? trackMeta(trackId).title : yt.title || 'YouTube track';
+  const title = mode === 'synth' ? trackMeta(trackId).title : mode === 'soundcloud' ? sc.title || 'SoundCloud track' : yt.title || 'YouTube track';
   const activeBpm = Math.round(mode === 'synth' ? game.bpm : bpm);
   const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
   const dancerName = characterMeta(characterId).name;
@@ -1257,7 +1432,7 @@ function updatePauseCard(): void {
   const accStr = total > 0 ? `${accuracyOf(game.score).toFixed(1)}%` : '—';
   pauseStats.textContent = `${game.score.combo}× COMBO · ${accStr}`;
 
-  const elapsed = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  const elapsed = Math.max(0, currentSongTime());
   const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
   const frac = Math.max(0, Math.min(1, elapsed / dur));
   pauseProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
@@ -1270,6 +1445,7 @@ function pauseRun(): void {
   resumeCountdownUntil = 0;
   game.status = 'paused';
   if (mode === 'synth') engine.pause();
+  else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
   updatePauseCard();
   pauseLayer.hidden = false;
@@ -1317,6 +1493,11 @@ function restartTrack(): void {
   judgeEl.textContent = '';
   timingTag.className = '';
   timingTag.textContent = '';
+  comboCheerTracker.reset();
+  hideComboCheer();
+  lastCountdownSpoken = '';
+  peakVocalPlayedThisRun = false;
+  runReachedPeak = false;
   floatCombo.textContent = '';
   floatCombo.className = '';
   countEl.textContent = '';
@@ -1328,6 +1509,12 @@ function restartTrack(): void {
     engine.playFile(resolveAsset(track.audioSrc));
     if (game.notes.length > 0) game.reset();
     else startSynth();
+  } else if (mode === 'soundcloud') {
+    engine.resume();
+    sc.seekZero();
+    sc.play();
+    if (game.notes.length > 0) game.reset();
+    else if (sc.trackKey) beginSoundCloudChart(sc.trackKey, sc.duration() || 120);
   } else {
     engine.resume();
     yt.unlatch();
@@ -1349,7 +1536,10 @@ function quitToMenu(): void {
   chartVideoId = '';
   waitingForId = false;
   arm = null;
+  comboCheerTracker.reset();
+  hideComboCheer();
   if (mode === 'synth') engine.stop();
+  else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -1375,6 +1565,10 @@ function retry(): void {
     startSynth();
     return;
   }
+  if (mode === 'soundcloud') {
+    void startSoundCloud();
+    return;
+  }
   engine.resume();
   yt.unlatch();
   if (yt.isPlaylist) yt.playAt(playedIndex);
@@ -1394,6 +1588,15 @@ function skip(direction: 1 | -1): void {
 }
 
 function nextFromResults(): void {
+  if (mode === 'soundcloud') {
+    if (!sc.isPlaylist) return;
+    results.hidden = true;
+    sc.next();
+    sc.play();
+    renderer.resetRun();
+    setScreen('play');
+    return;
+  }
   if (!yt.isPlaylist) return;
   if (queuedId && queuedId === yt.videoId) {
     const id = queuedId;
@@ -1420,7 +1623,7 @@ function showResults(): void {
   gradeEl.textContent = letter ?? '—';
   gradeEl.dataset.grade = letter ?? 'D';
   gradeLabelEl.textContent = letter ? gradeLabel(letter) : 'No notes judged';
-  resultsTitle.textContent = mode === 'synth' ? trackMeta(trackId).title : yt.title || 'YouTube track';
+  resultsTitle.textContent = mode === 'synth' ? trackMeta(trackId).title : mode === 'soundcloud' ? sc.title || 'SoundCloud track' : yt.title || 'YouTube track';
   resultsScore.textContent = game.score.score.toLocaleString('en-US');
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
@@ -1488,11 +1691,22 @@ function showResults(): void {
     if (newlyUnlocked.length > 0) {
       cosmetics = nextCos;
       saveCosmetics(cosmetics);
+    const storyRes = recordLegitRunForStory(storyProgress, {
+      character: characterId,
+      trackId: mode === 'synth' ? trackId : null,
+      maxCombo: game.score.maxCombo,
+      accuracy,
+      grade: letter,
+      reachedPeak: runReachedPeak,
+    });
+    storyProgress = storyRes.next;
+    saveStoryProgress(storyProgress);
+    renderCharacterStoryBeats(characterId);
       toast(`★ Unlocked ${newlyUnlocked.length} new cosmetic${newlyUnlocked.length > 1 ? 's' : ''}!`);
     }
     renderStreakAndCosmeticsUi();
   }
-  resultsNext.hidden = !(mode === 'youtube' && yt.isPlaylist);
+  resultsNext.hidden = !((mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
   results.hidden = false;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -1546,27 +1760,35 @@ function paintJudge(event: JudgeEvent): void {
     timingTag.className = '';
   }
 
+  const comboStyleClass = comboMeterStyleFor(characterId).cssClass;
   if (event.name === 'miss') {
+    comboCheerTracker.onBreak();
     if (event.broken > 0) {
       floatCombo.textContent = String(event.broken);
-      floatCombo.className = 'break';
+      floatCombo.className = `break ${comboStyleClass}`;
       void comboEl.offsetWidth;
       comboEl.classList.add('shatter');
     } else {
       floatCombo.textContent = '';
-      floatCombo.className = '';
+      floatCombo.className = comboStyleClass;
     }
     return;
   }
   if (event.combo >= 2 || event.milestone > 0) {
-    floatCombo.className = '';
+    floatCombo.className = comboStyleClass;
     floatCombo.textContent = event.milestone > 0 ? String(event.milestone) : String(event.combo);
     void floatCombo.offsetWidth;
-    floatCombo.className = event.milestone > 0 ? 'mile pop' : 'pop';
+    floatCombo.className = `${comboStyleClass} ${event.milestone > 0 ? 'mile pop' : 'pop'}`;
   } else {
     floatCombo.textContent = '';
-    floatCombo.className = '';
+    floatCombo.className = comboStyleClass;
   }
+  // Strictly SILENT (zero audio) peripheral character pop-in cheer at 50/100/150/200
+  const cheer = comboCheerTracker.onCombo(event.combo, characterId, {
+    focusMode: visuals.focusMode,
+    calmBackground: visuals.calmBackground,
+  });
+  if (cheer) showSilentComboCheer(cheer);
 }
 
 function paintHud(): void {
@@ -1635,7 +1857,16 @@ function paintCountdown(): void {
     }
   }
   countEl.classList.toggle('wordy', text.length > 2);
-  if (countEl.textContent !== text) countEl.textContent = text;
+  if (countEl.textContent !== text) {
+    countEl.textContent = text;
+    if ((text === '3' || text === '2' || text === '1') && text !== lastCountdownSpoken) {
+      lastCountdownSpoken = text;
+      barks.play(countdownVocal(text));
+    } else if (!text && lastCountdownSpoken === '1') {
+      lastCountdownSpoken = 'GO';
+      barks.play(countdownVocal('GO'));
+    }
+  }
 }
 
 function paintPads(): void {
@@ -1657,6 +1888,7 @@ function frame(now: number): void {
     finishResumeCountdown();
   }
   if (mode === 'youtube') yt.poll();
+  else if (mode === 'soundcloud') sc.poll();
   const chartTime = currentChartTime();
   pollGamepadInput();
   if (game.status === 'playing') {
@@ -1682,6 +1914,14 @@ function frame(now: number): void {
         });
       }
       if (mode === 'youtube' && yt.consumeEnded() && game.status === 'playing') game.finish(chartTime);
+      if (mode === 'soundcloud' && sc.consumeEnded() && game.status === 'playing') game.finish(chartTime);
+      if (game.status === 'playing' && game.score.groove >= 80) {
+        runReachedPeak = true;
+        if (!peakVocalPlayedThisRun) {
+          peakVocalPlayedThisRun = true;
+          barks.play(characterPeakVocal(characterId));
+        }
+      }
     }
   }
   syncFeedback();
@@ -1915,11 +2155,7 @@ function loadPrefs(): void {
   ytVideoMeta = loadYtVideoMeta();
   savedPlaylists = loadSavedPlaylists();
   renderSavedPlaylists();
-  if (typeof prefs.track === 'string' && TRACK_LIST.includes(prefs.track as TrackId)) {
-    selectTrack(prefs.track as TrackId);
-  } else {
-    selectTrack('atrial');
-  }
+  selectTrack(normalizeTrackId(prefs.track));
   if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') {
     setDifficulty(prefs.difficulty);
   } else {
@@ -1932,7 +2168,7 @@ function loadPrefs(): void {
   applyOffset(visuals.offsetMs);
   applyVisualSettings(false);
   ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
-  setMode(prefs.mode === 'youtube' ? 'youtube' : 'synth');
+  setMode(prefs.mode === 'youtube' ? 'youtube' : prefs.mode === 'soundcloud' ? 'soundcloud' : 'synth');
   ghostStore = loadGhostStore();
   dailyStreak = loadDailyStreak();
   cosmetics = loadCosmetics();
@@ -2087,7 +2323,13 @@ const debug = {
 // ============================================================================
 
 function syncPracticeUi(): void {
-  const active = isPracticeActive(visuals.practiceRate, abLoop);
+  const rateSupported = isRateModSupported(mode);
+  const effRate = effectivePracticeRate(mode, visuals.practiceRate);
+  pauseRateNote.hidden = rateSupported;
+  document.querySelectorAll<HTMLButtonElement>('[data-practice-rate], [data-vis-rate]').forEach((btn) => {
+    btn.disabled = !rateSupported;
+  });
+  const active = isPracticeActive(effRate, abLoop);
   const hasLoop = isAbLoopActive(abLoop);
   practiceBadge.hidden = !active;
   if (active) practiceBadge.textContent = formatPracticeBadge(visuals.practiceRate, abLoop);
@@ -2119,13 +2361,14 @@ function jumpToLoopA(): void {
   if (abLoop.a === null) return;
   const target = Math.max(0, abLoop.a);
   if (mode === 'synth') engine.seekTo(target);
+  else if (mode === 'soundcloud') sc.seekTo(target);
   else yt.seekTo(target);
   game.seekLoop(target);
   shownAt = -1;
 }
 
 function handleSetLoopA(): void {
-  const t = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  const t = Math.max(0, currentSongTime());
   abLoop = setLoopPointA(abLoop, t);
   if (isAbLoopActive(abLoop) && game.status === 'playing') runUsedNonLegit = true;
   syncPracticeUi();
@@ -2133,7 +2376,7 @@ function handleSetLoopA(): void {
 }
 
 function handleSetLoopB(): void {
-  const t = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  const t = Math.max(0, currentSongTime());
   const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
   abLoop = setLoopPointB(abLoop, t, dur);
   if (isAbLoopActive(abLoop)) {
@@ -2438,3 +2681,274 @@ function registerShell(): void {
   const url = new URL('sw.js', new URL(base, window.location.href)).href;
   void navigator.serviceWorker.register(url).catch(() => undefined);
 }
+
+// ==================== Fourbeat v13.1 Wiring ====================
+
+function loadSavedPlaylistsFromKey(key: string): SavedPlaylist[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedPlaylist =>
+        Boolean(item) && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.url === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveScPlaylists(): void {
+  try {
+    localStorage.setItem('fourbeat-sc-playlists-v1', JSON.stringify(scPlaylists));
+  } catch {
+    /* ignore */
+  }
+}
+
+function renderScFavorites(): void {
+  scFavList.innerHTML = '';
+  if (scPlaylists.length === 0) return;
+  for (const fav of scPlaylists) {
+    const chip = document.createElement('div');
+    chip.className = 'yt-fav-chip';
+    const loadBtn = document.createElement('button');
+    loadBtn.type = 'button';
+    loadBtn.className = 'yt-fav-load';
+    loadBtn.textContent = fav.label;
+    loadBtn.title = fav.url;
+    loadBtn.addEventListener('click', () => {
+      scUrl.value = fav.url;
+      void loadSoundCloudFromInput();
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'yt-fav-del';
+    delBtn.setAttribute('aria-label', `Remove ${fav.label}`);
+    delBtn.textContent = '×';
+    delBtn.addEventListener('click', () => {
+      scPlaylists = removeSavedPlaylist(scPlaylists, fav.id);
+      saveScPlaylists();
+      renderScFavorites();
+    });
+    chip.append(loadBtn, delBtn);
+    scFavList.appendChild(chip);
+  }
+}
+
+function currentScTarget(): ScTarget | null {
+  return parseSoundCloudInput(scUrl.value);
+}
+
+
+
+async function loadSoundCloudFromInput(): Promise<void> {
+  const raw = scUrl.value.trim();
+  if (detectExternalSource(raw) === 'youtube') {
+    ytUrl.value = raw;
+    setMode('youtube');
+    await loadFromInput();
+    return;
+  }
+  if (isShortSoundCloudUrl(raw)) {
+    toast('Short on.soundcloud.com links cannot be embedded — open it in your browser and paste the full soundcloud.com URL.');
+    return;
+  }
+  const target = currentScTarget();
+  if (!target) {
+    toast('Paste a public soundcloud.com track or /sets/ playlist link.');
+    return;
+  }
+  scSkipGuard.reset();
+  scCard.hidden = false;
+  scError.hidden = true;
+  try {
+    await sc.ensure(target);
+    toast(target.kind === 'playlist' ? 'SoundCloud playlist ready' : 'SoundCloud track ready');
+  } catch {
+    /* error banner already visible */
+  }
+}
+
+async function startSoundCloud(): Promise<void> {
+  const target = currentScTarget();
+  if (!target) {
+    toast('Paste a public soundcloud.com track or /sets/ playlist link.');
+    return;
+  }
+  scCard.hidden = false;
+  try {
+    if (!sc.sameTarget(target)) await sc.ensure(target);
+  } catch {
+    return;
+  }
+  renderer.resetRun();
+  results.hidden = true;
+  pauseLayer.hidden = true;
+  visualsModal.hidden = true;
+  pauseBtn.textContent = '❚❚ Pause';
+  setScreen('play');
+  sc.seekZero();
+  sc.play();
+  beginSoundCloudChart(sc.trackKey || target.canonicalKey, sc.duration() || 120);
+  blurFocus();
+}
+
+scLoad.addEventListener('click', () => void loadSoundCloudFromInput());
+scUrl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  void loadSoundCloudFromInput();
+});
+scSaveFav.addEventListener('click', () => {
+  const target = currentScTarget();
+  if (!target) {
+    toast('Paste a valid SoundCloud URL before saving.');
+    return;
+  }
+  const label = scFavLabel.value.trim() || sc.title || (target.kind === 'playlist' ? 'SoundCloud Playlist' : 'SoundCloud Track');
+  scPlaylists = addSavedPlaylist(scPlaylists, label, target.url);
+  saveScPlaylists();
+  scFavLabel.value = '';
+  renderScFavorites();
+  toast(`Saved "${label}"`);
+});
+scPrev.addEventListener('click', () => {
+  if (sc.isPlaylist) sc.prev();
+});
+scNext.addEventListener('click', () => {
+  if (sc.isPlaylist) sc.next();
+});
+scPlay.addEventListener('click', () => {
+  if (sc.isPlaying()) sc.pause();
+  else sc.play();
+});
+renderScFavorites();
+
+// Strictly SILENT Peripheral Character Pop-In Cheer (ZERO audio)
+function hideComboCheer(): void {
+  if (comboCheerTimer) {
+    window.clearTimeout(comboCheerTimer);
+    comboCheerTimer = 0;
+  }
+  comboCheerEl.hidden = true;
+  comboCheerEl.className = 'combo-cheer';
+}
+
+function showSilentComboCheer(cheer: ComboCheerEvent): void {
+  // Hard invariant: NEVER plays audio (cheer.silent === true)
+  if (!cheer.silent) return;
+  hideComboCheer();
+  comboCheerEl.style.setProperty('--cheer-accent', cheer.accentColor);
+  comboCheerImg.src = cheer.portraitSrc;
+  comboCheerImg.alt = `${characterMeta(cheer.character).name} cheer portrait`;
+  comboCheerBadge.textContent = `${cheer.milestone} COMBO`;
+  comboCheerName.textContent = characterMeta(cheer.character).name;
+  comboCheerLine.textContent = cheer.line;
+  comboCheerEl.hidden = false;
+  void comboCheerEl.offsetWidth;
+  comboCheerEl.className = `combo-cheer ${cheer.reducedMotion ? 'anim-reduced' : `anim-${cheer.entrance}`}`;
+  comboCheerTimer = window.setTimeout(() => {
+    hideComboCheer();
+  }, cheer.durationMs);
+}
+
+// Opt-In Story Beats UI (Character Profile + Unlock Gallery)
+function openStoryReader(beat: StoryBeat, inGallery: boolean): void {
+  storyProgress = markStoryBeatRead(storyProgress, beat.id);
+  saveStoryProgress(storyProgress);
+  const tagEl = inGallery ? galleryStoryTag : storyReaderTag;
+  const titleEl = inGallery ? galleryStoryTitle : storyReaderTitle;
+  const linesEl = inGallery ? galleryStoryLines : storyReaderLines;
+  const wrapEl = inGallery ? galleryStoryReader : storyReader;
+  tagEl.textContent = `${characterMeta(beat.character).name} · Beat ${beat.index} · ${beat.tag}`;
+  titleEl.textContent = beat.title;
+  linesEl.innerHTML = '';
+  for (const line of beat.lines) {
+    const row = document.createElement('div');
+    row.className = 'story-line';
+    const img = document.createElement('img');
+    img.src = portraitSrc(line.speaker);
+    img.alt = `${characterMeta(line.speaker).name} portrait`;
+    const copy = document.createElement('div');
+    copy.className = 'story-line-copy';
+    const who = document.createElement('strong');
+    who.textContent = characterMeta(line.speaker).name;
+    const p = document.createElement('p');
+    p.textContent = line.text;
+    copy.append(who, p);
+    row.append(img, copy);
+    linesEl.appendChild(row);
+  }
+  wrapEl.hidden = false;
+  renderCharacterStoryBeats(characterId);
+  renderStoryGallery();
+}
+
+function renderCharacterStoryBeats(id: CharacterId): void {
+  storyNewDot.hidden = !hasUnseenStoryBeats(storyProgress, id);
+  idolStoryList.innerHTML = '';
+  storyReader.hidden = true;
+  const beats = storyBeatsForCharacter(id);
+  for (const beat of beats) {
+    const state = storyBeatBadgeState(storyProgress, beat.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'story-beat-card';
+    btn.dataset.state = state;
+    btn.dataset.storyBeat = beat.id;
+    btn.disabled = state === 'locked';
+    const label = state === 'new' ? 'NEW!' : state.toUpperCase();
+    btn.innerHTML = `<span class="story-beat-head"><strong>Beat ${beat.index}: ${beat.title}</strong><span class="story-badge" data-badge="${state}">${label}</span></span><small>${state === 'locked' ? beat.unlockHint : beat.tag}</small>`;
+    btn.addEventListener('click', () => {
+      if (state === 'locked') return;
+      openStoryReader(beat, false);
+    });
+    idolStoryList.appendChild(btn);
+  }
+}
+
+function renderStoryGallery(): void {
+  cosmeticsStories.innerHTML = '';
+  for (const beat of STORY_BEATS) {
+    const state = storyBeatBadgeState(storyProgress, beat.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'story-beat-card';
+    btn.dataset.state = state;
+    btn.dataset.storyBeat = beat.id;
+    btn.disabled = state === 'locked';
+    const label = state === 'new' ? 'NEW!' : state.toUpperCase();
+    const who = characterMeta(beat.character).name;
+    btn.innerHTML = `<span class="story-beat-head"><strong>${who} #${beat.index} · ${beat.title}</strong><span class="story-badge" data-badge="${state}">${label}</span></span><small>${state === 'locked' ? beat.unlockHint : beat.tag}</small>`;
+    btn.addEventListener('click', () => {
+      if (state === 'locked') return;
+      openStoryReader(beat, true);
+    });
+    cosmeticsStories.appendChild(btn);
+  }
+}
+
+storyToggle.addEventListener('click', () => {
+  const open = idolStoryPanel.hidden;
+  idolStoryPanel.hidden = !open;
+  storyToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    storyProgress = markStoryBeatsSeen(storyProgress, characterId);
+    saveStoryProgress(storyProgress);
+    renderCharacterStoryBeats(characterId);
+  }
+});
+storyReaderClose.addEventListener('click', () => {
+  storyReader.hidden = true;
+});
+galleryStoryClose.addEventListener('click', () => {
+  galleryStoryReader.hidden = true;
+});
+cosmeticsBtn.addEventListener('click', () => {
+  galleryStoryReader.hidden = true;
+  renderStoryGallery();
+});
+renderCharacterStoryBeats(characterId);
+renderStoryGallery();

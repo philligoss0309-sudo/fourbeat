@@ -76,8 +76,12 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
 
 /** Built-in demo track -> character whose jacket fronts that song card. */
 export const TRACK_JACKET_OWNER = {
-  atrial: 'neon',
-  night: 'ginger',
-  overdrive: 'sage',
-  flashbulb: 'cherry',
+  'neon-01': 'neon',
+  'neon-02': 'neon',
+  'ginger-01': 'ginger',
+  'ginger-02': 'ginger',
+  'cherry-01': 'cherry',
+  'cherry-02': 'cherry',
+  'sage-01': 'sage',
+  'sage-02': 'sage',
 } as const;

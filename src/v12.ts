@@ -739,7 +739,7 @@ export function loadDailyStreak(storage: Pick<Storage, 'getItem'> | null = typeo
     const p = JSON.parse(raw) as Partial<DailyStreakState>;
     if (!p || typeof p !== 'object') return { ...EMPTY_STREAK };
     const tracks = Array.isArray(p.clearedTracks)
-      ? (p.clearedTracks.filter((t): t is TrackId => t === 'atrial' || t === 'night' || t === 'overdrive' || t === 'flashbulb'))
+      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02'))
       : [];
     return {
       currentStreak: Math.max(0, Math.round(Number(p.currentStreak) || 0)),

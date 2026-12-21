@@ -223,7 +223,7 @@ describe('charts', () => {
       expect(track.accents.some((accent) => accent.kind === 'hat')).toBe(true);
       expect(track.duration).toBeGreaterThan(55);
       expect(track.duration).toBeLessThan(100);
-      expect(track.audioSrc).toMatch(/^\.\/audio\/tracks\/[a-z-]+\.mp3\?v=1$/);
+      expect(track.audioSrc).toMatch(/^\.\/audio\/tracks\/[a-z0-9-]+\.mp3\?v=2$/);
       expect(readFileSync('public/' + track.audioSrc.slice(2).split('?')[0]).length).toBeGreaterThan(100000);
       const step = 60 / track.bpm / 4;
       for (const accent of track.accents) {
@@ -248,43 +248,53 @@ describe('charts', () => {
     }
   });
 
-  it('pairs the demo tracks with the right titles, tempi, offsets, and jackets', () => {
-    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual(['Arcade Afterglow', 'Peach Fuzz Rally', 'Zero-G Ginga', 'Flashbulb Encore']);
-    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual(['neon', 'ginger', 'sage', 'cherry']);
-    const [a, n, o, c] = TRACK_LIST.map((id) => buildTrack(id));
-    expect(a!.bpm).toBe(135);
-    expect(a!.firstBeatOffset).toBeCloseTo(0.195, 3);
-    expect(n!.bpm).toBe(128);
-    expect(n!.firstBeatOffset).toBeCloseTo(0.326, 3);
-    expect(o!.bpm).toBeCloseTo(167.99, 2);
-    expect(o!.firstBeatOffset).toBeCloseTo(0.226, 3);
-    expect(c!.bpm).toBe(125);
-    expect(c!.firstBeatOffset).toBeCloseTo(0.208, 3);
-    expect(c!.audioSrc).toBe('./audio/tracks/flashbulb-encore.mp3?v=1');
+  it('pairs the 8 Creator-tier OST tracks with the right titles, tempi, offsets, and jackets', () => {
+    expect(TRACK_LIST).toHaveLength(8);
+    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual([
+      'Hyperdrive Neon',
+      'Overclocked Rush',
+      'Booty Bounce Blueprint',
+      'Subwoofer Rodeo',
+      'Midnight Velvet',
+      'Crimson Afterhours',
+      'Sunlit Liquid',
+      'Barefoot Drift',
+    ]);
+    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual([
+      'neon', 'neon', 'ginger', 'ginger', 'cherry', 'cherry', 'sage', 'sage',
+    ]);
+    const built = TRACK_LIST.map((id) => buildTrack(id));
+    expect(built[0]!.bpm).toBeCloseTo(155.99, 2);
+    expect(built[0]!.firstBeatOffset).toBeCloseTo(0.352, 3);
+    expect(built[2]!.bpm).toBe(106);
+    expect(built[2]!.firstBeatOffset).toBeCloseTo(0.534, 3);
+    expect(built[4]!.bpm).toBe(122);
+    expect(built[4]!.firstBeatOffset).toBeCloseTo(0.458, 3);
+    expect(built[6]!.bpm).toBe(166);
+    expect(built[6]!.firstBeatOffset).toBeCloseTo(0.33, 3);
+    expect(built[4]!.audioSrc).toBe('./audio/tracks/cherry-01-midnight-velvet.mp3?v=2');
   });
 
-  it('thins the Flashbulb Encore chart through the spotlight dip and stops at the outro', () => {
-    const track = buildTrack('flashbulb');
-    const dipStart = gridTime(125, 0.208, 108);
-    const dipEnd = gridTime(125, 0.208, 128);
-    expect(dipStart).toBeCloseTo(13.168, 2);
-    expect(dipEnd).toBeCloseTo(15.568, 2);
+  it('thins the Midnight Velvet chart through its breakdown and stops cleanly at the outro', () => {
+    const track = buildTrack('cherry-01');
+    const dipStart = gridTime(track.bpm, track.firstBeatOffset, 448);
+    const dipEnd = gridTime(track.bpm, track.firstBeatOffset, 512);
     for (const difficulty of ['chill', 'normal', 'hard'] as const) {
-      const notes = chartFromAccents(track.accents, difficulty, 'synth:flashbulb', track.bpm);
+      const notes = chartFromAccents(track.accents, difficulty, 'synth:cherry-01', track.bpm);
       const dip = notes.filter((note) => note.time >= dipStart && note.time < dipEnd);
-      const body = notes.filter((note) => note.time >= dipEnd && note.time < 55.8);
-      expect(body.length / (55.8 - dipEnd)).toBeGreaterThan((dip.length / (dipEnd - dipStart)) * 1.5);
-      for (const note of notes) expect(note.time).toBeLessThanOrEqual(gridTime(125, 0.208, 464) + 1e-6);
+      const body = notes.filter((note) => note.time >= dipEnd && note.time < 84);
+      expect(body.length / (84 - dipEnd)).toBeGreaterThan((dip.length / (dipEnd - dipStart)) * 1.4);
+      for (const note of notes) expect(note.time).toBeLessThanOrEqual(gridTime(track.bpm, track.firstBeatOffset, 688) + 1e-6);
     }
   });
 
   it('keeps Zero-G Ginga sparse through its atmospheric intro and locks the drop on the grid', () => {
-    const track = buildTrack('overdrive');
+    const track = buildTrack('sage-01');
     const drop = gridTime(track.bpm, track.firstBeatOffset, 128);
     expect(drop).toBeGreaterThan(11.4);
     expect(drop).toBeLessThan(12.0);
     for (const difficulty of ['chill', 'normal', 'hard'] as const) {
-      const notes = chartFromAccents(track.accents, difficulty, `synth:overdrive`, track.bpm);
+      const notes = chartFromAccents(track.accents, difficulty, `synth:sage-01`, track.bpm);
       const intro = notes.filter((note) => note.time < 10);
       const body = notes.filter((note) => note.time >= drop && note.time < 34);
       expect(intro.length).toBeGreaterThan(0);

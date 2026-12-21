@@ -124,7 +124,7 @@ describe('Fourbeat v12 — Timing Heatmap, Ghost Replay & YouTube Chart Seed', (
   it('round-trips shareable Ghost blobs safely, rejects malformed input, and interpolates pace delta', () => {
     const ghost: GhostReplay = {
       v: 1,
-      trackKey: 'atrial',
+      trackKey: 'neon-01',
       trackTitle: 'Arcade Afterglow',
       difficulty: 'normal',
       characterId: 'neon',
@@ -198,22 +198,22 @@ describe('Fourbeat v12 — Character Hit Stings, Daily Streak, Cosmetics, Gamepa
   });
 
   it('tracks Daily Streak rollover/reset and Cosmetic LOCKED -> NEW! -> READY -> EQUIPPED flow', () => {
-    const day1 = recordLegitRunInStreak(EMPTY_STREAK, { dateKey: '2026-12-19', trackId: 'atrial', maxCombo: 55, clear: null });
+    const day1 = recordLegitRunInStreak(EMPTY_STREAK, { dateKey: '2026-12-19', trackId: 'neon-01', maxCombo: 55, clear: null });
     expect(day1.currentStreak).toBe(1);
     expect(day1.totalClears).toBe(1);
 
     // Same day does not double-increment streak
-    const day1Again = recordLegitRunInStreak(day1, { dateKey: '2026-12-19', trackId: 'night', maxCombo: 60, clear: null });
+    const day1Again = recordLegitRunInStreak(day1, { dateKey: '2026-12-19', trackId: 'ginger-01', maxCombo: 60, clear: null });
     expect(day1Again.currentStreak).toBe(1);
     expect(day1Again.totalClears).toBe(2);
 
     // Next consecutive day increments
-    const day2 = recordLegitRunInStreak(day1Again, { dateKey: '2026-12-20', trackId: 'overdrive', maxCombo: 110, clear: 'fc' });
+    const day2 = recordLegitRunInStreak(day1Again, { dateKey: '2026-12-20', trackId: 'sage-01', maxCombo: 110, clear: 'fc' });
     expect(day2.currentStreak).toBe(2);
     expect(day2.bestStreak).toBe(2);
 
     // Skipping a day resets currentStreak to 1 while preserving bestStreak
-    const day4 = recordLegitRunInStreak(day2, { dateKey: '2026-12-22', trackId: 'flashbulb', maxCombo: 80, clear: null });
+    const day4 = recordLegitRunInStreak(day2, { dateKey: '2026-12-22', trackId: 'cherry-01', maxCombo: 80, clear: null });
     expect(day4.currentStreak).toBe(1);
     expect(day4.bestStreak).toBe(2);
 

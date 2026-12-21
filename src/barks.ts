@@ -1,89 +1,114 @@
 import type { CharacterId } from './characters';
 
+/**
+ * Creator-tier ElevenLabs vocal pack (12 mastered -14 LUFS clips in public/audio/vocals/).
+ * 100% commercial-cleared Creator-tier audio (zero legacy free-tier barks).
+ * Note: 50/100/150/200 combo pop-in cheers are STRICTLY SILENT (never play audio here).
+ */
 export type BarkName =
-  | 'menu-open'
-  | 'locked'
-  | 'equipped'
-  | 'new-character-unlocked'
-  | 'char-neon'
-  | 'char-ginger'
-  | 'char-cherry'
-  | 'char-sage'
-  | 'start';
+  | 'countdown-3'
+  | 'countdown-2'
+  | 'countdown-1'
+  | 'countdown-go'
+  | 'neon-hype'
+  | 'neon-peak'
+  | 'ginger-hype'
+  | 'ginger-peak'
+  | 'cherry-hype'
+  | 'cherry-peak'
+  | 'sage-hype'
+  | 'sage-peak';
 
 export const BARK_LIST: readonly BarkName[] = [
-  'menu-open',
-  'locked',
-  'equipped',
-  'new-character-unlocked',
-  'char-neon',
-  'char-ginger',
-  'char-cherry',
-  'char-sage',
-  'start',
+  'countdown-3',
+  'countdown-2',
+  'countdown-1',
+  'countdown-go',
+  'neon-hype',
+  'neon-peak',
+  'ginger-hype',
+  'ginger-peak',
+  'cherry-hype',
+  'cherry-peak',
+  'sage-hype',
+  'sage-peak',
 ];
 
 export const BARK_SRCS: Record<BarkName, string> = {
-  'menu-open': './audio/barks/menu-open.mp3',
-  locked: './audio/barks/locked.mp3',
-  equipped: './audio/barks/equipped.mp3',
-  'new-character-unlocked': './audio/barks/new-character-unlocked.mp3',
-  'char-neon': './audio/barks/char-neon.mp3',
-  'char-ginger': './audio/barks/char-ginger.mp3',
-  'char-cherry': './audio/barks/char-cherry.mp3',
-  'char-sage': './audio/barks/char-sage.mp3',
-  start: './audio/barks/start.mp3',
+  'countdown-3': './audio/vocals/countdown-3.mp3',
+  'countdown-2': './audio/vocals/countdown-2.mp3',
+  'countdown-1': './audio/vocals/countdown-1.mp3',
+  'countdown-go': './audio/vocals/countdown-go.mp3',
+  'neon-hype': './audio/vocals/neon-hype-1.mp3',
+  'neon-peak': './audio/vocals/neon-peak-1.mp3',
+  'ginger-hype': './audio/vocals/ginger-hype-1.mp3',
+  'ginger-peak': './audio/vocals/ginger-peak-1.mp3',
+  'cherry-hype': './audio/vocals/cherry-hype-1.mp3',
+  'cherry-peak': './audio/vocals/cherry-peak-1.mp3',
+  'sage-hype': './audio/vocals/sage-hype-1.mp3',
+  'sage-peak': './audio/vocals/sage-peak-1.mp3',
 };
 
+export function characterHypeVocal(id: CharacterId): BarkName {
+  if (id === 'ginger') return 'ginger-hype';
+  if (id === 'cherry') return 'cherry-hype';
+  if (id === 'sage') return 'sage-hype';
+  return 'neon-hype';
+}
+
+export function characterPeakVocal(id: CharacterId): BarkName {
+  if (id === 'ginger') return 'ginger-peak';
+  if (id === 'cherry') return 'cherry-peak';
+  if (id === 'sage') return 'sage-peak';
+  return 'neon-peak';
+}
+
 export function characterBark(id: CharacterId): BarkName {
-  if (id === 'ginger') return 'char-ginger';
-  if (id === 'cherry') return 'char-cherry';
-  if (id === 'sage') return 'char-sage';
-  return 'char-neon';
+  return characterHypeVocal(id);
+}
+
+export function countdownVocal(step: '3' | '2' | '1' | 'GO'): BarkName {
+  if (step === '3') return 'countdown-3';
+  if (step === '2') return 'countdown-2';
+  if (step === '1') return 'countdown-1';
+  return 'countdown-go';
 }
 
 export class VoiceBarks {
   private pool = new Map<BarkName, HTMLAudioElement>();
   private current: HTMLAudioElement | null = null;
-  private unlocked = false;
   enabled = true;
-  private volume = 0.85;
+  private gain = 0.88;
 
-  setVolume(pct: number): void {
-    const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 85;
-    this.volume = safe / 100;
-    for (const audio of this.pool.values()) {
-      audio.volume = this.volume;
-    }
-  }
-
-  private resolveUrl(src: string): string {
+  private resolve(src: string): string {
     const base = import.meta.env.BASE_URL || './';
     return new URL(src, new URL(base, window.location.href)).href;
   }
 
+  setVolume(vol01: number): void {
+    this.gain = Math.max(0, Math.min(1, vol01));
+    if (this.current) this.current.volume = this.gain;
+    for (const audio of this.pool.values()) audio.volume = this.gain;
+  }
+
   private getAudio(name: BarkName): HTMLAudioElement {
     let audio = this.pool.get(name);
-    if (!audio) {
-      audio = new Audio();
-      audio.preload = 'auto';
-      audio.volume = this.volume;
-      audio.src = this.resolveUrl(BARK_SRCS[name]);
-      this.pool.set(name, audio);
-    }
+    if (audio) return audio;
+    audio = new Audio(this.resolve(BARK_SRCS[name]));
+    audio.preload = 'auto';
+    audio.volume = this.gain;
+    this.pool.set(name, audio);
     return audio;
   }
 
-  /** Safe first-gesture unlock for iPhone Safari. Never throws. */
   unlock(): void {
-    if (this.unlocked) return;
-    this.unlocked = true;
-    for (const name of ['menu-open', 'char-neon', 'char-ginger', 'char-cherry', 'char-sage', 'start'] as const) {
-      try {
-        this.getAudio(name).load();
-      } catch {
-        /* ignore in headless or restricted contexts */
-      }
+    this.preload();
+  }
+
+  preload(): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    for (const name of BARK_LIST) {
+      this.getAudio(name);
     }
   }
 
@@ -99,18 +124,18 @@ export class VoiceBarks {
   }
 
   play(name: BarkName): void {
-    if (!this.enabled || this.volume <= 0.001) return;
+    if (!this.enabled || this.gain <= 0.001 || typeof window === 'undefined' || typeof Audio === 'undefined') return;
     this.stop();
+    const audio = this.getAudio(name);
+    audio.volume = this.gain;
     try {
-      const audio = this.getAudio(name);
       audio.currentTime = 0;
-      this.current = audio;
-      const promise = audio.play();
-      if (promise && typeof promise.catch === 'function') {
-        void promise.catch(() => undefined);
-      }
     } catch {
-      /* never throw when autoplay is blocked */
+      /* not seekable yet */
     }
+    this.current = audio;
+    void audio.play().catch(() => {
+      /* autoplay policy before first gesture */
+    });
   }
 }
