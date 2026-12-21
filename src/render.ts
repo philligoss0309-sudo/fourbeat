@@ -10,7 +10,7 @@ import {
   cheerFor,
   dancerPhase,
   dancerPose,
-  dancerPresence,
+
   hitPulse,
   hitZoneAccent,
   hitZoneStops,
@@ -49,8 +49,9 @@ import {
   type VisualSettings,
 } from './settings';
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
+import { SHARD_POOL_CAP, computeDancerOpacity, shardTailLength, shardTuning } from './v13';
 
-const POOL = 168;
+const POOL = SHARD_POOL_CAP;
 const SPARK = 0;
 const RING = 1;
 const TRAIL = 2;
@@ -68,6 +69,8 @@ interface Spark {
   kind: number;
   gravity: number;
   perfect: boolean;
+  /** v13: exponential drag (1/s) for Geometry Wars streak shards. */
+  drag: number;
 }
 
 export interface Frame {
@@ -226,7 +229,7 @@ function unit(seed: number): number {
 }
 
 function freshSpark(): Spark {
-  return { life: 0, max: 0, x: 0, y: 0, vx: 0, vy: 0, size: 2, color: '#ffffff', kind: SPARK, gravity: 0, perfect: false };
+  return { life: 0, max: 0, x: 0, y: 0, vx: 0, vy: 0, size: 2, color: '#ffffff', kind: SPARK, gravity: 0, perfect: false, drag: 0 };
 }
 
 export class Renderer {
@@ -489,24 +492,27 @@ export class Renderer {
     const colors = paletteColors(this.settings.lanePalette);
     const laneColor = colors[lane] ?? '#2EE9FF';
     const color = miss ? MISS_SLATE : laneColor;
-    const trails = this.settings.calmBackground ? 0 : this.look.trails;
-    const count = miss ? 6 : judgement === 'perfect' ? 8 + Math.round(trails * 6) : judgement === 'great' ? 7 : 5;
-    const life = judgement === 'perfect' ? 0.4 : 0.28;
+    const calmFx = this.settings.calmBackground || this.settings.focusMode;
+    const tune = shardTuning(judgement, calmFx);
+    const trails = calmFx ? 0 : this.look.trails;
+    const count = miss ? tune.count : tune.count + Math.round(trails * (judgement === 'perfect' ? 4 : 2));
     for (let i = 0; i < count; i++) {
       const spark = this.take();
       if (!spark) return;
-      const angle = (Math.PI * 2 * i) / count + (i % 2) * 0.2;
-      const speed = 56 + (i % 5) * (judgement === 'perfect' ? 26 : 15);
-      spark.life = life;
-      spark.max = life;
+      // Radial GW2 burst with slight per-shard jitter so streaks fan organically
+      const angle = (Math.PI * 2 * i) / count + (unit(i * 3.1 + lane * 7.7 + Math.floor(y)) - 0.5) * 0.42;
+      const speed = tune.speedMin + unit(i * 5.3 + lane * 2.9 + 1) * (tune.speedMax - tune.speedMin);
+      spark.life = tune.life * (0.82 + unit(i * 1.9 + 3) * 0.3);
+      spark.max = spark.life;
       spark.x = x;
       spark.y = y;
       spark.vx = Math.cos(angle) * speed;
-      spark.vy = Math.sin(angle) * speed - (miss ? 6 : 38);
-      spark.size = judgement === 'perfect' ? 2.4 + (i % 3) : 1.5 + (i % 3);
+      spark.vy = Math.sin(angle) * speed - (miss ? 6 : 30);
+      spark.size = judgement === 'perfect' ? 2.6 : 2.0;
       spark.color = color;
       spark.kind = SPARK;
-      spark.gravity = miss ? 40 : 210;
+      spark.gravity = tune.gravity;
+      spark.drag = tune.drag;
       spark.perfect = judgement === 'perfect';
     }
     const ring = this.take();
@@ -522,6 +528,7 @@ export class Renderer {
       ring.color = color;
       ring.kind = RING;
       ring.gravity = 0;
+      ring.drag = 0;
       ring.perfect = judgement === 'perfect';
     }
     if (miss || trails < 0.08) return;
@@ -540,6 +547,7 @@ export class Renderer {
       spark.color = i % 4 === 0 ? '#ffe56a' : color;
       spark.kind = TRAIL;
       spark.gravity = -30;
+      spark.drag = 0;
       spark.perfect = judgement === 'perfect';
     }
   }
@@ -562,6 +570,7 @@ export class Renderer {
       spark.color = i % 5 === 0 ? '#ffe56a' : colors[i % 4] ?? '#ffffff';
       spark.kind = FIREWORK;
       spark.gravity = 70;
+      spark.drag = 0;
       spark.perfect = false;
     }
     const ring = this.take();
@@ -576,6 +585,7 @@ export class Renderer {
     ring.color = '#ffe56a';
     ring.kind = FIREWORK;
     ring.gravity = 0;
+    ring.drag = 0;
     ring.perfect = false;
   }
 
@@ -666,19 +676,21 @@ export class Renderer {
     const travelSpan = scrollDir === 'upscroll' ? h - hitY + noteH + 28 : hitY + noteH + 28;
     const lookahead = travelSpan / pxPerSec;
 
-    // Dancer behind the highway (subdued in Focus / Public-Play Mode)
-    ctx.save();
-    if (focus) ctx.globalAlpha = 0.22;
-    this.drawDancer(w, h, beatPos, look.tier, frame.now, colors);
-    ctx.restore();
+    // Dancer behind the highway — v13: 1.5x opacity boost (clamped <= 1), still subdued in Focus / Public-Play Mode
+    this.drawDancer(w, h, beatPos, look.tier, frame.now, colors, focus);
 
-    // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly
+    // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly.
+    // v13: confined to the 4 lane boxes so the gutters/margins no longer smother the boosted dancer.
     const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
     const dimAlpha = (effectiveDim / 100) * 0.62;
     if (dimAlpha > 0.01) {
       ctx.globalAlpha = dimAlpha;
       ctx.fillStyle = '#06050e';
-      ctx.fillRect(margin - 4, 4, w - (margin - 4) * 2, h - 8);
+      for (let lane = 0; lane < 4; lane++) {
+        const lx = margin + lane * (laneW + gap);
+        roundRect(ctx, lx, 8, laneW, h - 16, 16);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -750,33 +762,75 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
 
-      // Twin white outer rim halo for simultaneous double notes
-      if (isDouble) {
-        traceNotePath(ctx, this.settings.noteStyle, this.character, nx - 1.5, ny - 1.5, nw + 3, nh + 3);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
+      const bodyColor = note.judged ? MISS_SLATE : color;
+      const calmFx = this.settings.calmBackground || this.settings.focusMode;
+      const prevOp = ctx.globalCompositeOperation;
+
+      // Geometry Wars 2 multi-layered additive neon outer bloom halos (lane color)
+      if (!note.judged) {
+        ctx.globalCompositeOperation = 'lighter';
+        const baseA = ctx.globalAlpha;
+        const layers: Array<[number, number, number]> = calmFx
+          ? [[7, 7, 0.10], [3.5, 4, 0.18]]
+          : [[11, 9, 0.07], [7, 6, 0.12], [3.5, 3.5, 0.22]];
+        for (const [pad, lw, a] of layers) {
+          traceNotePath(ctx, this.settings.noteStyle, this.character, nx - pad, ny - pad, nw + pad * 2, nh + pad * 2);
+          ctx.strokeStyle = bodyColor;
+          ctx.lineWidth = lw;
+          ctx.globalAlpha = baseA * a * (isDouble ? 1.25 : 1);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = baseA;
       }
 
-      // Main note silhouette fill
+      // Twin white outer rim halo for simultaneous double notes
+      if (isDouble) {
+        ctx.globalCompositeOperation = 'lighter';
+        traceNotePath(ctx, this.settings.noteStyle, this.character, nx - 2.5, ny - 2.5, nw + 5, nh + 5);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.globalCompositeOperation = prevOp;
+      }
+
+      // Dark glass body tinted with lane color (GW2 vector look, not flat fill)
       traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
-      ctx.fillStyle = note.judged ? MISS_SLATE : color;
+      ctx.fillStyle = note.judged ? 'rgba(30, 34, 52, 0.85)' : '#07060f';
       ctx.fill();
+      if (!note.judged) {
+        ctx.save();
+        ctx.clip();
+        ctx.globalAlpha = ctx.globalAlpha * 0.42;
+        ctx.fillStyle = bodyColor;
+        ctx.fillRect(nx - 2, ny - 2, nw + 4, nh + 4);
+        ctx.restore();
+      }
 
-      // Top specular bevel inside the silhouette
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-      ctx.fillRect(nx, ny, nw, nh * 0.42);
-      ctx.restore();
-
-      // Crisp inner rim
-      traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 1, ny + 1, nw - 2, nh - 2);
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = this.character === 'cherry' && this.settings.noteStyle === 'character'
-        ? 'rgba(255, 224, 150, 0.72)'
-        : 'rgba(255, 255, 255, 0.55)';
+      // Electric outer vector wireframe rim (bright lane color)
+      ctx.globalCompositeOperation = note.judged ? prevOp : 'lighter';
+      traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = bodyColor;
       ctx.stroke();
+
+      // Inner double-rim shimmer
+      traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3, ny + 3, nw - 6, nh - 6);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = note.judged
+        ? 'rgba(220, 228, 245, 0.6)'
+        : this.character === 'cherry' && this.settings.noteStyle === 'character'
+          ? 'rgba(255, 224, 170, 0.85)'
+          : hexFade(bodyColor, 0.8);
+      ctx.stroke();
+
+      // Hot-white luminous laser-tube core along the outer rim
+      if (!note.judged) {
+        traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = prevOp;
 
       // Optional Beat-Snap Note Accenting (§3.10, default OFF)
       if (this.settings.beatSnap && !note.judged) {
@@ -800,7 +854,16 @@ export class Renderer {
       ctx.lineWidth = Math.max(2.4, noteH * 0.085);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = note.judged ? '#dce4f5' : '#0b0816';
+      // Luminous direction chevron: lane-color glow + hot-white core
+      if (!note.judged) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineWidth = Math.max(4.2, noteH * 0.14);
+        ctx.strokeStyle = hexFade(color, 0.75);
+        drawChevron(ctx, note.lane, nx, ny, nw, nh);
+        ctx.globalCompositeOperation = prevOp;
+      }
+      ctx.lineWidth = Math.max(2.2, noteH * 0.075);
+      ctx.strokeStyle = note.judged ? '#dce4f5' : '#ffffff';
       drawChevron(ctx, note.lane, nx, ny, nw, nh);
       ctx.restore();
     }
@@ -826,8 +889,8 @@ export class Renderer {
       ctx.scale(1 + pop, 1 - pop * 0.65);
       ctx.translate(-center, -hitY);
 
-      // Character-unique receptor press glow
-      if ((isPressed || glow > 0.12) && this.settings.noteStyle === 'character') {
+      // Receptor press glow (GW2 plasma bloom for both note styles; character motifs on top)
+      if ((isPressed || glow > 0.12)) {
         this.drawReceptorGlow(center, hitY, rw, rh, color, Math.max(isPressed ? 0.85 : 0, glow));
       }
 
@@ -856,16 +919,44 @@ export class Renderer {
           ctx.stroke();
         }
       } else {
-        ctx.globalAlpha = isPressed ? 0.26 : 0.08 + glow * 0.2;
+        // GW2 neon vector receptor: dark glass body, additive lane-color rim, hot-white core
+        const calmRx = this.settings.calmBackground || focus;
         traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
-        ctx.fillStyle = color;
+        ctx.fillStyle = '#07060f';
+        ctx.globalAlpha = 0.7;
         ctx.fill();
+        ctx.save();
+        ctx.clip();
+        ctx.globalAlpha = isPressed ? 0.5 : 0.16 + glow * 0.3;
+        ctx.fillStyle = color;
+        ctx.fillRect(rx - 2, ry - 2, rw + 4, rh + 4);
+        ctx.restore();
 
-        ctx.globalAlpha = isPressed ? 1 : 0.55 + look.lane * 0.35 + pulse * 0.14 * look.pulse + glow * 0.28;
-        ctx.lineWidth = isPressed || (this.bounce[lane] ?? 0) > 0.2 ? 3.2 : 2.2;
+        const rimA = isPressed ? 1 : 0.55 + look.lane * 0.35 + pulse * 0.14 * look.pulse + glow * 0.28;
+        ctx.globalCompositeOperation = 'lighter';
+        if (!calmRx) {
+          ctx.globalAlpha = rimA * 0.16;
+          ctx.lineWidth = 8;
+          ctx.strokeStyle = color;
+          traceNotePath(ctx, this.settings.noteStyle, this.character, rx - 1, ry - 1, rw + 2, rh + 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = rimA * 0.3;
+        ctx.lineWidth = 5;
         ctx.strokeStyle = color;
         traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
         ctx.stroke();
+        ctx.globalAlpha = rimA;
+        ctx.lineWidth = isPressed || (this.bounce[lane] ?? 0) > 0.2 ? 2.8 : 2.0;
+        ctx.strokeStyle = color;
+        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        ctx.stroke();
+        ctx.globalAlpha = rimA * 0.85;
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = '#ffffff';
+        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
 
         ctx.lineWidth = 2;
         ctx.strokeStyle = 'rgba(255,255,255,0.88)';
@@ -968,83 +1059,82 @@ export class Renderer {
   private drawDoubleBridge(x1: number, x2: number, y: number, colorLeft: string, colorRight: string): void {
     const ctx = this.ctx;
     const midX = (x1 + x2) * 0.5;
+    const calmFx = this.settings.calmBackground || this.settings.focusMode;
     ctx.save();
     const grad = ctx.createLinearGradient(x1, y, x2, y);
     grad.addColorStop(0, colorLeft);
     grad.addColorStop(0.5, '#ffffff');
     grad.addColorStop(1, colorRight);
-
-    if (this.settings.noteStyle === 'classic') {
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 4;
-      ctx.globalAlpha = 0.88;
+    const arc = this.settings.noteStyle === 'character' && this.character === 'sage';
+    const traceBridge = () => {
       ctx.beginPath();
       ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
+      if (arc) ctx.quadraticCurveTo(midX, y - 10, x2, y);
+      else ctx.lineTo(x2, y);
+    };
+
+    ctx.lineCap = 'round';
+    // GW2 additive neon plasma bloom under the bridge
+    ctx.globalCompositeOperation = 'lighter';
+    const bloom: Array<[number, number]> = calmFx ? [[9, 0.16]] : [[14, 0.10], [9, 0.18], [5.5, 0.26]];
+    for (const [lw, a] of bloom) {
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = lw;
+      traceBridge();
       ctx.stroke();
-      ctx.restore();
-      return;
     }
+    // Colored neon tube
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = this.settings.noteStyle === 'character' && this.character === 'ginger' ? 4.5 : 3.6;
+    traceBridge();
+    ctx.stroke();
+    // Hot-white laser core
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.3;
+    if (this.settings.noteStyle === 'character' && this.character === 'ginger') ctx.setLineDash([8, 6]);
+    traceBridge();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalCompositeOperation = 'source-over';
 
-    if (this.character === 'neon') {
-      // EQ Pulse Bar + center magenta diamond
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 4;
-      ctx.globalAlpha = 0.92;
-      ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
-      ctx.stroke();
-      ctx.fillStyle = '#E040FB';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(midX, y - 6);
-      ctx.lineTo(midX + 6, y);
-      ctx.lineTo(midX, y + 6);
-      ctx.lineTo(midX - 6, y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (this.character === 'ginger') {
-      // Racing Stripe Bar
-      ctx.strokeStyle = 'rgba(255, 145, 56, 0.92)';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (this.character === 'cherry') {
-      // Rose-Gold Ribbon + center 4-point star
-      ctx.strokeStyle = '#ffd580';
-      ctx.lineWidth = 3.5;
-      ctx.globalAlpha = 0.92;
-      ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
-      ctx.stroke();
-      this.drawStar(midX, y, 7, 0.98);
-    } else {
-      // Sage: Crescent Arc Bar
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 3.5;
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.quadraticCurveTo(midX, y - 10, x2, y);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(midX, y - 5, 3, 0, Math.PI * 2);
-      ctx.fill();
+    // Per-character bridge motifs (kept, now lit with neon bloom)
+    if (this.settings.noteStyle === 'character') {
+      if (this.character === 'neon') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = '#E040FB';
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(midX, y - 9);
+        ctx.lineTo(midX + 9, y);
+        ctx.lineTo(midX, y + 9);
+        ctx.lineTo(midX - 9, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#E040FB';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(midX, y - 6);
+        ctx.lineTo(midX + 6, y);
+        ctx.lineTo(midX, y + 6);
+        ctx.lineTo(midX - 6, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (this.character === 'cherry') {
+        this.drawStar(midX, y, 7, 0.98);
+      } else if (this.character === 'sage') {
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(midX, y - 5, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -1059,8 +1149,31 @@ export class Renderer {
   ): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.globalAlpha = Math.min(0.85, alpha * 0.72);
+    // GW2 receptor plasma bloom ring + hot-white core on press/hit
+    const calmFx = this.settings.calmBackground || this.settings.focusMode;
+    ctx.globalCompositeOperation = 'lighter';
+    const rings: Array<[number, number]> = calmFx ? [[6, 0.22]] : [[12, 0.14], [7, 0.24], [3.5, 0.4]];
+    for (const [lw, a] of rings) {
+      ctx.globalAlpha = Math.min(0.9, alpha * a * 1.6);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      traceNotePath(ctx, this.settings.noteStyle, this.character, cx - rw / 2 - 1, cy - rh / 2 - 1, rw + 2, rh + 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = Math.min(0.95, alpha * 0.9);
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 1.2;
+    traceNotePath(ctx, this.settings.noteStyle, this.character, cx - rw / 2, cy - rh / 2, rw, rh);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    if (this.settings.noteStyle !== 'character') {
+      ctx.restore();
+      return;
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(0.95, alpha * 0.85);
     if (this.character === 'neon') {
+
       // Prism Cross-Flare
       ctx.strokeStyle = '#2EE9FF';
       ctx.lineWidth = 1.6;
@@ -1104,6 +1217,7 @@ export class Renderer {
     tier: VisualTier,
     now: number,
     colors: readonly [string, string, string, string],
+    focusMode = false,
   ): void {
     const pose = dancerPose(tier, now, this.breakUntil);
     const phase = dancerPhase(pose, beatPos);
@@ -1144,7 +1258,7 @@ export class Renderer {
     const scaleX = motionScaleX(motion.squash + landing) * pulse;
     const scaleY = motionScaleY(motion.pop - landing * 0.65) * pulse;
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
-    const presence = dancerPresence(pose);
+    const presence = computeDancerOpacity(pose, focusMode);
     const footX = box.x + box.size / 2 + motion.nudge + sway;
     const footY = box.y + box.size * foot + motion.drop - bob - lift;
     if (motion.glow > 0.04) {
@@ -1300,6 +1414,11 @@ export class Renderer {
         spark.life = 0;
         continue;
       }
+      if (spark.drag > 0) {
+        const damp = Math.exp(-spark.drag * dt);
+        spark.vx *= damp;
+        spark.vy *= damp;
+      }
       spark.x += spark.vx * dt;
       spark.y += spark.vy * dt;
       spark.vy += spark.gravity * dt;
@@ -1309,21 +1428,72 @@ export class Renderer {
   private drawKind(kind: number): void {
     const ctx = this.ctx;
     const charStyle = this.settings.noteStyle === 'character';
+    const calmFx = this.settings.calmBackground || this.settings.focusMode;
+    const bloom = calmFx ? 0.55 : 1;
+    const prevOp = ctx.globalCompositeOperation;
+    ctx.save();
+    ctx.lineCap = 'round';
     for (let i = 0; i < POOL; i++) {
       const spark = this.pool[i];
       if (!spark || spark.life <= 0 || spark.kind !== kind) continue;
       const alpha = Math.max(0, spark.life / spark.max);
-      ctx.globalAlpha = alpha;
       ctx.strokeStyle = spark.color;
       ctx.fillStyle = spark.color;
 
+      if (spark.kind === SPARK || spark.kind === TRAIL) {
+        // GW2 radial neon vector streak shard: tail points back along velocity
+        const speed = Math.hypot(spark.vx, spark.vy);
+        const ux = speed > 0.01 ? spark.vx / speed : 0;
+        const uy = speed > 0.01 ? spark.vy / speed : -1;
+        const len = spark.kind === TRAIL ? shardTailLength(spark.vx, spark.vy, 0.05) * 1.3 : shardTailLength(spark.vx, spark.vy, 0.06);
+        const tx = spark.x - ux * len;
+        const ty = spark.y - uy * len;
+        ctx.globalCompositeOperation = 'lighter';
+        // Outer neon bloom streak
+        ctx.globalAlpha = alpha * 0.32 * bloom;
+        ctx.lineWidth = spark.size * 3.2;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(spark.x, spark.y);
+        ctx.stroke();
+        // Colored neon body
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.lineWidth = spark.size * 1.25;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(spark.x, spark.y);
+        ctx.stroke();
+        // Crisp hot-white tip / core
+        ctx.globalAlpha = Math.min(1, alpha * 1.1);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.9, spark.size * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(spark.x - ux * len * 0.45, spark.y - uy * len * 0.45);
+        ctx.lineTo(spark.x, spark.y);
+        ctx.stroke();
+        ctx.globalCompositeOperation = prevOp;
+        continue;
+      }
+
+      ctx.globalAlpha = alpha;
       if (spark.kind === RING) {
         const grow = 1 - alpha;
         const r = spark.size + grow * 36;
-        if (charStyle && spark.color !== MISS_SLATE) {
+        const missRing = spark.color === MISS_SLATE;
+        if (!missRing) {
+          // Additive neon bloom halo behind the hit ring / character motif
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = alpha * 0.28 * bloom;
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.arc(spark.x, spark.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = alpha;
+        }
+        ctx.lineWidth = 2.6;
+        if (charStyle && !missRing) {
           if (this.character === 'neon') {
             // EQ Ring + Prism Cross-Flare
-            ctx.lineWidth = 2.6;
             ctx.beginPath();
             ctx.arc(spark.x, spark.y, r, 0, Math.PI * 2);
             ctx.stroke();
@@ -1360,12 +1530,27 @@ export class Renderer {
             ctx.arc(spark.x, spark.y - r * 0.55, 3, 0, Math.PI * 2);
             ctx.fill();
           }
+          // Hot-white core flash at the hit point
+          ctx.globalAlpha = alpha * alpha * 0.9;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(spark.x, spark.y, 3 + alpha * 3, 0, Math.PI * 2);
+          ctx.fill();
         } else {
           ctx.lineWidth = 2.8;
           ctx.beginPath();
           ctx.arc(spark.x, spark.y, r, 0, Math.PI * 2);
           ctx.stroke();
+          if (!missRing) {
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.lineWidth = 1.1;
+            ctx.strokeStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(spark.x, spark.y, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
+        ctx.globalCompositeOperation = prevOp;
       } else if (spark.size >= 12) {
         const grow = 1 - alpha;
         ctx.lineWidth = 3;
@@ -1373,11 +1558,19 @@ export class Renderer {
         ctx.arc(spark.x, spark.y, spark.size + grow * 40, 0, Math.PI * 2);
         ctx.stroke();
       } else {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.35 * bloom;
+        ctx.beginPath();
+        ctx.arc(spark.x, spark.y, spark.size * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.arc(spark.x, spark.y, spark.size, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalCompositeOperation = prevOp;
       }
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 }

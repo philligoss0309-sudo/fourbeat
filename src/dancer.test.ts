@@ -268,9 +268,9 @@ describe('dancer frames', () => {
       expect(u32(bytes, 20)).toBe(512);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v19');
+    expect(worker).toContain('fourbeat-shell-v20');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
-    expect(worker).not.toContain('fourbeat-shell-v18');
+    expect(worker).not.toContain('fourbeat-shell-v19');
     expect(worker).not.toContain('-sheet.webp');
   });
 });
