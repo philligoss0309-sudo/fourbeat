@@ -21,6 +21,21 @@ import { YouTubePlayer } from './youtube';
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
 import { IDOL_PROFILES } from './profiles';
+import {
+  DEFAULT_VISUAL_SETTINGS,
+  clampLaneDim,
+  clampOffsetMs,
+  clampScrollSpeed,
+  formatTimeMMSS,
+  normalizeVisualSettings,
+  paletteColors,
+  scrollSpeedLabel,
+  type BeatGridMode,
+  type LanePaletteId,
+  type MissFeedbackMode,
+  type NoteStyle,
+  type VisualSettings,
+} from './settings';
 
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -34,14 +49,37 @@ const DIFF_COPY: Record<Difficulty, string> = {
 const app = must<HTMLElement>('app');
 const playBtn = must<HTMLButtonElement>('play-btn');
 const pauseBtn = must<HTMLButtonElement>('pause-btn');
-const quitBtn = must<HTMLButtonElement>('quit-btn');
 const resumeBtn = must<HTMLButtonElement>('resume-btn');
+const restartBtn = must<HTMLButtonElement>('restart-btn');
+const pauseVisualsBtn = must<HTMLButtonElement>('pause-visuals-btn');
 const pauseQuit = must<HTMLButtonElement>('pause-quit');
+const pauseTitle = must<HTMLElement>('pause-title');
+const pauseMeta = must<HTMLElement>('pause-meta');
+const pauseStats = must<HTMLElement>('pause-stats');
+const pauseProgressFill = must<HTMLElement>('pause-progress-fill');
+const pauseElapsed = must<HTMLElement>('pause-elapsed');
+const pauseTotal = must<HTMLElement>('pause-total');
 const retryBtn = must<HTMLButtonElement>('retry-btn');
 const menuBtn = must<HTMLButtonElement>('menu-btn');
 const resultsNext = must<HTMLButtonElement>('results-next');
 const results = must<HTMLElement>('results');
 const pauseLayer = must<HTMLElement>('pause-layer');
+const visualsModal = must<HTMLElement>('visuals-modal');
+const visualsBtn = must<HTMLButtonElement>('visuals-btn');
+const visualsClose = must<HTMLButtonElement>('visuals-close');
+const visCompactBtn = must<HTMLButtonElement>('vis-compact');
+const visScrollSlider = must<HTMLInputElement>('vis-scroll');
+const visScrollVal = must<HTMLElement>('vis-scroll-val');
+const visDimSlider = must<HTMLInputElement>('vis-dim');
+const visDimVal = must<HTMLElement>('vis-dim-val');
+const visCalmBtn = must<HTMLButtonElement>('vis-calm');
+const visEarlyLateBtn = must<HTMLButtonElement>('vis-early-late');
+const visOffsetSlider = must<HTMLInputElement>('vis-offset');
+const visOffsetVal = must<HTMLElement>('vis-offset-val');
+const noteStyleBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-note-style]')];
+const lanePaletteBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-lane-palette]')];
+const beatGridBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-beat-grid]')];
+const missFeedbackBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-miss-feedback]')];
 const scoreEl = must<HTMLElement>('score');
 const comboEl = must<HTMLElement>('combo');
 const grooveFill = must<HTMLElement>('groove-fill');
@@ -54,6 +92,7 @@ const resultsAcc = must<HTMLElement>('results-acc');
 const resultsCombo = must<HTMLElement>('results-combo');
 const resultsDetail = must<HTMLElement>('results-detail');
 const judgeEl = must<HTMLElement>('judge');
+const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
@@ -105,6 +144,7 @@ let offsetMs = 0;
 let tickOn = true;
 let voiceOn = true;
 let characterId: CharacterId = DEFAULT_CHARACTER;
+let visuals: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
 let chartVideoId = '';
 let playedVideoId = '';
 let playedIndex = 0;
@@ -113,6 +153,7 @@ let builtDuration = 0;
 let arm: Arm = null;
 let waitingForId = false;
 let roundStartedAt = 0;
+let resumeCountdownUntil = 0;
 let shownAt = -1;
 let toastTimer = 0;
 let looping = false;
@@ -184,13 +225,78 @@ for (const name of ['chill', 'normal', 'hard'] as const) {
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
 voiceBtn.addEventListener('click', () => setVoice(!voiceOn));
+visualsBtn.addEventListener('click', () => openVisualsModal());
+pauseVisualsBtn.addEventListener('click', () => openVisualsModal());
+visualsClose.addEventListener('click', () => closeVisualsModal());
+visualsModal.addEventListener('click', (event) => {
+  if (event.target === visualsModal) closeVisualsModal();
+});
+
+visCompactBtn.addEventListener('click', () => {
+  visuals.compactPlayUi = !visuals.compactPlayUi;
+  applyVisualSettings(true);
+});
+visScrollSlider.addEventListener('input', () => {
+  visuals.scrollSpeed = clampScrollSpeed(Number(visScrollSlider.value));
+  applyVisualSettings(true);
+});
+visDimSlider.addEventListener('input', () => {
+  visuals.laneDim = clampLaneDim(Number(visDimSlider.value));
+  applyVisualSettings(true);
+});
+visCalmBtn.addEventListener('click', () => {
+  visuals.calmBackground = !visuals.calmBackground;
+  applyVisualSettings(true);
+});
+visEarlyLateBtn.addEventListener('click', () => {
+  visuals.earlyLate = !visuals.earlyLate;
+  applyVisualSettings(true);
+});
+visOffsetSlider.addEventListener('input', () => applyOffset(Number(visOffsetSlider.value)));
+for (const btn of noteStyleBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.noteStyle as NoteStyle | undefined;
+    if (val === 'character' || val === 'classic') {
+      visuals.noteStyle = val;
+      applyVisualSettings(true);
+    }
+  });
+}
+for (const btn of lanePaletteBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.lanePalette as LanePaletteId | undefined;
+    if (val === 'deconflicted' || val === 'high-contrast' || val === 'classic') {
+      visuals.lanePalette = val;
+      applyVisualSettings(true);
+    }
+  });
+}
+for (const btn of beatGridBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.beatGrid as BeatGridMode | undefined;
+    if (val === 'subtle' || val === 'bright' || val === 'off') {
+      visuals.beatGrid = val;
+      applyVisualSettings(true);
+    }
+  });
+}
+for (const btn of missFeedbackBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.missFeedback as MissFeedbackMode | undefined;
+    if (val === 'slate' || val === 'pulse' || val === 'off') {
+      visuals.missFeedback = val;
+      applyVisualSettings(true);
+    }
+  });
+}
+
 must<HTMLButtonElement>('profile-toggle').addEventListener('click', () => {
   const panel = must<HTMLElement>('idol-profile');
   const open = panel.hidden;
   panel.hidden = !open;
   const btn = must<HTMLButtonElement>('profile-toggle');
   btn.setAttribute('aria-expanded', String(open));
-  btn.textContent = open ? 'Profile \u25b4' : 'Profile \u25be';
+  btn.textContent = open ? 'Profile ▴' : 'Profile ▾';
 });
 charToggle.addEventListener('click', () => {
   barks.unlock();
@@ -217,11 +323,20 @@ document.addEventListener(
   },
   { capture: true },
 );
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (game.status === 'playing' || resumeCountdownUntil > 0)) {
+    pauseRun();
+  }
+});
+
 playBtn.addEventListener('pointerdown', () => engine.unlock());
 playBtn.addEventListener('click', () => void onPlay());
-pauseBtn.addEventListener('click', () => (game.status === 'playing' ? pauseRun() : resumeRun()));
+pauseBtn.addEventListener('click', () => {
+  if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
+  else if (game.status === 'paused') resumeRun();
+});
 resumeBtn.addEventListener('click', () => resumeRun());
-quitBtn.addEventListener('click', () => quitToMenu());
+restartBtn.addEventListener('click', () => restartTrack());
 pauseQuit.addEventListener('click', () => quitToMenu());
 menuBtn.addEventListener('click', () => quitToMenu());
 retryBtn.addEventListener('click', () => retry());
@@ -236,7 +351,7 @@ ytPrev.addEventListener('click', () => skip(-1));
 ytNext.addEventListener('click', () => skip(1));
 ytPlay.addEventListener('click', () => {
   engine.resume();
-  if (game.status === 'playing') pauseRun();
+  if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
   else if (game.status === 'paused') resumeRun();
   else if (yt.isPlaying()) yt.pause();
   else yt.play();
@@ -263,16 +378,47 @@ offsetSlider.addEventListener('input', () => applyOffset(Number(offsetSlider.val
 
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-  if (event.key === 'Escape' && (game.status === 'playing' || game.status === 'paused')) {
-    event.preventDefault();
-    if (game.status === 'playing') pauseRun();
-    else resumeRun();
-    return;
+  const key = event.key.toLowerCase();
+  if (event.key === 'Escape') {
+    if (!visualsModal.hidden) {
+      event.preventDefault();
+      closeVisualsModal();
+      return;
+    }
+    if (game.status === 'playing' || resumeCountdownUntil > 0) {
+      event.preventDefault();
+      pauseRun();
+      return;
+    }
+    if (game.status === 'paused') {
+      event.preventDefault();
+      resumeRun();
+      return;
+    }
   }
-  if ((event.key === ' ' || event.key.toLowerCase() === 'p') && (game.status === 'playing' || game.status === 'paused')) {
+  if (!visualsModal.hidden) return;
+  if (key === 'r' && (game.status === 'playing' || game.status === 'paused')) {
     event.preventDefault();
     if (event.repeat) return;
-    if (game.status === 'playing') pauseRun();
+    restartTrack();
+    return;
+  }
+  if (key === 'v' && game.status === 'paused') {
+    event.preventDefault();
+    if (event.repeat) return;
+    openVisualsModal();
+    return;
+  }
+  if (key === 'q' && game.status === 'paused') {
+    event.preventDefault();
+    if (event.repeat) return;
+    quitToMenu();
+    return;
+  }
+  if ((event.key === ' ' || key === 'p') && (game.status === 'playing' || game.status === 'paused')) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
     else resumeRun();
   }
 });
@@ -298,7 +444,7 @@ function must<T extends HTMLElement>(id: string): T {
 
 function currentChartTime(): number {
   if (mode === 'youtube') return yt.displayTime() + offsetMs / 1000;
-  return engine.songTime();
+  return engine.songTime() + offsetMs / 1000;
 }
 
 function currentTarget(): YtTarget | null {
@@ -314,6 +460,56 @@ function toast(message: string): void {
   }, 1700);
 }
 
+function openVisualsModal(): void {
+  visualsModal.hidden = false;
+}
+
+function closeVisualsModal(): void {
+  visualsModal.hidden = true;
+  requestAnimationFrame(() => renderer.resize());
+}
+
+function applyVisualSettings(persist: boolean): void {
+  visuals.offsetMs = offsetMs;
+  renderer.setSettings(visuals);
+  app.dataset.compact = visuals.compactPlayUi ? '1' : '0';
+  app.dataset.calm = visuals.calmBackground ? '1' : '0';
+  const colors = paletteColors(visuals.lanePalette);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--l0', colors[0]);
+  rootStyle.setProperty('--l1', colors[1]);
+  rootStyle.setProperty('--l2', colors[2]);
+  rootStyle.setProperty('--l3', colors[3]);
+
+  visCompactBtn.setAttribute('aria-checked', String(visuals.compactPlayUi));
+  visScrollSlider.value = String(visuals.scrollSpeed);
+  visScrollVal.textContent = scrollSpeedLabel(visuals.scrollSpeed);
+  visDimSlider.value = String(visuals.laneDim);
+  visDimVal.textContent = `${visuals.laneDim}%`;
+  visCalmBtn.setAttribute('aria-pressed', String(visuals.calmBackground));
+  visCalmBtn.textContent = visuals.calmBackground ? 'Calm Background: On' : 'Calm Background: Off';
+  visEarlyLateBtn.setAttribute('aria-pressed', String(visuals.earlyLate));
+  visEarlyLateBtn.textContent = visuals.earlyLate ? 'Fast / Slow: On' : 'Fast / Slow: Off';
+  visOffsetSlider.value = String(offsetMs);
+  visOffsetVal.textContent = describeOffset(offsetMs);
+
+  for (const btn of noteStyleBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.noteStyle === visuals.noteStyle));
+  }
+  for (const btn of lanePaletteBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.lanePalette === visuals.lanePalette));
+  }
+  for (const btn of beatGridBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.beatGrid === visuals.beatGrid));
+  }
+  for (const btn of missFeedbackBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
+  }
+
+  if (persist) save();
+  requestAnimationFrame(() => renderer.resize());
+}
+
 function save(): void {
   const prefs = {
     mode,
@@ -325,6 +521,15 @@ function save(): void {
     bpm,
     offsetMs,
     ytUrl: ytUrl.value,
+    compactPlayUi: visuals.compactPlayUi,
+    scrollSpeed: visuals.scrollSpeed,
+    laneDim: visuals.laneDim,
+    calmBackground: visuals.calmBackground,
+    noteStyle: visuals.noteStyle,
+    lanePalette: visuals.lanePalette,
+    beatGrid: visuals.beatGrid,
+    missFeedback: visuals.missFeedback,
+    earlyLate: visuals.earlyLate,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -424,7 +629,7 @@ function paintIdolSpotlight(id: CharacterId): void {
   img.alt = meta.name + ' bust portrait';
   must<HTMLElement>('idol-name').textContent = meta.name;
   must<HTMLElement>('idol-role').textContent = profile.role;
-  must<HTMLElement>('idol-quote').textContent = '\u201c' + profile.quote + '\u201d';
+  must<HTMLElement>('idol-quote').textContent = '“' + profile.quote + '”';
   must<HTMLElement>('idol-food').textContent = profile.food;
   must<HTMLElement>('idol-blood').textContent = profile.blood;
   must<HTMLElement>('idol-likes').textContent = profile.likes;
@@ -462,9 +667,13 @@ function applyBpm(next: number, rebuild: boolean): boolean {
 
 function applyOffset(next: number): void {
   if (!Number.isFinite(next)) return;
-  offsetMs = Math.max(-200, Math.min(200, Math.round(next)));
+  offsetMs = clampOffsetMs(next);
+  visuals.offsetMs = offsetMs;
+  const label = describeOffset(offsetMs);
   offsetSlider.value = String(offsetMs);
-  offsetReadout.textContent = describeOffset(offsetMs);
+  offsetReadout.textContent = label;
+  visOffsetSlider.value = String(offsetMs);
+  visOffsetVal.textContent = label;
   save();
 }
 
@@ -505,6 +714,7 @@ async function onPlay(): Promise<void> {
   engine.resume();
   barks.unlock();
   barks.play('start');
+  resumeCountdownUntil = 0;
   if (mode === 'synth') {
     startSynth();
     return;
@@ -524,8 +734,11 @@ async function onPlay(): Promise<void> {
   chartVideoId = '';
   shownAt = -1;
   roundStartedAt = performance.now();
+  renderer.resetRun();
   results.hidden = true;
   pauseLayer.hidden = true;
+  visualsModal.hidden = true;
+  pauseBtn.textContent = '❚❚ Pause';
   setScreen('play');
   if (yt.displayTime() > 0.4) yt.seekZero();
   yt.play();
@@ -549,12 +762,16 @@ function startSynth(): void {
   const track = buildTrack(trackId);
   const notes = chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
   roundStartedAt = performance.now();
+  resumeCountdownUntil = 0;
   shownAt = -1;
   chartVideoId = '';
+  renderer.resetRun();
   engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
   pauseLayer.hidden = true;
+  visualsModal.hidden = true;
   results.hidden = true;
+  pauseBtn.textContent = '❚❚ Pause';
   setScreen('play');
   blurFocus();
 }
@@ -589,26 +806,105 @@ function maybeUpgradeDuration(): void {
   rebuildChart();
 }
 
+function updatePauseCard(): void {
+  const title = mode === 'synth' ? trackMeta(trackId).title : yt.title || 'YouTube track';
+  const activeBpm = Math.round(mode === 'synth' ? game.bpm : bpm);
+  const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
+  const dancerName = characterMeta(characterId).name;
+  pauseTitle.textContent = title;
+  pauseMeta.textContent = `${diffLabel} · ${activeBpm} BPM · ${dancerName}`;
+
+  const total = judgedCount(game.score);
+  const accStr = total > 0 ? `${accuracyOf(game.score).toFixed(1)}%` : '—';
+  pauseStats.textContent = `${game.score.combo}× COMBO · ${accStr}`;
+
+  const elapsed = Math.max(0, mode === 'synth' ? engine.songTime() : yt.displayTime());
+  const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
+  const frac = Math.max(0, Math.min(1, elapsed / dur));
+  pauseProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
+  pauseElapsed.textContent = formatTimeMMSS(elapsed);
+  pauseTotal.textContent = formatTimeMMSS(dur);
+}
+
 function pauseRun(): void {
-  if (game.status !== 'playing') return;
+  if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
+  resumeCountdownUntil = 0;
   game.status = 'paused';
   if (mode === 'synth') engine.pause();
   else yt.pause();
+  updatePauseCard();
   pauseLayer.hidden = false;
-  pauseBtn.textContent = 'Resume';
+  pauseBtn.textContent = '▶ Resume';
+  countEl.textContent = '';
 }
 
 function resumeRun(): void {
+  if (game.status !== 'paused' || resumeCountdownUntil > 0) return;
+  visualsModal.hidden = true;
+  pauseLayer.hidden = true;
+  pauseBtn.textContent = '❚❚ Pause';
+  // Crisp 3-2-1 resume countdown over the frozen highway (1.2s total)
+  resumeCountdownUntil = performance.now() + 1200;
+  paintCountdown();
+  blurFocus();
+}
+
+function finishResumeCountdown(): void {
+  resumeCountdownUntil = 0;
   if (game.status !== 'paused') return;
   game.status = 'playing';
   engine.resume();
   if (mode === 'synth') engine.resumePlayback();
   else yt.play();
+  pauseBtn.textContent = '❚❚ Pause';
+  countEl.textContent = '';
+}
+
+/**
+ * One-tap clean Restart Track: seeks audio to 0:00 and resets chart cursor,
+ * score, combo, sparks, and dancer state without re-initializing YouTube iframe
+ * or forcing playlist import Load.
+ */
+function restartTrack(): void {
+  if (game.status !== 'playing' && game.status !== 'paused') return;
+  resumeCountdownUntil = 0;
   pauseLayer.hidden = true;
-  pauseBtn.textContent = 'Pause';
+  visualsModal.hidden = true;
+  results.hidden = true;
+  shownAt = -1;
+  roundStartedAt = performance.now();
+  renderer.resetRun();
+  judgeEl.className = 'judge';
+  judgeEl.textContent = '';
+  timingTag.className = '';
+  timingTag.textContent = '';
+  floatCombo.textContent = '';
+  floatCombo.className = '';
+  countEl.textContent = '';
+  pauseBtn.textContent = '❚❚ Pause';
+
+  if (mode === 'synth') {
+    const track = trackMeta(trackId);
+    engine.resume();
+    engine.playFile(resolveAsset(track.audioSrc));
+    if (game.notes.length > 0) game.reset();
+    else startSynth();
+  } else {
+    engine.resume();
+    yt.unlatch();
+    yt.seekZero();
+    yt.play();
+    if (game.notes.length > 0) game.reset();
+    else if (chartVideoId || playedVideoId) beginChart(chartVideoId || playedVideoId);
+    else waitingForId = true;
+  }
+  setScreen('play');
+  paintHud();
+  blurFocus();
 }
 
 function quitToMenu(): void {
+  resumeCountdownUntil = 0;
   game.status = 'idle';
   game.notes = [];
   chartVideoId = '';
@@ -617,13 +913,16 @@ function quitToMenu(): void {
   if (mode === 'synth') engine.stop();
   else yt.pause();
   pauseLayer.hidden = true;
+  visualsModal.hidden = true;
   results.hidden = true;
-  pauseBtn.textContent = 'Pause';
+  pauseBtn.textContent = '❚❚ Pause';
   syncDrawer.classList.remove('open');
   syncToggle.setAttribute('aria-expanded', 'false');
   syncHome.appendChild(syncControls);
   countEl.textContent = '';
   judgeEl.className = 'judge';
+  timingTag.className = '';
+  timingTag.textContent = '';
   floatCombo.textContent = '';
   setScreen('menu');
   paintHud();
@@ -631,6 +930,7 @@ function quitToMenu(): void {
 
 function retry(): void {
   results.hidden = true;
+  resumeCountdownUntil = 0;
   shownAt = -1;
   if (mode === 'synth') {
     startSynth();
@@ -641,6 +941,7 @@ function retry(): void {
   if (yt.isPlaylist) yt.playAt(playedIndex);
   yt.seekZero();
   yt.play();
+  renderer.resetRun();
   if (playedVideoId) beginChart(playedVideoId);
   else waitingForId = true;
   setScreen('play');
@@ -661,6 +962,7 @@ function nextFromResults(): void {
     results.hidden = true;
     yt.unlatch();
     yt.play();
+    renderer.resetRun();
     beginChart(id);
     setScreen('play');
     return;
@@ -672,6 +974,7 @@ function nextFromResults(): void {
 }
 
 function showResults(): void {
+  resumeCountdownUntil = 0;
   const total = judgedCount(game.score);
   const accuracy = accuracyOf(game.score);
   const letter = total > 0 ? letterGrade(accuracy) : null;
@@ -686,6 +989,7 @@ function showResults(): void {
   resultsNext.hidden = !(mode === 'youtube' && yt.isPlaylist);
   results.hidden = false;
   pauseLayer.hidden = true;
+  visualsModal.hidden = true;
   setScreen('results');
 }
 
@@ -710,9 +1014,20 @@ function paintJudge(event: JudgeEvent): void {
   void judgeEl.offsetWidth;
   judgeEl.classList.add('show');
   comboEl.classList.remove('shatter');
+
+  // Optional Early / Late (FAST / SLOW) indicator
+  if (visuals.earlyLate && event.name !== 'miss' && Math.abs(event.timingDelta) >= 0.015) {
+    const fast = event.timingDelta < 0;
+    timingTag.textContent = fast ? 'FAST' : 'SLOW';
+    timingTag.className = fast ? 'fast' : 'slow';
+    void timingTag.offsetWidth;
+    timingTag.classList.add('show');
+  } else {
+    timingTag.textContent = '';
+    timingTag.className = '';
+  }
+
   if (event.name === 'miss') {
-    stage.classList.add('miss-flash');
-    window.setTimeout(() => stage.classList.remove('miss-flash'), 180);
     if (event.broken > 0) {
       floatCombo.textContent = String(event.broken);
       floatCombo.className = 'break';
@@ -762,7 +1077,13 @@ function paintHud(): void {
 
 function paintCountdown(): void {
   let text = '';
-  if (game.status === 'playing') {
+  if (resumeCountdownUntil > 0 && game.status === 'paused') {
+    const remaining = resumeCountdownUntil - performance.now();
+    if (remaining > 0) {
+      const step = Math.min(3, Math.max(1, Math.ceil(remaining / 400)));
+      text = String(step);
+    }
+  } else if (game.status === 'playing') {
     const chartTime = currentChartTime();
     if (mode === 'youtube' && yt.error && !yt.isPlaying()) text = '';
     else if (mode === 'youtube' && !yt.isPlaying() && chartTime < 0.35) text = 'Waiting for video';
@@ -793,6 +1114,9 @@ function frame(now: number): void {
   if (!looping) return;
   const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
   lastNow = now;
+  if (resumeCountdownUntil > 0 && now >= resumeCountdownUntil) {
+    finishResumeCountdown();
+  }
   if (mode === 'youtube') yt.poll();
   const chartTime = currentChartTime();
   if (game.status === 'playing') {
@@ -804,6 +1128,7 @@ function frame(now: number): void {
   renderer.render({
     chartTime,
     bpm: game.status === 'idle' ? bpm : game.bpm,
+    firstBeatOffset: mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0,
     notes: game.notes,
     pressed: input.pressed,
     difficulty,
@@ -833,32 +1158,30 @@ function stopLoop(): void {
 }
 
 function loadPrefs(): void {
-  let prefs: Partial<{
-    mode: Mode;
-    track: TrackId;
-    difficulty: Difficulty;
-    tick: boolean;
-    voice: boolean;
-    character: CharacterId;
-    bpm: number;
-    offsetMs: number;
-    ytUrl: string;
-  }> = {};
+  let prefs: Record<string, unknown> = {};
   try {
     const raw = localStorage.getItem('fourbeat-prefs-v1');
-    if (raw) prefs = JSON.parse(raw) as typeof prefs;
+    if (raw) prefs = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     prefs = {};
   }
-  if (prefs.track && TRACK_LIST.includes(prefs.track)) selectTrack(prefs.track);
-  else selectTrack('atrial');
-  if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') setDifficulty(prefs.difficulty);
-  else setDifficulty('normal');
+  visuals = normalizeVisualSettings(prefs);
+  if (typeof prefs.track === 'string' && TRACK_LIST.includes(prefs.track as TrackId)) {
+    selectTrack(prefs.track as TrackId);
+  } else {
+    selectTrack('atrial');
+  }
+  if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') {
+    setDifficulty(prefs.difficulty);
+  } else {
+    setDifficulty('normal');
+  }
   setTick(prefs.tick !== false);
   setVoice(prefs.voice !== false);
   selectCharacter(isCharacterId(prefs.character) ? prefs.character : DEFAULT_CHARACTER, true);
   applyBpm(typeof prefs.bpm === 'number' ? prefs.bpm : 120, false);
-  applyOffset(typeof prefs.offsetMs === 'number' ? prefs.offsetMs : 0);
+  applyOffset(visuals.offsetMs);
+  applyVisualSettings(false);
   ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
   setMode(prefs.mode === 'youtube' ? 'youtube' : 'synth');
 }
@@ -920,6 +1243,15 @@ const debug = {
   },
   setCharacter(id: CharacterId) {
     if (isCharacterId(id)) selectCharacter(id, true);
+  },
+  get visuals() {
+    return { ...visuals };
+  },
+  get resumeCountdown() {
+    return resumeCountdownUntil > 0 ? Math.max(0, resumeCountdownUntil - performance.now()) : 0;
+  },
+  restartTrack() {
+    restartTrack();
   },
   get voiceOn() {
     return voiceOn;

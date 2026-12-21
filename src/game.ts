@@ -30,6 +30,8 @@ export interface JudgeEvent {
   groove: number;
   /** Empty-lane mash. It stings, and it is not an accuracy miss. */
   empty: boolean;
+  /** Signed hit timing delta in seconds (chartTime - note.time). Negative = early/FAST, positive = late/SLOW. */
+  timingDelta: number;
 }
 
 const GROOVE_DELTA: Record<JudgementName, number> = {
@@ -80,6 +82,20 @@ export class Run {
     this.status = 'playing';
   }
 
+  /** Reset the current chart to 0:00 in place without regenerating notes or reloading source media. */
+  reset(): void {
+    this.score = emptyScore();
+    this.cursor = 0;
+    this.lastJudge = null;
+    for (const note of this.notes) {
+      note.judged = false;
+      note.skipped = false;
+      note.judgement = undefined;
+      note.judgedAt = undefined;
+    }
+    this.status = 'playing';
+  }
+
   windows(): Windows {
     return windowsFor(this.mode, this.difficulty);
   }
@@ -90,7 +106,7 @@ export class Run {
     while (this.cursor < this.notes.length) {
       const note = this.notes[this.cursor];
       if (!note || note.time >= chartTime - windows.good) break;
-      if (!note.judged && !note.skipped) this.apply(note, 'miss');
+      if (!note.judged && !note.skipped) this.apply(note, 'miss', 0);
       this.cursor += 1;
     }
     if (!this.notes.length) return;
@@ -116,7 +132,7 @@ export class Run {
     if (!best || bestDelta > windows.good) return null;
     const name = classify(bestDelta, windows);
     if (!name) return null;
-    this.apply(best, name);
+    this.apply(best, name, chartTime - best.time);
     return name;
   }
 
@@ -154,6 +170,7 @@ export class Run {
       milestone: 0,
       groove: this.score.groove,
       empty: true,
+      timingDelta: 0,
     };
   }
 
@@ -183,7 +200,7 @@ export class Run {
     const windows = this.windows();
     for (const note of this.notes) {
       if (note.judged || note.skipped) continue;
-      if (note.time <= chartTime + windows.good) this.apply(note, 'miss');
+      if (note.time <= chartTime + windows.good) this.apply(note, 'miss', 0);
       else {
         note.judged = true;
         note.skipped = true;
@@ -192,7 +209,7 @@ export class Run {
     this.onFinish?.();
   }
 
-  private apply(note: Note, name: JudgementName): void {
+  private apply(note: Note, name: JudgementName, timingDelta: number): void {
     note.judged = true;
     note.skipped = false;
     note.judgement = name;
@@ -219,6 +236,7 @@ export class Run {
       milestone: name === 'miss' ? 0 : milestoneOf(this.score.combo),
       groove: this.score.groove,
       empty: false,
+      timingDelta,
     };
   }
 }

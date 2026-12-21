@@ -65,8 +65,7 @@
           </div>
           <div class="top-actions play-only">
             <button id="sync-toggle" class="ghost yt-only" type="button" aria-expanded="false">Sync</button>
-            <button id="pause-btn" class="ghost" type="button">Pause</button>
-            <button id="quit-btn" class="ghost" type="button">Quit</button>
+            <button id="pause-btn" class="ghost" type="button" aria-label="Pause">&#10074;&#10074; Pause</button>
           </div>
         </header>
         <div id="install-tip" class="install-tip" hidden role="status">
@@ -269,6 +268,7 @@
           <div class="toggle-row menu-only">
             <button id="tick-toggle" class="tick" type="button" aria-pressed="true">Hit ticks on</button>
             <button id="voice-toggle" class="tick" type="button" aria-pressed="true">Menu voice on</button>
+            <button id="visuals-btn" class="tick visuals-trigger" type="button">&#9881; Visuals</button>
           </div>
           <p class="hint menu-only">
             Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys</span>.
@@ -288,13 +288,38 @@
               <div id="float-combo"></div>
               <div id="count"></div>
               <div id="judge"></div>
+              <div id="timing-tag"></div>
             </div>
             <div id="pause-layer" class="pause-layer" hidden>
-              <div class="pause-card">
-                <h2>Paused</h2>
-                <p>The beat is holding.</p>
-                <button id="resume-btn" type="button">Resume</button>
-                <button id="pause-quit" class="ghost" type="button">Quit</button>
+              <div class="pause-card" role="dialog" aria-labelledby="pause-title">
+                <div class="pause-head">
+                  <span class="pause-pill"><i aria-hidden="true"></i>PAUSED</span>
+                  <span id="pause-stats" class="pause-stats">0&times; COMBO &middot; &mdash;</span>
+                </div>
+                <h2 id="pause-title">Arcade Afterglow</h2>
+                <p id="pause-meta" class="pause-meta">Normal &middot; 135 BPM &middot; Neon</p>
+                <div class="pause-progress">
+                  <div class="pause-bar"><i id="pause-progress-fill"></i></div>
+                  <div class="pause-times"><span id="pause-elapsed">00:00</span><span id="pause-total">01:00</span></div>
+                </div>
+                <div class="pause-actions">
+                  <button id="resume-btn" class="pause-btn-resume" type="button">
+                    <span>&#9654; Resume</span>
+                    <kbd>ESC</kbd>
+                  </button>
+                  <button id="restart-btn" class="pause-btn-restart" type="button">
+                    <span class="pause-restart-top"><span>&#8634; Restart Track</span><kbd>R</kbd></span>
+                    <small>Resets audio, chart &amp; score to 0:00 &middot; Keeps playlist loaded</small>
+                  </button>
+                  <button id="pause-visuals-btn" class="ghost pause-btn-row" type="button">
+                    <span>&#9881; Visuals / Settings</span>
+                    <kbd>V</kbd>
+                  </button>
+                  <button id="pause-quit" class="ghost pause-btn-row" type="button">
+                    <span>&#10005; Quit to Song Select</span>
+                    <kbd>Q</kbd>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -324,6 +349,104 @@
             <button id="retry-btn" type="button">Retry</button>
             <button id="results-next" type="button" hidden>Next track</button>
             <button id="menu-btn" class="ghost" type="button">Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="visuals-modal" class="visuals-modal" hidden>
+        <div class="visuals-card" role="dialog" aria-labelledby="visuals-title">
+          <div class="visuals-head">
+            <h2 id="visuals-title">&#9881; Visuals Menu</h2>
+            <span class="visuals-badge">Saved locally</span>
+          </div>
+          <div class="visuals-body">
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Compress Non-Play UI During Play</strong>
+                <small>Collapses brand header, Share/Install &amp; excess chrome into a slim telemetry pill while a song is active.</small>
+              </div>
+              <button id="vis-compact" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Compress Non-Play UI During Play"><i></i></button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-scroll">Scroll Speed</label>
+                <span id="vis-scroll-val" class="vis-val">1.2&times; &middot; NORMAL</span>
+              </div>
+              <input id="vis-scroll" type="range" min="0.8" max="2.0" step="0.1" value="1.2" aria-label="Scroll Speed" />
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-dim">Lane Dim</label>
+                <span id="vis-dim-val" class="vis-val">70%</span>
+              </div>
+              <input id="vis-dim" type="range" min="0" max="90" step="5" value="70" aria-label="Lane Dim" />
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Note Style</span>
+                <span class="vis-tag">PER-DANCER</span>
+              </div>
+              <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Note Style">
+                <button type="button" role="radio" data-note-style="character" aria-checked="true">Character Unique</button>
+                <button type="button" role="radio" data-note-style="classic" aria-checked="false">Classic Arcade</button>
+              </div>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Lane Palette</span>
+                <span class="vis-tag">ZERO-RED</span>
+              </div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Lane Palette">
+                <button type="button" role="radio" data-lane-palette="deconflicted" aria-checked="true">De-Conflicted</button>
+                <button type="button" role="radio" data-lane-palette="high-contrast" aria-checked="false">High Contrast</button>
+                <button type="button" role="radio" data-lane-palette="classic" aria-checked="false">Classic v9</button>
+              </div>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Beat Grid Lines</span>
+                <span class="vis-tag">MEASURE + 1/2</span>
+              </div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Beat Grid Lines">
+                <button type="button" role="radio" data-beat-grid="subtle" aria-checked="true">Subtle</button>
+                <button type="button" role="radio" data-beat-grid="bright" aria-checked="false">Bright</button>
+                <button type="button" role="radio" data-beat-grid="off" aria-checked="false">Off</button>
+              </div>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Miss Feedback</span>
+                <span class="vis-tag">NON-RED</span>
+              </div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Miss Feedback">
+                <button type="button" role="radio" data-miss-feedback="slate" aria-checked="true">Slate Dim-Crack</button>
+                <button type="button" role="radio" data-miss-feedback="pulse" aria-checked="false">Subtle Pulse</button>
+                <button type="button" role="radio" data-miss-feedback="off" aria-checked="false">Off</button>
+              </div>
+            </div>
+
+            <div class="vis-toggles">
+              <button id="vis-calm" class="tick" type="button" aria-pressed="false">Calm Background: Off</button>
+              <button id="vis-early-late" class="tick" type="button" aria-pressed="false">Fast / Slow: Off</button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-offset">Global Audio Offset</label>
+                <span id="vis-offset-val" class="vis-val">0 ms &middot; centered</span>
+              </div>
+              <input id="vis-offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Global Audio Offset in milliseconds" />
+            </div>
+          </div>
+          <div class="visuals-foot">
+            <span>Accessible from Menu &amp; Pause</span>
+            <button id="visuals-close" type="button">Done</button>
           </div>
         </div>
       </div>

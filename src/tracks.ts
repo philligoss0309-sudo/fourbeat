@@ -195,9 +195,20 @@ function sectionAt(sections: Section[], step: number): Section {
   return current;
 }
 
-export function trackMeta(id: TrackId): Pick<Track, 'id' | 'title' | 'subtitle' | 'bpm' | 'audioSrc' | 'jacket'> {
-  const spec = SPECS[id];
-  return { id: spec.id, title: spec.title, subtitle: spec.subtitle, bpm: spec.bpm, audioSrc: spec.audioSrc, jacket: spec.jacket };
+export function trackMeta(
+  id: TrackId,
+): Pick<Track, 'id' | 'title' | 'subtitle' | 'bpm' | 'firstBeatOffset' | 'duration' | 'audioSrc' | 'jacket'> {
+  const s = SPECS[id];
+  return {
+    id: s.id,
+    title: s.title,
+    subtitle: s.subtitle,
+    bpm: s.bpm,
+    firstBeatOffset: s.firstBeatOffset,
+    duration: s.duration,
+    audioSrc: s.audioSrc,
+    jacket: s.jacket,
+  };
 }
 
 export function buildTrack(id: TrackId): Track {
