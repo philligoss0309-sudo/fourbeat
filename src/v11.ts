@@ -1,5 +1,8 @@
 import type { Difficulty, GradeLetter, Note, ScoreState, TrackId } from './types';
-import { clampOffsetMs } from './settings';
+function clampOffsetMs(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(Math.max(-200, Math.min(200, value)));
+}
 
 export type HitsoundPreset = 'arcade' | 'rim' | 'wood';
 export type ScrollDirection = 'downscroll' | 'upscroll';
