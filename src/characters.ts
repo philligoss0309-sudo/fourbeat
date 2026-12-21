@@ -30,7 +30,7 @@ export interface CharacterMeta {
   previewSrc: string;
   /**
    * PNG frames per tier for 'frames' characters. Most tiers use PNG_FRAME_COUNT (6);
-   * Ginger HD v4 draws 8 frames on high and peak.
+   * Ginger HD v5 draws 8 frames on high and peak.
    */
   tierFrames?: Partial<Record<VisualTier, number>>;
 }

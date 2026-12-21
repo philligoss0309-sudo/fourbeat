@@ -68,6 +68,7 @@ export class Run {
   mode: Mode = 'synth';
   lastJudge: JudgeEvent | null = null;
   onFinish: (() => void) | null = null;
+  noFail = false;
   private cursor = 0;
 
   load(notes: Note[], opts: { bpm: number; duration: number; difficulty: Difficulty; mode: Mode }): void {
@@ -160,7 +161,8 @@ export class Run {
       this.score.combo = 0;
       this.score.score = Math.max(0, this.score.score - Math.min(400, broken * 20));
     }
-    this.score.groove = Math.max(0, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
+    const minGroove = this.noFail ? 20 : 0;
+    this.score.groove = Math.max(minGroove, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
     this.lastJudge = {
       name: 'miss',
       at: typeof performance !== 'undefined' ? performance.now() : 0,
@@ -218,8 +220,10 @@ export class Run {
     if (name === 'miss') {
       this.score.miss += 1;
       this.score.combo = 0;
-      this.score.groove = Math.max(0, this.score.groove + GROOVE_DELTA.miss);
-      if (previous >= 8) this.score.score = Math.max(0, this.score.score - Math.min(800, previous * 40));
+      const minGroove = this.noFail ? 20 : 0;
+      const drop = this.noFail ? Math.round(GROOVE_DELTA.miss * 0.5) : GROOVE_DELTA.miss;
+      this.score.groove = Math.max(minGroove, this.score.groove + drop);
+      if (!this.noFail && previous >= 8) this.score.score = Math.max(0, this.score.score - Math.min(800, previous * 40));
     } else {
       this.score[name] += 1;
       this.score.combo += 1;

@@ -1,4 +1,13 @@
 import type { Note } from './types';
+import {
+  DEFAULT_KEYBINDS,
+  clampLift,
+  clampVolume,
+  isHitsoundPreset,
+  normalizeKeybinds,
+  type HitsoundPreset,
+  type ScrollDirection,
+} from './v11';
 
 export type NoteStyle = 'character' | 'classic';
 export type LanePaletteId = 'deconflicted' | 'high-contrast' | 'classic';
@@ -16,6 +25,19 @@ export interface VisualSettings {
   missFeedback: MissFeedbackMode;
   earlyLate: boolean;
   offsetMs: number;
+  // v11 additions
+  lift: number;
+  scrollDirection: ScrollDirection;
+  mirror: boolean;
+  noFail: boolean;
+  focusMode: boolean;
+  beatSnap: boolean;
+  bluetoothMute: boolean;
+  hitsoundPreset: HitsoundPreset;
+  musicVolume: number;
+  hitsoundVolume: number;
+  voiceVolume: number;
+  keybinds: [string, string, string, string];
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -42,6 +64,18 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   missFeedback: 'slate',
   earlyLate: false,
   offsetMs: 0,
+  lift: 0,
+  scrollDirection: 'downscroll',
+  mirror: false,
+  noFail: false,
+  focusMode: false,
+  beatSnap: false,
+  bluetoothMute: false,
+  hitsoundPreset: 'arcade',
+  musicVolume: 85,
+  hitsoundVolume: 80,
+  voiceVolume: 85,
+  keybinds: [...DEFAULT_KEYBINDS],
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -87,6 +121,8 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     obj.missFeedback === 'pulse' || obj.missFeedback === 'off' || obj.missFeedback === 'slate'
       ? obj.missFeedback
       : 'slate';
+  const scrollDirection: ScrollDirection = obj.scrollDirection === 'upscroll' ? 'upscroll' : 'downscroll';
+  const hitsoundPreset: HitsoundPreset = isHitsoundPreset(obj.hitsoundPreset) ? obj.hitsoundPreset : 'arcade';
   return {
     compactPlayUi: obj.compactPlayUi === true,
     scrollSpeed: typeof obj.scrollSpeed === 'number' ? clampScrollSpeed(obj.scrollSpeed) : DEFAULT_VISUAL_SETTINGS.scrollSpeed,
@@ -98,6 +134,18 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     missFeedback,
     earlyLate: obj.earlyLate === true,
     offsetMs: typeof obj.offsetMs === 'number' ? clampOffsetMs(obj.offsetMs) : 0,
+    lift: typeof obj.lift === 'number' ? clampLift(obj.lift) : 0,
+    scrollDirection,
+    mirror: obj.mirror === true,
+    noFail: obj.noFail === true,
+    focusMode: obj.focusMode === true,
+    beatSnap: obj.beatSnap === true,
+    bluetoothMute: obj.bluetoothMute === true,
+    hitsoundPreset,
+    musicVolume: typeof obj.musicVolume === 'number' ? clampVolume(obj.musicVolume) : DEFAULT_VISUAL_SETTINGS.musicVolume,
+    hitsoundVolume: typeof obj.hitsoundVolume === 'number' ? clampVolume(obj.hitsoundVolume) : DEFAULT_VISUAL_SETTINGS.hitsoundVolume,
+    voiceVolume: typeof obj.voiceVolume === 'number' ? clampVolume(obj.voiceVolume) : DEFAULT_VISUAL_SETTINGS.voiceVolume,
+    keybinds: normalizeKeybinds(obj.keybinds),
   };
 }
 

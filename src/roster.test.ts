@@ -13,7 +13,7 @@ import {
 import { buildCrowd, crowdDensity } from './crowd';
 
 describe('character roster and assets', () => {
-  it('defines Neon, Ginger, and Cherry with distinct palettes and complete sprite files', () => {
+  it('defines Neon, Ginger, Cherry, and Sage with distinct palettes and complete sprite files', () => {
     expect(CHARACTER_LIST).toEqual(['neon', 'ginger', 'cherry', 'sage']);
     expect(isCharacterId('neon')).toBe(true);
     expect(isCharacterId('ginger')).toBe(true);

@@ -37,7 +37,7 @@ export function gradeLabel(letter: GradeLetter): string {
 
 export function describeOffset(ms: number): string {
   const rounded = Math.round(ms);
-  if (rounded === 0) return '0 ms · centered';
-  if (rounded > 0) return `+${rounded} ms · notes earlier`;
-  return `${rounded} ms · notes later`;
+  if (rounded === 0) return '0 ms · centered (on beat)';
+  if (rounded > 0) return `+${rounded} ms · notes feel late (shifted earlier)`;
+  return `${rounded} ms · notes feel early (shifted later)`;
 }

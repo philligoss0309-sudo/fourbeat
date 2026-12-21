@@ -20,6 +20,35 @@ import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
+import {
+  CHORUS_PREVIEWS,
+  DEFAULT_KEYBINDS,
+  YtSkipGuard,
+  addSavedPlaylist,
+  applyMirrorToNotes,
+  clampLift,
+  clampVolume,
+  computeOffsetCalibration,
+  formatKeyLabel,
+  isHitsoundPreset,
+  liveClearStatus,
+  loadPersonalBests,
+  loadSavedPlaylists,
+  loadYtVideoMeta,
+  pbKey,
+  rebindLaneKey,
+  recordPersonalBest,
+  removeSavedPlaylist,
+  savePersonalBests,
+  saveSavedPlaylists,
+  saveYtVideoMeta,
+  shortYouTubeErrorReason,
+  upsertYtVideoMeta,
+  type PersonalBest,
+  type SavedPlaylist,
+  type ScrollDirection,
+  type YtVideoMeta,
+} from './v11';
 import { IDOL_PROFILES } from './profiles';
 import {
   DEFAULT_VISUAL_SETTINGS,
@@ -80,6 +109,40 @@ const noteStyleBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-no
 const lanePaletteBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-lane-palette]')];
 const beatGridBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-beat-grid]')];
 const missFeedbackBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-miss-feedback]')];
+const clearBadge = must<HTMLElement>('clear-badge');
+const assistBadge = must<HTMLElement>('assist-badge');
+const previewBtns = [...document.querySelectorAll<HTMLElement>('[data-preview-track]')];
+const pbBadges = [...document.querySelectorAll<HTMLElement>('[data-pb-track]')];
+const ytFavLabel = must<HTMLInputElement>('yt-fav-label');
+const ytSaveFav = must<HTMLButtonElement>('yt-save-fav');
+const ytFavList = must<HTMLElement>('yt-fav-list');
+const visLiftSlider = must<HTMLInputElement>('vis-lift');
+const visLiftVal = must<HTMLElement>('vis-lift-val');
+const scrollDirBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-scroll-dir]')];
+const visFocusBtn = must<HTMLButtonElement>('vis-focus');
+const visBeatSnapBtn = must<HTMLButtonElement>('vis-beat-snap');
+const visMirrorBtn = must<HTMLButtonElement>('vis-mirror');
+const visNoFailBtn = must<HTMLButtonElement>('vis-nofail');
+const visBtMuteBtn = must<HTMLButtonElement>('vis-bt-mute');
+const hitsoundPresetBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hitsound-preset]')];
+const visVolMusic = must<HTMLInputElement>('vis-vol-music');
+const visVolMusicVal = must<HTMLElement>('vis-vol-music-val');
+const visVolHits = must<HTMLInputElement>('vis-vol-hits');
+const visVolHitsVal = must<HTMLElement>('vis-vol-hits-val');
+const visVolVoice = must<HTMLInputElement>('vis-vol-voice');
+const visVolVoiceVal = must<HTMLElement>('vis-vol-voice-val');
+const rebindBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rebind-lane]')];
+const visKeysReset = must<HTMLButtonElement>('vis-keys-reset');
+const visKeyHint = must<HTMLElement>('vis-key-hint');
+const visWizardOpen = must<HTMLButtonElement>('vis-wizard-open');
+const offsetWizardPanel = must<HTMLElement>('offset-wizard-panel');
+const wizCount = must<HTMLElement>('wiz-count');
+const wizPulse = must<HTMLElement>('wiz-pulse');
+const wizTapBtn = must<HTMLButtonElement>('wiz-tap-btn');
+const wizResult = must<HTMLElement>('wiz-result');
+const wizApplyBtn = must<HTMLButtonElement>('wiz-apply-btn');
+const wizRetryBtn = must<HTMLButtonElement>('wiz-retry-btn');
+const wizCloseBtn = must<HTMLButtonElement>('wiz-close-btn');
 const scoreEl = must<HTMLElement>('score');
 const comboEl = must<HTMLElement>('combo');
 const grooveFill = must<HTMLElement>('groove-fill');
@@ -145,6 +208,20 @@ let tickOn = true;
 let voiceOn = true;
 let characterId: CharacterId = DEFAULT_CHARACTER;
 let visuals: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
+let personalBests: Record<string, PersonalBest> = {};
+let ytVideoMeta: Record<string, YtVideoMeta> = {};
+let savedPlaylists: SavedPlaylist[] = [];
+const ytSkipGuard = new YtSkipGuard(8);
+let previewingTrack: TrackId | null = null;
+let rebindingLane: number | null = null;
+let wizRunning = false;
+let wizTimer = 0;
+let wizBeatIndex = 0;
+let wizAnchorMs = 0;
+let wizDeltas: number[] = [];
+let wizComputedOffset: number | null = null;
+const WIZ_BEAT_MS = 500; // 120 BPM steady calibration metronome
+const WIZ_TARGET_TAPS = 8;
 let chartVideoId = '';
 let playedVideoId = '';
 let playedIndex = 0;
@@ -179,8 +256,28 @@ yt.onSeek = (time) => {
   toast('Seeked — score reset');
 };
 
+yt.onErrorDetail = (code) => {
+  const skipCodes = new Set<number | string>([2, 5, 100, 101, 150, 'empty']);
+  if (!skipCodes.has(code)) return;
+  if (ytSkipGuard.shouldAutoSkip(yt.videoId, yt.playlistIndex(), yt.isPlaylist)) {
+    const reason = shortYouTubeErrorReason(code);
+    toast(`Skipped track (${reason}) — loading next…`);
+    window.setTimeout(() => {
+      yt.next();
+    }, 350);
+  } else if (yt.isPlaylist && ytSkipGuard.skippedCount > 0) {
+    toast('All tracks in this playlist appear unavailable or embed-blocked.');
+  }
+};
+
 yt.onVideo = (id, title) => {
   nowPlaying.textContent = title || 'YouTube track';
+  ytSkipGuard.markPlayable();
+  const saved = ytVideoMeta[id];
+  if (saved) {
+    applyBpm(saved.bpm, false, false);
+    applyOffset(saved.offsetMs, false);
+  }
   if (screen === 'menu' && game.status === 'idle') return;
   if (id === chartVideoId && game.notes.length > 0 && arm === null && !waitingForId) return;
 
@@ -208,7 +305,13 @@ yt.onVideo = (id, title) => {
   }
 };
 
-input.attach(pads);
+input.attach(pads, stage);
+input.canAcceptStageTouch = () =>
+  screen === 'play' &&
+  game.status === 'playing' &&
+  pauseLayer.hidden &&
+  visualsModal.hidden &&
+  results.hidden;
 input.onDown = (lane) => {
   if (game.status !== 'playing') return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
@@ -218,8 +321,41 @@ input.onDown = (lane) => {
 modeSynth.addEventListener('click', () => setMode('synth'));
 modeYt.addEventListener('click', () => setMode('youtube'));
 for (const id of TRACK_LIST) {
-  must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => selectTrack(id));
+  must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => {
+    selectTrack(id);
+    if (screen === 'menu' && mode === 'synth') startTrackPreview(id);
+  });
 }
+for (const btn of previewBtns) {
+  const tid = btn.dataset.previewTrack as TrackId | undefined;
+  if (!tid) continue;
+  const togglePreview = (event: Event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    if (previewingTrack === tid) stopTrackPreview();
+    else {
+      selectTrack(tid);
+      startTrackPreview(tid);
+    }
+  };
+  btn.addEventListener('click', togglePreview);
+  btn.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') togglePreview(event);
+  });
+}
+ytSaveFav.addEventListener('click', () => {
+  const url = ytUrl.value.trim();
+  if (!parseYouTubeInput(url)) {
+    toast('Paste a valid YouTube link before saving.');
+    return;
+  }
+  const label = ytFavLabel.value.trim() || yt.title || 'Saved YouTube Link';
+  savedPlaylists = addSavedPlaylist(savedPlaylists, label, url);
+  saveSavedPlaylists(savedPlaylists);
+  ytFavLabel.value = '';
+  renderSavedPlaylists();
+  toast(`Saved "${label}"`);
+});
 for (const name of ['chill', 'normal', 'hard'] as const) {
   must<HTMLButtonElement>(`diff-${name}`).addEventListener('click', () => setDifficulty(name));
 }
@@ -253,6 +389,116 @@ visEarlyLateBtn.addEventListener('click', () => {
   applyVisualSettings(true);
 });
 visOffsetSlider.addEventListener('input', () => applyOffset(Number(visOffsetSlider.value)));
+visLiftSlider.addEventListener('input', () => {
+  visuals.lift = clampLift(Number(visLiftSlider.value));
+  applyVisualSettings(true);
+});
+for (const btn of scrollDirBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.scrollDir as ScrollDirection | undefined;
+    if (val === 'downscroll' || val === 'upscroll') {
+      visuals.scrollDirection = val;
+      applyVisualSettings(true);
+    }
+  });
+}
+visFocusBtn.addEventListener('click', () => {
+  visuals.focusMode = !visuals.focusMode;
+  applyVisualSettings(true);
+});
+visBeatSnapBtn.addEventListener('click', () => {
+  visuals.beatSnap = !visuals.beatSnap;
+  applyVisualSettings(true);
+});
+visMirrorBtn.addEventListener('click', () => {
+  visuals.mirror = !visuals.mirror;
+  applyVisualSettings(true);
+  if (game.status === 'playing' || game.status === 'paused') {
+    toast(`Mirror Mod ${visuals.mirror ? 'On' : 'Off'} (applies on next start/restart)`);
+  }
+});
+visNoFailBtn.addEventListener('click', () => {
+  visuals.noFail = !visuals.noFail;
+  applyVisualSettings(true);
+});
+visBtMuteBtn.addEventListener('click', () => {
+  visuals.bluetoothMute = !visuals.bluetoothMute;
+  applyVisualSettings(true);
+});
+for (const btn of hitsoundPresetBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.hitsoundPreset;
+    if (isHitsoundPreset(val)) {
+      visuals.hitsoundPreset = val;
+      applyVisualSettings(true);
+      engine.unlock();
+      if (!visuals.bluetoothMute) engine.accent('perfect', 1, false);
+    }
+  });
+}
+visVolMusic.addEventListener('input', () => {
+  visuals.musicVolume = clampVolume(Number(visVolMusic.value));
+  applyVisualSettings(true);
+});
+visVolHits.addEventListener('input', () => {
+  visuals.hitsoundVolume = clampVolume(Number(visVolHits.value));
+  applyVisualSettings(true);
+});
+visVolVoice.addEventListener('input', () => {
+  visuals.voiceVolume = clampVolume(Number(visVolVoice.value));
+  applyVisualSettings(true);
+});
+visWizardOpen.addEventListener('click', () => {
+  if (wizRunning) stopOffsetWizard();
+  else startOffsetWizard();
+});
+wizTapBtn.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  recordWizardTap();
+});
+wizTapBtn.addEventListener('click', (event) => {
+  if (event.detail === 0) recordWizardTap();
+});
+wizRetryBtn.addEventListener('click', () => startOffsetWizard());
+wizCloseBtn.addEventListener('click', () => stopOffsetWizard());
+wizApplyBtn.addEventListener('click', () => {
+  if (wizComputedOffset !== null) {
+    applyOffset(wizComputedOffset);
+    toast(`Audio offset calibrated to ${wizComputedOffset >= 0 ? '+' : ''}${wizComputedOffset} ms`);
+  }
+  stopOffsetWizard();
+});
+for (const btn of rebindBtns) {
+  btn.addEventListener('click', () => {
+    const lane = Number(btn.dataset.rebindLane);
+    if (lane >= 0 && lane < 4) beginKeybindCapture(lane);
+  });
+}
+visKeysReset.addEventListener('click', () => {
+  cancelKeybindCapture();
+  visuals.keybinds = [...DEFAULT_KEYBINDS];
+  applyVisualSettings(true);
+  toast('Keybinds reset to D F J K');
+});
+window.addEventListener('keydown', (event) => {
+  if (rebindingLane !== null) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      cancelKeybindCapture();
+      return;
+    }
+    const next = rebindLaneKey(visuals.keybinds, rebindingLane, event.key);
+    visuals.keybinds = next;
+    cancelKeybindCapture();
+    applyVisualSettings(true);
+    return;
+  }
+  if (wizRunning && !offsetWizardPanel.hidden && (event.code === 'Space' || event.key === ' ')) {
+    event.preventDefault();
+    recordWizardTap();
+  }
+}, { capture: true });
 for (const btn of noteStyleBtns) {
   btn.addEventListener('click', () => {
     const val = btn.dataset.noteStyle as NoteStyle | undefined;
@@ -324,8 +570,10 @@ document.addEventListener(
   { capture: true },
 );
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (game.status === 'playing' || resumeCountdownUntil > 0)) {
-    pauseRun();
+  if (document.hidden) {
+    stopTrackPreview();
+    if (wizRunning) stopOffsetWizard();
+    if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
   }
 });
 
@@ -465,6 +713,8 @@ function openVisualsModal(): void {
 }
 
 function closeVisualsModal(): void {
+  stopOffsetWizard();
+  cancelKeybindCapture();
   visualsModal.hidden = true;
   requestAnimationFrame(() => renderer.resize());
 }
@@ -474,6 +724,17 @@ function applyVisualSettings(persist: boolean): void {
   renderer.setSettings(visuals);
   app.dataset.compact = visuals.compactPlayUi ? '1' : '0';
   app.dataset.calm = visuals.calmBackground ? '1' : '0';
+  app.dataset.focus = visuals.focusMode ? '1' : '0';
+  game.noFail = visuals.noFail;
+  assistBadge.hidden = !visuals.noFail;
+  engine.setBluetoothMute(visuals.bluetoothMute);
+  engine.setHitsoundPreset(visuals.hitsoundPreset);
+  engine.setMusicVolume(visuals.musicVolume);
+  engine.setHitsoundVolume(visuals.hitsoundVolume);
+  barks.setVolume(visuals.voiceVolume);
+  yt.setVolume(visuals.musicVolume);
+  input.setKeybinds(visuals.keybinds);
+  syncKeybindLabels();
   const colors = paletteColors(visuals.lanePalette);
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty('--l0', colors[0]);
@@ -505,6 +766,29 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of missFeedbackBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
   }
+  visLiftSlider.value = String(visuals.lift);
+  visLiftVal.textContent = `${visuals.lift}%`;
+  for (const btn of scrollDirBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.scrollDir === visuals.scrollDirection));
+  }
+  visFocusBtn.setAttribute('aria-pressed', String(visuals.focusMode));
+  visFocusBtn.textContent = visuals.focusMode ? 'Focus / Public Mode: On' : 'Focus / Public Mode: Off';
+  visBeatSnapBtn.setAttribute('aria-pressed', String(visuals.beatSnap));
+  visBeatSnapBtn.textContent = visuals.beatSnap ? 'Beat-Snap Accents: On' : 'Beat-Snap Accents: Off';
+  visMirrorBtn.setAttribute('aria-pressed', String(visuals.mirror));
+  visMirrorBtn.textContent = visuals.mirror ? 'Mirror Mod: On' : 'Mirror Mod: Off';
+  visNoFailBtn.setAttribute('aria-pressed', String(visuals.noFail));
+  visNoFailBtn.textContent = visuals.noFail ? 'No-Fail / Assist: On' : 'No-Fail / Assist: Off';
+  visBtMuteBtn.setAttribute('aria-checked', String(visuals.bluetoothMute));
+  for (const btn of hitsoundPresetBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.hitsoundPreset === visuals.hitsoundPreset));
+  }
+  visVolMusic.value = String(visuals.musicVolume);
+  visVolMusicVal.textContent = `${visuals.musicVolume}%`;
+  visVolHits.value = String(visuals.hitsoundVolume);
+  visVolHitsVal.textContent = `${visuals.hitsoundVolume}%`;
+  visVolVoice.value = String(visuals.voiceVolume);
+  visVolVoiceVal.textContent = `${visuals.voiceVolume}%`;
 
   if (persist) save();
   requestAnimationFrame(() => renderer.resize());
@@ -530,6 +814,18 @@ function save(): void {
     beatGrid: visuals.beatGrid,
     missFeedback: visuals.missFeedback,
     earlyLate: visuals.earlyLate,
+    lift: visuals.lift,
+    scrollDirection: visuals.scrollDirection,
+    mirror: visuals.mirror,
+    noFail: visuals.noFail,
+    focusMode: visuals.focusMode,
+    beatSnap: visuals.beatSnap,
+    bluetoothMute: visuals.bluetoothMute,
+    hitsoundPreset: visuals.hitsoundPreset,
+    musicVolume: visuals.musicVolume,
+    hitsoundVolume: visuals.hitsoundVolume,
+    voiceVolume: visuals.voiceVolume,
+    keybinds: visuals.keybinds,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -547,6 +843,7 @@ function setScreen(next: Screen): void {
 }
 
 function setMode(next: Mode): void {
+  if (next === 'youtube') stopTrackPreview();
   mode = next;
   app.dataset.mode = next;
   modeSynth.setAttribute('aria-pressed', String(next === 'synth'));
@@ -647,13 +944,17 @@ function highlightPresets(value: number): void {
   for (const preset of presets) preset.setAttribute('aria-pressed', String(Number(preset.dataset.bpm) === value));
 }
 
-function applyBpm(next: number, rebuild: boolean): boolean {
+function applyBpm(next: number, rebuild: boolean, persistVideoMeta = true): boolean {
   if (!Number.isFinite(next)) return false;
   bpm = Math.round(Math.min(220, Math.max(60, next)));
   bpmSlider.value = String(bpm);
   bpmReadout.textContent = String(bpm);
   bpmSliderValue.textContent = String(bpm);
   highlightPresets(bpm);
+  if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
+    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
+    saveYtVideoMeta(ytVideoMeta);
+  }
   save();
   if (rebuild && mode === 'youtube' && (game.status === 'playing' || game.status === 'paused')) {
     const paused = game.status === 'paused';
@@ -665,7 +966,7 @@ function applyBpm(next: number, rebuild: boolean): boolean {
   return false;
 }
 
-function applyOffset(next: number): void {
+function applyOffset(next: number, persistVideoMeta = true): void {
   if (!Number.isFinite(next)) return;
   offsetMs = clampOffsetMs(next);
   visuals.offsetMs = offsetMs;
@@ -674,6 +975,10 @@ function applyOffset(next: number): void {
   offsetReadout.textContent = label;
   visOffsetSlider.value = String(offsetMs);
   visOffsetVal.textContent = label;
+  if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
+    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
+    saveYtVideoMeta(ytVideoMeta);
+  }
   save();
 }
 
@@ -699,6 +1004,7 @@ async function loadFromInput(): Promise<void> {
     toast('Paste a YouTube or YouTube Music video or playlist link.');
     return;
   }
+  ytSkipGuard.reset();
   ytCard.hidden = false;
   ytError.hidden = true;
   save();
@@ -711,6 +1017,7 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
+  stopTrackPreview();
   engine.resume();
   barks.unlock();
   barks.play('start');
@@ -760,7 +1067,7 @@ function preloadTracks(): void {
 
 function startSynth(): void {
   const track = buildTrack(trackId);
-  const notes = chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+  const notes = applyMirrorToNotes(chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
   shownAt = -1;
@@ -780,7 +1087,7 @@ function beginChart(videoId: string): void {
   const reported = yt.duration();
   const duration = clampDuration(reported || 120);
   builtDuration = reported || 0;
-  const notes = generateYoutubeChart(videoId, bpm, difficulty, duration);
+  const notes = applyMirrorToNotes(generateYoutubeChart(videoId, bpm, difficulty, duration), visuals.mirror);
   chartVideoId = videoId;
   playedVideoId = videoId;
   playedIndex = yt.playlistIndex();
@@ -986,6 +1293,20 @@ function showResults(): void {
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
   resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
+  if (mode === 'synth' && total > 0 && letter) {
+    const clear = liveClearStatus(game.score);
+    const { next, improved } = recordPersonalBest(personalBests, trackId, difficulty, {
+      score: game.score.score,
+      accuracy,
+      grade: letter,
+      clear,
+    });
+    if (improved) {
+      personalBests = next;
+      savePersonalBests(personalBests);
+      renderPbBadges();
+    }
+  }
   resultsNext.hidden = !(mode === 'youtube' && yt.isPlaylist);
   results.hidden = false;
   pauseLayer.hidden = true;
@@ -1058,6 +1379,15 @@ function paintHud(): void {
   if (scoreEl.textContent !== score) scoreEl.textContent = score;
   if (comboEl.textContent !== combo) comboEl.textContent = combo;
   if (accEl.textContent !== acc) accEl.textContent = acc;
+  const clear = liveClearStatus(game.score);
+  if (clear === null) {
+    if (!clearBadge.hidden) clearBadge.hidden = true;
+  } else {
+    if (clearBadge.hidden) clearBadge.hidden = false;
+    const label = clear === 'ap' ? 'AP' : 'FC';
+    if (clearBadge.textContent !== label) clearBadge.textContent = label;
+    if (clearBadge.dataset.clear !== clear) clearBadge.dataset.clear = clear;
+  }
   const groove = String(game.score.groove / 100);
   if (grooveFill.dataset.scale !== groove) {
     grooveFill.dataset.scale = groove;
@@ -1157,6 +1487,191 @@ function stopLoop(): void {
   raf = 0;
 }
 
+
+function syncKeybindLabels(): void {
+  const arrows = ['Left', 'Down', 'Up', 'Right'];
+  pads.forEach((pad, lane) => {
+    const label = formatKeyLabel(visuals.keybinds[lane] ?? DEFAULT_KEYBINDS[lane]);
+    const small = pad.querySelector('small');
+    if (small) small.textContent = label;
+    pad.setAttribute('aria-label', `Lane ${lane + 1}, ${label} or ${arrows[lane]} arrow`);
+  });
+  rebindBtns.forEach((btn) => {
+    const lane = Number(btn.dataset.rebindLane);
+    const b = btn.querySelector('b');
+    if (b && lane >= 0 && lane < 4) {
+      b.textContent = rebindingLane === lane ? '…' : formatKeyLabel(visuals.keybinds[lane] ?? DEFAULT_KEYBINDS[lane]);
+    }
+    btn.dataset.listening = rebindingLane === lane ? '1' : '0';
+  });
+}
+
+function beginKeybindCapture(lane: number): void {
+  rebindingLane = lane;
+  input.setCapturingKeybind(true);
+  visKeyHint.textContent = `Listening for Lane ${lane + 1}… press any key (Esc to cancel).`;
+  syncKeybindLabels();
+}
+
+function cancelKeybindCapture(): void {
+  rebindingLane = null;
+  input.setCapturingKeybind(false);
+  visKeyHint.textContent = 'Click any lane button, then press a key. Duplicate keys swap automatically.';
+  syncKeybindLabels();
+}
+
+function startTrackPreview(id: TrackId): void {
+  const meta = trackMeta(id);
+  const win = CHORUS_PREVIEWS[id];
+  previewingTrack = id;
+  engine.startChorusPreview(resolveAsset(meta.audioSrc), win);
+  syncPreviewButtons();
+}
+
+function stopTrackPreview(): void {
+  previewingTrack = null;
+  engine.stopChorusPreview();
+  syncPreviewButtons();
+}
+
+function syncPreviewButtons(): void {
+  for (const btn of previewBtns) {
+    const active = btn.dataset.previewTrack === previewingTrack;
+    btn.setAttribute('aria-pressed', String(active));
+    btn.innerHTML = active ? '&#9632; Stop' : '&#9654; Chorus';
+  }
+}
+
+function renderPbBadges(): void {
+  for (const el of pbBadges) {
+    const tid = el.dataset.pbTrack as TrackId | undefined;
+    if (!tid) continue;
+    const pb = personalBests[pbKey(tid, difficulty)];
+    if (!pb) {
+      el.textContent = 'No PB yet';
+      el.dataset.hasPb = '0';
+    } else {
+      const tag = pb.clear === 'ap' ? ' · AP' : pb.clear === 'fc' ? ' · FC' : '';
+      el.textContent = `PB ${pb.grade} · ${pb.score.toLocaleString('en-US')}${tag}`;
+      el.dataset.hasPb = '1';
+    }
+  }
+}
+
+function renderSavedPlaylists(): void {
+  ytFavList.innerHTML = '';
+  for (const item of savedPlaylists) {
+    const row = document.createElement('div');
+    row.className = 'yt-fav-item';
+
+    const title = document.createElement('span');
+    title.className = 'yt-fav-item-title';
+    title.textContent = item.label;
+    title.title = item.url;
+
+    const actions = document.createElement('div');
+    actions.className = 'yt-fav-actions';
+
+    const loadBtn = document.createElement('button');
+    loadBtn.type = 'button';
+    loadBtn.textContent = 'Load';
+    loadBtn.addEventListener('click', () => {
+      ytUrl.value = item.url;
+      void loadFromInput();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'yt-fav-del';
+    delBtn.textContent = '✕';
+    delBtn.setAttribute('aria-label', `Remove ${item.label}`);
+    delBtn.addEventListener('click', () => {
+      savedPlaylists = removeSavedPlaylist(savedPlaylists, item.id);
+      saveSavedPlaylists(savedPlaylists);
+      renderSavedPlaylists();
+    });
+
+    actions.append(loadBtn, delBtn);
+    row.append(title, actions);
+    ytFavList.append(row);
+  }
+}
+
+function startOffsetWizard(): void {
+  stopOffsetWizard();
+  engine.unlock();
+  wizRunning = true;
+  wizBeatIndex = 0;
+  wizDeltas = [];
+  wizComputedOffset = null;
+  offsetWizardPanel.hidden = false;
+  visWizardOpen.textContent = 'Hide Offset Wizard';
+  wizCount.textContent = `0 / ${WIZ_TARGET_TAPS} taps`;
+  wizResult.textContent = 'Tap on each beat (8 taps)…';
+  wizApplyBtn.disabled = true;
+  wizAnchorMs = performance.now() + 350;
+
+  const fireBeat = () => {
+    if (!wizRunning) return;
+    const isDownbeat = wizBeatIndex % 4 === 0;
+    engine.playMetronomeBeat(isDownbeat);
+    wizPulse.classList.add('beat');
+    window.setTimeout(() => wizPulse.classList.remove('beat'), 110);
+    wizBeatIndex += 1;
+    if (wizBeatIndex > 20 && wizDeltas.length >= 4) {
+      finishWizardEstimate();
+    }
+  };
+
+  window.setTimeout(() => {
+    if (!wizRunning) return;
+    wizAnchorMs = performance.now();
+    fireBeat();
+    wizTimer = window.setInterval(fireBeat, WIZ_BEAT_MS);
+  }, 350);
+}
+
+function recordWizardTap(): void {
+  if (!wizRunning) return;
+  const now = performance.now();
+  const rel = (now - wizAnchorMs) / WIZ_BEAT_MS;
+  const nearestBeat = Math.round(rel);
+  const deltaSec = ((rel - nearestBeat) * WIZ_BEAT_MS) / 1000;
+  if (Math.abs(deltaSec) > 0.24) return;
+  wizDeltas.push(deltaSec);
+  const count = Math.min(wizDeltas.length, WIZ_TARGET_TAPS);
+  wizCount.textContent = `${count} / ${WIZ_TARGET_TAPS} taps`;
+  const res = computeOffsetCalibration(wizDeltas);
+  wizComputedOffset = res.offsetMs;
+  wizApplyBtn.disabled = wizDeltas.length < 3;
+  wizResult.textContent = `Estimated: ${describeOffset(res.offsetMs)} (±${Math.round(res.spreadMs / 2)} ms)`;
+  if (wizDeltas.length >= WIZ_TARGET_TAPS) {
+    finishWizardEstimate();
+  }
+}
+
+function finishWizardEstimate(): void {
+  if (wizTimer) {
+    window.clearInterval(wizTimer);
+    wizTimer = 0;
+  }
+  const res = computeOffsetCalibration(wizDeltas);
+  wizComputedOffset = res.offsetMs;
+  wizApplyBtn.disabled = wizDeltas.length === 0;
+  wizResult.textContent = `Ready to apply: ${describeOffset(res.offsetMs)}`;
+}
+
+function stopOffsetWizard(): void {
+  wizRunning = false;
+  if (wizTimer) {
+    window.clearInterval(wizTimer);
+    wizTimer = 0;
+  }
+  wizPulse.classList.remove('beat');
+  offsetWizardPanel.hidden = true;
+  visWizardOpen.textContent = 'Calibrate Offset (10s Tap Wizard)';
+}
+
 function loadPrefs(): void {
   let prefs: Record<string, unknown> = {};
   try {
@@ -1166,6 +1681,10 @@ function loadPrefs(): void {
     prefs = {};
   }
   visuals = normalizeVisualSettings(prefs);
+  personalBests = loadPersonalBests();
+  ytVideoMeta = loadYtVideoMeta();
+  savedPlaylists = loadSavedPlaylists();
+  renderSavedPlaylists();
   if (typeof prefs.track === 'string' && TRACK_LIST.includes(prefs.track as TrackId)) {
     selectTrack(prefs.track as TrackId);
   } else {
@@ -1184,6 +1703,7 @@ function loadPrefs(): void {
   applyVisualSettings(false);
   ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
   setMode(prefs.mode === 'youtube' ? 'youtube' : 'synth');
+  renderPbBadges();
 }
 
 const debug = {

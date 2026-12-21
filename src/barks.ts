@@ -47,6 +47,15 @@ export class VoiceBarks {
   private current: HTMLAudioElement | null = null;
   private unlocked = false;
   enabled = true;
+  private volume = 0.85;
+
+  setVolume(pct: number): void {
+    const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 85;
+    this.volume = safe / 100;
+    for (const audio of this.pool.values()) {
+      audio.volume = this.volume;
+    }
+  }
 
   private resolveUrl(src: string): string {
     const base = import.meta.env.BASE_URL || './';
@@ -58,7 +67,7 @@ export class VoiceBarks {
     if (!audio) {
       audio = new Audio();
       audio.preload = 'auto';
-      audio.volume = 0.85;
+      audio.volume = this.volume;
       audio.src = this.resolveUrl(BARK_SRCS[name]);
       this.pool.set(name, audio);
     }
@@ -90,7 +99,7 @@ export class VoiceBarks {
   }
 
   play(name: BarkName): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0.001) return;
     this.stop();
     try {
       const audio = this.getAudio(name);

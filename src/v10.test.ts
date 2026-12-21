@@ -45,7 +45,7 @@ describe('v10 readability, settings, double-note bridge & restart', () => {
       earlyLate: true,
       offsetMs: -350,
     });
-    expect(clean).toEqual({
+    expect(clean).toMatchObject({
       compactPlayUi: true,
       scrollSpeed: 2.0,
       laneDim: 90,

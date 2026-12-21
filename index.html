@@ -58,6 +58,10 @@
             <div class="stat" aria-label="Score"><b id="score">0</b><span>Score</span></div>
             <div class="stat" aria-label="Combo"><b id="combo">0</b><span>Combo</span></div>
             <div class="stat" aria-label="Accuracy"><b id="acc">—</b><span>Accuracy</span></div>
+            <div class="hud-badges">
+              <span id="clear-badge" class="clear-badge" data-clear="ap" aria-label="Live clear status">AP</span>
+              <span id="assist-badge" class="assist-badge" hidden aria-label="No-Fail Assist active">ASSIST</span>
+            </div>
           </div>
           <div class="share-actions">
             <button id="install-btn" class="chip" type="button" hidden>Install</button>
@@ -89,6 +93,10 @@
                 <strong>Arcade Afterglow</strong>
                 <em>Melodic breakbeat &middot; Neon</em>
               </span>
+                          <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="atrial">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="atrial" aria-label="Preview Arcade Afterglow chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
             </button>
             <button class="track has-jacket" id="track-night" type="button" data-track="night" data-jacket="ginger" aria-pressed="false">
               <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=5" alt="" /><small>Ginger</small></span>
@@ -96,6 +104,10 @@
               <span>
                 <strong>Peach Fuzz Rally</strong>
                 <em>Rally funk &middot; Ginger</em>
+              </span>
+                          <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="night">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="night" aria-label="Preview Peach Fuzz Rally chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
             <button class="track has-jacket" id="track-overdrive" type="button" data-track="overdrive" data-jacket="sage" aria-pressed="false">
@@ -105,6 +117,10 @@
                 <strong>Zero-G Ginga</strong>
                 <em>Liquid jungle &middot; Sage</em>
               </span>
+                          <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="overdrive">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="overdrive" aria-label="Preview Zero-G Ginga chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
             </button>
             <button class="track has-jacket" id="track-flashbulb" type="button" data-track="flashbulb" data-jacket="cherry" aria-pressed="false">
               <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=2" alt="" /><small>Cherry</small></span>
@@ -112,6 +128,10 @@
               <span>
                 <strong>Flashbulb Encore</strong>
                 <em>Disco house &middot; Cherry</em>
+              </span>
+                          <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="flashbulb">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="flashbulb" aria-label="Preview Flashbulb Encore chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
           </div>
@@ -133,6 +153,11 @@
               />
               <button id="yt-load" type="button">Load</button>
             </div>
+            <div class="yt-fav-bar">
+              <input id="yt-fav-label" type="text" maxlength="48" placeholder="Favorite label (optional)" aria-label="Favorite playlist label" />
+              <button id="yt-save-fav" type="button" class="ghost">★ Save</button>
+            </div>
+            <div id="yt-fav-list" class="yt-fav-list" aria-label="Saved YouTube playlists and favorites"></div>
           </div>
 
           <section id="yt-card" class="yt-card yt-only" hidden>
@@ -169,7 +194,7 @@
               <input id="bpm-slider" type="range" min="60" max="220" step="1" value="120" aria-label="BPM" />
               <label class="slider-label" for="offset">Sync <span id="offset-readout">0 ms · centered</span></label>
               <input id="offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Audio offset in milliseconds" />
-              <p class="field-note">Move sync right if notes should meet the line earlier, left if they should arrive later.</p>
+              <p class="field-note">Notes feel early? Slide left (&minus;ms). Notes feel late? Slide right (+ms). Per-video BPM &amp; offset save automatically.</p>
             </div>
           </div>
 
@@ -431,17 +456,125 @@
               </div>
             </div>
 
-            <div class="vis-toggles">
-              <button id="vis-calm" class="tick" type="button" aria-pressed="false">Calm Background: Off</button>
-              <button id="vis-early-late" class="tick" type="button" aria-pressed="false">Fast / Slow: Off</button>
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-lift">Receptor Height (LIFT)</label>
+                <span id="vis-lift-val" class="vis-val">0%</span>
+              </div>
+              <input id="vis-lift" type="range" min="0" max="35" step="1" value="0" aria-label="Receptor Height LIFT" />
             </div>
 
             <div class="vis-group">
               <div class="vis-group-head">
+                <span>Scroll Direction</span>
+                <span class="vis-tag">HIGHWAY</span>
+              </div>
+              <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Scroll Direction">
+                <button type="button" role="radio" data-scroll-dir="downscroll" aria-checked="true">Downscroll</button>
+                <button type="button" role="radio" data-scroll-dir="upscroll" aria-checked="false">Upscroll</button>
+              </div>
+            </div>
+
+            <div class="vis-toggles">
+              <button id="vis-calm" class="tick" type="button" aria-pressed="false">Calm Background: Off</button>
+              <button id="vis-focus" class="tick" type="button" aria-pressed="false">Focus / Public Mode: Off</button>
+              <button id="vis-early-late" class="tick" type="button" aria-pressed="false">Fast / Slow: Off</button>
+              <button id="vis-beat-snap" class="tick" type="button" aria-pressed="false">Beat-Snap Accents: Off</button>
+              <button id="vis-mirror" class="tick" type="button" aria-pressed="false">Mirror Mod: Off</button>
+              <button id="vis-nofail" class="tick" type="button" aria-pressed="false">No-Fail / Assist: Off</button>
+            </div>
+
+            <div class="vis-divider"><span>Audio, Bluetooth &amp; Calibration</span></div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
                 <label for="vis-offset">Global Audio Offset</label>
-                <span id="vis-offset-val" class="vis-val">0 ms &middot; centered</span>
+                <span id="vis-offset-val" class="vis-val">0 ms &middot; centered (on beat)</span>
               </div>
               <input id="vis-offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Global Audio Offset in milliseconds" />
+              <div class="vis-offset-hints">
+                <span>&larr; Notes feel early (&minus;ms)</span>
+                <span>Notes feel late (+ms) &rarr;</span>
+              </div>
+              <button id="vis-wizard-open" class="vis-wizard-trigger" type="button">Calibrate Offset (10s Tap Wizard)</button>
+              <div id="offset-wizard-panel" class="offset-wizard" hidden>
+                <div class="wiz-head">
+                  <strong>Tap-to-Calibrate Offset Wizard</strong>
+                  <span id="wiz-count" class="vis-val">0 / 8 taps</span>
+                </div>
+                <p class="wiz-note">Tap on each beat for 8–10 seconds. Works great for AirPods &amp; Bluetooth audio.</p>
+                <div class="wiz-stage">
+                  <div id="wiz-pulse" class="wiz-pulse" aria-hidden="true"></div>
+                  <button id="wiz-tap-btn" class="wiz-tap-btn" type="button">TAP ON BEAT</button>
+                </div>
+                <p id="wiz-result" class="wiz-result">Listening for beats&hellip;</p>
+                <div class="wiz-actions">
+                  <button id="wiz-apply-btn" type="button" disabled>Apply Offset</button>
+                  <button id="wiz-retry-btn" type="button" class="ghost">Retry</button>
+                  <button id="wiz-close-btn" type="button" class="ghost">Close</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Bluetooth Hitsound-Mute</strong>
+                <small>Silences reactive tap hitsounds while keeping music &amp; idol voices active for wireless audio.</small>
+              </div>
+              <button id="vis-bt-mute" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Bluetooth Hitsound-Mute"><i></i></button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Hitsound Preset</span>
+                <span class="vis-tag">&gt;250 HZ HPF</span>
+              </div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hitsound Preset">
+                <button type="button" role="radio" data-hitsound-preset="arcade" aria-checked="true">Arcade Click</button>
+                <button type="button" role="radio" data-hitsound-preset="rim" aria-checked="false">Club Rim/Snap</button>
+                <button type="button" role="radio" data-hitsound-preset="wood" aria-checked="false">Soft Wood</button>
+              </div>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-vol-music">Music Volume</label>
+                <span id="vis-vol-music-val" class="vis-val">85%</span>
+              </div>
+              <input id="vis-vol-music" type="range" min="0" max="100" step="5" value="85" aria-label="Music Volume" />
+              <small class="vis-subnote">YouTube volume uses device volume buttons on iPhone Safari.</small>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-vol-hits">Hitsounds Volume</label>
+                <span id="vis-vol-hits-val" class="vis-val">80%</span>
+              </div>
+              <input id="vis-vol-hits" type="range" min="0" max="100" step="5" value="80" aria-label="Hitsounds Volume" />
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-vol-voice">Voices Volume</label>
+                <span id="vis-vol-voice-val" class="vis-val">85%</span>
+              </div>
+              <input id="vis-vol-voice" type="range" min="0" max="100" step="5" value="85" aria-label="Voices Volume" />
+            </div>
+
+            <div class="vis-divider"><span>Custom 4K Keybinds</span></div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Lane Keys</span>
+                <button id="vis-keys-reset" type="button" class="vis-link-btn">Reset Defaults (D F J K)</button>
+              </div>
+              <div class="vis-keybinds" role="group" aria-label="Custom 4K Keybinds">
+                <button type="button" class="vis-key-btn" data-rebind-lane="0"><small>Lane 1</small><b>D</b></button>
+                <button type="button" class="vis-key-btn" data-rebind-lane="1"><small>Lane 2</small><b>F</b></button>
+                <button type="button" class="vis-key-btn" data-rebind-lane="2"><small>Lane 3</small><b>J</b></button>
+                <button type="button" class="vis-key-btn" data-rebind-lane="3"><small>Lane 4</small><b>K</b></button>
+              </div>
+              <small id="vis-key-hint" class="vis-subnote">Click any lane button, then press a key. Duplicate keys swap automatically.</small>
             </div>
           </div>
           <div class="visuals-foot">

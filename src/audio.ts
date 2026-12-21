@@ -1,4 +1,5 @@
 import type { MusicEvent } from './types';
+import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
 
 function envGain(gain: AudioParam, time: number, peak: number, attack: number, duration: number): void {
   const safePeak = Math.max(0.0002, peak);
@@ -14,6 +15,14 @@ function envGain(gain: AudioParam, time: number, peak: number, attack: number, d
  */
 export class SynthEngine {
   tickEnabled = true;
+  bluetoothMute = false;
+  hitsoundPreset: HitsoundPreset = 'arcade';
+  private musicVolume = 85;
+  private hitsoundVolume = 80;
+  private fileGain: GainNode | null = null;
+  private previewAudio: HTMLAudioElement | null = null;
+  private previewTimer = 0;
+  private previewWindow: ChorusPreviewWindow | null = null;
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private drums: GainNode | null = null;
@@ -62,6 +71,134 @@ export class SynthEngine {
       source.start(0);
     } catch {
       this.gestureUnlocked = false;
+    }
+  }
+
+  setMusicVolume(pct: number): void {
+    this.musicVolume = clampVolume(pct);
+    const ratio = this.musicVolume / 100;
+    const now = this.ctx?.currentTime ?? 0;
+    if (this.music) this.music.gain.setValueAtTime(0.8 * ratio, now);
+    if (this.drums) this.drums.gain.setValueAtTime(0.9 * ratio, now);
+    if (this.fileGain) this.fileGain.gain.setValueAtTime(0.9 * ratio, now);
+    if (this.fallback) this.fallback.volume = ratio;
+    if (this.previewAudio && this.previewWindow) {
+      this.previewAudio.volume = Math.min(ratio, this.previewAudio.volume);
+    }
+  }
+
+  setHitsoundVolume(pct: number): void {
+    this.hitsoundVolume = clampVolume(pct);
+    const ratio = this.hitsoundVolume / 100;
+    const now = this.ctx?.currentTime ?? 0;
+    if (this.ticks) this.ticks.gain.setValueAtTime(0.95 * ratio, now);
+  }
+
+  setBluetoothMute(muted: boolean): void {
+    this.bluetoothMute = muted;
+  }
+
+  setHitsoundPreset(preset: HitsoundPreset): void {
+    this.hitsoundPreset = preset;
+  }
+
+  /** Crisp metronome beat for the Guided Offset Wizard (audible even if hitsounds are muted). */
+  playMetronomeBeat(downbeat: boolean): void {
+    try {
+      const ctx = this.ensure();
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      const time = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const hpf = ctx.createBiquadFilter();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(downbeat ? 1320 : 880, time);
+      hpf.type = 'highpass';
+      hpf.frequency.value = 400;
+      const peak = Math.max(0.08, (this.musicVolume / 100) * (downbeat ? 0.28 : 0.18));
+      envGain(gain.gain, time, peak, 0.002, 0.045);
+      osc.connect(hpf);
+      hpf.connect(gain);
+      gain.connect(this.master ?? ctx.destination);
+      osc.start(time);
+      osc.stop(time + 0.06);
+    } catch {
+      /* ignore in headless contexts */
+    }
+  }
+
+  /** Song-Select 8-bar Chorus Preview with 0.35s fade-in/out respecting musicVolume. Never throws. */
+  startChorusPreview(url: string, win: ChorusPreviewWindow): void {
+    this.stopChorusPreview();
+    if (this.musicVolume <= 0) return;
+    try {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.src = url;
+      audio.volume = this.musicVolume / 100;
+      audio.volume = 0;
+      this.previewAudio = audio;
+      this.previewWindow = win;
+
+      const seekToStart = () => {
+        if (this.previewAudio !== audio) return;
+        try {
+          audio.currentTime = win.startSec;
+        } catch {
+          /* ignore if not seekable yet */
+        }
+      };
+      audio.addEventListener('loadedmetadata', seekToStart, { once: true });
+      seekToStart();
+
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        void p.catch(() => {
+          if (this.previewAudio === audio) this.stopChorusPreview();
+        });
+      }
+
+      const tickFade = () => {
+        if (this.previewAudio !== audio || !this.previewWindow) return;
+        const maxVol = this.musicVolume / 100;
+        const t = audio.currentTime;
+        const { startSec, endSec, fadeSec } = this.previewWindow;
+        if (t >= endSec) {
+          try {
+            audio.currentTime = startSec;
+          } catch {
+            /* ignore */
+          }
+          audio.volume = 0;
+          return;
+        }
+        const elapsed = Math.max(0, t - startSec);
+        const remaining = Math.max(0, endSec - t);
+        let env = 1;
+        if (elapsed < fadeSec) env = elapsed / fadeSec;
+        else if (remaining < fadeSec) env = remaining / fadeSec;
+        audio.volume = Math.max(0, Math.min(1, maxVol * env));
+      };
+      this.previewTimer = window.setInterval(tickFade, 40);
+    } catch {
+      this.stopChorusPreview();
+    }
+  }
+
+  stopChorusPreview(): void {
+    if (this.previewTimer) {
+      window.clearInterval(this.previewTimer);
+      this.previewTimer = 0;
+    }
+    this.previewWindow = null;
+    if (this.previewAudio) {
+      try {
+        this.previewAudio.pause();
+        this.previewAudio.src = '';
+      } catch {
+        /* ignore */
+      }
+      this.previewAudio = null;
     }
   }
 
@@ -153,7 +290,8 @@ export class SynthEngine {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
-    gain.gain.value = 0.9;
+    gain.gain.value = 0.9 * (this.musicVolume / 100);
+    this.fileGain = gain;
     source.connect(gain);
     gain.connect(this.master ?? ctx.destination);
     const late = ctx.currentTime - this.startAt;
@@ -237,39 +375,98 @@ export class SynthEngine {
    * drop still stings when hit ticks are off.
    */
   accent(kind: 'perfect' | 'great' | 'good' | 'miss', lane: number, empty: boolean): void {
-    if (kind !== 'miss' && !this.tickEnabled) return;
+    if (kind !== 'miss' && (!this.tickEnabled || this.bluetoothMute)) return;
+    if (this.hitsoundVolume <= 0) return;
     if (!this.ctx || !this.ticks || !this.noise) return;
     const ctx = this.ctx;
     const time = ctx.currentTime;
     const pitch = [740, 880, 1046, 1244][lane] ?? 880;
     if (kind === 'miss') {
+      if (this.bluetoothMute) return;
       this.missThud(time, empty);
       return;
     }
-    const peak = kind === 'perfect' ? 0.11 : kind === 'great' ? 0.07 : 0.045;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-    osc.type = kind === 'perfect' ? 'square' : 'triangle';
-    osc.frequency.setValueAtTime(kind === 'perfect' ? pitch * 2 : pitch, time);
-    filter.type = 'highpass';
-    filter.frequency.value = kind === 'good' ? 900 : 480;
-    envGain(gain.gain, time, peak, 0.003, kind === 'perfect' ? 0.07 : 0.04);
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ticks);
-    osc.start(time);
-    osc.stop(time + 0.08);
-    if (kind !== 'perfect') return;
-    const shine = ctx.createOscillator();
-    const shineGain = ctx.createGain();
-    shine.type = 'sine';
-    shine.frequency.setValueAtTime(pitch * 3, time);
-    envGain(shineGain.gain, time, 0.05, 0.002, 0.09);
-    shine.connect(shineGain);
-    shineGain.connect(this.ticks);
-    shine.start(time);
-    shine.stop(time + 0.1);
+    const spec = HITSOUND_PRESETS[this.hitsoundPreset] ?? HITSOUND_PRESETS.arcade;
+    const hpfHz = Math.max(260, spec.hpfHz);
+    const scale = kind === 'perfect' ? 1 : kind === 'great' ? 0.72 : 0.5;
+
+    if (spec.id === 'arcade') {
+      // Arcade Click: 12 ms crisp tick (3–6 kHz), >250 Hz HPF
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(3200 + lane * 680, time);
+      osc.frequency.exponentialRampToValueAtTime(4800 + lane * 300, time + 0.012);
+      filter.type = 'highpass';
+      filter.frequency.value = hpfHz;
+      envGain(gain.gain, time, 0.14 * scale, 0.001, 0.013);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ticks);
+      osc.start(time);
+      osc.stop(time + 0.018);
+      if (kind === 'perfect') {
+        const shine = ctx.createOscillator();
+        const shineGain = ctx.createGain();
+        shine.type = 'sine';
+        shine.frequency.setValueAtTime(5200 + lane * 260, time);
+        envGain(shineGain.gain, time, 0.055, 0.001, 0.016);
+        shine.connect(shineGain);
+        shineGain.connect(this.ticks);
+        shine.start(time);
+        shine.stop(time + 0.02);
+      }
+      return;
+    }
+
+    if (spec.id === 'rim') {
+      // Club Rim/Snap: 25 ms tight electronic rimshot, >250 Hz HPF
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1950 + lane * 240;
+      bp.Q.value = 2.6;
+      const hpf = ctx.createBiquadFilter();
+      hpf.type = 'highpass';
+      hpf.frequency.value = hpfHz;
+      const nGain = ctx.createGain();
+      envGain(nGain.gain, time, 0.22 * scale, 0.001, 0.024);
+      noise.connect(bp);
+      bp.connect(hpf);
+      hpf.connect(nGain);
+      nGain.connect(this.ticks);
+      noise.start(time);
+      noise.stop(time + 0.03);
+
+      const body = ctx.createOscillator();
+      const bGain = ctx.createGain();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(920 + lane * 110, time);
+      body.frequency.exponentialRampToValueAtTime(480, time + 0.024);
+      envGain(bGain.gain, time, 0.12 * scale, 0.001, 0.024);
+      body.connect(hpf);
+      body.start(time);
+      body.stop(time + 0.028);
+      return;
+    }
+
+    // Soft Wood: warm low-fatigue tap, >250 Hz HPF
+    const wood = ctx.createOscillator();
+    const wFilter = ctx.createBiquadFilter();
+    const wGain = ctx.createGain();
+    wood.type = 'sine';
+    wood.frequency.setValueAtTime(pitch * 0.72, time);
+    wood.frequency.exponentialRampToValueAtTime(pitch * 0.56, time + 0.028);
+    wFilter.type = 'highpass';
+    wFilter.frequency.value = hpfHz;
+    envGain(wGain.gain, time, 0.17 * scale, 0.002, 0.028);
+    wood.connect(wFilter);
+    wFilter.connect(wGain);
+    wGain.connect(this.ticks);
+    wood.start(time);
+    wood.stop(time + 0.034);
   }
 
   private missThud(time: number, empty: boolean): void {
@@ -321,11 +518,13 @@ export class SynthEngine {
     this.master = ctx.createGain();
     this.master.gain.value = 0.85;
     this.drums = ctx.createGain();
-    this.drums.gain.value = 0.9;
+    const mRatio = this.musicVolume / 100;
+    const hRatio = this.hitsoundVolume / 100;
+    this.drums.gain.value = 0.9 * mRatio;
     this.music = ctx.createGain();
-    this.music.gain.value = 0.8;
+    this.music.gain.value = 0.8 * mRatio;
     this.ticks = ctx.createGain();
-    this.ticks.gain.value = 0.9;
+    this.ticks.gain.value = 0.95 * hRatio;
 
     this.drums.connect(compressor);
     this.music.connect(compressor);

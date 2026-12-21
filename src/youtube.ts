@@ -14,6 +14,7 @@ interface YtPlayer {
   getVideoData(): { video_id?: string; title?: string };
   getPlaylistIndex(): number;
   playVideoAt(index: number): void;
+  setVolume?(volume: number): void;
   destroy(): void;
 }
 
@@ -96,6 +97,8 @@ export class YouTubePlayer {
   onVideo: ((id: string, title: string) => void) | null = null;
   onSeek: ((time: number) => void) | null = null;
   onErrorMessage: ((message: string) => void) | null = null;
+  onErrorDetail: ((code: number | 'script' | 'timeout' | 'empty', message: string) => void) | null = null;
+  private desiredVolume = 85;
 
   private player: YtPlayer | null = null;
   private target: YtTarget | null = null;
@@ -145,6 +148,16 @@ export class YouTubePlayer {
       this.player?.playVideo();
     } catch {
       /* player not ready */
+    }
+  }
+
+  setVolume(pct: number): void {
+    const safe = Number.isFinite(pct) ? Math.round(Math.max(0, Math.min(100, pct))) : 85;
+    this.desiredVolume = safe;
+    try {
+      this.player?.setVolume?.(safe);
+    } catch {
+      /* iOS Safari or unready player */
     }
   }
 
@@ -324,6 +337,7 @@ export class YouTubePlayer {
             settled = true;
             window.clearTimeout(timeout);
             this.ready = true;
+            this.setVolume(this.desiredVolume);
             if (this.openedWithTarget) this.armWatchdog();
             else this.applyCue();
             resolve();
@@ -411,5 +425,6 @@ export class YouTubePlayer {
     this.error = message;
     this.errorCode = code;
     this.onErrorMessage?.(message);
+    this.onErrorDetail?.(code, message);
   }
 }

@@ -48,6 +48,7 @@ import {
   type NoteStyle,
   type VisualSettings,
 } from './settings';
+import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 
 const POOL = 168;
 const SPARK = 0;
@@ -584,7 +585,8 @@ export class Renderer {
     const { w, h } = this;
     const step = Number.isFinite(frame.dt) ? frame.dt : 0.016;
     const colors = paletteColors(this.settings.lanePalette);
-    const calm = this.settings.calmBackground;
+    const focus = this.settings.focusMode;
+    const calm = this.settings.calmBackground || focus;
 
     this.energy = stepEnergy(this.energy, frame.groove, step);
     const look = writeLook(this.energy, this.look);
@@ -655,18 +657,24 @@ export class Renderer {
     const gap = wide ? 20 : 8;
     const laneW = (w - margin * 2 - gap * 3) / 4;
     const noteH = Math.max(28, Math.min(54, laneW * 0.56));
-    const hitY = h - noteH * 0.55 - 16;
+    const scrollDir = this.settings.scrollDirection;
+    const hitY = computeHitY(h, noteH, scrollDir, this.settings.lift);
     this.hitY = hitY;
 
     // Constant scroll speed decoupled from canvas height & difficulty
     const pxPerSec = scrollPxPerSec(this.settings.scrollSpeed);
-    const lookahead = (hitY + noteH + 28) / pxPerSec;
+    const travelSpan = scrollDir === 'upscroll' ? h - hitY + noteH + 28 : hitY + noteH + 28;
+    const lookahead = travelSpan / pxPerSec;
 
-    // Dancer behind the highway
+    // Dancer behind the highway (subdued in Focus / Public-Play Mode)
+    ctx.save();
+    if (focus) ctx.globalAlpha = 0.22;
     this.drawDancer(w, h, beatPos, look.tier, frame.now, colors);
+    ctx.restore();
 
-    // Lane Dim scrim (0–90%, default 70%) so notes pop cleanly over dancer & stage
-    const dimAlpha = (this.settings.laneDim / 100) * 0.62;
+    // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly
+    const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
+    const dimAlpha = (effectiveDim / 100) * 0.62;
     if (dimAlpha > 0.01) {
       ctx.globalAlpha = dimAlpha;
       ctx.fillStyle = '#06050e';
@@ -712,7 +720,7 @@ export class Renderer {
     for (const [left, right] of doublePairs) {
       doubleSet.add(left);
       doubleSet.add(right);
-      const y = hitY - (left.time - frame.chartTime) * pxPerSec;
+      const y = noteYPosition(hitY, left.time - frame.chartTime, pxPerSec, scrollDir);
       if (y > h + 20 || y < -noteH - 20) continue;
       const x1 = (this.centers[left.lane] ?? 0) + (laneW - 6) * 0.44;
       const x2 = (this.centers[right.lane] ?? 0) - (laneW - 6) * 0.44;
@@ -730,7 +738,7 @@ export class Renderer {
       const age = note.judged && note.judgedAt ? (frame.now - note.judgedAt) / 1000 : 0;
       if (note.judged && age > 0.18) continue;
       const x = margin + note.lane * (laneW + gap);
-      const y = hitY - (note.time - frame.chartTime) * pxPerSec - noteH / 2;
+      const y = noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir) - noteH / 2;
       if (y > h + 20 || y < -noteH - 30) continue;
       const color = colors[note.lane] ?? '#2EE9FF';
       const nx = x + 3;
@@ -769,6 +777,24 @@ export class Renderer {
         ? 'rgba(255, 224, 150, 0.72)'
         : 'rgba(255, 255, 255, 0.55)';
       ctx.stroke();
+
+      // Optional Beat-Snap Note Accenting (§3.10, default OFF)
+      if (this.settings.beatSnap && !note.judged) {
+        const sub = classifyBeatSubdivision(note.time, frame.bpm, firstBeat);
+        if (sub === 'eighth') {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 2.2;
+          traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
+          ctx.stroke();
+        } else if (sub === 'sixteenth') {
+          ctx.strokeStyle = 'rgba(255, 232, 128, 0.95)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
 
       // Directional chevron
       ctx.lineWidth = Math.max(2.4, noteH * 0.085);
@@ -906,7 +932,7 @@ export class Renderer {
     ctx.save();
     for (let idx = startIdx; idx <= endIdx; idx++) {
       const t = firstBeatOffset + idx * halfBeat;
-      const y = hitY - (t - chartTime) * pxPerSec;
+      const y = noteYPosition(hitY, t - chartTime, pxPerSec, this.settings.scrollDirection);
       if (y < 8 || y > h - 8) continue;
       const isMeasure = idx % 8 === 0;
       if (isMeasure) {
