@@ -203,6 +203,83 @@ export function breathPulse(tier: VisualTier, beatPos: number): number {
   return 1 + (0.5 + 0.5 * Math.sin(pos * Math.PI * 2)) * amp;
 }
 
+// ============================================================================
+// Staged low-tier bounce (UI & VFX spec, review only): beat-synced hop + landing squash
+// ============================================================================
+
+/** Hop height A in CSS px. Peak keeps today's centered breathBob sine. */
+export const BOUNCE_HOP_PX: Record<VisualTier, number> = { dismal: 7, neutral: 9, high: 5.5, peak: 0 };
+/** Landing squash S. Peak adds none. */
+export const BOUNCE_SQUASH: Record<VisualTier, number> = { dismal: 0.035, neutral: 0.045, high: 0.02, peak: 0 };
+/** Squash fully recovered by 22% of the groove beat. */
+export const BOUNCE_SQUASH_WINDOW = 0.22;
+/** Existing combined hit-squash cap (writeImpulse). */
+export const COMBINED_SQUASH_CAP = 0.08;
+
+export interface BounceSample {
+  /** Positive lifts the sprite, same sign as breathBob. */
+  lift: number;
+  /** Landing compression q >= 0. */
+  squash: number;
+}
+
+export function emptyBounce(): BounceSample {
+  return { lift: 0, squash: 0 };
+}
+
+function grooveFrac(gBeat: number): number {
+  const g = Number.isFinite(gBeat) ? gBeat : 0;
+  return g - Math.floor(g);
+}
+
+/**
+ * True when the new hop replaces the centered breath sine: dismal/neutral/high,
+ * and not Calm Background, Focus Mode, or prefers-reduced-motion (those keep today's breath).
+ */
+export function bounceActive(tier: VisualTier, opts: { calm: boolean; reducedMotion: boolean }): boolean {
+  if (opts.calm || opts.reducedMotion) return false;
+  return tier !== 'peak';
+}
+
+/**
+ * Allocation-free bounce sample driven by grooveBeatPos(beatPos, bpm).
+ * lift = A * sin(pi * f)^2 (on the floor at the groove beat, top halfway through).
+ * q = S * (1 - f / 0.22)^2 while f < 0.22, else 0.
+ * When inactive, lift is today's breathBob and squash is 0.
+ */
+export function sampleBounce(
+  tier: VisualTier,
+  gBeat: number,
+  active: boolean,
+  out: BounceSample,
+): BounceSample {
+  if (!active || tier === 'peak') {
+    out.lift = breathBob(tier, gBeat);
+    out.squash = 0;
+    return out;
+  }
+  const f = grooveFrac(gBeat);
+  const s = Math.sin(Math.PI * f);
+  out.lift = BOUNCE_HOP_PX[tier] * s * s;
+  if (f < BOUNCE_SQUASH_WINDOW) {
+    const u = 1 - f / BOUNCE_SQUASH_WINDOW;
+    out.squash = BOUNCE_SQUASH[tier] * u * u;
+  } else {
+    out.squash = 0;
+  }
+  return out;
+}
+
+/**
+ * Adds landing squash q (already mass-scaled) on top of the existing hit squash,
+ * keeping the combined squash cap of 0.08. Returns the squash to add.
+ */
+export function cappedBounceSquash(existingSquash: number, q: number): number {
+  if (!(q > 0)) return 0;
+  const base = Number.isFinite(existingSquash) ? Math.max(0, existingSquash) : 0;
+  return Math.max(0, Math.min(q, COMBINED_SQUASH_CAP - base));
+}
+
 /** Notes are time-sorted. Counts the chord that contains the latest hit in `lane`. */
 export function chordCountForLane(notes: ArrayLike<TimedNote>, lane: number): number {
   let time = Number.NaN;

@@ -8,11 +8,15 @@ import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
-import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal } from './barks';
+import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
 import {
   calloutAction,
   calloutDelaySec,
   planResumeCallouts,
+  planIntroCallouts,
+  introHoldTotalMs,
+  introStepMs,
+  resumeCountdownLabel as countdownLabelFor,
   planStartCallouts,
   resumeCountdownLabel,
   resumeCountdownTotalMs,
@@ -569,6 +573,7 @@ yt.onVideo = (id, title) => {
       results.hidden = true;
       yt.unlatch();
       yt.play();
+      beginIntroHold();
       setScreen('play');
     }
     return;
@@ -591,7 +596,7 @@ input.canAcceptStageTouch = () =>
   visualsModal.hidden &&
   results.hidden;
 input.onDown = (lane) => {
-  if (game.status !== 'playing') return;
+  if (game.status !== 'playing' || introHoldActive) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
 };
@@ -991,6 +996,10 @@ function currentSongTime(): number {
 }
 
 function currentChartTime(): number {
+  // Lead-in countdown: the song is held at 0:00, so the chart clock reads 0:00 (plus offset)
+  // even if a streaming player briefly reports a moved position before it pauses.
+  if (introHoldActive) return offsetMs / 1000;
+  if (pausedDuringIntroHold && game.status === 'paused') return offsetMs / 1000;
   return currentSongTime() + offsetMs / 1000;
 }
 
@@ -1032,7 +1041,7 @@ function applyVisualSettings(persist: boolean): void {
   engine.setHitsoundVolume(visuals.hitsoundVolume);
   const effRate = effectivePracticeRate(mode, visuals.practiceRate);
   engine.setPlaybackRate(effRate);
-  barks.setVolume(visuals.voiceVolume);
+  barks.setVolume(voicePercentToGain(visuals.voiceVolume));
   yt.setVolume(visuals.musicVolume);
   yt.setPlaybackRate(effRate);
   sc.setVolume(visuals.musicVolume);
@@ -1429,9 +1438,10 @@ async function onPlay(): Promise<void> {
   if (yt.displayTime() > 0.4) yt.seekZero();
   yt.play();
   window.setTimeout(() => {
-    if (mode === 'youtube' && game.status === 'playing' && !yt.isPlaying()) yt.play();
+    if (mode === 'youtube' && game.status === 'playing' && !introHoldActive && !yt.isPlaying()) yt.play();
   }, 450);
   if (yt.videoId) beginChart(yt.videoId);
+  beginIntroHold();
   blurFocus();
 }
 
@@ -1486,6 +1496,7 @@ function startSynth(): void {
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
   engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
+  beginIntroHold();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   results.hidden = true;
@@ -1578,6 +1589,11 @@ function pauseRun(): void {
   barks.cancelCallouts();
   // Calls already scheduled for later in the intro must not pop in after the resume countdown.
   startCalloutsSuppressed = true;
+  if (introHoldActive) {
+    introHoldActive = false;
+    pausedDuringIntroHold = true;
+    holdMediaAtStart();
+  }
   game.status = 'paused';
   if (mode === 'synth') engine.pause();
   else if (mode === 'soundcloud') sc.pause();
@@ -1609,9 +1625,16 @@ function finishResumeCountdown(): void {
   resumeCountdownUntil = 0;
   if (game.status !== 'paused') return;
   game.status = 'playing';
-  engine.resume();
-  if (mode === 'synth') engine.resumePlayback();
-  else yt.play();
+  if (pausedDuringIntroHold) {
+    // Paused during the lead-in: the resume countdown has now finished, so start the song from 0:00.
+    pausedDuringIntroHold = false;
+    releaseMediaFromStart();
+  } else {
+    engine.resume();
+    if (mode === 'synth') engine.resumePlayback();
+    else if (mode === 'soundcloud') sc.play();
+    else yt.play();
+  }
   pauseBtn.textContent = '❚❚ Pause';
   countEl.textContent = '';
 }
@@ -1653,12 +1676,14 @@ function restartTrack(): void {
     engine.playFile(resolveAsset(track.audioSrc));
     if (game.notes.length > 0) game.reset();
     else startSynth();
+    beginIntroHold();
   } else if (mode === 'soundcloud') {
     engine.resume();
     sc.seekZero();
     sc.play();
     if (game.notes.length > 0) game.reset();
     else if (sc.trackKey) beginSoundCloudChart(sc.trackKey, sc.duration() || 120);
+    beginIntroHold();
   } else {
     engine.resume();
     yt.unlatch();
@@ -1667,6 +1692,7 @@ function restartTrack(): void {
     if (game.notes.length > 0) game.reset();
     else if (chartVideoId || playedVideoId) beginChart(chartVideoId || playedVideoId);
     else waitingForId = true;
+    beginIntroHold();
   }
   setScreen('play');
   paintHud();
@@ -1674,6 +1700,7 @@ function restartTrack(): void {
 }
 
 function quitToMenu(): void {
+  introHoldActive = false;
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
   resetStartCallouts();
@@ -1725,6 +1752,7 @@ function retry(): void {
   syncBadge.hidden = true;
   if (playedVideoId) beginChart(playedVideoId);
   else waitingForId = true;
+  beginIntroHold();
   setScreen('play');
 }
 
@@ -1741,6 +1769,7 @@ function nextFromResults(): void {
     results.hidden = true;
     sc.next();
     sc.play();
+    beginIntroHold();
     renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
@@ -1758,6 +1787,7 @@ function nextFromResults(): void {
   syncTracker.reset();
   syncBadge.hidden = true;
     beginChart(id);
+    beginIntroHold();
     setScreen('play');
     return;
   }
@@ -1768,6 +1798,7 @@ function nextFromResults(): void {
 }
 
 function showResults(): void {
+  introHoldActive = false;
   resumeCountdownUntil = 0;
   const total = judgedCount(game.score);
   const accuracy = accuracyOf(game.score);
@@ -2013,6 +2044,70 @@ function paintHud(): void {
 
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Lead-in countdown note hold (staged).
+// On every start / restart / retry the song is held at 0:00 while "3, 2, 1, GO" plays
+// on the wall clock, one word per song beat. The song (and so the note approach) only
+// starts once the spoken GO has finished. The in-song start call-outs are suppressed
+// for that run so the countdown is not spoken twice.
+// ---------------------------------------------------------------------------
+let introHoldActive = false;
+let introHoldStartedAt = 0;
+let introHoldUntil = 0;
+let introHoldStepMs = 800;
+/** Paused while the lead-in countdown was still playing: resume starts the song from 0:00. */
+let pausedDuringIntroHold = false;
+
+function holdMediaAtStart(): void {
+  // Latch (not pause): any later pointerdown unlocks/resumes the engine AudioContext, which would
+  // otherwise let a song held only by suspension run on if the player pauses during the lead-in.
+  if (mode === 'synth') engine.latch();
+  else if (mode === 'soundcloud') sc.pause();
+  else yt.pause();
+}
+
+function releaseMediaFromStart(): void {
+  if (mode === 'synth') {
+    engine.resume();
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc));
+    return;
+  }
+  if (mode === 'soundcloud') {
+    if (sc.displayTime() > 0.05) sc.seekZero();
+    sc.play();
+    return;
+  }
+  yt.unlatch();
+  if (yt.displayTime() > 0.05) yt.seekZero();
+  yt.play();
+}
+
+function beginIntroHold(): void {
+  barks.cancelCallouts();
+  pausedDuringIntroHold = false;
+  const rate = effectivePracticeRate(mode, visuals.practiceRate);
+  const bpm = game.bpm > 0 ? game.bpm : 120;
+  introHoldStepMs = introStepMs(bpm, rate);
+  introHoldStartedAt = performance.now();
+  introHoldUntil = introHoldStartedAt + introHoldTotalMs(bpm, rate);
+  introHoldActive = true;
+  for (const call of planIntroCallouts(bpm, rate)) {
+    barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+  }
+  // The lead-in replaces the in-song start countdown for this run.
+  startCalloutsSuppressed = true;
+  holdMediaAtStart();
+  paintCountdown();
+}
+
+function finishIntroHold(): void {
+  if (!introHoldActive) return;
+  introHoldActive = false;
+  if (game.status !== 'playing') return;
+  releaseMediaFromStart();
+  countEl.textContent = '';
+}
+
 // Start-of-run countdown call-outs (staged timing fix).
 // Planned from the chart: GO's spoken onset lands on the first note, and 3, 2, 1
 // land one beat apart before it. Independent of the on-screen countdown text,
@@ -2089,11 +2184,16 @@ function paintCountdown(): void {
     if (remaining > 0) {
       text = resumeCountdownLabel(performance.now() - resumeCountdownStartedAt);
     }
+  } else if (introHoldActive && game.status === 'playing') {
+    text = countdownLabelFor(performance.now() - introHoldStartedAt, introHoldStepMs);
   } else if (game.status === 'playing') {
     const chartTime = currentChartTime();
     if (mode === 'youtube' && yt.error && !yt.isPlaying()) text = '';
     else if (mode === 'youtube' && !yt.isPlaying() && chartTime < 0.35) text = 'Waiting for video';
-    else {
+    else if (startCalloutsSuppressed) {
+      // Lead-in countdown already showed 3, 2, 1, GO before the song started.
+      text = '';
+    } else {
       const first = game.notes.find((note) => !note.skipped);
       if (first && chartTime < first.time - APPROACH[difficulty] * 0.82) {
         const beats = Math.ceil((first.time - Math.max(0, chartTime)) / (60 / Math.max(1, game.bpm)));
@@ -2124,6 +2224,9 @@ function frame(now: number): void {
   lastNow = now;
   if (resumeCountdownUntil > 0 && now >= resumeCountdownUntil) {
     finishResumeCountdown();
+  }
+  if (introHoldActive && now >= introHoldUntil) {
+    finishIntroHold();
   }
   if (mode === 'youtube') yt.poll();
   else if (mode === 'soundcloud') sc.poll();
@@ -2197,6 +2300,7 @@ function frame(now: number): void {
     bpm: renderBpm,
     firstBeatOffset: renderFirstBeat,
     notes: game.notes,
+    hideNotes: introHoldActive,
     pressed: input.pressed,
     difficulty,
     now,
@@ -3194,6 +3298,7 @@ async function startSoundCloud(): Promise<void> {
   sc.seekZero();
   sc.play();
   beginSoundCloudChart(sc.trackKey || target.canonicalKey, sc.duration() || 120);
+  beginIntroHold();
   blurFocus();
 }
 
@@ -3514,6 +3619,9 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
   },
   get callouts() {
     return barks.calloutLog.slice();
+  },
+  get voiceGain() {
+    return { sliderPercent: visuals.voiceVolume, enabled: barks.enabled, ...barks.voiceGainTelemetry() };
   },
   get chartClock() {
     return { chartTime: currentChartTime(), status: game.status, bpm: game.bpm };

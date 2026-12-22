@@ -29,6 +29,22 @@ export const CALLOUT_LEAD_SEC: Record<CountdownStep, number> = {
 /** Longest clip body: file start to end of speech is <= ~0.76 s for every countdown clip. */
 export const CALLOUT_SPEECH_END_SEC = 0.76;
 
+/**
+ * Seconds from the start of the GO clip file until the spoken "GO!" has finished
+ * (measured from public/audio/vocals/countdown-go.mp3, speech ends at -40 dB ~0.734 s).
+ */
+export const GO_CLIP_SPEECH_END_SEC = 0.734;
+/** Small tail after the GO speech ends before notes are allowed to move. */
+export const GO_FINISH_MARGIN_SEC = 0.06;
+
+/**
+ * Milliseconds from the GO file start until the spoken GO has finished (+ margin).
+ * Notes must not start coming down the lane before this moment.
+ */
+export function goFinishAfterFileStartMs(): number {
+  return (GO_CLIP_SPEECH_END_SEC + GO_FINISH_MARGIN_SEC) * 1000;
+}
+
 /** Resume countdown spacing: >= clip length so each word finishes before the next starts. */
 export const RESUME_STEP_MS = 800;
 
@@ -74,9 +90,33 @@ export function planResumeCallouts(stepMs = RESUME_STEP_MS): ResumeCallout[] {
   });
 }
 
-/** Total resume countdown length: the song resumes on the "GO!" onset (3 steps after resume). */
+/**
+ * Total resume countdown length: the song stays frozen (and notes stay still) until the
+ * spoken "GO!" has finished, i.e. GO file start + GO speech length + margin.
+ */
 export function resumeCountdownTotalMs(stepMs = RESUME_STEP_MS): number {
-  return 3 * stepMs;
+  const go = planResumeCallouts(stepMs)[3];
+  return go.playMs + goFinishAfterFileStartMs();
+}
+
+/**
+ * Start-of-run lead-in countdown (wall clock, song held at 0:00).
+ * Same one-word-per-beat spacing as the in-song countdown, but played before the song
+ * starts so the full "3, 2, 1, GO" is heard before any note comes down the lane.
+ * One word per song beat (stretched by 1/rate when Practice Rate slows the song).
+ */
+export function introStepMs(bpm: number, playbackRate = 1): number {
+  const rate = playbackRate > 0 ? playbackRate : 1;
+  return (beatSeconds(bpm) * 1000) / rate;
+}
+
+export function planIntroCallouts(bpm: number, playbackRate = 1): ResumeCallout[] {
+  return planResumeCallouts(introStepMs(bpm, playbackRate));
+}
+
+/** Lead-in length: from Play until the spoken GO has finished; the song starts at 0:00 then. */
+export function introHoldTotalMs(bpm: number, playbackRate = 1): number {
+  return resumeCountdownTotalMs(introStepMs(bpm, playbackRate));
 }
 
 /** Visual resume label for elapsed ms since resume was pressed ('' once GO has been shown a moment). */

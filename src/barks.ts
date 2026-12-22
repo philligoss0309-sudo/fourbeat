@@ -67,6 +67,15 @@ export function characterBark(id: CharacterId): BarkName {
   return characterHypeVocal(id);
 }
 
+/**
+ * Voices slider values are stored 0-100 (%). Voice gain is 0-1.
+ * (Passing the 0-100 value straight into setVolume clamped everything >= 1% to full volume.)
+ */
+export function voicePercentToGain(percent: number): number {
+  if (!Number.isFinite(percent)) return 0;
+  return Math.max(0, Math.min(100, percent)) / 100;
+}
+
 export function countdownVocal(step: '3' | '2' | '1' | 'GO'): BarkName {
   if (step === '3') return 'countdown-3';
   if (step === '2') return 'countdown-2';
@@ -81,12 +90,17 @@ export class VoiceBarks {
   private calloutCtx: AudioContext | null = null;
   private calloutBuffers = new Map<BarkName, Promise<AudioBuffer | null>>();
   private calloutGain: GainNode | null = null;
+  /** MediaElement sources for pooled bark elements, routed through calloutGain so volume works on iOS too. */
+  private elementSources = new Map<HTMLAudioElement, MediaElementAudioSourceNode>();
+  private routeFailed = new WeakSet<HTMLAudioElement>();
+  /** Fallback call-out elements currently routed (kept referenced until they end). */
+  private liveFallback = new Set<HTMLAudioElement>();
   private liveCallouts = new Set<AudioBufferSourceNode>();
   private calloutEpoch = 0;
   /** Recent call-out trigger log for review/debug (step, scheduled ctx time). */
   readonly calloutLog: { name: BarkName; ctxTime: number; delaySec: number; path: 'webaudio' | 'element' }[] = [];
   enabled = true;
-  private gain = 0.88;
+  private gain = 0.85;
 
   private resolve(src: string): string {
     const base = import.meta.env.BASE_URL || './';
@@ -95,9 +109,66 @@ export class VoiceBarks {
 
   setVolume(vol01: number): void {
     this.gain = Math.max(0, Math.min(1, vol01));
-    if (this.current) this.current.volume = this.gain;
     if (this.calloutGain && this.calloutCtx) this.calloutGain.gain.setValueAtTime(this.gain, this.calloutCtx.currentTime);
-    for (const audio of this.pool.values()) audio.volume = this.gain;
+    for (const audio of this.pool.values()) this.applyElementVolume(audio);
+    if (this.current) this.applyElementVolume(this.current);
+    for (const audio of this.liveFallback) this.applyElementVolume(audio);
+  }
+
+  /**
+   * Route a voice <audio> element through the shared voices GainNode (calloutGain).
+   * iOS Safari ignores HTMLMediaElement.volume, but GainNode is honoured, so this makes the
+   * slider scale character barks and the element fallback on iPhone. Returns true when routed.
+   */
+  private routeElement(audio: HTMLAudioElement): boolean {
+    if (this.elementSources.has(audio)) return true;
+    if (this.routeFailed.has(audio) || typeof window === 'undefined') return false;
+    const ctx = this.ensureCalloutCtx();
+    if (!ctx || !this.calloutGain || typeof ctx.createMediaElementSource !== 'function') return false;
+    try {
+      const node = ctx.createMediaElementSource(audio);
+      node.connect(this.calloutGain);
+      this.elementSources.set(audio, node);
+      if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+      return true;
+    } catch {
+      this.routeFailed.add(audio);
+      return false;
+    }
+  }
+
+  /** Routed elements play at element volume 1 and are scaled by calloutGain; unrouted ones use element volume. */
+  private applyElementVolume(audio: HTMLAudioElement): void {
+    try {
+      audio.volume = this.elementSources.has(audio) ? 1 : this.gain;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Effective 0-1 gain for a voice element: voices GainNode when routed, else the element volume. */
+  private effectiveElementGain(audio: HTMLAudioElement): number {
+    return this.elementSources.has(audio) && this.calloutGain ? this.calloutGain.gain.value : audio.volume;
+  }
+
+  /** Review/QA telemetry: the slider-derived gain plus the live gain of each voice output path. */
+  voiceGainTelemetry(): {
+    gain: number;
+    calloutGainNode: number | null;
+    calloutCtxState: string | null;
+    barks: { name: BarkName; routed: boolean; elementVolume: number; effectiveGain: number }[];
+  } {
+    return {
+      gain: this.gain,
+      calloutGainNode: this.calloutGain ? this.calloutGain.gain.value : null,
+      calloutCtxState: this.calloutCtx ? this.calloutCtx.state : null,
+      barks: [...this.pool.entries()].map(([name, audio]) => ({
+        name,
+        routed: this.elementSources.has(audio),
+        elementVolume: audio.volume,
+        effectiveGain: this.effectiveElementGain(audio),
+      })),
+    };
   }
 
   private getAudio(name: BarkName): HTMLAudioElement {
@@ -106,6 +177,8 @@ export class VoiceBarks {
     audio = new Audio(this.resolve(BARK_SRCS[name]));
     audio.preload = 'auto';
     audio.volume = this.gain;
+    this.routeElement(audio);
+    this.applyElementVolume(audio);
     this.pool.set(name, audio);
     return audio;
   }
@@ -216,7 +289,10 @@ export class VoiceBarks {
     const fire = () => {
       try {
         const audio = new Audio(this.resolve(BARK_SRCS[name]));
-        audio.volume = this.gain;
+        this.routeElement(audio);
+        this.applyElementVolume(audio);
+        this.liveFallback.add(audio);
+        audio.addEventListener('ended', () => this.liveFallback.delete(audio), { once: true });
         void audio.play().catch(() => {});
         this.logCallout(name, 0, delaySec, 'element');
       } catch {
@@ -230,6 +306,14 @@ export class VoiceBarks {
   /** Stop countdown call-outs that are playing or scheduled (pause, quit, restart, voices off). */
   cancelCallouts(): void {
     this.calloutEpoch += 1;
+    for (const audio of this.liveFallback) {
+      try {
+        audio.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.liveFallback.clear();
     for (const src of this.liveCallouts) {
       try {
         src.stop();
@@ -263,7 +347,8 @@ export class VoiceBarks {
     if (!this.enabled || this.gain <= 0.001 || typeof window === 'undefined' || typeof Audio === 'undefined') return;
     this.stop();
     const audio = this.getAudio(name);
-    audio.volume = this.gain;
+    this.routeElement(audio);
+    this.applyElementVolume(audio);
     try {
       audio.currentTime = 0;
     } catch {

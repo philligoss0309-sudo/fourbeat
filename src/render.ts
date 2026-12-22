@@ -4,9 +4,14 @@ import {
   DANCER_GROUNDED_BASELINE,
   DANCER_SRC_SIZE,
   blockingAmplitudeForMode,
-  breathBob,
+
   breathPulse,
   breathSway,
+  bounceActive,
+  cappedBounceSquash,
+  emptyBounce,
+  sampleBounce,
+  type BounceSample,
   emptyBlocking,
   sampleBlocking,
   cheerEnvelope,
@@ -122,6 +127,8 @@ export interface Frame {
   combo?: number;
   ghost?: GhostRenderFrame | null;
   syncState?: SyncGhostState | null;
+  /** Countdown note hold: skip drawing falling notes / double bridges while the lead-in countdown plays. */
+  hideNotes?: boolean;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -324,6 +331,7 @@ export class Renderer {
   private perfectStreak = 0;
   private cheer: Cheer = 'none';
   private cheerAt = -1e9;
+  private tierBounce: BounceSample = emptyBounce();
   private impulse: DancerImpulse = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
   private motion: DancerMotion = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0 };
   private dancerBox: DancerBox = { x: 0, y: 0, size: 0 };
@@ -1125,8 +1133,9 @@ export class Renderer {
 
     // Visible notes & double-note bridges
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
+    const drawnNotes = frame.hideNotes ? [] : frame.notes;
     const maxTime = frame.chartTime + lookahead + 0.08;
-    const doublePairs = findDoubleNotePairs(frame.notes, first, maxTime, frame.now);
+    const doublePairs = findDoubleNotePairs(drawnNotes, first, maxTime, frame.now);
     const doubleSet = new Set<Note>();
     for (const [left, right] of doublePairs) {
       doubleSet.add(left);
@@ -1141,8 +1150,8 @@ export class Renderer {
     }
 
     // Render individual notes tightly inside lane boxes (zero 116% bleed)
-    for (let i = first; i < frame.notes.length; i++) {
-      const note = frame.notes[i];
+    for (let i = first; i < drawnNotes.length; i++) {
+      const note = drawnNotes[i];
       if (!note || note.time > maxTime) break;
       if (note.skipped) continue;
       if (note.judged && note.judgement !== 'miss') continue;
@@ -1741,13 +1750,19 @@ export class Renderer {
     const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : syncFlourish ? Math.abs(Math.sin(beatPos * Math.PI)) * 10 : 0;
     const landing = this.cheer === 'jump' ? jumpSquash(cheerElapsed) : 0;
     const gBeat = grooveBeatPos(beatPos, bpm);
-    const bob = breathBob(pose, gBeat);
+    // Staged low-tier bounce: hop + landing squash on the groove clock; Calm/Focus/reduced motion keep breath.
+    const bounceOn = bounceActive(pose, { calm, reducedMotion });
+    const bounce = sampleBounce(pose, gBeat, bounceOn, this.tierBounce);
+    const bob = bounce.lift;
     const sway = breathSway(pose, gBeat);
     const pulse = breathPulse(pose, gBeat);
     const duoActive = Boolean(duoSample && duoSample.duoMix > 0.01);
     const massScale = duoActive ? 0.65 : 1;
-    const scaleX = motionScaleX((motion.squash + landing) * massScale) * pulse;
+    const hitSquash = (motion.squash + landing) * massScale;
+    const scaleX = motionScaleX(hitSquash) * pulse;
     const scaleY = motionScaleY((motion.pop - landing * 0.65) * massScale) * pulse;
+    // Landing squash q, mass-scaled (0.65 in Duo), added to hit squash under the 0.08 combined cap.
+    const bounceQ = cappedBounceSquash(hitSquash, bounce.squash * massScale);
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
     // v15.1 §6.3: Solo & Duo base presence is true 1.0 (Focus Mode hides via idolOpacity = 0).
     const presence = focusMode ? 0 : 1.0;
@@ -1824,7 +1839,8 @@ export class Renderer {
       ctx.save();
       ctx.translate(footX, footY);
       ctx.rotate(motion.lean);
-      ctx.scale(scaleX * bScale, scaleY * bScale);
+      // Anchored at the feet (baseline y=488): scaleY shrinks, scaleX widens.
+      ctx.scale(scaleX * bScale * (1 + bounceQ), scaleY * bScale * (1 - bounceQ));
       ctx.imageSmoothingEnabled = true;
       if (frameAlphaA > 0.004) {
         ctx.globalAlpha = presence * soloMix * frameAlphaA * idolOpacity;
@@ -1854,7 +1870,7 @@ export class Renderer {
           ctx.save();
           ctx.translate(w * 0.5 + motion.nudge * 0.5 + sway * 0.65, footY);
           ctx.rotate(motion.lean * 0.65);
-          ctx.scale(scaleX, scaleY);
+          ctx.scale(scaleX * (1 + bounceQ), scaleY * (1 - bounceQ));
           ctx.imageSmoothingEnabled = true;
           // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
           if (!calm && duoSample.smearAlpha > 0.01) {

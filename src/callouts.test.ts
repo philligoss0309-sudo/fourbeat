@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
+  GO_CLIP_SPEECH_END_SEC,
+  introHoldTotalMs,
+  introStepMs,
+  planIntroCallouts,
   CALLOUT_LEAD_SEC,
   calloutAction,
   calloutDelaySec,
@@ -97,8 +101,10 @@ describe('resume countdown plan', () => {
     }
   });
 
-  it('resumes the song on the GO onset and shows 3, 2, 1, GO in step', () => {
-    expect(resumeCountdownTotalMs()).toBe(2400);
+  it('keeps the song frozen until the spoken GO has finished and shows 3, 2, 1, GO in step', () => {
+    // GO file starts at 2400 - 30 ms; GO speech ends 734 ms into the file; +60 ms margin.
+    expect(resumeCountdownTotalMs()).toBeCloseTo(2370 + 734 + 60, 6);
+    expect(resumeCountdownTotalMs()).toBeGreaterThan(2400 + 704);
     expect(resumeCountdownLabel(0)).toBe('3');
     expect(resumeCountdownLabel(799)).toBe('3');
     expect(resumeCountdownLabel(800)).toBe('2');
@@ -123,5 +129,42 @@ describe('main.ts wiring', () => {
     const end = barks.indexOf('cancelCallouts(): void');
     expect(start).toBeGreaterThan(0);
     expect(barks.slice(start, end)).not.toContain('this.stop()');
+  });
+});
+
+describe('lead-in countdown note hold (staged)', () => {
+  it('plays 3, 2, 1, GO one song beat apart before the song starts', () => {
+    for (const bpm of [106, 124, 152, 166]) {
+      const plan = planIntroCallouts(bpm);
+      expect(plan.map((c) => c.step)).toEqual(['3', '2', '1', 'GO']);
+      const beatMs = (60 / bpm) * 1000;
+      for (let i = 1; i < plan.length; i += 1) {
+        expect(plan[i].onsetMs - plan[i - 1].onsetMs).toBeCloseTo(beatMs, 6);
+      }
+    }
+  });
+
+  it('starts the song only after the spoken GO has finished', () => {
+    for (const bpm of [106, 124, 152, 166]) {
+      const go = planIntroCallouts(bpm)[3];
+      const goSpeechEnd = go.playMs + GO_CLIP_SPEECH_END_SEC * 1000;
+      expect(introHoldTotalMs(bpm)).toBeGreaterThan(goSpeechEnd);
+      // GO onset is 3 steps in; the song starts after the onset plus the spoken GO.
+      expect(introHoldTotalMs(bpm)).toBeGreaterThan(3 * introStepMs(bpm) + 650);
+    }
+  });
+
+  it('stretches the lead-in spacing when Practice Rate slows the song', () => {
+    expect(introStepMs(120, 0.5)).toBeCloseTo(1000, 6);
+    expect(introStepMs(120, 1)).toBeCloseTo(500, 6);
+  });
+
+  it('holds the song and hides notes during the lead-in, and resumes SoundCloud after its resume countdown', () => {
+    const main = readFileSync('src/main.ts').toString('utf8');
+    expect(main).toContain('hideNotes: introHoldActive');
+    expect(main).toContain('if (introHoldActive) return offsetMs / 1000;');
+    expect(main).toContain("else if (mode === 'soundcloud') sc.play();");
+    const render = readFileSync('src/render.ts').toString('utf8');
+    expect(render).toContain('const drawnNotes = frame.hideNotes ? [] : frame.notes;');
   });
 });
