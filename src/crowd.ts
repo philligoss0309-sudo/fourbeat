@@ -81,21 +81,68 @@ export function drawCrowdLayer(
   // v15.1.2 Hype Crowd: raised so silhouettes sit in y ~ 0.56-0.76h (below dancer feet, above downscroll receptors)
   const baseH = Math.min(h * 0.22, Math.max(72, w * 0.26));
   const floorY = h * 0.72;
-  const bounceAmp = look.tier === 'peak' ? 5.5 : look.tier === 'high' ? 3.2 : 1.5;
+  const bounceAmp = look.tier === 'peak' ? 9.5 : look.tier === 'high' ? 5.5 : 2.2;
   const handLift = look.tier === 'peak' ? 1 : look.tier === 'high' ? 0.52 : 0;
   const rimAlpha = Math.min(
-    0.46,
+    0.72,
     (0.025 + pulse * look.pulse * 0.065 + look.fireworks * 0.045 + flashBoost * 0.055) * (0.45 + density * 0.55),
   );
 
-  // Subtle venue haze behind the crowd so silhouettes separate gently without high contrast
-  ctx.globalAlpha = 0.08 + density * 0.1;
-  ctx.fillStyle = '#090612';
-  ctx.fillRect(0, floorY - baseH * 0.42, w, h - (floorY - baseH * 0.42));
+  // v15.1.3 Bold Arena Floodlight Backlight (additive, zero shadowBlur), drawn right BEFORE the silhouette rows
+  {
+    const prevOp = ctx.globalCompositeOperation;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1;
+    // Pass C: Twin Sweeping Stage Beams (density > 0.45), fanning upward from lower stage flanks, swaying +/-8deg on half-beats
+    if (density > 0.45) {
+      const beamAlpha = Math.min(0.24, (density - 0.45) * 0.32 + pulse * 0.08);
+      const sway = Math.sin(beatPos * Math.PI) * (8 * Math.PI / 180);
+      const originY = floorY + baseH * 0.28;
+      const beamLen = h * 0.62;
+      for (const side of [-1, 1]) {
+        const ox = side < 0 ? w * 0.08 : w * 0.92;
+        const base = side < 0 ? -Math.PI * 0.36 : -Math.PI * 0.64;
+        const ang = base + side * sway;
+        const half = 0.13;
+        const grad = ctx.createLinearGradient(ox, originY, ox + Math.cos(ang) * beamLen, originY + Math.sin(ang) * beamLen);
+        grad.addColorStop(0, hexFadeCrowd(flashAccent, beamAlpha));
+        grad.addColorStop(1, hexFadeCrowd(flashAccent, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(ox, originY);
+        ctx.lineTo(ox + Math.cos(ang - half) * beamLen, originY + Math.sin(ang - half) * beamLen);
+        ctx.lineTo(ox + Math.cos(ang + half) * beamLen, originY + Math.sin(ang + half) * beamLen);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // Pass A: Horizon Band
+    const hazeAlpha = Math.min(0.68, 0.16 + density * 0.36 + pulse * look.pulse * 0.16);
+    const top = floorY - baseH * 1.25;
+    const wash = ctx.createLinearGradient(0, top, 0, floorY + baseH * 0.28);
+    wash.addColorStop(0, hexFadeCrowd(flashAccent, 0));
+    wash.addColorStop(0.55, hexFadeCrowd(flashAccent, hazeAlpha));
+    wash.addColorStop(0.78, hexFadeCrowd(flashAccent, hazeAlpha * 0.60));
+    wash.addColorStop(1, hexFadeCrowd(flashAccent, 0));
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, top, w, baseH * 1.53);
+    // Pass B: Hot White Stage-Lip Core (density > 0.20)
+    if (density > 0.20) {
+      const cy = floorY - baseH * 0.30;
+      const rad = Math.max(w * 0.62, baseH * 1.75);
+      const spill = ctx.createRadialGradient(w * 0.5, cy, 0, w * 0.5, cy, rad);
+      spill.addColorStop(0, 'rgba(255,255,255,' + Math.min(0.42, (density - 0.18) * 0.34 + pulse * look.pulse * 0.14).toFixed(4) + ')');
+      spill.addColorStop(0.38, hexFadeCrowd(flashAccent, Math.min(0.52, (density - 0.18) * 0.44 + pulse * look.pulse * 0.10)));
+      spill.addColorStop(1, hexFadeCrowd(flashAccent, 0));
+      ctx.fillStyle = spill;
+      ctx.fillRect(w * 0.5 - rad, cy - rad, rad * 2, rad * 2);
+    }
+    ctx.globalCompositeOperation = prevOp;
+  }
 
   for (let pass = 0; pass < 2; pass++) {
-    const rowAlpha = pass === 0 ? 0.36 + density * 0.24 : 0.48 + density * 0.30;
-    const fill = pass === 0 ? '#110c22' : '#16102b';
+    const rowAlpha = pass === 0 ? 0.68 + density * 0.22 : 0.84 + density * 0.14;
+    const fill = pass === 0 ? '#090616' : '#05030d';
     const rowBaseY = pass === 0 ? floorY - baseH * 0.14 : floorY + baseH * 0.08;
 
     for (let i = 0; i < figures.length; i++) {
@@ -181,7 +228,7 @@ export function drawCrowdLayer(
       if (rimAlpha > 0.015) {
         ctx.globalAlpha = rimAlpha * fade * (pass === 0 ? 0.72 : 1);
         ctx.strokeStyle = flashAccent;
-        ctx.lineWidth = pass === 0 ? 1.4 : 2.0;
+        ctx.lineWidth = pass === 0 ? 1.6 : 2.2;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(x, headY, headR + 0.5, Math.PI * 1.15, Math.PI * 1.85);
@@ -196,4 +243,11 @@ export function drawCrowdLayer(
 
   ctx.globalAlpha = 1;
   return density;
+}
+
+/** Hex color (#rrggbb) to rgba() string for crowd backlight gradients. */
+function hexFadeCrowd(hex: string, alpha: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  const n = m ? parseInt(m[1]!, 16) : 0xffffff;
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + Math.max(0, Math.min(1, alpha)).toFixed(4) + ')';
 }
