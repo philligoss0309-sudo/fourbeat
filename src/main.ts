@@ -9,14 +9,14 @@ import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal } from './barks';
-import {
+import { ALT_OUTFITS,
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
   characterMeta,
   isCharacterId,
   portraitSrc,
   type CharacterId,
-} from './characters';
+ type OutfitId, } from './characters';
 import { visualTier } from './visual';
 import { YouTubePlayer } from './youtube';
 import { SoundCloudPlayer } from './soundcloud';
@@ -92,7 +92,9 @@ import {
   encodeGhostBlob,
   encodeYoutubeChartHash,
   equipCosmetic,
+  equippedOutfitFor,
   evaluateCosmeticUnlocks,
+  setCharacterOutfit,
   formatPracticeBadge,
   ghostPaceDelta,
   ghostStateAt,
@@ -249,7 +251,13 @@ const cosmeticsBtn = must<HTMLButtonElement>('cosmetics-btn');
 const cosmeticsNewDot = must<HTMLElement>('cosmetics-new-dot');
 const cosmeticsModal = must<HTMLElement>('cosmetics-modal');
 const cosmeticsClose = must<HTMLButtonElement>('cosmetics-close');
+const cosmeticsOutfits = must<HTMLElement>('cosmetics-outfits');
 const cosmeticsSkins = must<HTMLElement>('cosmetics-skins');
+const outfitDefaultBtn = must<HTMLButtonElement>('outfit-default-btn');
+const outfitAltBtn = must<HTMLButtonElement>('outfit-alt-btn');
+const outfitAltLabel = must<HTMLElement>('outfit-alt-label');
+const outfitAltBadge = must<HTMLElement>('outfit-alt-badge');
+const outfitUnlockHint = must<HTMLElement>('outfit-unlock-hint');
 const cosmeticsFrames = must<HTMLElement>('cosmetics-frames');
 const cosmeticsTitles = must<HTMLElement>('cosmetics-titles');
 const stCurrent = must<HTMLElement>('st-current');
@@ -1176,6 +1184,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
     if (badge) badge.textContent = item === id ? 'EQUIPPED' : 'READY';
   }
   paintIdolSpotlight(id);
+  renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
@@ -1200,6 +1209,7 @@ function paintIdolSpotlight(id: CharacterId): void {
   must<HTMLElement>('idol-dislikes').textContent = profile.dislikes;
   must<HTMLElement>('idol-crew').textContent = profile.crew;
   must<HTMLElement>('idol-summary').textContent = profile.summary;
+  renderOutfitSwitcher(id);
   renderCharacterStoryBeats(id);
 }
 
@@ -1715,10 +1725,6 @@ function showResults(): void {
       clear,
     });
     saveDailyStreak(dailyStreak);
-    const { next: nextCos, newlyUnlocked } = evaluateCosmeticUnlocks(cosmetics, dailyStreak);
-    if (newlyUnlocked.length > 0) {
-      cosmetics = nextCos;
-      saveCosmetics(cosmetics);
     const storyRes = recordLegitRunForStory(storyProgress, {
       character: characterId,
       trackId: mode === 'synth' ? trackId : null,
@@ -1730,6 +1736,10 @@ function showResults(): void {
     storyProgress = storyRes.next;
     saveStoryProgress(storyProgress);
     renderCharacterStoryBeats(characterId);
+    const { next: nextCos, newlyUnlocked } = evaluateCosmeticUnlocks(cosmetics, dailyStreak, storyProgress);
+    if (newlyUnlocked.length > 0) {
+      cosmetics = nextCos;
+      saveCosmetics(cosmetics);
       toast(`★ Unlocked ${newlyUnlocked.length} new cosmetic${newlyUnlocked.length > 1 ? 's' : ''}!`);
     }
     renderStreakAndCosmeticsUi();
@@ -2377,6 +2387,15 @@ const debug = {
   get activeGhost() {
     return activeGhostForCurrentTrack();
   },
+  get outfit() {
+    return renderer.outfitName;
+  },
+  setOutfit(outfit: OutfitId) {
+    renderer.setOutfit(outfit);
+  },
+  get stageBackdropReady() {
+    return renderer.stageBackdropReady();
+  },
   get duoState() {
     return renderer.duoState;
   },
@@ -2551,6 +2570,41 @@ function renderResultsHeatmap(): void {
   }
 }
 
+function renderOutfitSwitcher(id: CharacterId): void {
+  const alt = ALT_OUTFITS[id];
+  const equipped = equippedOutfitFor(cosmetics, id);
+  const badge = cosmeticBadgeState(cosmetics, alt.id);
+  outfitDefaultBtn.setAttribute('aria-pressed', String(equipped === 'default'));
+  outfitAltBtn.setAttribute('aria-pressed', String(equipped === 'alt'));
+  outfitAltBtn.dataset.state = badge;
+  outfitAltBtn.disabled = badge === 'locked';
+  outfitAltLabel.textContent = alt.name;
+  outfitAltBadge.dataset.badge = badge;
+  outfitAltBadge.textContent = badge === 'new' ? 'NEW!' : badge.toUpperCase();
+  outfitUnlockHint.textContent =
+    badge === 'locked'
+      ? `Unlock alt outfit: ${alt.unlockHint}`
+      : equipped === 'alt'
+        ? `Equipped: ${alt.name} (100% cosmetic)`
+        : `Unlocked! Tap ${alt.name} to equip (100% cosmetic).`;
+}
+
+outfitDefaultBtn.addEventListener('click', () => {
+  cosmetics = setCharacterOutfit(cosmetics, characterId, 'default');
+  saveCosmetics(cosmetics);
+  renderStreakAndCosmeticsUi();
+  toast(`${characterMeta(characterId).name}: Default outfit equipped`);
+});
+
+outfitAltBtn.addEventListener('click', () => {
+  const alt = ALT_OUTFITS[characterId];
+  if (!cosmetics.unlocked.includes(alt.id)) return;
+  cosmetics = setCharacterOutfit(cosmetics, characterId, 'alt');
+  saveCosmetics(cosmetics);
+  renderStreakAndCosmeticsUi();
+  toast(`Equipped ${alt.name}`);
+});
+
 function renderStreakAndCosmeticsUi(): void {
   streakPill.textContent = `🔥 ${dailyStreak.currentStreak}d Streak`;
   const titleItem = COSMETIC_CATALOG.find((c) => c.id === cosmetics.equippedTitle);
@@ -2560,6 +2614,8 @@ function renderStreakAndCosmeticsUi(): void {
   app.dataset.boardSkin = activeSkinId;
   app.classList.toggle('skin-retro-pixel', activeSkinId === 'retro-pixel');
   renderer.setBoardSkin(activeSkinId);
+  renderer.setOutfit(equippedOutfitFor(cosmetics, characterId));
+  renderOutfitSwitcher(characterId);
   cosmeticsNewDot.hidden = !hasUnseenCosmetics(cosmetics);
 
   stCurrent.textContent = `${dailyStreak.currentStreak}d`;
@@ -2567,7 +2623,7 @@ function renderStreakAndCosmeticsUi(): void {
   stClears.textContent = String(dailyStreak.totalClears);
   stCombo.textContent = String(dailyStreak.bestCombo);
 
-  const renderGroup = (container: HTMLElement, kind: 'frame' | 'title' | 'boardSkin') => {
+  const renderGroup = (container: HTMLElement, kind: 'frame' | 'title' | 'boardSkin' | 'outfit') => {
     container.innerHTML = '';
     for (const item of COSMETIC_CATALOG.filter((c) => c.kind === kind)) {
       const state = cosmeticBadgeState(cosmetics, item.id);
@@ -2589,6 +2645,7 @@ function renderStreakAndCosmeticsUi(): void {
       container.appendChild(btn);
     }
   };
+  renderGroup(cosmeticsOutfits, 'outfit');
   renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');

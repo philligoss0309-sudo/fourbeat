@@ -45,7 +45,7 @@ describe('Fourbeat v14 Phase 1', () => {
       }
       // Lazy pair preload: NEVER precache Duo frames in sw.js install SHELL
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v22';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v23';");
       expect(sw).not.toContain('dancers/duo/');
       expect(sw).not.toContain('neon-ginger-');
     });
@@ -312,12 +312,12 @@ describe('Fourbeat v14 Phase 1', () => {
         expect(CHARACTER_STAGE_IDENTITY[id]).toBeDefined();
         expect(ident.deepAnchor).toMatch(/^#[0-9a-f]{6}$/i);
         expect(ident.rimAccent).toMatch(/^#[0-9a-f]{6}$/i);
-        expect(ident.backdropSrc).toBe(`./stages/stage-${id}.webp?v=1`);
+        expect(ident.backdropSrc).toBe(`./backdrops/stage-${id}.webp?v=1`);
       }
-      // Phase 1 has no shipped WebPs yet -> must not trigger 404 fetches
-      expect(STAGE_BACKDROP_ASSETS_SHIPPED).toBe(false);
-      expect(shouldFetchStageBackdrop()).toBe(false);
-      expect(shouldFetchStageBackdrop(true)).toBe(true);
+      // Phase 2 ships all 4 2048x2048 WebP backdrops
+      expect(STAGE_BACKDROP_ASSETS_SHIPPED).toBe(true);
+      expect(shouldFetchStageBackdrop()).toBe(true);
+      expect(shouldFetchStageBackdrop(false)).toBe(false);
 
       const css = String(readFileSync('src/style.css'));
       for (const id of CHARACTER_LIST) {

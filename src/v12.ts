@@ -1,4 +1,4 @@
-import type { CharacterId } from './characters';
+import { ALT_OUTFITS, CHARACTER_LIST, type CharacterId, type OutfitId } from './characters';
 import type { Difficulty, GradeLetter, JudgementName, Note, TrackId } from './types';
 
 // ============================================================================
@@ -585,8 +585,16 @@ export function recordLegitRunInStreak(
   };
 }
 
-export type CosmeticKind = 'frame' | 'title' | 'boardSkin';
+export type CosmeticKind = 'frame' | 'title' | 'boardSkin' | 'outfit';
 export type CosmeticBadgeState = 'locked' | 'new' | 'ready' | 'equipped';
+
+export interface OutfitProgressLike {
+  gradeBPlusByChar: Record<CharacterId, number>;
+  peakRunsByChar: Record<CharacterId, number>;
+  acc85ClearsByChar: Record<CharacterId, number>;
+  bestComboByChar: Record<CharacterId, number>;
+  clearedTracks: TrackId[];
+}
 
 export interface CosmeticItem {
   id: string;
@@ -595,7 +603,8 @@ export interface CosmeticItem {
   description: string;
   unlockHint: string;
   cssToken: string;
-  checkUnlock: (streak: DailyStreakState) => boolean;
+  character?: CharacterId;
+  checkUnlock: (streak: DailyStreakState, story?: OutfitProgressLike) => boolean;
 }
 
 export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
@@ -707,9 +716,63 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     cssToken: 'retro-pixel',
     checkUnlock: (s) => s.fcCount >= 1 || s.clearedTracks.length >= 4 || s.totalClears >= 10,
   },
+  {
+    id: ALT_OUTFITS.neon.id,
+    kind: 'outfit',
+    character: 'neon',
+    name: ALT_OUTFITS.neon.name,
+    description: ALT_OUTFITS.neon.description,
+    unlockHint: ALT_OUTFITS.neon.unlockHint,
+    cssToken: 'neon-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && (story.bestComboByChar.neon >= 100 || (story.clearedTracks.includes('neon-01') && story.clearedTracks.includes('neon-02')))),
+  },
+  {
+    id: ALT_OUTFITS.ginger.id,
+    kind: 'outfit',
+    character: 'ginger',
+    name: ALT_OUTFITS.ginger.name,
+    description: ALT_OUTFITS.ginger.description,
+    unlockHint: ALT_OUTFITS.ginger.unlockHint,
+    cssToken: 'ginger-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && (story.gradeBPlusByChar.ginger >= 5 || (story.clearedTracks.includes('ginger-01') && story.clearedTracks.includes('ginger-02')))),
+  },
+  {
+    id: ALT_OUTFITS.cherry.id,
+    kind: 'outfit',
+    character: 'cherry',
+    name: ALT_OUTFITS.cherry.name,
+    description: ALT_OUTFITS.cherry.description,
+    unlockHint: ALT_OUTFITS.cherry.unlockHint,
+    cssToken: 'cherry-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && (story.peakRunsByChar.cherry >= 3 || (story.clearedTracks.includes('cherry-01') && story.clearedTracks.includes('cherry-02')))),
+  },
+  {
+    id: ALT_OUTFITS.sage.id,
+    kind: 'outfit',
+    character: 'sage',
+    name: ALT_OUTFITS.sage.name,
+    description: ALT_OUTFITS.sage.description,
+    unlockHint: ALT_OUTFITS.sage.unlockHint,
+    cssToken: 'sage-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && (story.acc85ClearsByChar.sage >= 3 || (story.clearedTracks.includes('sage-01') && story.clearedTracks.includes('sage-02')))),
+  },
 ];
 
 export const BOARD_SKIN_COSMETICS: readonly CosmeticItem[] = COSMETIC_CATALOG.filter((c) => c.kind === 'boardSkin');
+export const ALT_OUTFIT_COSMETICS: readonly CosmeticItem[] = COSMETIC_CATALOG.filter((c) => c.kind === 'outfit');
+
+export type EquippedOutfitsMap = Record<CharacterId, OutfitId>;
+
+export const DEFAULT_EQUIPPED_OUTFITS: EquippedOutfitsMap = {
+  neon: 'default',
+  ginger: 'default',
+  cherry: 'default',
+  sage: 'default',
+};
 
 export interface CosmeticsState {
   unlocked: string[];
@@ -717,6 +780,7 @@ export interface CosmeticsState {
   equippedFrame: string;
   equippedTitle: string;
   equippedBoardSkin: string;
+  equippedOutfits: EquippedOutfitsMap;
 }
 
 export const DEFAULT_COSMETICS: CosmeticsState = {
@@ -725,16 +789,41 @@ export const DEFAULT_COSMETICS: CosmeticsState = {
   equippedFrame: 'frame-default',
   equippedTitle: 'title-rookie',
   equippedBoardSkin: 'skin-default',
+  equippedOutfits: { ...DEFAULT_EQUIPPED_OUTFITS },
 };
+
+export function equippedOutfitFor(cosmetics: CosmeticsState, character: CharacterId): OutfitId {
+  const altId = ALT_OUTFITS[character].id;
+  if (cosmetics.equippedOutfits?.[character] === 'alt' && cosmetics.unlocked.includes(altId)) {
+    return 'alt';
+  }
+  return 'default';
+}
+
+export function setCharacterOutfit(cosmetics: CosmeticsState, character: CharacterId, outfit: OutfitId): CosmeticsState {
+  const altId = ALT_OUTFITS[character].id;
+  if (outfit === 'alt' && !cosmetics.unlocked.includes(altId)) return cosmetics;
+  const seen = outfit === 'alt' && !cosmetics.seen.includes(altId) ? [...cosmetics.seen, altId] : cosmetics.seen;
+  return {
+    ...cosmetics,
+    seen,
+    equippedOutfits: {
+      ...DEFAULT_EQUIPPED_OUTFITS,
+      ...cosmetics.equippedOutfits,
+      [character]: outfit,
+    },
+  };
+}
 
 export function evaluateCosmeticUnlocks(
   cosmetics: CosmeticsState,
   streak: DailyStreakState,
+  story?: OutfitProgressLike,
 ): { next: CosmeticsState; newlyUnlocked: string[] } {
   const unlockedSet = new Set(cosmetics.unlocked);
   const newlyUnlocked: string[] = [];
   for (const item of COSMETIC_CATALOG) {
-    if (!unlockedSet.has(item.id) && item.checkUnlock(streak)) {
+    if (!unlockedSet.has(item.id) && item.checkUnlock(streak, story)) {
       unlockedSet.add(item.id);
       newlyUnlocked.push(item.id);
     }
@@ -749,6 +838,8 @@ export function evaluateCosmeticUnlocks(
 export function cosmeticBadgeState(cosmetics: CosmeticsState, itemId: string): CosmeticBadgeState {
   if (!cosmetics.unlocked.includes(itemId)) return 'locked';
   if (cosmetics.equippedFrame === itemId || cosmetics.equippedTitle === itemId || cosmetics.equippedBoardSkin === itemId) return 'equipped';
+  const item = COSMETIC_CATALOG.find((c) => c.id === itemId);
+  if (item?.kind === 'outfit' && item.character && equippedOutfitFor(cosmetics, item.character) === 'alt') return 'equipped';
   if (!cosmetics.seen.includes(itemId)) return 'new';
   return 'ready';
 }
@@ -769,6 +860,18 @@ export function equipCosmetic(cosmetics: CosmeticsState, itemId: string): Cosmet
   const seen = cosmetics.seen.includes(itemId) ? cosmetics.seen : [...cosmetics.seen, itemId];
   if (item.kind === 'frame') return { ...cosmetics, seen, equippedFrame: itemId };
   if (item.kind === 'boardSkin') return { ...cosmetics, seen, equippedBoardSkin: itemId };
+  if (item.kind === 'outfit' && item.character) {
+    const nextOutfit: OutfitId = equippedOutfitFor(cosmetics, item.character) === 'alt' ? 'default' : 'alt';
+    return {
+      ...cosmetics,
+      seen,
+      equippedOutfits: {
+        ...DEFAULT_EQUIPPED_OUTFITS,
+        ...cosmetics.equippedOutfits,
+        [item.character]: nextOutfit,
+      },
+    };
+  }
   return { ...cosmetics, seen, equippedTitle: itemId };
 }
 
@@ -819,7 +922,14 @@ export function loadCosmetics(storage: Pick<Storage, 'getItem'> | null = typeof 
     const equippedFrame = typeof p.equippedFrame === 'string' && unlocked.includes(p.equippedFrame) ? p.equippedFrame : 'frame-default';
     const equippedTitle = typeof p.equippedTitle === 'string' && unlocked.includes(p.equippedTitle) ? p.equippedTitle : 'title-rookie';
     const equippedBoardSkin = typeof p.equippedBoardSkin === 'string' && unlocked.includes(p.equippedBoardSkin) ? p.equippedBoardSkin : 'skin-default';
-    return { unlocked, seen, equippedFrame, equippedTitle, equippedBoardSkin };
+    const rawOutfits = p.equippedOutfits && typeof p.equippedOutfits === 'object' ? (p.equippedOutfits as Partial<Record<CharacterId, unknown>>) : {};
+    const equippedOutfits: EquippedOutfitsMap = { ...DEFAULT_EQUIPPED_OUTFITS };
+    for (const c of CHARACTER_LIST) {
+      if (rawOutfits[c] === 'alt' && unlocked.includes(ALT_OUTFITS[c].id)) {
+        equippedOutfits[c] = 'alt';
+      }
+    }
+    return { unlocked, seen, equippedFrame, equippedTitle, equippedBoardSkin, equippedOutfits };
   } catch {
     return { ...DEFAULT_COSMETICS };
   }

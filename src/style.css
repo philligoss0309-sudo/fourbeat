@@ -2853,3 +2853,52 @@ button:focus-visible, input:focus-visible {
     transition: none;
   }
 }
+
+/* ---- Fourbeat v14 Phase 2: Alternate Outfit Switcher (100% Cosmetic) ---- */
+.idol-outfit-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.outfit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 10, 24, 0.72);
+  color: rgba(244, 246, 255, 0.9);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.outfit-pill[aria-pressed="true"] {
+  border-color: var(--char-primary, #b07cff);
+  background: color-mix(in srgb, var(--char-primary, #b07cff) 24%, rgba(12, 10, 24, 0.85));
+  color: #ffffff;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--char-primary, #b07cff) 35%, transparent);
+}
+
+.outfit-pill[data-state="locked"] {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.outfit-pill .cosmetic-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+}
+
+.outfit-unlock-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: rgba(210, 218, 240, 0.72);
+  line-height: 1.3;
+}

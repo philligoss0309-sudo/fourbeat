@@ -35,8 +35,10 @@ import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from
 import {
   DEFAULT_CHARACTER,
   FRAME_TIERS,
+  characterAltTierFrameSrcs,
   characterTierFrameSrcs,
   type CharacterId,
+  type OutfitId,
 } from './characters';
 import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
 import {
@@ -55,6 +57,7 @@ import {
   DuoController,
   boardThemeForSkin,
   characterStageIdentity,
+  computeStageBackdropVisibility,
   duoPairForCharacter,
   duoPairFrameSrcs,
   duoPartnerForCharacter,
@@ -281,6 +284,9 @@ export class Renderer {
   private character: CharacterId = DEFAULT_CHARACTER;
   private settings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
   private frameSets = new Map<CharacterId, HTMLImageElement[][]>();
+  private altFrameSets = new Map<CharacterId, HTMLImageElement[][]>();
+  private outfit: OutfitId = 'default';
+  private reducedMotionQuery: MediaQueryList | null = null;
   private duoFrameSets = new Map<DuoPairId, { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] }>();
   private duo = new DuoController();
   private lastDuoSample: DuoSample | null = null;
@@ -319,6 +325,9 @@ export class Renderer {
     this.vignette = makeVignette();
     this.pool = Array.from({ length: POOL }, freshSpark);
     const parent = canvas.parentElement;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    }
     if (parent && typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(() => this.resize());
       observer.observe(parent);
@@ -408,6 +417,9 @@ export class Renderer {
   setCharacter(id: CharacterId): void {
     this.character = id;
     this.ensureFrameSet(id);
+    if (this.outfit === 'alt') {
+      this.ensureAltFrameSet(id);
+    }
     if (shouldFetchStageBackdrop()) {
       this.ensureStageBackdrop(id);
     }
@@ -415,6 +427,22 @@ export class Renderer {
     if (pair && this.settings.duoShowcase) {
       this.ensureDuoFrameSet(pair);
     }
+  }
+
+  setOutfit(outfit: OutfitId): void {
+    this.outfit = outfit;
+    if (outfit === 'alt') {
+      this.ensureAltFrameSet(this.character);
+    }
+  }
+
+  get outfitName(): OutfitId {
+    return this.outfit;
+  }
+
+  stageBackdropReady(id: CharacterId = this.character): boolean {
+    const img = this.stageBackdrops.get(id);
+    return Boolean(img && img.complete && img.naturalWidth >= 2);
   }
 
   setBoardSkin(skin: BoardSkinId): void {
@@ -506,6 +534,24 @@ export class Renderer {
       }),
     );
     this.frameSets.set(id, set);
+    return set;
+  }
+
+  /** Lazy-load alt-outfit sprites ONLY when equipped/selected (excluded from SW SHELL precache). */
+  private ensureAltFrameSet(id: CharacterId): HTMLImageElement[][] {
+    let set = this.altFrameSets.get(id);
+    if (set) return set;
+    const base = import.meta.env.BASE_URL || './';
+    const root = new URL(base, window.location.href);
+    set = FRAME_TIERS.map((tier) =>
+      characterAltTierFrameSrcs(id, tier).map((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = new URL(src, root).href;
+        return img;
+      }),
+    );
+    this.altFrameSets.set(id, set);
     return set;
   }
 
@@ -742,9 +788,17 @@ export class Renderer {
     ctx.fillStyle = focus ? '#07060f' : (look.color < 0.35 ? charStage.deepAnchor : '#07060f');
     ctx.fillRect(0, 0, w, h);
 
+    const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
     const backdropImg = !focus ? this.stageBackdrops.get(this.character) : undefined;
     const hasLoadedBackdrop = Boolean(backdropImg && backdropImg.complete && backdropImg.naturalWidth >= 2);
-    if (hasLoadedBackdrop && backdropImg) {
+    const vis = computeStageBackdropVisibility({
+      focusMode: focus,
+      calmBackground: this.settings.calmBackground,
+      reducedMotion,
+      backdropReady: hasLoadedBackdrop,
+      skinCenterDarken: skinTokens.backdropCenterDarken,
+    });
+    if (vis.drawBackdrop && backdropImg) {
       const iw = backdropImg.naturalWidth;
       const ih = backdropImg.naturalHeight;
       const scale = Math.max(w / iw, h / ih);
@@ -752,16 +806,40 @@ export class Renderer {
       const dh = ih * scale;
       const dx = (w - dw) * 0.5;
       const dy = (h - dh) * 0.46;
-      ctx.globalAlpha = calm ? 0.55 : 1;
+      ctx.globalAlpha = vis.alpha;
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(backdropImg, dx, dy, dw, dh);
       // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
       const centerShade = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
-      centerShade.addColorStop(0, hexFade('#07060f', calm ? 0.45 : skinTokens.backdropCenterDarken));
+      centerShade.addColorStop(0, hexFade('#07060f', vis.centerDarken));
       centerShade.addColorStop(1, 'rgba(7,6,15,0)');
       ctx.globalAlpha = 1;
       ctx.fillStyle = centerShade;
       ctx.fillRect(0, 0, w, h);
+      // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
+      // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
+      const partnerId = duoPartnerForCharacter(this.character);
+      if (duoPartnerRimMix > 0.01 && partnerId) {
+        const partnerRim = characterStageIdentity(partnerId).rimAccent;
+        const mixAlpha = (vis.animateMotion ? 0.16 + pulse * 0.05 : 0.13) * duoPartnerRimMix;
+        const leftEdge = ctx.createLinearGradient(0, 0, w * 0.22, 0);
+        leftEdge.addColorStop(0, hexFade(partnerRim, mixAlpha));
+        leftEdge.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = leftEdge;
+        ctx.fillRect(0, 0, w * 0.22, h);
+        const rightEdge = ctx.createLinearGradient(w, 0, w * 0.78, 0);
+        rightEdge.addColorStop(0, hexFade(partnerRim, mixAlpha));
+        rightEdge.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rightEdge;
+        ctx.fillRect(w * 0.78, 0, w * 0.22, h);
+      } else if (vis.animateMotion && pulse > 0.05) {
+        const edgeAlpha = 0.05 + pulse * 0.04;
+        const topBand = ctx.createLinearGradient(0, 0, 0, h * 0.16);
+        topBand.addColorStop(0, hexFade(charStage.rimAccent, edgeAlpha));
+        topBand.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = topBand;
+        ctx.fillRect(0, 0, w, h * 0.16);
+      }
     } else {
       ctx.globalAlpha = focus ? 0.08 : 0.14 + look.color * 0.36;
       ctx.fillStyle = focus ? '#140f22' : charStage.depthWash;
@@ -1488,14 +1566,15 @@ export class Renderer {
     this.stepShown = sample.frameA;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
     const tierIdx = sheetIndex(pose);
-    const frameTier = this.ensureFrameSet(this.character)[tierIdx];
+    const defaultTier = this.ensureFrameSet(this.character)[tierIdx];
+    const altTier = this.outfit === 'alt' ? this.ensureAltFrameSet(this.character)[tierIdx] : undefined;
     let imgA: HTMLImageElement | undefined;
     let imgB: HTMLImageElement | undefined;
     let frameAlphaA = sample.alphaA;
     let frameAlphaB = sample.alphaB;
     {
-      if (!frameTier || frameTier.length < 1) return;
-      const frameCount = frameTier.length;
+      if (!defaultTier || defaultTier.length < 1) return;
+      const frameCount = defaultTier.length;
       const fPhase = (phase * frameCount) / 12;
       const idxA = Math.floor(fPhase) % frameCount;
       const idxB = (idxA + 1) % frameCount;
@@ -1503,8 +1582,15 @@ export class Renderer {
       frameAlphaB = frac * frac * (3 - 2 * frac);
       frameAlphaA = 1 - frameAlphaB;
       this.stepShown = idxA;
-      imgA = frameTier[idxA];
-      imgB = frameTier[idxB];
+      const altA = altTier?.[idxA];
+      const altB = altTier?.[idxB];
+      if (altA && altA.complete && altA.naturalWidth >= 2) {
+        imgA = altA;
+        imgB = altB && altB.complete && altB.naturalWidth >= 2 ? altB : altA;
+      } else {
+        imgA = defaultTier[idxA];
+        imgB = defaultTier[idxB];
+      }
       if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
     }
 

@@ -595,7 +595,7 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
     frameCutPx: 10,
     comboFont: "'Orbitron', 'Oxanium', sans-serif",
     grooveGradient: 'linear-gradient(90deg, #6d3fd1, #b07cff 55%, #2ee9ff)',
-    backdropSrc: './stages/stage-neon.webp?v=1',
+    backdropSrc: './backdrops/stage-neon.webp?v=1',
   },
   ginger: {
     id: 'ginger',
@@ -609,7 +609,7 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
     frameCutPx: 14,
     comboFont: "'Barlow Condensed', 'Oxanium', sans-serif",
     grooveGradient: 'linear-gradient(90deg, #2a7bff, #ff8a2b 60%, #e3c98d)',
-    backdropSrc: './stages/stage-ginger.webp?v=1',
+    backdropSrc: './backdrops/stage-ginger.webp?v=1',
   },
   cherry: {
     id: 'cherry',
@@ -623,7 +623,7 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
     frameCutPx: 12,
     comboFont: "'Playfair Display', Georgia, serif",
     grooveGradient: 'linear-gradient(90deg, #6b1830, #e63252 60%, #f7e8d8)',
-    backdropSrc: './stages/stage-cherry.webp?v=1',
+    backdropSrc: './backdrops/stage-cherry.webp?v=1',
   },
   sage: {
     id: 'sage',
@@ -637,7 +637,7 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
     frameCutPx: 16,
     comboFont: "'Fredoka', 'Outfit', sans-serif",
     grooveGradient: 'linear-gradient(90deg, #9ca3af, #6ee7b7 60%, #ff5fa8)',
-    backdropSrc: './stages/stage-sage.webp?v=1',
+    backdropSrc: './backdrops/stage-sage.webp?v=1',
   },
 };
 
@@ -646,7 +646,7 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
  * peripheral rims and ZERO network fetches to ./stages/stage-*.webp until
  * Phase 2 lands @Image Studio's 4 2048x2048 WebP masters (zero 404 console errors).
  */
-export const STAGE_BACKDROP_ASSETS_SHIPPED = false;
+export const STAGE_BACKDROP_ASSETS_SHIPPED = true;
 
 export function characterStageIdentity(id: CharacterId): CharacterStageIdentity {
   return CHARACTER_STAGE_IDENTITY[id] ?? CHARACTER_STAGE_IDENTITY.neon;
@@ -654,4 +654,46 @@ export function characterStageIdentity(id: CharacterId): CharacterStageIdentity 
 
 export function shouldFetchStageBackdrop(shipped = STAGE_BACKDROP_ASSETS_SHIPPED): boolean {
   return shipped;
+}
+
+export interface StageBackdropVisibility {
+  drawBackdrop: boolean;
+  alpha: number;
+  centerDarken: number;
+  animateMotion: boolean;
+}
+
+/**
+ * Pure Z0 stage backdrop visibility resolver per character-stage-ui-spec.md §1.5:
+ * - focusMode: completely hidden (maximum visual restraint)
+ * - calmBackground: dimmed to 0.55 alpha, static (no ambient motion), 0.45 center darken
+ * - prefers-reduced-motion: full 1.0 alpha, static (no ambient motion)
+ * - normal: full 1.0 alpha, ambient motion allowed
+ */
+export function computeStageBackdropVisibility(opts: {
+  focusMode: boolean;
+  calmBackground: boolean;
+  reducedMotion: boolean;
+  backdropReady: boolean;
+  skinCenterDarken?: number;
+}): StageBackdropVisibility {
+  if (opts.focusMode) {
+    return { drawBackdrop: false, alpha: 0, centerDarken: 0, animateMotion: false };
+  }
+  const baseDarken = typeof opts.skinCenterDarken === 'number' ? opts.skinCenterDarken : 0.35;
+  if (!opts.backdropReady) {
+    return {
+      drawBackdrop: false,
+      alpha: 0,
+      centerDarken: baseDarken,
+      animateMotion: !opts.calmBackground && !opts.reducedMotion,
+    };
+  }
+  if (opts.calmBackground) {
+    return { drawBackdrop: true, alpha: 0.55, centerDarken: 0.45, animateMotion: false };
+  }
+  if (opts.reducedMotion) {
+    return { drawBackdrop: true, alpha: 1, centerDarken: baseDarken, animateMotion: false };
+  }
+  return { drawBackdrop: true, alpha: 1, centerDarken: baseDarken, animateMotion: true };
 }

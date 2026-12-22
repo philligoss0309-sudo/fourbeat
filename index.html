@@ -372,6 +372,14 @@
                   <button id="profile-toggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="idol-profile">Profile &#9662;</button>
                   <button id="story-toggle" class="profile-toggle story-toggle" type="button" aria-expanded="false" aria-controls="idol-story-panel">Story Beats <i id="story-new-dot" class="new-dot" hidden aria-hidden="true"></i></button>
                 </div>
+                <div id="idol-outfit-switcher" class="idol-outfit-switcher" role="group" aria-label="Dancer outfit">
+                  <button id="outfit-default-btn" class="outfit-pill" type="button" aria-pressed="true">Default</button>
+                  <button id="outfit-alt-btn" class="outfit-pill" type="button" aria-pressed="false" data-state="locked">
+                    <span id="outfit-alt-label">Overclock Arcade Varsity</span>
+                    <span id="outfit-alt-badge" class="cosmetic-badge" data-badge="locked">LOCKED</span>
+                  </button>
+                </div>
+                <p id="outfit-unlock-hint" class="outfit-unlock-hint"></p>
               </div>
             </div>
             <dl id="idol-profile" class="idol-profile" hidden>
@@ -823,6 +831,8 @@
               <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
             </dl>
             <p class="vis-subnote">All 4 dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
+            <div class="vis-divider"><span>Alternate Outfits (100% Cosmetic)</span></div>
+            <div id="cosmetics-outfits" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Board Theme Skins</span></div>
             <div id="cosmetics-skins" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Stage Accent Frames</span></div>

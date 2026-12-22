@@ -132,3 +132,77 @@ export function portraitSrc(id: CharacterId): string {
 export function jacketSrc(id: CharacterId): string {
   return versionedAsset('./jackets/jacket-' + id + '.png', CHARACTERS[id].spriteVersion);
 }
+
+export type OutfitId = 'default' | 'alt';
+
+export interface AltOutfitMeta {
+  id: string;
+  character: CharacterId;
+  name: string;
+  description: string;
+  unlockHint: string;
+  /** Version query for cache-busting lazy-loaded alt sprites. */
+  version: number;
+  /** 100% cosmetic guardrail — zero gameplay stats or skills. */
+  cosmeticOnly: true;
+}
+
+export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
+  neon: {
+    id: 'outfit-neon-alt',
+    character: 'neon',
+    name: 'Overclock Arcade Varsity',
+    description: 'Cropped cyber-varsity jacket with glowing cyan/magenta LED piping and holographic micro-skirt.',
+    unlockHint: 'Hit 100+ Max Combo as Neon, or clear both Neon OST tracks',
+    version: 1,
+    cosmeticOnly: true,
+  },
+  ginger: {
+    id: 'outfit-ginger-alt',
+    character: 'ginger',
+    name: 'Southside Bounce Tracksuit',
+    description: 'Oversized flame-orange & cobalt velour club tracksuit with chrome hoop earrings.',
+    unlockHint: 'Clear 5 songs (Grade B+) as Ginger, or clear both Ginger OST tracks',
+    version: 1,
+    cosmeticOnly: true,
+  },
+  cherry: {
+    id: 'outfit-cherry-alt',
+    character: 'cherry',
+    name: 'Velvet After-Hours',
+    description: 'Crimson velvet corseted evening set with sheer opera gloves and pearl choker.',
+    unlockHint: 'Reach Peak tier in 3 runs as Cherry, or clear both Cherry OST tracks',
+    version: 1,
+    cosmeticOnly: true,
+  },
+  sage: {
+    id: 'outfit-sage-alt',
+    character: 'sage',
+    name: 'Rooftop Sunset Streetwear',
+    description: 'Off-the-shoulder mesh sunset hoodie, cargo joggers, and pink ankle wraps.',
+    unlockHint: 'Clear 3 songs (85%+ Accuracy) as Sage, or clear both Sage OST tracks',
+    version: 1,
+    cosmeticOnly: true,
+  },
+};
+
+/** Returns every lazy-loaded alt-outfit frame URL for one tier of a character (excluded from SW SHELL precache). */
+export function characterAltTierFrameSrcs(id: CharacterId, tier: VisualTier): string[] {
+  const out: string[] = [];
+  const ver = ALT_OUTFITS[id].version;
+  for (let frame = 1; frame <= tierFrameCount(id, tier); frame++) {
+    out.push(versionedAsset(`./dancers/alt/${id}-alt-${tier}-${frame}.png`, ver));
+  }
+  return out;
+}
+
+/** All 100 alt-outfit sprite asset paths across all 4 characters (lazy-loaded on equip; NOT precached in SW SHELL). */
+export function allAltOutfitAssetSrcs(): string[] {
+  const out: string[] = [];
+  for (const id of CHARACTER_LIST) {
+    for (const tier of FRAME_TIERS) {
+      out.push(...characterAltTierFrameSrcs(id, tier));
+    }
+  }
+  return out;
+}
