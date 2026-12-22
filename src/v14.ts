@@ -28,7 +28,7 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
     width: 768,
     height: 512,
     baselineY: 488,
-    version: 1,
+    version: 2,
     inFrames: 4,
     loopFrames: 8,
     outFrames: 4,
@@ -36,6 +36,8 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
 };
 
 export const DUO_TRANSITION_IN_MS = 210;
+/** v14.1 playtest tuning: Auto Mode Duo needs a sustained combo of at least 50. */
+export const DUO_AUTO_MIN_COMBO = 50;
 export const DUO_TRANSITION_OUT_MS = 180;
 
 export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
@@ -112,6 +114,8 @@ export interface DuoUpdateInput {
   duoShowcase: boolean;
   assetsReady: boolean;
   syncTriggered?: boolean;
+  /** Current run combo streak (v14.1: Auto Duo requires a sustained combo >= 50). */
+  combo?: number;
 }
 
 export interface DuoSample {
@@ -187,15 +191,17 @@ export class DuoController {
     this.halfTime = cadence.halfTime;
     this.lastCadence = cadence;
 
-    const wantDuo =
-      !input.focusMode &&
-      input.assetsReady &&
-      (input.duoShowcase || ((!input.comboBroken) && (input.tier === 'peak' || Boolean(input.syncTriggered))));
+    const combo = typeof input.combo === 'number' && Number.isFinite(input.combo) ? input.combo : 0;
+    const comboSustained = combo >= DUO_AUTO_MIN_COMBO;
+    const grooveReady = input.tier === 'high' || input.tier === 'peak' || Boolean(input.syncTriggered);
+    // v14.1: Auto Mode arms only with a sustained 50+ combo at High/Peak groove.
+    const autoWant = comboSustained && !input.comboBroken && grooveReady;
+    const wantDuo = !input.focusMode && input.assetsReady && (input.duoShowcase || autoWant);
 
     const shouldExit =
       input.focusMode ||
       !input.assetsReady ||
-      (!input.duoShowcase && (input.comboBroken || (input.tier !== 'peak' && !input.syncTriggered)));
+      (!input.duoShowcase && (!comboSustained || input.comboBroken || !grooveReady));
 
     if (this.state === 'SOLO') {
       this.exitRequested = false;

@@ -125,9 +125,157 @@ export function parseSoundCloudInput(raw: string): ScTarget | null {
   };
 }
 
+// ---------------------------------------------------------------------------
+// v14.1 — on.soundcloud.com mobile share links + canonical api.soundcloud.com IDs
+// ---------------------------------------------------------------------------
+
+/** Normalized https://on.soundcloud.com/<token> short link, or null. */
+export function normalizeShortSoundCloudUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    if (u.hostname.replace(/^www\./, '').toLowerCase() !== 'on.soundcloud.com') return null;
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts.length !== 1 || !/^[A-Za-z0-9_-]+$/.test(parts[0])) return null;
+    return `https://on.soundcloud.com/${parts[0]}`;
+  } catch {
+    return null;
+  }
+}
+
+export function soundCloudOEmbedEndpoint(targetUrl: string): string {
+  return `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(targetUrl)}`;
+}
+
+export type ScResolvedTarget = ScTarget & { title?: string; thumbnailUrl?: string };
+
+/**
+ * Convert a canonical SoundCloud api/permalink URL into a stable ScTarget keyed by
+ * the numeric SoundCloud ID ("sc:<id>"), which matches the widget's sound.id keys.
+ */
+export function scTargetFromCanonicalUrl(canonical: string): ScTarget | null {
+  const value = canonical.trim();
+  if (!value) return null;
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  if (host === 'api.soundcloud.com') {
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts.length >= 2 && /^\d+$/.test(parts[1])) {
+      if (parts[0] === 'tracks') {
+        return { kind: 'track', url: `https://api.soundcloud.com/tracks/${parts[1]}`, canonicalKey: `sc:${parts[1]}` };
+      }
+      if (parts[0] === 'playlists') {
+        return {
+          kind: 'playlist',
+          url: `https://api.soundcloud.com/playlists/${parts[1]}`,
+          canonicalKey: `sc:playlist:${parts[1]}`,
+        };
+      }
+    }
+    return null;
+  }
+  return parseSoundCloudInput(value);
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&#38;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#x2F;/gi, '/');
+}
+
+/**
+ * Extract the canonical SoundCloud URL (api.soundcloud.com/tracks/... or
+ * playlists/..., or a permalink) from an oEmbed response's iframe `html`,
+ * plus title and thumbnail when present.
+ */
+export function parseSoundCloudOEmbed(data: unknown): ScResolvedTarget | null {
+  if (!data || typeof data !== 'object') return null;
+  const obj = data as { html?: unknown; title?: unknown; thumbnail_url?: unknown };
+  if (typeof obj.html !== 'string') return null;
+  const srcMatch = /src\s*=\s*["']([^"']+)["']/i.exec(obj.html);
+  if (!srcMatch) return null;
+  let inner: string | null = null;
+  try {
+    const src = new URL(decodeHtmlEntities(srcMatch[1]));
+    if (!/(^|\.)soundcloud\.com$/i.test(src.hostname)) return null;
+    inner = src.searchParams.get('url');
+  } catch {
+    return null;
+  }
+  if (!inner) return null;
+  const target = scTargetFromCanonicalUrl(inner);
+  if (!target) return null;
+  const out: ScResolvedTarget = { ...target };
+  if (typeof obj.title === 'string' && obj.title.trim()) out.title = obj.title.trim();
+  if (typeof obj.thumbnail_url === 'string' && obj.thumbnail_url.trim()) out.thumbnailUrl = obj.thumbnail_url.trim();
+  return out;
+}
+
+export class SoundCloudResolveError extends Error {}
+
+/**
+ * Resolve a SoundCloud oEmbed target client-side (CORS: access-control-allow-origin *).
+ * Never rejects: returns { target } or { error } with a friendly message.
+ */
+export async function resolveSoundCloudViaOEmbed(
+  targetUrl: string,
+  fetchImpl: typeof fetch = (...args) => fetch(...args),
+  timeoutMs = 8000,
+): Promise<{ target: ScResolvedTarget | null; error: string | null }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetchImpl(soundCloudOEmbedEndpoint(targetUrl), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller?.signal,
+    });
+    if (!res.ok) {
+      return {
+        target: null,
+        error:
+          res.status === 404 || res.status === 403
+            ? "That SoundCloud link couldn't be found. It may be private, deleted, or expired."
+            : `SoundCloud couldn't resolve that link (HTTP ${res.status}). Please try again.`,
+      };
+    }
+    const data = (await res.json()) as unknown;
+    const target = parseSoundCloudOEmbed(data);
+    if (!target) {
+      return { target: null, error: "That SoundCloud link didn't point to a public track or playlist." };
+    }
+    return { target, error: null };
+  } catch {
+    return { target: null, error: "Couldn't reach SoundCloud to resolve that link. Check your connection and try again." };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Parse a direct SoundCloud input, accepting api.soundcloud.com/tracks|playlists/<id> URLs too. */
+export function parseSoundCloudAny(raw: string): ScTarget | null {
+  const direct = parseSoundCloudInput(raw);
+  if (direct) return direct;
+  try {
+    const u = new URL(raw.trim());
+    if (u.hostname.toLowerCase() === 'api.soundcloud.com') return scTargetFromCanonicalUrl(u.href);
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
+
 /** Smart external source detection for unified/cross-paste URL import. */
 export function detectExternalSource(raw: string): 'youtube' | 'soundcloud' | null {
-  if (parseSoundCloudInput(raw)) return 'soundcloud';
+  if (parseSoundCloudAny(raw) || normalizeShortSoundCloudUrl(raw)) return 'soundcloud';
   if (parseYouTubeInput(raw)) return 'youtube';
   return null;
 }

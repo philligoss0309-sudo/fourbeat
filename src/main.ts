@@ -29,12 +29,13 @@ import {
   effectivePracticeRate,
   hasUnseenStoryBeats,
   isRateModSupported,
-  isShortSoundCloudUrl,
   loadScTrackMeta,
   loadStoryProgress,
   markStoryBeatRead,
   markStoryBeatsSeen,
-  parseSoundCloudInput,
+  normalizeShortSoundCloudUrl,
+  parseSoundCloudAny,
+  resolveSoundCloudViaOEmbed,
   recordLegitRunForStory,
   saveScTrackMeta,
   saveStoryProgress,
@@ -369,6 +370,8 @@ let screen: Screen = 'menu';
 let mode: Mode = 'synth';
 let trackId: TrackId = 'neon-01';
 let scMeta: Record<string, ScTrackMeta> = loadScTrackMeta();
+let scResolvedTarget: { input: string; target: ScTarget } | null = null;
+let scResolveSeq = 0;
 let scPlaylists: SavedPlaylist[] = loadSavedPlaylistsFromKey('fourbeat-sc-playlists-v1');
 const scSkipGuard = new ScSkipGuard(10);
 const comboCheerTracker = new ComboCheerTracker();
@@ -2007,6 +2010,7 @@ function frame(now: number): void {
     dt,
     groove: game.score.groove,
     comboBroken,
+    combo: game.score.combo,
     ghost: ghostFrame,
     syncState,
   });
@@ -2891,10 +2895,46 @@ function renderScFavorites(): void {
 }
 
 function currentScTarget(): ScTarget | null {
-  return parseSoundCloudInput(scUrl.value);
+  const raw = scUrl.value.trim();
+  if (scResolvedTarget && scResolvedTarget.input === raw) return scResolvedTarget.target;
+  return parseSoundCloudAny(raw);
 }
 
+function showScError(message: string): void {
+  scError.textContent = message;
+  scError.hidden = false;
+  toast(message);
+}
 
+/**
+ * v14.1: resolve on.soundcloud.com/<token> mobile share links client-side via
+ * SoundCloud oEmbed into the canonical api.soundcloud.com/tracks|playlists/<id>.
+ * Permalink / m.soundcloud.com inputs are also upgraded to the canonical ID when
+ * oEmbed answers, so short links and canonical links share saved BPM/offset.
+ * Never throws.
+ */
+async function resolveScTargetFromInput(): Promise<ScTarget | null> {
+  const raw = scUrl.value.trim();
+  if (scResolvedTarget && scResolvedTarget.input === raw) return scResolvedTarget.target;
+  const short = normalizeShortSoundCloudUrl(raw);
+  const direct = short ? null : parseSoundCloudAny(raw);
+  if (!short && !direct) return null;
+  if (direct && /^https:\/\/api\.soundcloud\.com\//.test(direct.url)) return direct;
+  const seq = ++scResolveSeq;
+  if (short) toast('Resolving SoundCloud share link…');
+  const { target, error } = await resolveSoundCloudViaOEmbed(short ?? direct!.url);
+  if (seq !== scResolveSeq || scUrl.value.trim() !== raw) return target ?? direct;
+  if (target) {
+    scResolvedTarget = { input: raw, target };
+    return target;
+  }
+  if (short) {
+    showScError(error ?? "That SoundCloud share link couldn't be resolved.");
+    return null;
+  }
+  // oEmbed unavailable for a normal permalink: fall back to the permalink itself.
+  return direct;
+}
 
 async function loadSoundCloudFromInput(): Promise<void> {
   const raw = scUrl.value.trim();
@@ -2904,13 +2944,18 @@ async function loadSoundCloudFromInput(): Promise<void> {
     await loadFromInput();
     return;
   }
-  if (isShortSoundCloudUrl(raw)) {
-    toast('Short on.soundcloud.com links cannot be embedded — open it in your browser and paste the full soundcloud.com URL.');
-    return;
+  if (normalizeShortSoundCloudUrl(raw)) {
+    scCard.hidden = false;
+    scError.hidden = true;
   }
-  const target = currentScTarget();
+  let target: ScTarget | null = null;
+  try {
+    target = await resolveScTargetFromInput();
+  } catch {
+    target = null;
+  }
   if (!target) {
-    toast('Paste a public soundcloud.com track or /sets/ playlist link.');
+    if (!normalizeShortSoundCloudUrl(raw)) toast('Paste a public soundcloud.com track, /sets/ playlist, or on.soundcloud.com share link.');
     return;
   }
   scSkipGuard.reset();
@@ -2925,9 +2970,14 @@ async function loadSoundCloudFromInput(): Promise<void> {
 }
 
 async function startSoundCloud(): Promise<void> {
-  const target = currentScTarget();
+  let target: ScTarget | null = null;
+  try {
+    target = await resolveScTargetFromInput();
+  } catch {
+    target = null;
+  }
   if (!target) {
-    toast('Paste a public soundcloud.com track or /sets/ playlist link.');
+    if (!normalizeShortSoundCloudUrl(scUrl.value)) toast('Paste a public soundcloud.com track, /sets/ playlist, or on.soundcloud.com share link.');
     return;
   }
   scCard.hidden = false;
@@ -2950,6 +3000,32 @@ async function startSoundCloud(): Promise<void> {
   blurFocus();
 }
 
+scLoad.addEventListener('click', () => void loadSoundCloudFromInput());
+scUrl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  void loadSoundCloudFromInput();
+});
+scSaveFav.addEventListener('click', () => {
+  void (async () => {
+    let target: ScTarget | null = null;
+    try {
+      target = await resolveScTargetFromInput();
+    } catch {
+      target = null;
+    }
+    if (!target) {
+      if (!normalizeShortSoundCloudUrl(scUrl.value)) toast('Paste a valid SoundCloud URL before saving.');
+      return;
+    }
+    const label = scFavLabel.value.trim() || sc.title || (target.kind === 'playlist' ? 'SoundCloud Playlist' : 'SoundCloud Track');
+    scPlaylists = addSavedPlaylist(scPlaylists, label, target.url);
+    saveScPlaylists();
+    scFavLabel.value = '';
+    renderScFavorites();
+    toast(`Saved "${label}"`);
+  })();
+});
 scLoad.addEventListener('click', () => void loadSoundCloudFromInput());
 scUrl.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;

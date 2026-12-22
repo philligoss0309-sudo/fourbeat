@@ -108,6 +108,8 @@ export interface Frame {
   dt: number;
   groove: number;
   comboBroken?: boolean;
+  /** Current run combo (v14.1 Duo 50+ gate). */
+  combo?: number;
   ghost?: GhostRenderFrame | null;
   syncState?: SyncGhostState | null;
 }
@@ -913,7 +915,7 @@ export class Renderer {
     const lookahead = travelSpan / pxPerSec;
 
     // Z2–Z3: Dancer (Solo + Matched-Entity Duo + Holographic Ghost & Sync Dance) strictly behind Z4 lane glass
-    this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null);
+    this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null, frame.combo ?? 0);
 
     // Z4–Z7: Highway Glass, Grid, Notes, Receptors & Sparks
     // Split-Res 16-Bit Pixel Cabinet: imageSmoothingEnabled = false is scoped STRICTLY inside Z4-Z7!
@@ -1558,6 +1560,7 @@ export class Renderer {
     comboBroken = false,
     ghost: GhostRenderFrame | null = null,
     syncState: SyncGhostState | null = null,
+    combo = 0,
   ): void {
     const pose = dancerPose(tier, now, this.breakUntil);
     const phase = dancerPhase(pose, beatPos);
@@ -1613,6 +1616,7 @@ export class Renderer {
         duoShowcase: this.settings.duoShowcase,
         assetsReady: readyCount >= 16,
         syncTriggered: Boolean(syncState?.celebrating),
+        combo,
       });
       this.lastDuoSample = duoSample;
     } else {

@@ -45,7 +45,7 @@ describe('Fourbeat v14 Phase 1', () => {
       }
       // Lazy pair preload: NEVER precache Duo frames in sw.js install SHELL
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v23';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v24';");
       expect(sw).not.toContain('dancers/duo/');
       expect(sw).not.toContain('neon-ginger-');
     });
@@ -53,7 +53,7 @@ describe('Fourbeat v14 Phase 1', () => {
     it('runs beat-quantized SOLO -> ARMED -> LOAD_IN -> COMBINED_LOOP -> LOAD_OUT -> SOLO transitions', () => {
       const duo = new DuoController();
       expect(duo.currentState).toBe('SOLO');
-      // Arms at Peak Groove when assets are ready
+      // Arms at Peak Groove with a sustained 50+ combo (v14.1) when assets are ready
       const s1 = duo.update({
         beatPos: 4.2,
         bpm: 128,
@@ -62,6 +62,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: false,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s1.state).toBe('ARMED');
@@ -75,6 +76,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: false,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s2.state).toBe('LOAD_IN');
@@ -88,6 +90,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: false,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s2Mid.duoMix).toBeGreaterThan(0.65);
@@ -101,6 +104,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: false,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s3.state).toBe('COMBINED_LOOP');
@@ -115,6 +119,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: true,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s4.state).toBe('COMBINED_LOOP');
@@ -127,6 +132,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: true,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s5.state).toBe('LOAD_OUT');
@@ -140,6 +146,7 @@ describe('Fourbeat v14 Phase 1', () => {
         comboBroken: false,
         focusMode: false,
         duoShowcase: false,
+        combo: 60,
         assetsReady: true,
       });
       expect(s6.state).toBe('SOLO');
