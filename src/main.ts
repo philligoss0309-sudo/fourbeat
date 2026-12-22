@@ -95,6 +95,7 @@ import {
   evaluateCosmeticUnlocks,
   formatPracticeBadge,
   ghostPaceDelta,
+  ghostStateAt,
   ghostStoreKey,
   hasUnseenCosmetics,
   isAbLoopActive,
@@ -122,6 +123,11 @@ import {
   type GhostStore,
   type PracticeRate,
 } from './v12';
+import {
+  SyncGhostTracker,
+  boardSkinIdFromCosmeticId,
+  duoPairForCharacter,
+} from './v14';
 import {
   DEFAULT_VISUAL_SETTINGS,
   clampLaneDim,
@@ -234,6 +240,7 @@ const ghostCopyBtn = must<HTMLButtonElement>('ghost-copy-btn');
 const ghostOpenImport = must<HTMLButtonElement>('ghost-open-import');
 const practiceBadge = must<HTMLElement>('practice-badge');
 const autoBadge = must<HTMLElement>('auto-badge');
+const syncBadge = must<HTMLElement>('sync-badge');
 const gamepadBadge = must<HTMLElement>('gamepad-badge');
 const ghostHud = must<HTMLElement>('ghost-hud');
 const streakPill = must<HTMLElement>('streak-pill');
@@ -242,6 +249,7 @@ const cosmeticsBtn = must<HTMLButtonElement>('cosmetics-btn');
 const cosmeticsNewDot = must<HTMLElement>('cosmetics-new-dot');
 const cosmeticsModal = must<HTMLElement>('cosmetics-modal');
 const cosmeticsClose = must<HTMLButtonElement>('cosmetics-close');
+const cosmeticsSkins = must<HTMLElement>('cosmetics-skins');
 const cosmeticsFrames = must<HTMLElement>('cosmetics-frames');
 const cosmeticsTitles = must<HTMLElement>('cosmetics-titles');
 const stCurrent = must<HTMLElement>('st-current');
@@ -267,6 +275,7 @@ const visRateVal = must<HTMLElement>('vis-rate-val');
 const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
+const visDuoShowcaseBtn = must<HTMLButtonElement>('vis-duo-showcase');
 const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
 const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
 const ghostClearBtn = must<HTMLButtonElement>('ghost-clear-btn');
@@ -377,6 +386,8 @@ let ghostSamples: GhostSample[] = [];
 let lastGhostSampleSec = -1;
 let dailyStreak: DailyStreakState = loadDailyStreak();
 let cosmetics: CosmeticsState = loadCosmetics();
+const syncTracker = new SyncGhostTracker();
+let lastRunMissAt = -1e9;
 const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
 let ytVideoMeta: Record<string, YtVideoMeta> = {};
@@ -1017,6 +1028,11 @@ function applyVisualSettings(persist: boolean): void {
   visCharStingsBtn.setAttribute('aria-checked', String(visuals.characterStings));
   visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
+  visDuoShowcaseBtn.setAttribute('aria-checked', String(visuals.duoShowcase));
+  if (visuals.duoShowcase) {
+    const pair = duoPairForCharacter(characterId);
+    if (pair) renderer.ensureDuoFrameSet(pair);
+  }
   autoBadge.hidden = !visuals.autoPlay;
   if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay }))) {
     runUsedNonLegit = true;
@@ -1313,6 +1329,8 @@ async function onPlay(): Promise<void> {
   lastGhostSampleSec = -1;
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
   results.hidden = true;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -1352,6 +1370,8 @@ function startSynth(): void {
   runReachedPeak = false;
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
   engine.playFile(resolveAsset(track.audioSrc));
   game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
@@ -1489,6 +1509,8 @@ function restartTrack(): void {
   shownAt = -1;
   roundStartedAt = performance.now();
   renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
   judgeEl.className = 'judge';
   judgeEl.textContent = '';
   timingTag.className = '';
@@ -1575,6 +1597,8 @@ function retry(): void {
   yt.seekZero();
   yt.play();
   renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
   if (playedVideoId) beginChart(playedVideoId);
   else waitingForId = true;
   setScreen('play');
@@ -1594,6 +1618,8 @@ function nextFromResults(): void {
     sc.next();
     sc.play();
     renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
     setScreen('play');
     return;
   }
@@ -1605,6 +1631,8 @@ function nextFromResults(): void {
     yt.unlatch();
     yt.play();
     renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
     beginChart(id);
     setScreen('play');
     return;
@@ -1722,7 +1750,11 @@ function syncFeedback(): void {
   const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   renderer.strike(event.name, event.lane, chords, event.at);
   renderer.noteResult(event.name, event.broken, event.at);
-  if (event.name === 'miss') renderer.reactBreak(event.at);
+  if (event.name === 'miss') {
+    renderer.reactBreak(event.at);
+    lastRunMissAt = event.at;
+    syncTracker.recordMiss();
+  }
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
   else {
     engine.accent(event.name, event.lane, false);
@@ -1925,16 +1957,48 @@ function frame(now: number): void {
     }
   }
   syncFeedback();
+  const renderBpm = game.status === 'idle' ? bpm : game.bpm;
+  const renderFirstBeat = mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0;
+  const activeGhost = activeGhostForCurrentTrack();
+  let ghostFrame: { characterId: CharacterId; groove: number; ahead: boolean } | null = null;
+  let syncState = null;
+  if (visuals.showGhost && activeGhost && game.status === 'playing') {
+    const gs = ghostStateAt(activeGhost, chartTime);
+    ghostFrame = {
+      characterId: activeGhost.characterId,
+      groove: gs.groove,
+      ahead: game.score.score >= gs.score,
+    };
+    const beatSec = 60 / Math.max(1, renderBpm);
+    const beatIdx = Math.floor(Math.max(0, chartTime - renderFirstBeat) / beatSec);
+    syncTracker.stepDecay(dt);
+    syncState = syncTracker.update({
+      active: true,
+      focusMode: visuals.focusMode,
+      beatIndex: beatIdx,
+      playerGroove: game.score.groove,
+      ghostGroove: gs.groove,
+      playerScore: game.score.score,
+      ghostScore: gs.score,
+    });
+    syncBadge.hidden = !syncState.celebrating;
+  } else if (!syncBadge.hidden) {
+    syncBadge.hidden = true;
+  }
+  const comboBroken = now - lastRunMissAt < 900;
   renderer.render({
     chartTime,
-    bpm: game.status === 'idle' ? bpm : game.bpm,
-    firstBeatOffset: mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0,
+    bpm: renderBpm,
+    firstBeatOffset: renderFirstBeat,
     notes: game.notes,
     pressed: input.pressed,
     difficulty,
     now,
     dt,
     groove: game.score.groove,
+    comboBroken,
+    ghost: ghostFrame,
+    syncState,
   });
   paintHud();
   paintCountdown();
@@ -2313,6 +2377,24 @@ const debug = {
   get activeGhost() {
     return activeGhostForCurrentTrack();
   },
+  get duoState() {
+    return renderer.duoState;
+  },
+  get duoFramesReady() {
+    const pair = duoPairForCharacter(characterId);
+    return pair ? renderer.readyDuoFrames(pair) : 0;
+  },
+  get boardSkin() {
+    return renderer.boardSkinId;
+  },
+  get syncState() {
+    return syncTracker.snapshot();
+  },
+  setBoardSkinPreview(skinId: 'arcade-default' | 'beat-synced' | 'neon-mode' | 'retro-pixel') {
+    app.dataset.boardSkin = skinId;
+    app.classList.toggle('skin-retro-pixel', skinId === 'retro-pixel');
+    renderer.setBoardSkin(skinId);
+  },
   finishNow() {
     if (game.status === 'playing' || game.status === 'paused') game.finish(currentChartTime());
   },
@@ -2474,6 +2556,10 @@ function renderStreakAndCosmeticsUi(): void {
   const titleItem = COSMETIC_CATALOG.find((c) => c.id === cosmetics.equippedTitle);
   equippedTitlePill.textContent = titleItem ? titleItem.name : 'Arcade Rookie';
   app.dataset.frame = cosmetics.equippedFrame;
+  const activeSkinId = boardSkinIdFromCosmeticId(cosmetics.equippedBoardSkin);
+  app.dataset.boardSkin = activeSkinId;
+  app.classList.toggle('skin-retro-pixel', activeSkinId === 'retro-pixel');
+  renderer.setBoardSkin(activeSkinId);
   cosmeticsNewDot.hidden = !hasUnseenCosmetics(cosmetics);
 
   stCurrent.textContent = `${dailyStreak.currentStreak}d`;
@@ -2481,7 +2567,7 @@ function renderStreakAndCosmeticsUi(): void {
   stClears.textContent = String(dailyStreak.totalClears);
   stCombo.textContent = String(dailyStreak.bestCombo);
 
-  const renderGroup = (container: HTMLElement, kind: 'frame' | 'title') => {
+  const renderGroup = (container: HTMLElement, kind: 'frame' | 'title' | 'boardSkin') => {
     container.innerHTML = '';
     for (const item of COSMETIC_CATALOG.filter((c) => c.kind === kind)) {
       const state = cosmeticBadgeState(cosmetics, item.id);
@@ -2503,6 +2589,7 @@ function renderStreakAndCosmeticsUi(): void {
       container.appendChild(btn);
     }
   };
+  renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');
 }
@@ -2604,6 +2691,15 @@ visAutoPlayBtn.addEventListener('click', () => {
   visuals.autoPlay = !visuals.autoPlay;
   applyVisualSettings(true);
   if (visuals.autoPlay) toast('Auto-Play Showcase ON (excluded from PB/streak)');
+});
+visDuoShowcaseBtn.addEventListener('click', () => {
+  visuals.duoShowcase = !visuals.duoShowcase;
+  applyVisualSettings(true);
+  if (visuals.duoShowcase) {
+    const pair = duoPairForCharacter(characterId);
+    if (pair) renderer.ensureDuoFrameSet(pair);
+    toast('Always-On Duo Showcase ON (Neon + Ginger)');
+  }
 });
 
 ghostCopyBtn.addEventListener('click', () => {
@@ -2784,6 +2880,8 @@ async function startSoundCloud(): Promise<void> {
     return;
   }
   renderer.resetRun();
+  syncTracker.reset();
+  syncBadge.hidden = true;
   results.hidden = true;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;

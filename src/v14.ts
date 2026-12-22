@@ -1,0 +1,657 @@
+import type { CharacterId } from './characters';
+import type { VisualTier } from './visual';
+
+// ============================================================================
+// 1. Matched-Entity Duo Choreography FSM (Neon + Ginger Flagship, 768x512)
+// ============================================================================
+
+export type DuoPairId = 'neon-ginger';
+
+export type DuoFsmState = 'SOLO' | 'ARMED' | 'LOAD_IN' | 'COMBINED_LOOP' | 'LOAD_OUT';
+
+export interface DuoPairSpec {
+  id: DuoPairId;
+  members: readonly [CharacterId, CharacterId];
+  width: number;
+  height: number;
+  baselineY: number;
+  version: number;
+  inFrames: number;
+  loopFrames: number;
+  outFrames: number;
+}
+
+export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
+  'neon-ginger': {
+    id: 'neon-ginger',
+    members: ['neon', 'ginger'],
+    width: 768,
+    height: 512,
+    baselineY: 488,
+    version: 1,
+    inFrames: 4,
+    loopFrames: 8,
+    outFrames: 4,
+  },
+};
+
+export const DUO_TRANSITION_IN_MS = 210;
+export const DUO_TRANSITION_OUT_MS = 180;
+
+export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
+  if (id === 'neon' || id === 'ginger') return 'neon-ginger';
+  return null;
+}
+
+export function duoPartnerForCharacter(id: CharacterId): CharacterId | null {
+  if (id === 'neon') return 'ginger';
+  if (id === 'ginger') return 'neon';
+  return null;
+}
+
+export interface DuoFrameUrls {
+  in: string[];
+  loop: string[];
+  out: string[];
+  all: string[];
+}
+
+export function duoPairFrameSrcs(pairId: DuoPairId): DuoFrameUrls {
+  const spec = DUO_PAIRS[pairId];
+  const base = `./dancers/duo/${pairId}/${pairId}`;
+  const v = `?v=${spec.version}`;
+  const inUrls = Array.from({ length: spec.inFrames }, (_, i) => `${base}-in-${i + 1}.png${v}`);
+  const loopUrls = Array.from({ length: spec.loopFrames }, (_, i) => `${base}-loop-${i + 1}.png${v}`);
+  const outUrls = Array.from({ length: spec.outFrames }, (_, i) => `${base}-out-${i + 1}.png${v}`);
+  return {
+    in: inUrls,
+    loop: loopUrls,
+    out: outUrls,
+    all: [...inUrls, ...loopUrls, ...outUrls],
+  };
+}
+
+export interface DuoCadence {
+  halfTime: boolean;
+  beatsPerCycle: number;
+  inBeats: number;
+  outBeats: number;
+  quantizeBeats: number;
+}
+
+/**
+ * BPM-adaptive cadence with +/-4 BPM hysteresis around 150 BPM so fast tracks
+ * (>=150 BPM) animate in silky half-time instead of flickering.
+ */
+export function computeDuoCadence(bpm: number, prevHalfTime = false): DuoCadence {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  if (safeBpm >= 195) {
+    return { halfTime: true, beatsPerCycle: 8, inBeats: 2, outBeats: 2, quantizeBeats: 4 };
+  }
+  const halfTime = prevHalfTime ? safeBpm >= 146 : safeBpm >= 150;
+  if (halfTime) {
+    return { halfTime: true, beatsPerCycle: 4, inBeats: 2, outBeats: 2, quantizeBeats: 4 };
+  }
+  return { halfTime: false, beatsPerCycle: 2, inBeats: 1, outBeats: 1, quantizeBeats: 2 };
+}
+
+export function nextQuantizedBeat(beatPos: number, quantizeBeats: number): number {
+  const q = Math.max(1, quantizeBeats);
+  const b = Math.max(0, beatPos);
+  const next = Math.ceil(b / q) * q;
+  return next <= b + 0.001 ? next + q : next;
+}
+
+export interface DuoUpdateInput {
+  beatPos: number;
+  bpm: number;
+  now: number;
+  tier: VisualTier;
+  comboBroken: boolean;
+  focusMode: boolean;
+  duoShowcase: boolean;
+  assetsReady: boolean;
+  syncTriggered?: boolean;
+}
+
+export interface DuoSample {
+  state: DuoFsmState;
+  phase: 'in' | 'loop' | 'out' | null;
+  frameIdxA: number;
+  frameIdxB: number;
+  frameAlphaA: number;
+  frameAlphaB: number;
+  /** Equal-power opacity weight for the combined duo sheet (0..1). */
+  duoMix: number;
+  /** Equal-power opacity weight for the solo dancer sheet (0..1). */
+  soloMix: number;
+  /** 0..1 progress of Z2 convergence ribbons during LOAD_IN / LOAD_OUT. */
+  ribbonProgress: number;
+  /** 0..1 progress of Z2 harmonic phase-ring pulse. */
+  ringProgress: number;
+  /** 0..1 alpha for subtle directional smear during the middle of crossfade. */
+  smearAlpha: number;
+  /** 0..1 localized Cool Slate tint while waiting for next beat to exit. */
+  exitTintAlpha: number;
+  /** Partner rim-light crossfade mix (0..1) for Z0 backdrop hook. */
+  partnerRimMix: number;
+  halfTime: boolean;
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(t: number): number {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+}
+
+export class DuoController {
+  private state: DuoFsmState = 'SOLO';
+  private halfTime = false;
+  private targetBeat = 0;
+  private stateStartBeat = 0;
+  private transitionStartMs = 0;
+  private exitRequested = false;
+  private exitTargetBeat = 0;
+  private lastBeatPos = 0;
+  private lastNow = 0;
+  private lastCadence: DuoCadence = computeDuoCadence(120, false);
+
+  get currentState(): DuoFsmState {
+    return this.state;
+  }
+
+  get isHalfTime(): boolean {
+    return this.halfTime;
+  }
+
+  reset(): void {
+    this.state = 'SOLO';
+    this.targetBeat = 0;
+    this.stateStartBeat = 0;
+    this.transitionStartMs = 0;
+    this.exitRequested = false;
+    this.exitTargetBeat = 0;
+    this.lastBeatPos = 0;
+  }
+
+  update(input: DuoUpdateInput): DuoSample {
+    const beatPos = Math.max(0, Number.isFinite(input.beatPos) ? input.beatPos : 0);
+    const now = Number.isFinite(input.now) ? input.now : 0;
+    this.lastBeatPos = beatPos;
+    this.lastNow = now;
+
+    const cadence = computeDuoCadence(input.bpm, this.halfTime);
+    this.halfTime = cadence.halfTime;
+    this.lastCadence = cadence;
+
+    const wantDuo =
+      !input.focusMode &&
+      input.assetsReady &&
+      (input.duoShowcase || ((!input.comboBroken) && (input.tier === 'peak' || Boolean(input.syncTriggered))));
+
+    const shouldExit =
+      input.focusMode ||
+      !input.assetsReady ||
+      (!input.duoShowcase && (input.comboBroken || (input.tier !== 'peak' && !input.syncTriggered)));
+
+    if (this.state === 'SOLO') {
+      this.exitRequested = false;
+      if (wantDuo) {
+        this.state = 'ARMED';
+        this.targetBeat = input.duoShowcase
+          ? nextQuantizedBeat(beatPos, 1)
+          : nextQuantizedBeat(beatPos, cadence.quantizeBeats);
+      }
+    } else if (this.state === 'ARMED') {
+      if (shouldExit) {
+        this.state = 'SOLO';
+      } else if (beatPos >= this.targetBeat) {
+        this.state = 'LOAD_IN';
+        this.stateStartBeat = this.targetBeat;
+        this.transitionStartMs = now;
+        this.exitRequested = false;
+      }
+    } else if (this.state === 'LOAD_IN') {
+      if (shouldExit) this.exitRequested = true;
+      const inElapsed = beatPos - this.stateStartBeat;
+      if (inElapsed >= cadence.inBeats) {
+        if (this.exitRequested) {
+          this.state = 'LOAD_OUT';
+          this.stateStartBeat = this.stateStartBeat + cadence.inBeats;
+          this.transitionStartMs = now;
+          this.exitRequested = false;
+        } else {
+          this.state = 'COMBINED_LOOP';
+          this.stateStartBeat = this.stateStartBeat + cadence.inBeats;
+        }
+      }
+    } else if (this.state === 'COMBINED_LOOP') {
+      if (shouldExit && !this.exitRequested) {
+        this.exitRequested = true;
+        this.exitTargetBeat = Math.max(beatPos, Math.ceil(beatPos));
+      } else if (!shouldExit && this.exitRequested) {
+        this.exitRequested = false;
+      }
+      if (this.exitRequested && beatPos >= this.exitTargetBeat) {
+        this.state = 'LOAD_OUT';
+        this.stateStartBeat = this.exitTargetBeat;
+        this.transitionStartMs = now;
+        this.exitRequested = false;
+      }
+    } else if (this.state === 'LOAD_OUT') {
+      const outElapsed = beatPos - this.stateStartBeat;
+      if (outElapsed >= cadence.outBeats) {
+        this.state = 'SOLO';
+        this.exitRequested = false;
+      }
+    }
+
+    return this.sample();
+  }
+
+  sample(): DuoSample {
+    const beatPos = this.lastBeatPos;
+    const now = this.lastNow;
+    const cadence = this.lastCadence;
+
+    if (this.state === 'SOLO' || this.state === 'ARMED') {
+      return {
+        state: this.state,
+        phase: null,
+        frameIdxA: 0,
+        frameIdxB: 0,
+        frameAlphaA: 1,
+        frameAlphaB: 0,
+        duoMix: 0,
+        soloMix: 1,
+        ribbonProgress: this.state === 'ARMED' ? 0.12 : 0,
+        ringProgress: 0,
+        smearAlpha: 0,
+        exitTintAlpha: 0,
+        partnerRimMix: 0,
+        halfTime: this.halfTime,
+      };
+    }
+
+    if (this.state === 'LOAD_IN') {
+      const beatFrac = clamp01((beatPos - this.stateStartBeat) / Math.max(0.1, cadence.inBeats));
+      const fPos = beatFrac * 3.999;
+      const idxA = Math.min(3, Math.floor(fPos));
+      const idxB = Math.min(3, idxA + 1);
+      const frac = smoothstep(fPos - idxA);
+      const msU = clamp01((now - this.transitionStartMs) / DUO_TRANSITION_IN_MS);
+      // Equal-power crossfade so combined opacity never dips or doubles
+      const duoMix = Math.sin(msU * Math.PI * 0.5);
+      const soloMix = Math.cos(msU * Math.PI * 0.5);
+      const smearU = clamp01(1 - Math.abs(msU - 0.5) / 0.35);
+      return {
+        state: 'LOAD_IN',
+        phase: 'in',
+        frameIdxA: idxA,
+        frameIdxB: idxB,
+        frameAlphaA: 1 - frac,
+        frameAlphaB: frac,
+        duoMix,
+        soloMix,
+        ribbonProgress: clamp01(beatFrac / 0.55),
+        ringProgress: clamp01((beatFrac - 0.35) / 0.5),
+        smearAlpha: smearU * 0.18,
+        exitTintAlpha: this.exitRequested ? 0.14 : 0,
+        partnerRimMix: duoMix,
+        halfTime: this.halfTime,
+      };
+    }
+
+    if (this.state === 'COMBINED_LOOP') {
+      const loopElapsed = Math.max(0, beatPos - this.stateStartBeat);
+      const cyclePos = (loopElapsed % cadence.beatsPerCycle) / cadence.beatsPerCycle;
+      const fPos = cyclePos * 8;
+      const idxA = Math.floor(fPos) % 8;
+      const idxB = (idxA + 1) % 8;
+      // Clamp blend window to [0.15, 0.85] for crisp pose holds per spec §1.2
+      const rawFrac = fPos - Math.floor(fPos);
+      const holdFrac = clamp01((rawFrac - 0.15) / 0.7);
+      const alphaB = smoothstep(holdFrac);
+      return {
+        state: 'COMBINED_LOOP',
+        phase: 'loop',
+        frameIdxA: idxA,
+        frameIdxB: idxB,
+        frameAlphaA: 1 - alphaB,
+        frameAlphaB: alphaB,
+        duoMix: 1,
+        soloMix: 0,
+        ribbonProgress: 0,
+        ringProgress: 0,
+        smearAlpha: 0,
+        exitTintAlpha: this.exitRequested ? 0.14 : 0,
+        partnerRimMix: 1,
+        halfTime: this.halfTime,
+      };
+    }
+
+    // LOAD_OUT
+    const beatFrac = clamp01((beatPos - this.stateStartBeat) / Math.max(0.1, cadence.outBeats));
+    const fPos = beatFrac * 3.999;
+    const idxA = Math.min(3, Math.floor(fPos));
+    const idxB = Math.min(3, idxA + 1);
+    const frac = smoothstep(fPos - idxA);
+    const msU = clamp01((now - this.transitionStartMs) / DUO_TRANSITION_OUT_MS);
+    const duoMix = Math.cos(msU * Math.PI * 0.5);
+    const soloMix = Math.sin(msU * Math.PI * 0.5);
+    return {
+      state: 'LOAD_OUT',
+      phase: 'out',
+      frameIdxA: idxA,
+      frameIdxB: idxB,
+      frameAlphaA: 1 - frac,
+      frameAlphaB: frac,
+      duoMix,
+      soloMix,
+      ribbonProgress: 1 - beatFrac,
+      ringProgress: 1 - beatFrac,
+      smearAlpha: 0,
+      exitTintAlpha: 0,
+      partnerRimMix: duoMix,
+      halfTime: this.halfTime,
+    };
+  }
+}
+
+// ============================================================================
+// 2. Unlockable Board & Highway Theme Skins (§2.1–2.2)
+// ============================================================================
+
+export type BoardSkinId = 'arcade-default' | 'beat-synced' | 'neon-mode' | 'retro-pixel';
+
+export interface BoardThemeTokens {
+  id: BoardSkinId;
+  cosmeticId: string;
+  laneGlassHex: string;
+  laneGlassAlphaScale: number;
+  laneCornerRadius: number;
+  laneBorderWidth: number;
+  /** TRUE strictly for 16-Bit Pixel Cabinet (imageSmoothingEnabled = false ONLY in Z4-Z7). */
+  pixelCrispBoard: boolean;
+  railPulseAlphaMax: number;
+  floorEqAlphaMax: number;
+  receptorBloomScale: number;
+  noteBloomLayers: number;
+  sparkShape: 'shard' | 'pixel-square';
+  backdropCenterDarken: number;
+}
+
+export const BOARD_THEMES: Record<BoardSkinId, BoardThemeTokens> = {
+  'arcade-default': {
+    id: 'arcade-default',
+    cosmeticId: 'skin-default',
+    laneGlassHex: '#06050e',
+    laneGlassAlphaScale: 1.0,
+    laneCornerRadius: 16,
+    laneBorderWidth: 1.25,
+    pixelCrispBoard: false,
+    railPulseAlphaMax: 0,
+    floorEqAlphaMax: 0,
+    receptorBloomScale: 1.0,
+    noteBloomLayers: 2,
+    sparkShape: 'shard',
+    backdropCenterDarken: 0.35,
+  },
+  'beat-synced': {
+    id: 'beat-synced',
+    cosmeticId: 'skin-beat-synced',
+    laneGlassHex: '#070611',
+    laneGlassAlphaScale: 1.0,
+    laneCornerRadius: 16,
+    laneBorderWidth: 1.5,
+    pixelCrispBoard: false,
+    railPulseAlphaMax: 0.24,
+    floorEqAlphaMax: 0.16,
+    receptorBloomScale: 1.2,
+    noteBloomLayers: 2,
+    sparkShape: 'shard',
+    backdropCenterDarken: 0.35,
+  },
+  'neon-mode': {
+    id: 'neon-mode',
+    cosmeticId: 'skin-neon-mode',
+    laneGlassHex: '#05040b',
+    laneGlassAlphaScale: 1.15,
+    laneCornerRadius: 12,
+    laneBorderWidth: 1.6,
+    pixelCrispBoard: false,
+    railPulseAlphaMax: 0.18,
+    floorEqAlphaMax: 0,
+    receptorBloomScale: 1.35,
+    noteBloomLayers: 3,
+    sparkShape: 'shard',
+    backdropCenterDarken: 0.42,
+  },
+  'retro-pixel': {
+    id: 'retro-pixel',
+    cosmeticId: 'skin-retro-pixel',
+    laneGlassHex: '#080612',
+    laneGlassAlphaScale: 1.05,
+    laneCornerRadius: 0,
+    laneBorderWidth: 2,
+    pixelCrispBoard: true,
+    railPulseAlphaMax: 0,
+    floorEqAlphaMax: 0,
+    receptorBloomScale: 0.9,
+    noteBloomLayers: 0,
+    sparkShape: 'pixel-square',
+    backdropCenterDarken: 0.35,
+  },
+};
+
+export function boardSkinIdFromCosmeticId(cosmeticId: string): BoardSkinId {
+  if (cosmeticId === 'skin-beat-synced') return 'beat-synced';
+  if (cosmeticId === 'skin-neon-mode') return 'neon-mode';
+  if (cosmeticId === 'skin-retro-pixel') return 'retro-pixel';
+  return 'arcade-default';
+}
+
+export function boardThemeForSkin(skinId: BoardSkinId): BoardThemeTokens {
+  return BOARD_THEMES[skinId] ?? BOARD_THEMES['arcade-default'];
+}
+
+// ============================================================================
+// 3. Sync-Triggered Celebratory Ghost Dance (§1.4 / §2.3)
+// ============================================================================
+
+export const SYNC_BEATS_REQUIRED = 8;
+export const SYNC_MIN_GROOVE = 72;
+
+export interface SyncGhostInput {
+  active: boolean;
+  focusMode: boolean;
+  beatIndex: number;
+  playerGroove: number;
+  ghostGroove: number;
+  playerScore: number;
+  ghostScore: number;
+}
+
+export interface SyncGhostState {
+  consecutiveBeats: number;
+  syncMeter: number;
+  celebrating: boolean;
+  desyncFlash: number;
+  inSync: boolean;
+}
+
+export class SyncGhostTracker {
+  private lastBeat = -1;
+  private consecutiveBeats = 0;
+  private celebrating = false;
+  private hadMiss = false;
+  private desyncFlash = 0;
+  private inSync = false;
+
+  reset(): void {
+    this.lastBeat = -1;
+    this.consecutiveBeats = 0;
+    this.celebrating = false;
+    this.hadMiss = false;
+    this.desyncFlash = 0;
+    this.inSync = false;
+  }
+
+  recordMiss(): void {
+    this.hadMiss = true;
+    if (this.consecutiveBeats > 0 || this.celebrating) {
+      this.desyncFlash = 1;
+    }
+    this.consecutiveBeats = 0;
+    this.celebrating = false;
+    this.inSync = false;
+  }
+
+  stepDecay(dtSec: number): void {
+    if (this.desyncFlash > 0) {
+      this.desyncFlash = Math.max(0, this.desyncFlash - Math.max(0, dtSec) * 2.2);
+    }
+  }
+
+  update(input: SyncGhostInput): SyncGhostState {
+    if (!input.active || input.focusMode) {
+      this.reset();
+      return this.snapshot();
+    }
+
+    if (input.beatIndex === this.lastBeat) {
+      return this.snapshot();
+    }
+    this.lastBeat = input.beatIndex;
+
+    const grooveOk = input.playerGroove >= SYNC_MIN_GROOVE && input.ghostGroove >= SYNC_MIN_GROOVE;
+    const minPace = input.ghostScore > 0 ? input.ghostScore * 0.92 : 0;
+    const hardDropPace = input.ghostScore > 0 ? input.ghostScore * 0.88 : 0;
+    const paceOk = input.playerScore >= minPace;
+    const severeLag = input.ghostScore > 0 && input.playerScore < hardDropPace;
+
+    if (!this.hadMiss && grooveOk && paceOk) {
+      this.inSync = true;
+      this.consecutiveBeats += 1;
+      if (this.consecutiveBeats >= SYNC_BEATS_REQUIRED) {
+        this.celebrating = true;
+      }
+    } else {
+      if ((this.consecutiveBeats > 0 || this.celebrating) && (this.hadMiss || severeLag || !grooveOk)) {
+        this.desyncFlash = 1;
+      }
+      this.inSync = false;
+      this.consecutiveBeats = 0;
+      this.celebrating = false;
+    }
+
+    this.hadMiss = false;
+    return this.snapshot();
+  }
+
+  snapshot(): SyncGhostState {
+    return {
+      consecutiveBeats: this.consecutiveBeats,
+      syncMeter: clamp01(this.consecutiveBeats / SYNC_BEATS_REQUIRED),
+      celebrating: this.celebrating,
+      desyncFlash: this.desyncFlash,
+      inSync: this.inSync,
+    };
+  }
+}
+
+// ============================================================================
+// 4. Per-Character UI Identity & Z0 Backdrop Layer Hook
+// ============================================================================
+
+export interface CharacterStageIdentity {
+  id: CharacterId;
+  venueWorkingTitle: string;
+  deepAnchor: string;
+  depthWash: string;
+  rimAccent: string;
+  specularHex: string;
+  secondaryGlint: string;
+  badgeShape: 'chamfer' | 'capsule' | 'gem' | 'crescent';
+  frameCutPx: number;
+  comboFont: string;
+  grooveGradient: string;
+  backdropSrc: string;
+}
+
+export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentity> = {
+  neon: {
+    id: 'neon',
+    venueWorkingTitle: 'Prism Arena',
+    deepAnchor: '#07060f',
+    depthWash: '#120a24',
+    rimAccent: '#6d3fd1',
+    specularHex: '#b07cff',
+    secondaryGlint: '#2ee9ff',
+    badgeShape: 'chamfer',
+    frameCutPx: 10,
+    comboFont: "'Orbitron', 'Oxanium', sans-serif",
+    grooveGradient: 'linear-gradient(90deg, #6d3fd1, #b07cff 55%, #2ee9ff)',
+    backdropSrc: './stages/stage-neon.webp?v=1',
+  },
+  ginger: {
+    id: 'ginger',
+    venueWorkingTitle: 'Rodeo Block Party',
+    deepAnchor: '#0b0605',
+    depthWash: '#1a0d08',
+    rimAccent: '#b3541a',
+    specularHex: '#ff8a2b',
+    secondaryGlint: '#2a7bff',
+    badgeShape: 'capsule',
+    frameCutPx: 14,
+    comboFont: "'Barlow Condensed', 'Oxanium', sans-serif",
+    grooveGradient: 'linear-gradient(90deg, #2a7bff, #ff8a2b 60%, #e3c98d)',
+    backdropSrc: './stages/stage-ginger.webp?v=1',
+  },
+  cherry: {
+    id: 'cherry',
+    venueWorkingTitle: 'Velvet Encore Lounge',
+    deepAnchor: '#08040a',
+    depthWash: '#1a0710',
+    rimAccent: '#8c1f3c',
+    specularHex: '#e63252',
+    secondaryGlint: '#f7e8d8',
+    badgeShape: 'gem',
+    frameCutPx: 12,
+    comboFont: "'Playfair Display', Georgia, serif",
+    grooveGradient: 'linear-gradient(90deg, #6b1830, #e63252 60%, #f7e8d8)',
+    backdropSrc: './stages/stage-cherry.webp?v=1',
+  },
+  sage: {
+    id: 'sage',
+    venueWorkingTitle: 'Moonlit Rooftop Cypher',
+    deepAnchor: '#05080a',
+    depthWash: '#07130f',
+    rimAccent: '#2f7d64',
+    specularHex: '#6ee7b7',
+    secondaryGlint: '#ff5fa8',
+    badgeShape: 'crescent',
+    frameCutPx: 16,
+    comboFont: "'Fredoka', 'Outfit', sans-serif",
+    grooveGradient: 'linear-gradient(90deg, #9ca3af, #6ee7b7 60%, #ff5fa8)',
+    backdropSrc: './stages/stage-sage.webp?v=1',
+  },
+};
+
+/**
+ * Phase 1 ships the Z0 backdrop hook with procedural character depth wash +
+ * peripheral rims and ZERO network fetches to ./stages/stage-*.webp until
+ * Phase 2 lands @Image Studio's 4 2048x2048 WebP masters (zero 404 console errors).
+ */
+export const STAGE_BACKDROP_ASSETS_SHIPPED = false;
+
+export function characterStageIdentity(id: CharacterId): CharacterStageIdentity {
+  return CHARACTER_STAGE_IDENTITY[id] ?? CHARACTER_STAGE_IDENTITY.neon;
+}
+
+export function shouldFetchStageBackdrop(shipped = STAGE_BACKDROP_ASSETS_SHIPPED): boolean {
+  return shipped;
+}

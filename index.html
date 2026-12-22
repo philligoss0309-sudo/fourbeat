@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;520;640&family=Oxanium:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;520;600&family=Oxanium:wght@600;700;800&family=Orbitron:wght@900&family=Barlow+Condensed:ital,wght@1,800&family=Playfair+Display:ital,wght@1,900&family=Fredoka:wght@700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -63,6 +63,7 @@
               <span id="assist-badge" class="assist-badge" hidden aria-label="No-Fail Assist active">ASSIST</span>
               <span id="practice-badge" class="practice-badge" hidden aria-label="Practice Mode active">PRACTICE</span>
               <span id="auto-badge" class="auto-badge" hidden aria-label="Auto-Play Showcase active">AUTO</span>
+              <span id="sync-badge" class="sync-badge" hidden aria-label="Ghost Sync Dance active">SYNC!</span>
               <span id="gamepad-badge" class="gamepad-badge" hidden aria-label="Gamepad connected">PAD</span>
               <span id="ghost-hud" class="ghost-hud" hidden aria-label="Ghost pace delta">👻 +0</span>
             </div>
@@ -765,6 +766,14 @@
               <button id="vis-autoplay" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Auto-Play Showcase"><i></i></button>
             </div>
 
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Always-On Duo Showcase (Neon + Ginger)</strong>
+                <small>Locks Neon + Ginger matched-entity Duo choreography on during play instead of waiting for Peak Groove. Respects Focus Mode.</small>
+              </div>
+              <button id="vis-duo-showcase" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Always-On Duo Showcase"><i></i></button>
+            </div>
+
             <div class="vis-group">
               <div class="vis-group-head">
                 <label for="ghost-import-input">Import Shareable Ghost Code</label>
@@ -814,6 +823,8 @@
               <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
             </dl>
             <p class="vis-subnote">All 4 dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
+            <div class="vis-divider"><span>Board Theme Skins</span></div>
+            <div id="cosmetics-skins" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Stage Accent Frames</span></div>
             <div id="cosmetics-frames" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Player Profile Titles</span></div>

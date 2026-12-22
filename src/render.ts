@@ -50,6 +50,21 @@ import {
 } from './settings';
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { SHARD_POOL_CAP, computeDancerOpacity, shardTailLength, shardTuning } from './v13';
+import {
+  DUO_PAIRS,
+  DuoController,
+  boardThemeForSkin,
+  characterStageIdentity,
+  duoPairForCharacter,
+  duoPairFrameSrcs,
+  duoPartnerForCharacter,
+  shouldFetchStageBackdrop,
+  type BoardSkinId,
+  type DuoFsmState,
+  type DuoPairId,
+  type DuoSample,
+  type SyncGhostState,
+} from './v14';
 
 const POOL = SHARD_POOL_CAP;
 const SPARK = 0;
@@ -73,6 +88,12 @@ interface Spark {
   drag: number;
 }
 
+export interface GhostRenderFrame {
+  characterId: CharacterId;
+  groove: number;
+  ahead: boolean;
+}
+
 export interface Frame {
   chartTime: number;
   bpm: number;
@@ -83,6 +104,9 @@ export interface Frame {
   now: number;
   dt: number;
   groove: number;
+  comboBroken?: boolean;
+  ghost?: GhostRenderFrame | null;
+  syncState?: SyncGhostState | null;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -257,6 +281,12 @@ export class Renderer {
   private character: CharacterId = DEFAULT_CHARACTER;
   private settings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
   private frameSets = new Map<CharacterId, HTMLImageElement[][]>();
+  private duoFrameSets = new Map<DuoPairId, { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] }>();
+  private duo = new DuoController();
+  private lastDuoSample: DuoSample | null = null;
+  private boardSkin: BoardSkinId = 'arcade-default';
+  private ghostScratch: HTMLCanvasElement | null = null;
+  private stageBackdrops = new Map<CharacterId, HTMLImageElement>();
   private crowd: readonly CrowdFigure[] = buildCrowd();
   private crowdDensityShown = 0;
   private breakUntil = 0;
@@ -317,6 +347,8 @@ export class Renderer {
     this.lastBeat = -1;
     this.zonePulse = 0;
     this.zoneMiss = 0;
+    this.duo.reset();
+    this.lastDuoSample = null;
     this.breakUntil = 0;
     this.perfectStreak = 0;
     this.cheer = 'none';
@@ -376,6 +408,80 @@ export class Renderer {
   setCharacter(id: CharacterId): void {
     this.character = id;
     this.ensureFrameSet(id);
+    if (shouldFetchStageBackdrop()) {
+      this.ensureStageBackdrop(id);
+    }
+    const pair = duoPairForCharacter(id);
+    if (pair && this.settings.duoShowcase) {
+      this.ensureDuoFrameSet(pair);
+    }
+  }
+
+  setBoardSkin(skin: BoardSkinId): void {
+    this.boardSkin = skin;
+  }
+
+  get boardSkinId(): BoardSkinId {
+    return this.boardSkin;
+  }
+
+  get duoState(): DuoFsmState {
+    return this.duo.currentState;
+  }
+
+  /** Optional Phase 2 hook: inject or trigger lazy fetch of a character's 2048x2048 WebP backdrop. */
+  setStageBackdrop(id: CharacterId, img: HTMLImageElement): void {
+    this.stageBackdrops.set(id, img);
+  }
+
+  private ensureStageBackdrop(id: CharacterId): HTMLImageElement | null {
+    const existing = this.stageBackdrops.get(id);
+    if (existing) return existing;
+    if (!shouldFetchStageBackdrop()) return null;
+    const base = import.meta.env.BASE_URL || './';
+    const root = new URL(base, window.location.href);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = new URL(characterStageIdentity(id).backdropSrc, root).href;
+    this.stageBackdrops.set(id, img);
+    return img;
+  }
+
+  /** Lazy async pair preload (LRU cap = 1 active Duo pair, never in SW SHELL precache). */
+  ensureDuoFrameSet(pairId: DuoPairId): { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] } {
+    const existing = this.duoFrameSets.get(pairId);
+    if (existing) return existing;
+    // LRU eviction: release any prior pair so WebKit GPU texture memory stays well under budget
+    for (const [oldId, oldSet] of this.duoFrameSets.entries()) {
+      if (oldId !== pairId) {
+        for (const img of [...oldSet.in, ...oldSet.loop, ...oldSet.out]) img.src = '';
+        this.duoFrameSets.delete(oldId);
+      }
+    }
+    const base = import.meta.env.BASE_URL || './';
+    const root = new URL(base, window.location.href);
+    const urls = duoPairFrameSrcs(pairId);
+    const loadList = (list: string[]) =>
+      list.map((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = new URL(src, root).href;
+        if (typeof img.decode === 'function') img.decode().catch(() => {});
+        return img;
+      });
+    const set = { in: loadList(urls.in), loop: loadList(urls.loop), out: loadList(urls.out) };
+    this.duoFrameSets.set(pairId, set);
+    return set;
+  }
+
+  readyDuoFrames(pairId: DuoPairId): number {
+    const set = this.duoFrameSets.get(pairId);
+    if (!set) return 0;
+    let count = 0;
+    for (const img of [...set.in, ...set.loop, ...set.out]) {
+      if (img && img.complete && img.naturalWidth >= 2) count += 1;
+    }
+    return count;
   }
 
   get characterName(): CharacterId {
@@ -627,18 +733,70 @@ export class Renderer {
       }
     }
 
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = look.color < 0.35 ? '#05040c' : '#07060f';
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalAlpha = 0.08 + look.color * 0.36;
-    ctx.fillStyle = '#140f22';
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalAlpha = calm ? 0.08 : (0.04 + look.color * 0.24) * (0.55 + pulse * look.pulse);
-    ctx.drawImage(this.aurora, 0, 0, w, h);
+    const skinTokens = boardThemeForSkin(this.boardSkin);
+    const charStage = characterStageIdentity(this.character);
+    const duoPartnerRimMix = this.lastDuoSample?.partnerRimMix ?? 0;
 
-    if (!calm) {
+    // Z0a–Z0b: Base anchor + Character Stage Backdrop Hook (graceful procedural venue wash in Phase 1; zero 404s)
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = focus ? '#07060f' : (look.color < 0.35 ? charStage.deepAnchor : '#07060f');
+    ctx.fillRect(0, 0, w, h);
+
+    const backdropImg = !focus ? this.stageBackdrops.get(this.character) : undefined;
+    const hasLoadedBackdrop = Boolean(backdropImg && backdropImg.complete && backdropImg.naturalWidth >= 2);
+    if (hasLoadedBackdrop && backdropImg) {
+      const iw = backdropImg.naturalWidth;
+      const ih = backdropImg.naturalHeight;
+      const scale = Math.max(w / iw, h / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (w - dw) * 0.5;
+      const dy = (h - dh) * 0.46;
+      ctx.globalAlpha = calm ? 0.55 : 1;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(backdropImg, dx, dy, dw, dh);
+      // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
+      const centerShade = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
+      centerShade.addColorStop(0, hexFade('#07060f', calm ? 0.45 : skinTokens.backdropCenterDarken));
+      centerShade.addColorStop(1, 'rgba(7,6,15,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = centerShade;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.globalAlpha = focus ? 0.08 : 0.14 + look.color * 0.36;
+      ctx.fillStyle = focus ? '#140f22' : charStage.depthWash;
+      ctx.fillRect(0, 0, w, h);
+      if (!focus) {
+        // Peripheral character venue rim glow (strictly edges & top/floor bands, keeping center corridor dark)
+        const rimAlpha = calm ? 0.07 : 0.12 + pulse * 0.04;
+        const leftRim = ctx.createLinearGradient(0, 0, w * 0.24, 0);
+        leftRim.addColorStop(0, hexFade(charStage.rimAccent, rimAlpha));
+        leftRim.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = leftRim;
+        ctx.globalAlpha = 1;
+        ctx.fillRect(0, 0, w * 0.24, h);
+        const rightRim = ctx.createLinearGradient(w, 0, w * 0.76, 0);
+        const partnerId = duoPartnerForCharacter(this.character);
+        const rightColor = duoPartnerRimMix > 0.05 && partnerId ? characterStageIdentity(partnerId).rimAccent : charStage.rimAccent;
+        rightRim.addColorStop(0, hexFade(rightColor, rimAlpha * (1 + duoPartnerRimMix * 0.35)));
+        rightRim.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rightRim;
+        ctx.fillRect(w * 0.76, 0, w * 0.24, h);
+      }
+      ctx.globalAlpha = calm ? 0.08 : (0.04 + look.color * 0.24) * (0.55 + pulse * look.pulse);
+      ctx.drawImage(this.aurora, 0, 0, w, h);
+    }
+
+    if (!calm && !hasLoadedBackdrop) {
       this.drawWaves(w, h, phase / beat, look, pulse, colors);
       this.drawBars(w, phase / beat, look, pulse, colors);
+    }
+
+    // Board Skin Z0 additions: Beat-Synced Stage Floor EQ or Neon Overdrive Perspective Grid
+    if (this.boardSkin === 'beat-synced' && !calm) {
+      this.drawBeatSyncedFloorEq(w, h, phase / beat, pulse, hitZoneAccent(look.tier));
+    } else if (this.boardSkin === 'neon-mode' && !focus) {
+      this.drawNeonPerspectiveGrid(w, h, calm ? 0 : beatPos);
     }
 
     ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55));
@@ -676,44 +834,96 @@ export class Renderer {
     const travelSpan = scrollDir === 'upscroll' ? h - hitY + noteH + 28 : hitY + noteH + 28;
     const lookahead = travelSpan / pxPerSec;
 
-    // Dancer behind the highway — v13: 1.5x opacity boost (clamped <= 1), still subdued in Focus / Public-Play Mode
-    this.drawDancer(w, h, beatPos, look.tier, frame.now, colors, focus);
+    // Z2–Z3: Dancer (Solo + Matched-Entity Duo + Holographic Ghost & Sync Dance) strictly behind Z4 lane glass
+    this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null);
+
+    // Z4–Z7: Highway Glass, Grid, Notes, Receptors & Sparks
+    // Split-Res 16-Bit Pixel Cabinet: imageSmoothingEnabled = false is scoped STRICTLY inside Z4-Z7!
+    const pixelBoard = skinTokens.pixelCrispBoard;
+    ctx.save();
+    if (pixelBoard) {
+      ctx.imageSmoothingEnabled = false;
+    }
 
     // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly.
-    // v13: confined to the 4 lane boxes so the gutters/margins no longer smother the boosted dancer.
     const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
-    const dimAlpha = (effectiveDim / 100) * 0.62;
+    const dimAlpha = Math.max(0.36, Math.min(0.88, (effectiveDim / 100) * 0.62 * skinTokens.laneGlassAlphaScale));
+    const laneRad = skinTokens.laneCornerRadius;
     if (dimAlpha > 0.01) {
       ctx.globalAlpha = dimAlpha;
-      ctx.fillStyle = '#06050e';
+      ctx.fillStyle = skinTokens.laneGlassHex;
       for (let lane = 0; lane < 4; lane++) {
-        const lx = margin + lane * (laneW + gap);
-        roundRect(ctx, lx, 8, laneW, h - 16, 16);
-        ctx.fill();
+        const lx = pixelBoard ? Math.round(margin + lane * (laneW + gap)) : margin + lane * (laneW + gap);
+        const lw = pixelBoard ? Math.round(laneW) : laneW;
+        if (pixelBoard) ctx.fillRect(lx, 8, lw, Math.round(h - 16));
+        else {
+          roundRect(ctx, lx, 8, lw, h - 16, laneRad);
+          ctx.fill();
+        }
       }
       ctx.globalAlpha = 1;
     }
 
-    // 4 Lane boxes with clean subtle borders and localized non-red slate dim on miss
+    // 4 Lane boxes with Board-Skin-styled rails and localized non-red slate dim on miss
+    const beatRailPulse = this.boardSkin === 'beat-synced' && !calm ? pulse * skinTokens.railPulseAlphaMax : 0;
+    const downbeatBoost = this.boardSkin === 'beat-synced' && !calm && beatIndex % 4 === 0 ? 0.08 : 0;
     for (let lane = 0; lane < 4; lane++) {
-      const x = margin + lane * (laneW + gap);
-      this.centers[lane] = x + laneW / 2;
+      const x = pixelBoard ? Math.round(margin + lane * (laneW + gap)) : margin + lane * (laneW + gap);
+      const lw = pixelBoard ? Math.round(laneW) : laneW;
+      this.centers[lane] = x + lw / 2;
       const color = colors[lane] ?? '#ffffff';
-      roundRect(ctx, x, 8, laneW, h - 16, 16);
       const miss = this.missGlow[lane] ?? 0;
-      if (miss > 0.05 && this.settings.missFeedback !== 'off') {
-        ctx.globalAlpha = 0.06 + miss * 0.22;
-        ctx.fillStyle = MISS_SLATE;
+
+      if (pixelBoard) {
+        if (miss > 0.05 && this.settings.missFeedback !== 'off') {
+          ctx.globalAlpha = 0.1 + miss * 0.24;
+          ctx.fillStyle = MISS_SLATE;
+          ctx.fillRect(x, 8, lw, Math.round(h - 16));
+        } else {
+          const glow = Math.max(frame.pressed[lane] ? 0.16 : 0.025, (this.laneGlow[lane] ?? 0) * 0.34);
+          ctx.globalAlpha = (0.025 + glow) * (0.35 + look.lane * 0.65);
+          ctx.fillStyle = color;
+          ctx.fillRect(x, 8, lw, Math.round(h - 16));
+        }
+        // Chunky 2px double-bevel 16-bit pixel cabinet borders
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0b0916';
+        ctx.strokeRect(x + 1, 9, lw - 2, Math.round(h - 18));
+        ctx.globalAlpha = 0.42;
+        ctx.strokeStyle = color;
+        ctx.strokeRect(x + 3, 11, lw - 6, Math.round(h - 22));
       } else {
-        const glow = Math.max(frame.pressed[lane] ? 0.14 : 0.025, (this.laneGlow[lane] ?? 0) * 0.34);
-        ctx.globalAlpha = (0.025 + glow) * (0.35 + look.lane * 0.65);
-        ctx.fillStyle = color;
+        roundRect(ctx, x, 8, lw, h - 16, laneRad);
+        if (miss > 0.05 && this.settings.missFeedback !== 'off') {
+          ctx.globalAlpha = 0.06 + miss * 0.22;
+          ctx.fillStyle = MISS_SLATE;
+        } else {
+          const glow = Math.max(frame.pressed[lane] ? 0.14 : 0.025, (this.laneGlow[lane] ?? 0) * 0.34);
+          ctx.globalAlpha = (0.025 + glow) * (0.35 + look.lane * 0.65);
+          ctx.fillStyle = color;
+        }
+        ctx.fill();
+
+        if (this.boardSkin === 'neon-mode') {
+          const prevOp = ctx.globalCompositeOperation;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = calm ? 0.18 : 0.30;
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+          ctx.globalCompositeOperation = prevOp;
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        } else {
+          ctx.globalAlpha = 0.16 + beatRailPulse + downbeatBoost;
+          ctx.lineWidth = skinTokens.laneBorderWidth;
+          ctx.strokeStyle = downbeatBoost > 0 ? hitZoneAccent(look.tier) : color;
+          ctx.stroke();
+        }
       }
-      ctx.fill();
-      ctx.globalAlpha = 0.16;
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = color;
-      ctx.stroke();
       ctx.globalAlpha = 1;
     }
 
@@ -766,13 +976,43 @@ export class Renderer {
       const calmFx = this.settings.calmBackground || this.settings.focusMode;
       const prevOp = ctx.globalCompositeOperation;
 
+      if (pixelBoard) {
+        // Crisp 16-bit Pixel Cabinet note: 2px stepped grid, dark pixel outline, top-left specular pip
+        const px = Math.round(nx / 2) * 2;
+        const py = Math.round(ny / 2) * 2;
+        const pw = Math.max(8, Math.round(nw / 2) * 2);
+        const ph = Math.max(12, Math.round(nh / 2) * 2);
+        ctx.fillStyle = '#090714';
+        ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+        ctx.fillStyle = bodyColor;
+        ctx.fillRect(px, py, pw, ph);
+        ctx.fillStyle = 'rgba(7, 6, 15, 0.55)';
+        ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 2, py + 2, 6, 2);
+        ctx.fillRect(px + 2, py + 2, 2, 6);
+        if (isDouble) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px - 3, py - 3, pw + 6, ph + 6);
+        }
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = note.judged ? '#dce4f5' : '#ffffff';
+        drawChevron(ctx, note.lane, px, py, pw, ph);
+        ctx.restore();
+        continue;
+      }
+
       // Geometry Wars 2 multi-layered additive neon outer bloom halos (lane color)
       if (!note.judged) {
         ctx.globalCompositeOperation = 'lighter';
         const baseA = ctx.globalAlpha;
+        const overdrive = this.boardSkin === 'neon-mode';
         const layers: Array<[number, number, number]> = calmFx
           ? [[7, 7, 0.10], [3.5, 4, 0.18]]
-          : [[11, 9, 0.07], [7, 6, 0.12], [3.5, 3.5, 0.22]];
+          : overdrive
+            ? [[13, 10, 0.09], [8, 7, 0.16], [4, 4, 0.28]]
+            : [[11, 9, 0.07], [7, 6, 0.12], [3.5, 3.5, 0.22]];
         for (const [pad, lw, a] of layers) {
           traceNotePath(ctx, this.settings.noteStyle, this.character, nx - pad, ny - pad, nw + pad * 2, nh + pad * 2);
           ctx.strokeStyle = bodyColor;
@@ -990,11 +1230,28 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
+    if (this.boardSkin === 'beat-synced' && !calm && pulse > 0.12) {
+      const ringExpand = (1 - pulse) * 10;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 2;
+      for (let lane = 0; lane < 4; lane++) {
+        const cx = this.centers[lane] ?? 0;
+        ctx.strokeStyle = colors[lane] ?? '#2EE9FF';
+        ctx.globalAlpha = pulse * 0.28;
+        ctx.beginPath();
+        ctx.arc(cx, hitY, noteH * 0.42 + ringExpand, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     this.drawKind(TRAIL);
     this.drawKind(SPARK);
     this.drawKind(RING);
     ctx.globalAlpha = 1;
-    ctx.restore();
+    ctx.restore(); // closes Z4–Z7 split-res scope
+    ctx.restore(); // closes root render() save
   }
 
   private drawBeatGrid(
@@ -1214,10 +1471,15 @@ export class Renderer {
     w: number,
     h: number,
     beatPos: number,
+    bpm: number,
     tier: VisualTier,
     now: number,
     colors: readonly [string, string, string, string],
     focusMode = false,
+    calm = false,
+    comboBroken = false,
+    ghost: GhostRenderFrame | null = null,
+    syncState: SyncGhostState | null = null,
   ): void {
     const pose = dancerPose(tier, now, this.breakUntil);
     const phase = dancerPhase(pose, beatPos);
@@ -1233,7 +1495,6 @@ export class Renderer {
     let frameAlphaB = sample.alphaB;
     {
       if (!frameTier || frameTier.length < 1) return;
-      // Per-tier frame count: the tier's own frame list length (6, or 8 for Ginger high/peak).
       const frameCount = frameTier.length;
       const fPhase = (phase * frameCount) / 12;
       const idxA = Math.floor(fPhase) % frameCount;
@@ -1246,21 +1507,72 @@ export class Renderer {
       imgB = frameTier[idxB];
       if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
     }
+
+    // Matched-Entity Duo Choreography (Neon + Ginger flagship, lazy pair preload)
+    const duoPair = duoPairForCharacter(this.character);
+    let duoSample: DuoSample | null = null;
+    if (duoPair) {
+      const wantPreload = this.settings.duoShowcase || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
+      if (wantPreload && !focusMode) {
+        this.ensureDuoFrameSet(duoPair);
+      }
+      const readyCount = this.readyDuoFrames(duoPair);
+      duoSample = this.duo.update({
+        beatPos,
+        bpm,
+        now,
+        tier,
+        comboBroken,
+        focusMode,
+        duoShowcase: this.settings.duoShowcase,
+        assetsReady: readyCount >= 16,
+        syncTriggered: Boolean(syncState?.celebrating),
+      });
+      this.lastDuoSample = duoSample;
+    } else {
+      this.duo.reset();
+      this.lastDuoSample = null;
+    }
+
     const box = writeDancerBox(w, h, this.dancerBox);
     const motion = this.motion;
     const ctx = this.ctx;
     const cheerElapsed = this.cheerElapsed(now);
-    const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : 0;
+    const syncFlourish = Boolean(syncState?.celebrating) && !focusMode;
+    const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : syncFlourish ? Math.abs(Math.sin(beatPos * Math.PI)) * 10 : 0;
     const landing = this.cheer === 'jump' ? jumpSquash(cheerElapsed) : 0;
     const bob = breathBob(pose, beatPos);
     const sway = breathSway(pose, beatPos);
     const pulse = breathPulse(pose, beatPos);
-    const scaleX = motionScaleX(motion.squash + landing) * pulse;
-    const scaleY = motionScaleY(motion.pop - landing * 0.65) * pulse;
+    const duoActive = Boolean(duoSample && duoSample.duoMix > 0.01);
+    const massScale = duoActive ? 0.65 : 1;
+    const scaleX = motionScaleX((motion.squash + landing) * massScale) * pulse;
+    const scaleY = motionScaleY((motion.pop - landing * 0.65) * massScale) * pulse;
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
     const presence = computeDancerOpacity(pose, focusMode);
-    const footX = box.x + box.size / 2 + motion.nudge + sway;
-    const footY = box.y + box.size * foot + motion.drop - bob - lift;
+
+    const showGhostDancer = Boolean(ghost && this.settings.showGhost && !focusMode && !duoActive);
+    const playerBaseX = showGhostDancer
+      ? w * (syncFlourish ? 0.45 : 0.41)
+      : box.x + box.size / 2;
+    const footX = playerBaseX + motion.nudge * massScale + sway;
+    const footY = box.y + box.size * foot + motion.drop * massScale - bob - lift;
+
+    // Z2: Duo Transition VFX (Sleek & Subtle 210ms GW2 convergence ribbons + harmonic phase-ring)
+    if (duoSample && !focusMode && (duoSample.ribbonProgress > 0.01 || duoSample.ringProgress > 0.01 || duoSample.exitTintAlpha > 0.01)) {
+      this.drawDuoTransitionVfx(w, footY, box.size, duoSample, calm);
+    }
+
+    // Z2: Sync-Lock Resonance Arc & Holographic Ghost Dancer (§1.4)
+    if (showGhostDancer && ghost) {
+      const ghostFootX = w * (syncFlourish ? 0.55 : 0.59);
+      const ghostFootY = footY - 4;
+      if (syncState && (syncState.syncMeter >= 0.5 || syncState.celebrating || syncState.desyncFlash > 0.05)) {
+        this.drawSyncResonanceVfx(footX, footY, ghostFootX, ghostFootY, box.size, syncState, beatPos, calm);
+      }
+      this.drawGhostDancer(ghost, ghostFootX, ghostFootY, box.size * 0.92, beatPos, presence, syncFlourish, focusMode);
+    }
+
     if (motion.glow > 0.04) {
       const hitColor = colors[this.hitLane] ?? '#ffffff';
       ctx.beginPath();
@@ -1273,24 +1585,273 @@ export class Renderer {
       ctx.strokeStyle = hitColor;
       ctx.stroke();
     }
-    ctx.save();
-    ctx.translate(footX, footY);
-    ctx.rotate(motion.lean);
-    ctx.scale(scaleX, scaleY);
-    ctx.imageSmoothingEnabled = true;
-    if (imgA) {
+
+    // Z3: Solo dancer (fades smoothly via equal-power soloMix during Duo handoff)
+    const soloMix = duoSample ? duoSample.soloMix : 1;
+    if (soloMix > 0.005 && imgA) {
+      ctx.save();
+      ctx.translate(footX, footY);
+      ctx.rotate(motion.lean);
+      ctx.scale(scaleX, scaleY);
+      ctx.imageSmoothingEnabled = true;
       if (frameAlphaA > 0.004) {
-        ctx.globalAlpha = presence * frameAlphaA;
+        ctx.globalAlpha = presence * soloMix * frameAlphaA;
         ctx.drawImage(imgA, -box.size / 2, -box.size * foot, box.size, box.size);
       }
       if (frameAlphaB > 0.004 && imgB && imgB.complete && imgB.naturalWidth >= 2) {
-        ctx.globalAlpha = presence * frameAlphaB;
+        ctx.globalAlpha = presence * soloMix * frameAlphaB;
         ctx.drawImage(imgB, -box.size / 2, -box.size * foot, box.size, box.size);
+      }
+      ctx.restore();
+    }
+
+    // Z3: Matched-Entity 768x512 Duo Choreography Sheet (smooth HD behind Z4 glass)
+    if (duoPair && duoSample && duoSample.phase && duoSample.duoMix > 0.005) {
+      const set = this.duoFrameSets.get(duoPair);
+      if (set) {
+        const list = duoSample.phase === 'in' ? set.in : duoSample.phase === 'loop' ? set.loop : set.out;
+        const dImgA = list[duoSample.frameIdxA];
+        const dImgB = list[duoSample.frameIdxB];
+        if (dImgA && dImgA.complete && dImgA.naturalWidth >= 2) {
+          const spec = DUO_PAIRS[duoPair];
+          const aspect = spec.width / spec.height; // 1.5 (768x512)
+          const maxDuoW = w * 0.94;
+          const duoH = Math.min(box.size, maxDuoW / aspect);
+          const duoW = duoH * aspect;
+          const duoFoot = spec.baselineY / spec.height;
+          ctx.save();
+          ctx.translate(w * 0.5 + motion.nudge * 0.5 + sway * 0.65, footY);
+          ctx.rotate(motion.lean * 0.65);
+          ctx.scale(scaleX, scaleY);
+          ctx.imageSmoothingEnabled = true;
+          // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
+          if (!calm && duoSample.smearAlpha > 0.01) {
+            ctx.globalAlpha = presence * duoSample.smearAlpha;
+            ctx.drawImage(dImgA, -duoW / 2 - 6, -duoH * duoFoot, duoW, duoH);
+          }
+          if (duoSample.frameAlphaA > 0.004) {
+            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaA;
+            ctx.drawImage(dImgA, -duoW / 2, -duoH * duoFoot, duoW, duoH);
+          }
+          if (duoSample.frameAlphaB > 0.004 && dImgB && dImgB.complete && dImgB.naturalWidth >= 2) {
+            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaB;
+            ctx.drawImage(dImgB, -duoW / 2, -duoH * duoFoot, duoW, duoH);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    this.drawCheer(footX, footY - box.size * foot + box.size * 0.23, box.size, cheerElapsed);
+    ctx.globalAlpha = 1;
+  }
+
+  private drawDuoTransitionVfx(
+    w: number,
+    footY: number,
+    size: number,
+    duoSample: DuoSample,
+    calm: boolean,
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    const cx = w * 0.5;
+    if (duoSample.exitTintAlpha > 0.01) {
+      ctx.globalAlpha = duoSample.exitTintAlpha;
+      ctx.fillStyle = MISS_SLATE;
+      ctx.beginPath();
+      ctx.ellipse(cx, footY, size * 0.45, size * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (!calm && duoSample.ribbonProgress > 0.01) {
+      const p = duoSample.ribbonProgress;
+      const prevOp = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      const drawRibbon = (startX: number, color: string) => {
+        const curX = startX + (cx - startX) * p;
+        const ctrlY = footY - size * (0.28 + 0.12 * Math.sin(p * Math.PI));
+        ctx.beginPath();
+        ctx.moveTo(startX, footY - size * 0.08);
+        ctx.quadraticCurveTo((startX + curX) * 0.5, ctrlY, curX, footY - size * 0.14);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 7;
+        ctx.globalAlpha = 0.24 * (1 - Math.abs(p - 0.5));
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.45 * (1 - Math.abs(p - 0.5));
+        ctx.stroke();
+      };
+      drawRibbon(cx - size * 0.34, '#b07cff');
+      drawRibbon(cx + size * 0.34, '#ff8a2b');
+      ctx.globalCompositeOperation = prevOp;
+    }
+    if (duoSample.ringProgress > 0.01 && duoSample.ringProgress < 0.99) {
+      const r = size * (0.14 + duoSample.ringProgress * 0.28);
+      const alpha = (calm ? 0.14 : 0.32) * (1 - duoSample.ringProgress);
+      const grad = ctx.createLinearGradient(cx - r, footY, cx + r, footY);
+      grad.addColorStop(0, '#b07cff');
+      grad.addColorStop(1, '#ff8a2b');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, footY, r, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawSyncResonanceVfx(
+    playerX: number,
+    playerY: number,
+    ghostX: number,
+    ghostY: number,
+    size: number,
+    syncState: SyncGhostState,
+    beatPos: number,
+    calm: boolean,
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    const midX = (playerX + ghostX) * 0.5;
+    const midY = Math.min(playerY, ghostY) - size * 0.08;
+    if (syncState.desyncFlash > 0.05) {
+      ctx.strokeStyle = MISS_SLATE;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = syncState.desyncFlash * 0.26;
+      ctx.beginPath();
+      ctx.moveTo(playerX, playerY);
+      ctx.quadraticCurveTo(midX, midY, ghostX, ghostY);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    const pulse = 0.7 + 0.3 * Math.sin(beatPos * Math.PI * 2);
+    const alpha = syncState.celebrating ? (calm ? 0.16 : 0.30 * pulse) : (0.08 + syncState.syncMeter * 0.2) * pulse;
+    const grad = ctx.createLinearGradient(playerX, playerY, ghostX, ghostY);
+    grad.addColorStop(0, '#2EE9FF');
+    grad.addColorStop(1, '#E040FB');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = syncState.celebrating ? 3 : 2;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(playerX, playerY);
+    ctx.quadraticCurveTo(midX, midY, ghostX, ghostY);
+    ctx.stroke();
+    if (syncState.celebrating && !calm) {
+      ctx.beginPath();
+      ctx.ellipse(midX, playerY, size * 0.42, size * 0.09, 0, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.24 * pulse;
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const t = ((beatPos * 0.5 + i / 6) % 1);
+        const sx = midX + Math.sin(i * 2.4 + beatPos) * size * 0.28;
+        const sy = playerY - t * size * 0.55;
+        this.drawStar(sx, sy, 3.2, (1 - t) * 0.30);
       }
     }
     ctx.restore();
-    this.drawCheer(footX, footY - box.size * foot + box.size * 0.23, box.size, cheerElapsed);
-    ctx.globalAlpha = 1;
+  }
+
+  private drawGhostDancer(
+    ghost: GhostRenderFrame,
+    footX: number,
+    footY: number,
+    size: number,
+    beatPos: number,
+    playerPresence: number,
+    syncFlourish: boolean,
+    focusMode: boolean,
+  ): void {
+    const ghostTier: VisualTier = ghost.groove >= 85 ? 'peak' : ghost.groove >= 65 ? 'high' : ghost.groove >= 35 ? 'neutral' : 'dismal';
+    const set = this.ensureFrameSet(ghost.characterId);
+    const tierFrames = set[sheetIndex(ghostTier)];
+    if (!tierFrames || tierFrames.length === 0) return;
+    const phase = dancerPhase(syncFlourish ? 'peak' : ghostTier, beatPos);
+    const idx = Math.floor((phase * tierFrames.length) / 12) % tierFrames.length;
+    const img = tierFrames[idx];
+    if (!img || !img.complete || img.naturalWidth < 2) return;
+
+    if (!this.ghostScratch && typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      this.ghostScratch = c;
+    }
+    const scratch = this.ghostScratch;
+    const sctx = scratch?.getContext('2d');
+    if (!scratch || !sctx) return;
+
+    sctx.clearRect(0, 0, 256, 256);
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.imageSmoothingEnabled = true;
+    sctx.drawImage(img, 0, 0, 256, 256);
+    sctx.globalCompositeOperation = 'source-atop';
+    sctx.fillStyle = ghost.ahead ? 'rgba(46, 233, 255, 0.28)' : 'rgba(176, 124, 255, 0.28)';
+    sctx.fillRect(0, 0, 256, 256);
+    // Subtle 3px horizontal holographic scan-stripes
+    sctx.fillStyle = 'rgba(7, 6, 15, 0.14)';
+    for (let y = 0; y < 256; y += 6) {
+      sctx.fillRect(0, y, 256, 3);
+    }
+    sctx.globalCompositeOperation = 'source-over';
+
+    const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
+    const ghostAlpha = Math.min(0.42, 0.42 * computeDancerOpacity(ghostTier, focusMode)) * (syncFlourish ? 1.15 : 1);
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = Math.min(playerPresence * 0.55, ghostAlpha);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(scratch, footX - size / 2, footY - size * foot, size, size);
+    ctx.restore();
+  }
+
+  private drawBeatSyncedFloorEq(w: number, h: number, cycle: number, pulse: number, accent: string): void {
+    const ctx = this.ctx;
+    const bars = 16;
+    const gap = 4;
+    const bw = Math.max(4, (w - 24 - gap * (bars - 1)) / bars);
+    const maxH = h * 0.16;
+    ctx.save();
+    ctx.fillStyle = accent;
+    for (let i = 0; i < bars; i++) {
+      const sym = Math.abs(i - (bars - 1) / 2) / (bars / 2);
+      const wave = 0.25 + 0.75 * Math.abs(Math.sin(cycle * Math.PI * 2 + i * 0.55));
+      const bh = maxH * (0.35 + (1 - sym * 0.55) * wave) * (0.45 + pulse * 0.55);
+      ctx.globalAlpha = Math.min(0.16, 0.05 + pulse * 0.11);
+      ctx.fillRect(12 + i * (bw + gap), h - bh, bw, bh);
+    }
+    ctx.restore();
+  }
+
+  private drawNeonPerspectiveGrid(w: number, h: number, beatPos: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    const horizonY = h * 0.44;
+    ctx.strokeStyle = '#3b2478';
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.18;
+    const cx = w * 0.5;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * (w * 0.06), horizonY);
+      ctx.lineTo(cx + i * (w * 0.22), h);
+      ctx.stroke();
+    }
+    const scroll = beatPos % 1;
+    for (let r = 0; r < 7; r++) {
+      const t = (r + scroll) / 7;
+      const y = horizonY + t * t * (h - horizonY);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private cheerElapsed(now: number): number {
@@ -1441,6 +2002,18 @@ export class Renderer {
       ctx.fillStyle = spark.color;
 
       if (spark.kind === SPARK || spark.kind === TRAIL) {
+        if (this.boardSkin === 'retro-pixel') {
+          // 16-Bit Pixel Cabinet: chunky 4x4 / 6x6 stepped square pixel confetti
+          const pxSize = spark.perfect ? 6 : 4;
+          const sx = Math.round(spark.x / 2) * 2;
+          const sy = Math.round(spark.y / 2) * 2;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = spark.color;
+          ctx.fillRect(sx - pxSize / 2, sy - pxSize / 2, pxSize, pxSize);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx - pxSize / 2, sy - pxSize / 2, 2, 2);
+          continue;
+        }
         // GW2 radial neon vector streak shard: tail points back along velocity
         const speed = Math.hypot(spark.vx, spark.vy);
         const ux = speed > 0.01 ? spark.vx / speed : 0;

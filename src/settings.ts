@@ -44,6 +44,8 @@ export interface VisualSettings {
   showGhost: boolean;
   autoPlay: boolean;
   practiceRate: PracticeRate;
+  // v14 additions
+  duoShowcase: boolean;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -86,6 +88,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   showGhost: true,
   autoPlay: false,
   practiceRate: 1.0,
+  duoShowcase: false,
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -160,6 +163,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     showGhost: obj.showGhost !== false,
     autoPlay: obj.autoPlay === true,
     practiceRate: clampPracticeRate(obj.practiceRate),
+    duoShowcase: obj.duoShowcase === true,
   };
 }
 

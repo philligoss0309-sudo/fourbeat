@@ -2667,3 +2667,189 @@ button:focus-visible, input:focus-visible {
 .story-gallery-grid {
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
 }
+
+/* ============================================================================
+ * Fourbeat v14 Phase 1 — Per-Character UI Identity (§2.1–2.5),
+ * Board Theme Skins (.skin-retro-pixel), & Sync Ghost Badge
+ * ============================================================================ */
+
+#app[data-character="neon"] {
+  --char-primary: #b07cff;
+  --char-secondary: #2ee9ff;
+  --char-accent: #ff3d8a;
+  --char-frame-cut: 10px;
+  --char-venue-wash: #120a24;
+  --char-combo-font: 'Orbitron', 'Oxanium', sans-serif;
+  --char-groove-fill: linear-gradient(90deg, #6d3fd1, #b07cff 55%, #2ee9ff);
+}
+#app[data-character="ginger"] {
+  --char-primary: #ff8a2b;
+  --char-secondary: #e3c98d;
+  --char-accent: #2a7bff;
+  --char-frame-cut: 14px;
+  --char-venue-wash: #1a0d08;
+  --char-combo-font: 'Barlow Condensed', 'Oxanium', sans-serif;
+  --char-groove-fill: linear-gradient(90deg, #2a7bff, #ff8a2b 60%, #e3c98d);
+}
+#app[data-character="cherry"] {
+  --char-primary: #e63252;
+  --char-secondary: #f7e8d8;
+  --char-accent: #6b1830;
+  --char-frame-cut: 12px;
+  --char-venue-wash: #1a0710;
+  --char-combo-font: 'Playfair Display', Georgia, serif;
+  --char-groove-fill: linear-gradient(90deg, #6b1830, #e63252 60%, #f7e8d8);
+}
+#app[data-character="sage"] {
+  --char-primary: #6ee7b7;
+  --char-secondary: #9ca3af;
+  --char-accent: #ff5fa8;
+  --char-frame-cut: 16px;
+  --char-venue-wash: #07130f;
+  --char-combo-font: 'Fredoka', 'Outfit', sans-serif;
+  --char-groove-fill: linear-gradient(90deg, #9ca3af, #6ee7b7 60%, #ff5fa8);
+}
+
+#app[data-character] {
+  --char-glow: color-mix(in srgb, var(--char-primary) 55%, transparent);
+  --char-wash: color-mix(in srgb, var(--char-primary) 16%, rgba(10, 8, 22, 0.90));
+  --char-trim: color-mix(in srgb, var(--char-primary) 45%, rgba(255, 255, 255, 0.18));
+}
+
+/* Character-corresponded Groove Bar fills & trims (§2.2) */
+#app[data-character] .groove {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--char-trim) 50%, transparent);
+}
+#app[data-character] .groove i {
+  background: var(--char-groove-fill);
+}
+#app[data-character][data-fever="1"] .groove {
+  box-shadow: 0 0 0 1px var(--char-primary), 0 0 12px color-mix(in srgb, var(--char-primary) 35%, transparent);
+}
+#app[data-screen="play"][data-compact="1"] .topbar {
+  border-color: var(--char-trim);
+}
+
+/* 16-Bit Pixel Cabinet segmented LED Groove Bar */
+#app.skin-retro-pixel .groove {
+  border-radius: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+#app.skin-retro-pixel .groove i {
+  border-radius: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 6px,
+    rgba(7, 6, 15, 0.72) 6px,
+    rgba(7, 6, 15, 0.72) 8px
+  ), var(--char-groove-fill);
+}
+
+/* Character-corresponded Combo / Streak Frame Plates (§2.3) */
+#float-combo.show {
+  padding: 6px 12px;
+  background: rgba(7, 6, 15, 0.62);
+  transition: opacity 160ms ease, transform 180ms ease;
+}
+#app[data-character="neon"] #float-combo.show {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  border: 1.5px solid #b07cff;
+  box-shadow: inset 0 0 0 1px rgba(46, 233, 255, 0.45);
+}
+#app[data-character="ginger"] #float-combo.show {
+  border-radius: 999px;
+  transform: skewX(-6deg);
+  border: 1.5px solid #ff8a2b;
+  box-shadow: inset 0 0 0 1px rgba(227, 201, 141, 0.45);
+}
+#app[data-character="cherry"] #float-combo.show {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  border: 1.5px solid #e63252;
+  box-shadow: inset 0 0 0 1px rgba(247, 232, 216, 0.4);
+}
+#app[data-character="sage"] #float-combo.show {
+  border-radius: 16px;
+  border: 1.5px solid #6ee7b7;
+  box-shadow: inset 3px 0 0 rgba(255, 95, 168, 0.55);
+}
+#float-combo.break {
+  opacity: 0.4;
+}
+
+/* Character Select spotlight cone & Idol Spotlight venue tint (§2.4) */
+.char-card {
+  position: relative;
+  overflow: hidden;
+}
+.char-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--char-primary) 22%, transparent), transparent 70%);
+  transition: opacity 180ms ease;
+}
+.char-card[aria-checked="true"]::before {
+  opacity: 1;
+}
+#app[data-character] .idol-spotlight {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--char-venue-wash) 78%, rgba(10, 8, 22, 0.92)), rgba(7, 6, 15, 0.94));
+  border-color: var(--char-trim);
+}
+
+/* Results screen character corner trims & rank badge ring (§2.5) */
+#app[data-character] .results-card {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--char-venue-wash) 55%, transparent), rgba(11, 10, 22, 0.96) 65%);
+  border-color: var(--char-trim);
+}
+#app[data-character] .results-card::before,
+#app[data-character] .results-card::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: var(--char-primary);
+  border-style: solid;
+}
+#app[data-character] .results-card::before {
+  top: 8px;
+  left: 8px;
+  border-width: 2px 0 0 2px;
+}
+#app[data-character] .results-card::after {
+  bottom: 8px;
+  right: 8px;
+  border-width: 0 2px 2px 0;
+}
+#app[data-character] #grade.grade {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--char-primary) 70%, transparent), 0 0 12px color-mix(in srgb, var(--char-primary) 25%, transparent);
+}
+
+/* Sync-Triggered Celebratory Ghost Dance HUD Badge (§1.4) */
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #07060f;
+  background: linear-gradient(90deg, #2ee9ff, #e040fb);
+  box-shadow: 0 0 12px rgba(46, 233, 255, 0.55);
+}
+.sync-badge[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #float-combo.show,
+  .char-card::before {
+    transition: none;
+  }
+}

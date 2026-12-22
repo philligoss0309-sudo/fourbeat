@@ -585,7 +585,7 @@ export function recordLegitRunInStreak(
   };
 }
 
-export type CosmeticKind = 'frame' | 'title';
+export type CosmeticKind = 'frame' | 'title' | 'boardSkin';
 export type CosmeticBadgeState = 'locked' | 'new' | 'ready' | 'equipped';
 
 export interface CosmeticItem {
@@ -671,20 +671,60 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     cssToken: 'zerodrift',
     checkUnlock: (s) => s.apCount >= 1,
   },
+  {
+    id: 'skin-default',
+    kind: 'boardSkin',
+    name: 'Cabinet Standard',
+    description: 'Sleek Concept A nocturnal highway with clean arcade glass.',
+    unlockHint: 'Unlocked from start',
+    cssToken: 'arcade-default',
+    checkUnlock: () => true,
+  },
+  {
+    id: 'skin-beat-synced',
+    kind: 'boardSkin',
+    name: 'Beat-Synced Highway',
+    description: 'BPM-locked lane rails, stage-floor EQ reflection, and harmonic beat rings.',
+    unlockHint: 'Clear 3 songs or hit a 2-day play streak',
+    cssToken: 'beat-synced',
+    checkUnlock: (s) => s.totalClears >= 3 || s.bestStreak >= 2,
+  },
+  {
+    id: 'skin-neon-mode',
+    kind: 'boardSkin',
+    name: 'Neon Overdrive',
+    description: 'Obsidian lane glass, dual-stroke vector wireframes, and 3-layer GW2 note bloom.',
+    unlockHint: 'Reach a 3-day streak, 125+ max combo, or 6 clears',
+    cssToken: 'neon-mode',
+    checkUnlock: (s) => s.bestStreak >= 3 || s.bestCombo >= 125 || s.totalClears >= 6,
+  },
+  {
+    id: 'skin-retro-pixel',
+    kind: 'boardSkin',
+    name: '16-Bit Pixel Cabinet',
+    description: 'Crisp 16-bit pixel highway, stepped notes, and pixel sparks—smooth HD dancers behind the glass.',
+    unlockHint: 'Earn a Full Combo, clear 4 unique tracks, or hit 10 clears',
+    cssToken: 'retro-pixel',
+    checkUnlock: (s) => s.fcCount >= 1 || s.clearedTracks.length >= 4 || s.totalClears >= 10,
+  },
 ];
+
+export const BOARD_SKIN_COSMETICS: readonly CosmeticItem[] = COSMETIC_CATALOG.filter((c) => c.kind === 'boardSkin');
 
 export interface CosmeticsState {
   unlocked: string[];
   seen: string[];
   equippedFrame: string;
   equippedTitle: string;
+  equippedBoardSkin: string;
 }
 
 export const DEFAULT_COSMETICS: CosmeticsState = {
-  unlocked: ['frame-default', 'title-rookie'],
-  seen: ['frame-default', 'title-rookie'],
+  unlocked: ['frame-default', 'title-rookie', 'skin-default'],
+  seen: ['frame-default', 'title-rookie', 'skin-default'],
   equippedFrame: 'frame-default',
   equippedTitle: 'title-rookie',
+  equippedBoardSkin: 'skin-default',
 };
 
 export function evaluateCosmeticUnlocks(
@@ -708,7 +748,7 @@ export function evaluateCosmeticUnlocks(
 
 export function cosmeticBadgeState(cosmetics: CosmeticsState, itemId: string): CosmeticBadgeState {
   if (!cosmetics.unlocked.includes(itemId)) return 'locked';
-  if (cosmetics.equippedFrame === itemId || cosmetics.equippedTitle === itemId) return 'equipped';
+  if (cosmetics.equippedFrame === itemId || cosmetics.equippedTitle === itemId || cosmetics.equippedBoardSkin === itemId) return 'equipped';
   if (!cosmetics.seen.includes(itemId)) return 'new';
   return 'ready';
 }
@@ -728,6 +768,7 @@ export function equipCosmetic(cosmetics: CosmeticsState, itemId: string): Cosmet
   if (!item) return cosmetics;
   const seen = cosmetics.seen.includes(itemId) ? cosmetics.seen : [...cosmetics.seen, itemId];
   if (item.kind === 'frame') return { ...cosmetics, seen, equippedFrame: itemId };
+  if (item.kind === 'boardSkin') return { ...cosmetics, seen, equippedBoardSkin: itemId };
   return { ...cosmetics, seen, equippedTitle: itemId };
 }
 
@@ -773,11 +814,12 @@ export function loadCosmetics(storage: Pick<Storage, 'getItem'> | null = typeof 
     const p = JSON.parse(raw) as Partial<CosmeticsState>;
     if (!p || typeof p !== 'object') return { ...DEFAULT_COSMETICS };
     const validIds = new Set(COSMETIC_CATALOG.map((c) => c.id));
-    const unlocked = Array.from(new Set(['frame-default', 'title-rookie', ...(Array.isArray(p.unlocked) ? p.unlocked.filter((id): id is string => typeof id === 'string' && validIds.has(id)) : [])]));
-    const seen = Array.from(new Set(['frame-default', 'title-rookie', ...(Array.isArray(p.seen) ? p.seen.filter((id): id is string => typeof id === 'string' && validIds.has(id)) : [])]));
+    const unlocked = Array.from(new Set(['frame-default', 'title-rookie', 'skin-default', ...(Array.isArray(p.unlocked) ? p.unlocked.filter((id): id is string => typeof id === 'string' && validIds.has(id)) : [])]));
+    const seen = Array.from(new Set(['frame-default', 'title-rookie', 'skin-default', ...(Array.isArray(p.seen) ? p.seen.filter((id): id is string => typeof id === 'string' && validIds.has(id)) : [])]));
     const equippedFrame = typeof p.equippedFrame === 'string' && unlocked.includes(p.equippedFrame) ? p.equippedFrame : 'frame-default';
     const equippedTitle = typeof p.equippedTitle === 'string' && unlocked.includes(p.equippedTitle) ? p.equippedTitle : 'title-rookie';
-    return { unlocked, seen, equippedFrame, equippedTitle };
+    const equippedBoardSkin = typeof p.equippedBoardSkin === 'string' && unlocked.includes(p.equippedBoardSkin) ? p.equippedBoardSkin : 'skin-default';
+    return { unlocked, seen, equippedFrame, equippedTitle, equippedBoardSkin };
   } catch {
     return { ...DEFAULT_COSMETICS };
   }

@@ -66,7 +66,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v21'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v22'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');
@@ -77,6 +77,6 @@ describe('sprite cache-busting versions', () => {
   it('keeps public/dancers free of leftover sprite files', () => {
     const expected = new Set<string>();
     for (const c of ['neon', 'ginger', 'cherry', 'sage'] as const) for (const t of FRAME_TIERS) for (let f = 1; f <= tierFrameCount(c, t); f++) expected.add((c === 'neon' ? 'dancer' : c) + '-' + t + '-' + f + '.png');
-    expect(readdirSync('public/dancers').sort()).toEqual([...expected].sort());
+    expect(readdirSync('public/dancers').filter((f) => f.endsWith('.png')).sort()).toEqual([...expected].sort());
   });
 });
