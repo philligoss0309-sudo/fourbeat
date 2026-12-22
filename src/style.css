@@ -2460,7 +2460,8 @@ button:focus-visible, input:focus-visible {
 
 .combo-cutin-ribbon {
   position: absolute;
-  inset: auto 0 26px 0;
+  /* v15.1 P1: inset left so the skewX(-14deg) bottom-left corner (92px * tan14 ~ 23px) stays inside .combo-cutin */
+  inset: auto 0 26px 26px;
   height: 92px;
   transform: skewX(-14deg);
   background: linear-gradient(
@@ -2525,7 +2526,8 @@ button:focus-visible, input:focus-visible {
 
 .combo-cutin-copy {
   position: absolute;
-  left: -14px;
+  /* v15.1 P1: was -14px, which bled the "50 COMBO!" text onto the desktop highway */
+  left: 4px;
   bottom: 34px;
   z-index: 3;
   display: flex;

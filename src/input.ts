@@ -7,7 +7,7 @@ const ARROW_FALLBACK: Record<string, number> = {
   arrowright: 3,
 };
 
-export const SCROLLABLE_OVERLAY_SELECTOR = '#pause-layer, .pause-layer, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card';
+export const SCROLLABLE_OVERLAY_SELECTOR = '#pause-layer, .pause-layer, .pause-overlay, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card';
 const INTERACTIVE_SELECTOR =
   'button, a, input, select, textarea, label, [role="button"], [role="switch"], .overlay, .topbar, .yt-card, .pads, ' +
   SCROLLABLE_OVERLAY_SELECTOR;
@@ -153,4 +153,17 @@ export class Input {
     this.pointers.clear();
     this.sync();
   };
+}
+
+/** v15.1 Part 6 P2 selector for every pause overlay surface. */
+export const PAUSE_OVERLAY_SELECTOR = '.pause-overlay, .pause-layer, .pause-card, #pause-layer';
+
+/**
+ * v15.1 P2: true when a stage touch belongs to the pause overlay (or the game is paused),
+ * so the stage touchmove guard must NOT call preventDefault() and the card can scroll.
+ */
+export function isPauseOverlayTouch(target: EventTarget | null, paused = false): boolean {
+  if (paused) return true;
+  const el = target as { closest?: (selector: string) => unknown } | null;
+  return Boolean(el && typeof el.closest === 'function' && el.closest(PAUSE_OVERLAY_SELECTOR));
 }

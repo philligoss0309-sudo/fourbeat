@@ -91,14 +91,14 @@ describe('Fourbeat v13 — Geometry Wars 2 streak-shard hit bursts', () => {
   it('renders streak shards with additive blending in the renderer', () => {
     const src = readFileSync('src/render.ts').toString('utf8');
     expect(src).toContain("ctx.globalCompositeOperation = 'lighter'");
-    expect(src).toContain('computeDancerOpacity(pose, focusMode)');
+    expect(src).toContain('const presence = focusMode ? 0 : 1.0;');
   });
 });
 
 describe('Fourbeat v13 — service worker cache', () => {
-  it('bumps public/sw.js to fourbeat-shell-v25', () => {
+  it('bumps public/sw.js to fourbeat-shell-v26', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v25'");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v26'");
     expect(sw).not.toContain('fourbeat-shell-v19');
   });
 });

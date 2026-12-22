@@ -56,7 +56,7 @@ import {
 } from './settings';
 import { MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, canRunBakedDuo, computeBackdropBakeRect, soloCacheKey } from './v15';
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
-import { SHARD_POOL_CAP, computeDancerOpacity, shardTailLength, shardTuning } from './v13';
+import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
 import {
   DUO_PAIRS,
   DuoController,
@@ -981,9 +981,6 @@ export class Renderer {
     const travelSpan = scrollDir === 'upscroll' ? h - hitY + noteH + 28 : hitY + noteH + 28;
     const lookahead = travelSpan / pxPerSec;
 
-    // Z2–Z3: Dancer (Solo + Matched-Entity Duo + Holographic Ghost & Sync Dance) strictly behind Z4 lane glass
-    this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null, frame.combo ?? 0);
-
     // Z4–Z7: Highway Glass, Grid, Notes, Receptors & Sparks
     // Split-Res 16-Bit Pixel Cabinet: imageSmoothingEnabled = false is scoped STRICTLY inside Z4-Z7!
     const pixelBoard = skinTokens.pixelCrispBoard;
@@ -1080,6 +1077,13 @@ export class Renderer {
     if (this.settings.beatGrid !== 'off') {
       this.drawBeatGrid(w, h, margin, hitY, pxPerSec, frame.chartTime, beat, firstBeat, lookahead);
     }
+
+    // Z3 (v15.1 §6.3): Idol Stage — Solo + Matched-Entity Duo + Holographic Ghost & Sync Dance —
+    // IN FRONT of lane glass / lane fills / rails / beat grid, strictly BEHIND Z4 falling notes,
+    // double-note bridges, receptors, hit VFX and the DOM touch pads.
+    this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null, frame.combo ?? 0);
+    // Split-Res Retro Pixel Board safety: the HD idol draws smooth; re-assert crisp pixels for Z4 notes/receptors/sparks.
+    ctx.imageSmoothingEnabled = !pixelBoard;
 
     // Visible notes & double-note bridges
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
@@ -1711,7 +1715,8 @@ export class Renderer {
     const scaleX = motionScaleX((motion.squash + landing) * massScale) * pulse;
     const scaleY = motionScaleY((motion.pop - landing * 0.65) * massScale) * pulse;
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
-    const presence = computeDancerOpacity(pose, focusMode);
+    // v15.1 §6.3: Solo & Duo base presence is true 1.0 (Focus Mode hides via idolOpacity = 0).
+    const presence = focusMode ? 0 : 1.0;
 
     // Hybrid 2D Beat-Locked Stage Blocking with smooth ARMED convergence into Duo center (Spec §1.2–1.4)
     const blockingAmp = blockingAmplitudeForMode({
@@ -1819,7 +1824,7 @@ export class Renderer {
           ctx.imageSmoothingEnabled = true;
           // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
           if (!calm && duoSample.smearAlpha > 0.01) {
-            ctx.globalAlpha = presence * duoSample.smearAlpha;
+            ctx.globalAlpha = presence * duoSample.smearAlpha * idolOpacity;
             ctx.drawImage(dImgA, -duoW / 2 - 6, -duoH * duoFoot, duoW, duoH);
           }
           if (duoSample.frameAlphaA > 0.004) {
@@ -1995,10 +2000,13 @@ export class Renderer {
     sctx.globalCompositeOperation = 'source-over';
 
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
-    const ghostAlpha = Math.min(0.42, 0.42 * computeDancerOpacity(ghostTier, focusMode)) * (syncFlourish ? 1.15 : 1);
+    // v15.1 §6.3: Ghost keeps proportional translucency 0.55*u (0.75*u during Sync-Lock flourish).
+    void ghostTier;
+    void focusMode;
+    void playerPresence;
     const ctx = this.ctx;
     ctx.save();
-    ctx.globalAlpha = Math.min(playerPresence * 0.55, ghostAlpha) * idolOpacity;
+    ctx.globalAlpha = (syncFlourish ? 0.75 : 0.55) * idolOpacity;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(scratch, footX - size / 2, footY - size * foot, size, size);
     ctx.restore();

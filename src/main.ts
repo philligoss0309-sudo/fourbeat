@@ -2,7 +2,7 @@ import { SynthEngine } from './audio';
 import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
 import { Run, type JudgeEvent } from './game';
-import { Input } from './input';
+import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
@@ -952,7 +952,15 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-stage.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
+stage.addEventListener(
+  'touchmove',
+  (event) => {
+    // v15.1 P2: never trap scrolling inside the pause overlay (short viewports / landscape).
+    if (isPauseOverlayTouch(event.target, !pauseLayer.hidden || game.status === 'paused')) return;
+    event.preventDefault();
+  },
+  { passive: false },
+);
 must<HTMLElement>('pads').addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
 for (const surface of [stage, canvas, ...pads]) {
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -1145,6 +1153,8 @@ function save(): void {
     showGhost: visuals.showGhost,
     autoPlay: visuals.autoPlay,
     practiceRate: visuals.practiceRate,
+    duoShowcase: visuals.duoShowcase,
+    dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));

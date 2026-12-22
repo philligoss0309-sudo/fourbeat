@@ -13,7 +13,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 function inScrollableOverlay(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest('#pause-layer, .pause-layer, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card');
+  return target instanceof Element && !!target.closest('#pause-layer, .pause-layer, .pause-overlay, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card');
 }
 
 function inPlaySurface(target: EventTarget | null): boolean {
