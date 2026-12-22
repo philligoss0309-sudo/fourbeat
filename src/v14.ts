@@ -28,7 +28,7 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
     width: 768,
     height: 512,
     baselineY: 488,
-    version: 2,
+    version: 3,
     inFrames: 4,
     loopFrames: 8,
     outFrames: 4,

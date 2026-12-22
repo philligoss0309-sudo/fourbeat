@@ -18,10 +18,10 @@ const art = (src: string) => /^\.\/(dancers|portraits|jackets)\//.test(src);
 
 describe('sprite cache-busting versions', () => {
   it('pins each character to its art version', () => {
-    expect(CHARACTERS.neon.spriteVersion).toBe(5);
-    expect(CHARACTERS.ginger.spriteVersion).toBe(6);
-    expect(CHARACTERS.cherry.spriteVersion).toBe(3);
-    expect(CHARACTERS.sage.spriteVersion).toBe(3);
+    expect(CHARACTERS.neon.spriteVersion).toBe(6);
+    expect(CHARACTERS.ginger.spriteVersion).toBe(7);
+    expect(CHARACTERS.cherry.spriteVersion).toBe(4);
+    expect(CHARACTERS.sage.spriteVersion).toBe(4);
   });
 
   it('versions every sprite, portrait, and jacket URL the app requests', () => {
@@ -39,7 +39,7 @@ describe('sprite cache-busting versions', () => {
       expect(url.endsWith('?v=' + CHARACTERS[id!].spriteVersion), url).toBe(true);
       expect(readdirSync('public/' + url.slice(2).split('/')[0])).toContain(url.slice(2).split('/')[1]!.split('?')[0]);
     }
-    expect(allCharacterAssetSrcs().filter((u) => u.includes('ginger-')).every((u) => u.endsWith('?v=6'))).toBe(true);
+    expect(allCharacterAssetSrcs().filter((u) => u.includes('ginger-')).every((u) => u.endsWith('?v=7'))).toBe(true);
     expect(FRAME_TIERS).toHaveLength(4);
   });
 
@@ -66,7 +66,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v32'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v33'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');

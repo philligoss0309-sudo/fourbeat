@@ -87,19 +87,19 @@ describe('Fourbeat v14.1 — 50+ combo sustained Duo gate', () => {
 });
 
 describe('Fourbeat v14.1 — ATG full-squat Neon + Ginger Duo sprites (?v=2)', () => {
-  it('bumps Duo sprite URLs to ?v=2', () => {
-    expect(DUO_PAIRS['neon-ginger'].version).toBe(2);
+  it('bumps Duo sprite URLs to ?v=3', () => {
+    expect(DUO_PAIRS['neon-ginger'].version).toBe(3);
     const urls = duoPairFrameSrcs('neon-ginger');
     expect(urls.all).toHaveLength(16);
     for (const u of urls.all) {
-      expect(u).toMatch(/^\.\/dancers\/duo\/neon-ginger\/neon-ginger-(in|loop|out)-\d\.png\?v=2$/);
+      expect(u).toMatch(/^\.\/dancers\/duo\/neon-ginger\/neon-ginger-(in|loop|out)-\d\.png\?v=3$/);
     }
   });
 
-  it('matches all 16 PNGs byte-for-byte against /workspace/fourbeat-duo-neon-ginger when present', () => {
+  it('matches all 16 PNGs byte-for-byte against the cleaned staged Duo art when present', () => {
     const files = readdirSync('public/dancers/duo/neon-ginger').filter((f) => f.endsWith('.png')).sort();
     expect(files).toHaveLength(16);
-    const src = '/workspace/fourbeat-duo-neon-ginger';
+    const src = '/workspace/fourbeat-cleanup-v15-1-6/staged/public/dancers/duo/neon-ginger';
     let hasSrc = true;
     try {
       readdirSync(src);
@@ -214,9 +214,9 @@ describe('Fourbeat v14.1 — on.soundcloud.com & m.soundcloud.com mobile share l
 });
 
 describe('Fourbeat v14.1 — service worker & PWA preservation', () => {
-  it('bumps public/sw.js to fourbeat-shell-v32 and keeps lazy assets out of SHELL', () => {
+  it('bumps public/sw.js to fourbeat-shell-v33 and keeps lazy assets out of SHELL', () => {
     const sw = String(readFileSync('public/sw.js'));
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v32';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v33';");
     expect(sw).not.toContain('dancers/duo/');
     expect(sw).not.toContain('dancers/alt/');
     expect(sw).not.toContain('backdrops/');

@@ -62,7 +62,7 @@ describe('dancer frames', () => {
   it('lists 24 relative Neon HD v4 PNG frames', () => {
     expect(DANCER_SRCS).toHaveLength(40);
     for (const pose of POSES) {
-      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-1.png?v=5`);
+      expect(sheetSrc(pose)).toBe(`./dancers/dancer-${pose}-1.png?v=6`);
       expect(DANCER_SRCS).toContain(sheetSrc(pose));
     }
     expect(new Set(DANCER_SRCS).size).toBe(40);
@@ -123,7 +123,7 @@ describe('dancer frames', () => {
     expect(dancerPose('high', until - 1, until)).toBe('dismal');
     expect(dancerPose('peak', until, until)).toBe('peak');
     expect(dancerPhase(dancerPose('peak', 5_000, until), 1)).toBeCloseTo(2);
-    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-1.png?v=5');
+    expect(sheetSrc(dancerPose('high', 5_000, until))).toBe('./dancers/dancer-dismal-1.png?v=6');
   });
 
   it('keeps one destination box so a frame swap cannot jitter', () => {
@@ -260,7 +260,7 @@ describe('dancer frames', () => {
     const u32 = (bytes: { [index: number]: number }, at: number): number =>
       ((bytes[at] ?? 0) << 24) | ((bytes[at + 1] ?? 0) << 16) | ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
     for (const src of DANCER_SRCS) {
-      expect(src).toMatch(/^\.\/dancers\/dancer-(dismal|neutral|high|peak)-(?:1[0-6]|[1-9])\.png\?v=5$/);
+      expect(src).toMatch(/^\.\/dancers\/dancer-(dismal|neutral|high|peak)-(?:1[0-6]|[1-9])\.png\?v=6$/);
       const bytes = readFileSync(`public/${src.slice(2).split('?')[0]}`);
       expect(bytes[0]).toBe(0x89);
       expect(String.fromCharCode(bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0)).toBe('PNG');
@@ -268,7 +268,7 @@ describe('dancer frames', () => {
       expect(u32(bytes, 20)).toBe(512);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v32');
+    expect(worker).toContain('fourbeat-shell-v33');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
     expect(worker).not.toContain('fourbeat-shell-v19');
     expect(worker).not.toContain('-sheet.webp');

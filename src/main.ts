@@ -9,6 +9,15 @@ import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal } from './barks';
+import {
+  calloutAction,
+  calloutDelaySec,
+  planResumeCallouts,
+  planStartCallouts,
+  resumeCountdownLabel,
+  resumeCountdownTotalMs,
+  type StartCallout,
+} from './callouts';
 import { ALT_OUTFITS,
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
@@ -402,7 +411,6 @@ let residentVictoryImgs: HTMLImageElement[] = [];
 const vocalChartCache = new Map<TrackId, VocalChartFileRaw>();
 let comboCheerTimer = 0;
 let storyProgress: StoryProgressState = loadStoryProgress();
-let lastCountdownSpoken = '';
 let peakVocalPlayedThisRun = false;
 let runReachedPeak = false;
 let difficulty: Difficulty = 'normal';
@@ -462,6 +470,7 @@ let arm: Arm = null;
 let waitingForId = false;
 let roundStartedAt = 0;
 let resumeCountdownUntil = 0;
+let resumeCountdownStartedAt = 0;
 let shownAt = -1;
 let toastTimer = 0;
 let looping = false;
@@ -1381,7 +1390,7 @@ async function onPlay(): Promise<void> {
   stopTrackPreview();
   engine.resume();
   barks.unlock();
-  barks.play(countdownVocal('GO'));
+  // Start call-outs are scheduled on the song's beat grid by updateStartCallouts() once the run is playing.
   resumeCountdownUntil = 0;
   if (mode === 'synth') {
     startSynth();
@@ -1450,6 +1459,7 @@ function preloadTracks(): void {
 }
 
 function startSynth(): void {
+  resetStartCallouts();
   const track = buildTrack(trackId);
   fetchVocalChart(trackId);
   const cachedVocal = vocalChartCache.get(trackId);
@@ -1465,7 +1475,6 @@ function startSynth(): void {
   lastGhostSampleSec = -1;
   comboCheerTracker.reset();
   hideComboCheer();
-  lastCountdownSpoken = '';
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -1486,6 +1495,7 @@ function startSynth(): void {
 }
 
 function beginChart(videoId: string): void {
+  resetStartCallouts();
   const reported = yt.duration();
   const duration = clampDuration(reported || 120);
   builtDuration = reported || 0;
@@ -1505,6 +1515,7 @@ function beginChart(videoId: string): void {
 }
 
 function beginSoundCloudChart(trackKey: string, durationSec: number): void {
+  resetStartCallouts();
   const duration = clampDuration(durationSec || 120);
   const notes = applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror);
   chartVideoId = trackKey;
@@ -1516,7 +1527,6 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   lastGhostSampleSec = -1;
   comboCheerTracker.reset();
   hideComboCheer();
-  lastCountdownSpoken = '';
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
@@ -1565,6 +1575,9 @@ function updatePauseCard(): void {
 function pauseRun(): void {
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
   resumeCountdownUntil = 0;
+  barks.cancelCallouts();
+  // Calls already scheduled for later in the intro must not pop in after the resume countdown.
+  startCalloutsSuppressed = true;
   game.status = 'paused';
   if (mode === 'synth') engine.pause();
   else if (mode === 'soundcloud') sc.pause();
@@ -1580,8 +1593,14 @@ function resumeRun(): void {
   visualsModal.hidden = true;
   pauseLayer.hidden = true;
   pauseBtn.textContent = '❚❚ Pause';
-  // Crisp 3-2-1 resume countdown over the frozen highway (1.2s total)
-  resumeCountdownUntil = performance.now() + 1200;
+  // 3-2-1-GO resume countdown over the frozen highway. Steps are 800 ms apart so each
+  // ~0.76 s call finishes before the next one starts (the old 400 ms steps cut every call off).
+  barks.cancelCallouts();
+  resumeCountdownStartedAt = performance.now();
+  resumeCountdownUntil = resumeCountdownStartedAt + resumeCountdownTotalMs();
+  for (const call of planResumeCallouts()) {
+    barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+  }
   paintCountdown();
   blurFocus();
 }
@@ -1605,6 +1624,8 @@ function finishResumeCountdown(): void {
 function restartTrack(): void {
   if (game.status !== 'playing' && game.status !== 'paused') return;
   resumeCountdownUntil = 0;
+  barks.cancelCallouts();
+  resetStartCallouts();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   results.hidden = true;
@@ -1619,7 +1640,6 @@ function restartTrack(): void {
   timingTag.textContent = '';
   comboCheerTracker.reset();
   hideComboCheer();
-  lastCountdownSpoken = '';
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   floatCombo.textContent = '';
@@ -1655,6 +1675,8 @@ function restartTrack(): void {
 
 function quitToMenu(): void {
   resumeCountdownUntil = 0;
+  barks.cancelCallouts();
+  resetStartCallouts();
   game.status = 'idle';
   game.notes = [];
   chartVideoId = '';
@@ -1989,13 +2011,83 @@ function paintHud(): void {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Start-of-run countdown call-outs (staged timing fix).
+// Planned from the chart: GO's spoken onset lands on the first note, and 3, 2, 1
+// land one beat apart before it. Independent of the on-screen countdown text,
+// which is gated by difficulty approach time and used to cut the sequence short.
+// ---------------------------------------------------------------------------
+let startCalloutPlan: StartCallout[] = [];
+let startCalloutFired: boolean[] = [];
+let startCalloutNotes: readonly unknown[] | null = null;
+let startCalloutFirstTime = -1;
+let startCalloutBpm = -1;
+let startCalloutLastChartTime = -1;
+let startCalloutDone = false;
+/** Set when the run is paused: leftover intro calls never play after the resume countdown. */
+let startCalloutsSuppressed = false;
+
+function resetStartCallouts(): void {
+  startCalloutPlan = [];
+  startCalloutFired = [];
+  startCalloutNotes = null;
+  startCalloutFirstTime = -1;
+  startCalloutBpm = -1;
+  startCalloutLastChartTime = -1;
+  startCalloutDone = false;
+  startCalloutsSuppressed = false;
+}
+
+function updateStartCallouts(chartTime: number): void {
+  if (game.status !== 'playing' || resumeCountdownUntil > 0 || startCalloutsSuppressed) return;
+  const first = game.notes.find((note) => !note.skipped);
+  if (!first) return;
+  // New run, rebuilt chart, or a seek/loop back to the start: plan again.
+  const rewound = startCalloutLastChartTime >= 0 && chartTime < startCalloutLastChartTime - 0.5 && chartTime < first.time;
+  const chartChanged = startCalloutFirstTime !== first.time || startCalloutBpm !== game.bpm;
+  if (startCalloutNotes !== game.notes || chartChanged || rewound) {
+    // A rebuilt chart with the same first note and BPM keeps its progress so nothing replays.
+    const keepProgress = startCalloutNotes !== null && !chartChanged && !rewound;
+    if (rewound) barks.cancelCallouts();
+    startCalloutNotes = game.notes;
+    if (!keepProgress) {
+    startCalloutFirstTime = first.time;
+    startCalloutBpm = game.bpm;
+    startCalloutPlan = planStartCallouts(first.time, game.bpm);
+      startCalloutFired = startCalloutPlan.map(() => false);
+      startCalloutDone = false;
+    }
+  }
+  startCalloutLastChartTime = chartTime;
+  if (startCalloutDone) return;
+  // Don't schedule against a clock that isn't moving yet (YouTube still buffering at 0:00).
+  if (mode === 'youtube' && !yt.isPlaying()) return;
+  if (mode === 'soundcloud' && chartTime <= 0.001) return;
+  const rate = effectivePracticeRate(mode, visuals.practiceRate);
+  let allDone = true;
+  for (let i = 0; i < startCalloutPlan.length; i += 1) {
+    if (startCalloutFired[i]) continue;
+    const call = startCalloutPlan[i];
+    const action = calloutAction(call.playAt, chartTime, rate);
+    if (action === 'wait') {
+      allDone = false;
+      continue;
+    }
+    startCalloutFired[i] = true;
+    if (action === 'fire') {
+      barks.scheduleCallout(countdownVocal(call.step), calloutDelaySec(call.playAt, chartTime, rate));
+    }
+  }
+  if (allDone) startCalloutDone = true;
+}
+
 function paintCountdown(): void {
   let text = '';
   if (resumeCountdownUntil > 0 && game.status === 'paused') {
     const remaining = resumeCountdownUntil - performance.now();
     if (remaining > 0) {
-      const step = Math.min(3, Math.max(1, Math.ceil(remaining / 400)));
-      text = String(step);
+      text = resumeCountdownLabel(performance.now() - resumeCountdownStartedAt);
     }
   } else if (game.status === 'playing') {
     const chartTime = currentChartTime();
@@ -2012,13 +2104,6 @@ function paintCountdown(): void {
   countEl.classList.toggle('wordy', text.length > 2);
   if (countEl.textContent !== text) {
     countEl.textContent = text;
-    if ((text === '3' || text === '2' || text === '1') && text !== lastCountdownSpoken) {
-      lastCountdownSpoken = text;
-      barks.play(countdownVocal(text));
-    } else if (!text && lastCountdownSpoken === '1') {
-      lastCountdownSpoken = 'GO';
-      barks.play(countdownVocal('GO'));
-    }
   }
 }
 
@@ -2124,6 +2209,7 @@ function frame(now: number): void {
   });
   comboCutinCanvas.render(now, renderBpm);
   paintHud();
+  updateStartCallouts(chartTime);
   paintCountdown();
   paintPads();
   const videoOn = mode === 'youtube' && yt.isPlaying() ? 'true' : 'false';
@@ -3425,6 +3511,12 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
   },
   get dancer() {
     return renderer.choreographyTelemetry;
+  },
+  get callouts() {
+    return barks.calloutLog.slice();
+  },
+  get chartClock() {
+    return { chartTime: currentChartTime(), status: game.status, bpm: game.bpm };
   },
   triggerCutinPreview(milestone = 50) {
     const cheer = comboCheerTracker.onCombo(milestone, characterId, {
