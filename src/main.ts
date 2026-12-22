@@ -2882,14 +2882,14 @@ function openStoryReader(beat: StoryBeat, inGallery: boolean): void {
     linesEl.appendChild(row);
   }
   wrapEl.hidden = false;
-  renderCharacterStoryBeats(characterId);
+  renderCharacterStoryBeats(characterId, !inGallery);
   renderStoryGallery();
 }
 
-function renderCharacterStoryBeats(id: CharacterId): void {
+function renderCharacterStoryBeats(id: CharacterId, keepReaderOpen = false): void {
   storyNewDot.hidden = !hasUnseenStoryBeats(storyProgress, id);
   idolStoryList.innerHTML = '';
-  storyReader.hidden = true;
+  if (!keepReaderOpen) storyReader.hidden = true;
   const beats = storyBeatsForCharacter(id);
   for (const beat of beats) {
     const state = storyBeatBadgeState(storyProgress, beat.id);

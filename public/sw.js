@@ -155,7 +155,7 @@ self.addEventListener('activate', (event) => {
 });
 
 async function store(request, response) {
-  if (response && response.ok && response.type === 'basic') {
+  if (response && (response.ok || response.type === 'opaque') && (response.type === 'basic' || response.type === 'cors' || response.type === 'opaque')) {
     const cache = await caches.open(CACHE);
     await cache.put(request, response.clone());
   }
@@ -171,7 +171,8 @@ self.addEventListener('fetch', (event) => {
   } catch {
     return;
   }
-  if (url.origin !== self.location.origin) return;
+  const isGoogleFont = url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com';
+  if (url.origin !== self.location.origin && !isGoogleFont) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
