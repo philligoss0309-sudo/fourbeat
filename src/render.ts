@@ -437,7 +437,8 @@ export class Renderer {
       this.ensureStageBackdrop(id);
     }
     const pair = duoPairForCharacter(id);
-    if (pair && this.settings.duoShowcase && canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+    if (pair && canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+      // v15.1.4: pre-warm Duo frames (staggered) at character select / song setup, well before combo 50.
       this.ensureDuoFrameSet(pair);
     } else if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
       this.releaseDuoFrames();
@@ -535,15 +536,29 @@ export class Renderer {
     const base = import.meta.env.BASE_URL || './';
     const root = new URL(base, window.location.href);
     const urls = duoPairFrameSrcs(pairId);
+    // v15.1.4: create all 16 <img> slots up front but fetch + decode ONE per animation frame,
+    // so Duo never causes a burst of 16 decodes on the combo-50 ARMED/LOAD_IN frame.
     const loadList = (list: string[]) =>
-      list.map((src) => {
+      list.map(() => {
         const img = new Image();
         img.decoding = 'async';
-        img.src = new URL(src, root).href;
-        if (typeof img.decode === 'function') img.decode().catch(() => {});
         return img;
       });
     const set = { in: loadList(urls.in), loop: loadList(urls.loop), out: loadList(urls.out) };
+    const queue: Array<[HTMLImageElement, string]> = [];
+    const allSrcs = [...urls.in, ...urls.loop, ...urls.out];
+    [...set.in, ...set.loop, ...set.out].forEach((img, i) => queue.push([img, new URL(allSrcs[i]!, root).href]));
+    const step = () => {
+      if (this.duoFrameSets.get(pairId) !== set) return; // released meanwhile
+      const next = queue.shift();
+      if (!next) return;
+      const [img, href] = next;
+      img.src = href;
+      const advance = () => scheduleDuoDecodeStep(step);
+      if (typeof img.decode === 'function') img.decode().then(advance, advance);
+      else advance();
+    };
+    scheduleDuoDecodeStep(step);
     this.duoFrameSets.set(pairId, set);
     return set;
   }
@@ -2374,4 +2389,10 @@ function lowerBound(notes: Note[], time: number): number {
     else hi = mid;
   }
   return lo;
+}
+
+/** v15.1.4: schedule the next Duo frame decode on the next animation frame (falls back to a macrotask). */
+function scheduleDuoDecodeStep(fn: () => void): void {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
+  else setTimeout(fn, 16);
 }

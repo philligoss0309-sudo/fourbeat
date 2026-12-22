@@ -1259,6 +1259,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   paintIdolSpotlight(id);
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
+  scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
   save();
   if (!silent) barks.play(characterHypeVocal(id));
 }
@@ -3203,6 +3204,7 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
         if (img.naturalWidth >= 1000 && img.naturalHeight >= 256) {
           residentCutinImg = img;
           residentCutinUrl = url;
+          warmCutinStripElement();
         } else {
           img.src = '';
           tryNext();
@@ -3217,12 +3219,34 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
     };
     tryNext();
   };
-  const w = typeof window !== 'undefined' ? (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }) : null;
-  if (w && typeof w.requestIdleCallback === 'function') {
-    w.requestIdleCallback(run, { timeout: 800 });
-  } else if (w) {
-    w.setTimeout(run, 800);
+  // v15.1.4: start fetch + decode immediately (never defer, never wait for combo 50).
+  run();
+}
+
+/** v15.1.4: mount the decoded strip as a real <img> kept composited (opacity ~0) so combo 50 is a pure GPU composite. */
+function warmCutinStripElement(): void {
+  if (!residentCutinUrl) return;
+  let img = comboCutinStrip.querySelector('img.combo-cutin-strip-img') as HTMLImageElement | null;
+  if (!img) {
+    img = document.createElement('img');
+    img.className = 'combo-cutin-strip-img';
+    img.alt = '';
+    img.decoding = 'async';
+    img.setAttribute('aria-hidden', 'true');
+    comboCutinStrip.appendChild(img);
   }
+  const abs = new URL(residentCutinUrl, window.location.href).href;
+  if (img.src !== abs) {
+    img.src = abs;
+    if (typeof img.decode === 'function') img.decode().catch(() => {});
+  }
+  comboCutinStrip.style.backgroundImage = '';
+}
+
+function setComboCutinShown(shown: boolean): void {
+  comboCutinEl.hidden = false; // never display:none again; warm layer stays composited
+  comboCutinEl.classList.toggle('is-warm-hidden', !shown);
+  comboCutinEl.setAttribute('aria-hidden', shown ? 'false' : 'true');
 }
 
 function hideComboCheer(): void {
@@ -3234,12 +3258,12 @@ function hideComboCheer(): void {
     window.clearInterval(comboCutinStepTimer);
     comboCutinStepTimer = 0;
   }
-  comboCutinEl.hidden = true;
-  comboCutinEl.className = 'combo-cutin';
+  setComboCutinShown(false);
+  comboCutinEl.className = 'combo-cutin is-warm-hidden';
 }
 
 function zipOutComboCheer(): void {
-  if (comboCutinEl.hidden) return;
+  if (comboCutinEl.classList.contains('is-warm-hidden')) return;
   if (comboCheerTimer) {
     window.clearTimeout(comboCheerTimer);
     comboCheerTimer = 0;
@@ -3281,7 +3305,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
     if (modeVis === 'strip' && residentCutinUrl) {
       comboCutinFallback.hidden = true;
       comboCutinStrip.hidden = false;
-      comboCutinStrip.style.backgroundImage = `url("${residentCutinUrl}")`;
+      warmCutinStripElement();
       const framePx = window.innerWidth <= 960 ? 112 : 220;
       let step = 0;
       const paintFrame = () => {
@@ -3302,7 +3326,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
     }
   }
 
-  comboCutinEl.hidden = false;
+  setComboCutinShown(true);
   requestAnimationFrame(() => {
     const classes = ['combo-cutin', 'is-active'];
     if (visuals.calmBackground) classes.push('is-calm');
