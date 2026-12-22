@@ -45,7 +45,7 @@ describe('Fourbeat v14 Phase 1', () => {
       }
       // Lazy pair preload: NEVER precache Duo frames in sw.js install SHELL
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v27';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v28';");
       expect(sw).not.toContain('dancers/duo/');
       expect(sw).not.toContain('neon-ginger-');
     });

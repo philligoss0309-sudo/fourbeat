@@ -104,11 +104,35 @@ describe('Fourbeat v15.1 — desktop cut-in clearance, sw v26, icons', () => {
     expect(css).not.toMatch(/\.combo-cutin-copy \{\s*position: absolute;\s*left: -14px;/);
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v27 and keeps custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v28 and keeps custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v27';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v28';");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);
+  });
+});
+
+describe('Fourbeat v15.1.2 — Hype Crowd Visibility + Beat-Synced Idol Penlights', () => {
+  const crowd = readFileSync('src/crowd.ts').toString('utf8');
+  it('raises the crowd (floorY h*0.72, taller baseH) and boosts silhouette + rim', () => {
+    expect(crowd).toContain('const floorY = h * 0.72;');
+    expect(crowd).toContain('const baseH = Math.min(h * 0.22, Math.max(72, w * 0.26));');
+    expect(crowd).toContain('const rowAlpha = pass === 0 ? 0.36 + density * 0.24 : 0.48 + density * 0.30;');
+    expect(crowd).toContain("const fill = pass === 0 ? '#110c22' : '#16102b';");
+    expect(crowd).toMatch(/const rimAlpha = Math\.min\(\s*0\.46,/);
+    expect(crowd).toContain('ctx.lineWidth = pass === 0 ? 1.4 : 2.0;');
+  });
+  it('draws beat-synced neon penlight wands on raised hands and keeps calm suppression', () => {
+    expect(crowd).toContain('const wandLen = headR * 1.45;');
+    expect(crowd).toContain("ctx.globalCompositeOperation = 'lighter';");
+    expect(crowd).toContain('ctx.lineWidth = 5;');
+    expect(crowd).toContain('(0.2 + 0.12 * beatGlow) * handLift * fade');
+    expect(crowd).toContain('ctx.lineWidth = 1.6;');
+    expect(crowd).toContain('(0.45 + 0.2 * beatGlow) * handLift * fade');
+    expect(render).toContain('if (!calm) {\n      this.crowdDensityShown = drawCrowdLayer(');
+  });
+  it('bumps sw.js to fourbeat-shell-v28', () => {
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v28'");
   });
 });

@@ -78,12 +78,13 @@ export function drawCrowdLayer(
   const density = crowdDensity(look.tier, look.energy);
   if (density <= 0.01) return 0;
 
-  const baseH = Math.min(h * 0.19, Math.max(64, w * 0.24));
-  const floorY = h * 0.78;
+  // v15.1.2 Hype Crowd: raised so silhouettes sit in y ~ 0.56-0.76h (below dancer feet, above downscroll receptors)
+  const baseH = Math.min(h * 0.22, Math.max(72, w * 0.26));
+  const floorY = h * 0.72;
   const bounceAmp = look.tier === 'peak' ? 5.5 : look.tier === 'high' ? 3.2 : 1.5;
   const handLift = look.tier === 'peak' ? 1 : look.tier === 'high' ? 0.52 : 0;
   const rimAlpha = Math.min(
-    0.16,
+    0.46,
     (0.025 + pulse * look.pulse * 0.065 + look.fireworks * 0.045 + flashBoost * 0.055) * (0.45 + density * 0.55),
   );
 
@@ -93,8 +94,8 @@ export function drawCrowdLayer(
   ctx.fillRect(0, floorY - baseH * 0.42, w, h - (floorY - baseH * 0.42));
 
   for (let pass = 0; pass < 2; pass++) {
-    const rowAlpha = pass === 0 ? 0.2 + density * 0.14 : 0.26 + density * 0.18;
-    const fill = pass === 0 ? '#0d0919' : '#120d22';
+    const rowAlpha = pass === 0 ? 0.36 + density * 0.24 : 0.48 + density * 0.30;
+    const fill = pass === 0 ? '#110c22' : '#16102b';
     const rowBaseY = pass === 0 ? floorY - baseH * 0.14 : floorY + baseH * 0.08;
 
     for (let i = 0; i < figures.length; i++) {
@@ -143,11 +144,44 @@ export function drawCrowdLayer(
         ctx.stroke();
       }
 
+      // v15.1.2 Beat-synced idol penlights / glowsticks on raised hands
+      if (fig.hands && handLift > 0.05) {
+        const armSide = fig.handTilt >= 0 ? 1 : -1;
+        const armWave = Math.sin(beatPos * Math.PI * 2 + fig.phase) * headR * 0.45;
+        const handX = x + armSide * (shoulderW * 0.62) + armWave;
+        const handY = headY - headR * (0.9 + handLift * 1.15) - bob * 0.4;
+        const wandLen = headR * 1.45;
+        const tilt = armSide * 0.38 + (armWave / Math.max(1, headR)) * 0.6;
+        const tipX = handX + Math.sin(tilt) * wandLen;
+        const tipY = handY - Math.cos(tilt) * wandLen;
+        const beatGlow = 0.5 + 0.5 * Math.abs(Math.sin(beatPos * Math.PI + fig.phase));
+        const prevOp = ctx.globalCompositeOperation;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = flashAccent;
+        ctx.lineWidth = 5;
+        ctx.globalAlpha = (0.2 + 0.12 * beatGlow) * handLift * fade;
+        ctx.beginPath();
+        ctx.moveTo(handX, handY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = (0.45 + 0.2 * beatGlow) * handLift * fade;
+        ctx.beginPath();
+        ctx.moveTo(handX, handY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalCompositeOperation = prevOp;
+      }
+
       // Restrained flash-illuminated rim highlight along top of head and shoulders
       if (rimAlpha > 0.015) {
         ctx.globalAlpha = rimAlpha * fade * (pass === 0 ? 0.72 : 1);
         ctx.strokeStyle = flashAccent;
-        ctx.lineWidth = pass === 0 ? 1.1 : 1.5;
+        ctx.lineWidth = pass === 0 ? 1.4 : 2.0;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(x, headY, headR + 0.5, Math.PI * 1.15, Math.PI * 1.85);
