@@ -12,7 +12,22 @@ export const SHEET_COLS = 6;
 export const SHEET_CELL = 512;
 export const BREAK_HOLD_MS = 720;
 /** Hit spring settles inside this window. */
-export const IMPACT_MS = 180;
+export const IMPACT_MS = 220;
+/** v15.1.5: 3-Lead Smooth Choreography Playback constants */
+export const GROOVE_HALF_TIME_BPM = 115;
+export const MIN_POSE_CADENCE = 1.2;
+export const MAX_POSE_CADENCE = 3.2;
+export const MAX_MICRO_BLEND_MS = 30;
+export const MIN_SOLID_HOLD_FRAC = 0.8;
+export const APEX_HANG_WEIGHT = 1.25;
+export const MISS_HYSTERESIS_BEATS = 2;
+
+export const FRAMES_PER_GROOVE_BEAT: Record<VisualTier, number> = {
+  dismal: 1.0,
+  neutral: 1.5,
+  high: 2.0,
+  peak: 2.0,
+};
 export const WINK_MS = 700;
 export const JUMP_MS = 1100;
 
@@ -48,27 +63,28 @@ const SWAY: Record<VisualTier, number> = {
   peak: 3.8,
 };
 
-const POP: Record<Exclude<JudgementName, 'miss'>, number> = {
-  perfect: 0.18,
-  great: 0.11,
-  good: 0.06,
+/** v15.1.5: Soft hit physics (~65% reduced jerks), keeping hit-ring GLOW at 100%. */
+export const POP: Record<Exclude<JudgementName, 'miss'>, number> = {
+  perfect: 0.05,
+  great: 0.035,
+  good: 0.02,
 };
-const SQUASH: Record<Exclude<JudgementName, 'miss'>, number> = {
-  perfect: 0.11,
-  great: 0.07,
-  good: 0.038,
+export const SQUASH: Record<Exclude<JudgementName, 'miss'>, number> = {
+  perfect: 0.04,
+  great: 0.025,
+  good: 0.015,
 };
-const LEAN: Record<Exclude<JudgementName, 'miss'>, number> = {
-  perfect: 0.1,
-  great: 0.068,
-  good: 0.042,
+export const LEAN: Record<Exclude<JudgementName, 'miss'>, number> = {
+  perfect: 0.03,
+  great: 0.02,
+  good: 0.012,
 };
-const NUDGE: Record<Exclude<JudgementName, 'miss'>, number> = {
-  perfect: 14,
-  great: 9,
-  good: 5.5,
+export const NUDGE: Record<Exclude<JudgementName, 'miss'>, number> = {
+  perfect: 4,
+  great: 2.8,
+  good: 1.5,
 };
-const GLOW: Record<Exclude<JudgementName, 'miss'>, number> = {
+export const GLOW: Record<Exclude<JudgementName, 'miss'>, number> = {
   perfect: 1,
   great: 0.62,
   good: 0.36,
@@ -227,7 +243,7 @@ function clampRange(value: number, min: number, max: number): number {
 export function impactEnvelope(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 1;
   if (elapsedMs >= IMPACT_MS) return 0;
-  const t = elapsedMs / 160;
+  const t = elapsedMs / 175;
   return Math.exp(-2.1 * t) * Math.cos(t * Math.PI * 0.72);
 }
 
@@ -270,10 +286,10 @@ export function writeImpulse(
     out.glow = 0;
     out.drop = 0;
   }
-  out.pop = Math.min(0.3, out.pop + POP[judgement] * boost);
-  out.squash = Math.min(0.18, out.squash + SQUASH[judgement] * boost);
-  out.lean = clampAbs(out.lean + LEAN[judgement] * sign, 0.16);
-  out.nudge = clampAbs(out.nudge + NUDGE[judgement] * sign, 22);
+  out.pop = Math.min(0.1, out.pop + POP[judgement] * boost);
+  out.squash = Math.min(0.08, out.squash + SQUASH[judgement] * boost);
+  out.lean = clampAbs(out.lean + LEAN[judgement] * sign, 0.06);
+  out.nudge = clampAbs(out.nudge + NUDGE[judgement] * sign, 8);
   out.glow = Math.min(1, Math.max(out.glow, GLOW[judgement] * Math.min(boost, 1.3)));
   out.at = stamp;
   return out;
@@ -477,4 +493,254 @@ export function sampleBlocking(
   out.scale = scale;
   out.shadowAlpha = 0.28 * shadowNorm * k;
   return out;
+}
+
+
+// ============================================================================
+// Fourbeat v15.1.5 — 3-Lead Smooth Choreography Playback
+// ============================================================================
+
+export interface ChoreographySample {
+  frameA: number;
+  frameB: number;
+  alphaA: number;
+  alphaB: number;
+  /** Normalized progress within the current held frame [0, 1). */
+  localFrac: number;
+  /** Solid hold fraction before micro-blend (>= 0.80). */
+  holdFrac: number;
+  /** Micro-blend duration in ms (<= 30 ms). */
+  blendMs: number;
+  /** Effective pose cadence in poses/sec, hard-clamped to [1.2, 3.2]. */
+  posesPerSec: number;
+  /** Normalized loop phase in [0, 1) for stage blocking synchronization. */
+  phase01: number;
+}
+
+export function emptyChoreographySample(): ChoreographySample {
+  return {
+    frameA: 0,
+    frameB: 1,
+    alphaA: 1,
+    alphaB: 0,
+    localFrac: 0,
+    holdFrac: 0.9,
+    blendMs: MAX_MICRO_BLEND_MS,
+    posesPerSec: 2,
+    phase01: 0,
+  };
+}
+
+/** Half-time groove multiplier: 0.5 for bpm > 115, 1.0 otherwise. */
+export function grooveHalfTime(bpm: number): number {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  return safeBpm > GROOVE_HALF_TIME_BPM ? 0.5 : 1;
+}
+
+/** Half-time groove beat clock (decoupled from frameCount). */
+export function grooveBeatPos(beatPos: number, bpm: number): number {
+  const pos = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
+  return pos * grooveHalfTime(bpm);
+}
+
+/**
+ * Effective pose cadence in poses/sec, decoupled from frameCount and hard-clamped
+ * to [1.2, 3.2] poses/sec across all BPMs.
+ */
+export function effectivePoseCadence(pose: VisualTier, bpm: number): number {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  const grooveBps = (safeBpm / 60) * grooveHalfTime(safeBpm);
+  const raw = FRAMES_PER_GROOVE_BEAT[pose] * grooveBps;
+  return clampRange(raw, MIN_POSE_CADENCE, MAX_POSE_CADENCE);
+}
+
+/** Effective frames advanced per raw beat, respecting the [1.2, 3.2] poses/sec clamp. */
+export function effectiveFramesPerBeat(pose: VisualTier, bpm: number): number {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  return effectivePoseCadence(pose, safeBpm) / (safeBpm / 60);
+}
+
+/**
+ * Normalized per-frame duration weights summing to `frameCount`.
+ * Airborne jump apex / 4-frame phrase climax frames (index % 4 === 3) receive
+ * +25% hang-time (1.25x relative to normal frames) while preserving exact bar-lock.
+ */
+const WEIGHT_CACHE = new Map<number, readonly number[]>();
+
+export function phraseFrameWeights(frameCount: number): readonly number[] {
+  const count = Math.max(1, Math.floor(Number.isFinite(frameCount) ? frameCount : 1));
+  const cached = WEIGHT_CACHE.get(count);
+  if (cached) return cached;
+  const raw: number[] = [];
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    const isApex = count >= 4 ? i % 4 === 3 : i === count - 1;
+    const w = isApex ? APEX_HANG_WEIGHT : 1;
+    raw.push(w);
+    sum += w;
+  }
+  const scale = count / sum;
+  const normalized = raw.map((w) => w * scale);
+  WEIGHT_CACHE.set(count, normalized);
+  return normalized;
+}
+
+/**
+ * Samples crisp cel-cut choreography for a tier:
+ * - Decoupled from frameCount (never multiplies by frameCount / 12)
+ * - Hard-clamped to 1.2–3.2 poses/sec
+ * - +25% hang-time on 4-frame phrase apex frames (i % 4 === 3)
+ * - >= 80% solid hold at alphaA = 1, alphaB = 0 + <= 30 ms micro-blend max
+ */
+export function sampleChoreographyFrame(
+  pose: VisualTier,
+  elapsedBeats: number,
+  frameCount: number,
+  bpm: number,
+  out: ChoreographySample = emptyChoreographySample(),
+): ChoreographySample {
+  const count = Math.max(1, Math.floor(Number.isFinite(frameCount) ? frameCount : 1));
+  const posesPerSec = effectivePoseCadence(pose, bpm);
+  const fpb = effectiveFramesPerBeat(pose, bpm);
+  const beats = Number.isFinite(elapsedBeats) ? Math.max(0, elapsedBeats) : 0;
+  let cyclePos = (beats * fpb) % count;
+  if (cyclePos < 0) cyclePos += count;
+
+  const weights = phraseFrameWeights(count);
+  let accum = 0;
+  let idxA = count - 1;
+  let localFrac = 0;
+  let frameWeight = weights[idxA] ?? 1;
+  for (let i = 0; i < count; i++) {
+    const w = weights[i] ?? 1;
+    if (cyclePos < accum + w || i === count - 1) {
+      idxA = i;
+      frameWeight = w;
+      localFrac = w > 0 ? clampRange((cyclePos - accum) / w, 0, 0.999999) : 0;
+      break;
+    }
+    accum += w;
+  }
+
+  const idxB = (idxA + 1) % count;
+  const frameDurationMs = (frameWeight / posesPerSec) * 1000;
+  const blendMs = Math.min(MAX_MICRO_BLEND_MS, frameDurationMs * (1 - MIN_SOLID_HOLD_FRAC));
+  const holdFrac = Math.max(MIN_SOLID_HOLD_FRAC, 1 - blendMs / Math.max(1, frameDurationMs));
+
+  let alphaB = 0;
+  if (localFrac >= holdFrac && holdFrac < 1) {
+    const u = (localFrac - holdFrac) / (1 - holdFrac);
+    alphaB = fadeStep(u);
+  }
+
+  out.frameA = idxA;
+  out.frameB = idxB;
+  out.alphaA = 1 - alphaB;
+  out.alphaB = alphaB;
+  out.localFrac = localFrac;
+  out.holdFrac = holdFrac;
+  out.blendMs = blendMs;
+  out.posesPerSec = posesPerSec;
+  out.phase01 = cyclePos / count;
+  return out;
+}
+
+const TIER_RANK: Record<VisualTier, number> = {
+  dismal: 0,
+  neutral: 1,
+  high: 2,
+  peak: 3,
+};
+
+/** Next groove-beat boundary in raw beat units for quantized upward tier shifts. */
+export function nextGrooveBeatBoundary(beatPos: number, bpm: number): number {
+  const pos = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
+  const ht = grooveHalfTime(bpm);
+  const gPos = pos * ht;
+  const nextG = Math.floor(gPos) + 1;
+  return nextG / ht;
+}
+
+/**
+ * Beat/bar-quantized tier transition controller with downward miss hysteresis:
+ * - Upward tier shifts (neutral -> high -> peak) quantize to the next groove-beat boundary
+ *   and reset the new tier cleanly on Frame 0.
+ * - Downward tier drops wait MISS_HYSTERESIS_BEATS (2 beats) so a single stray miss does
+ *   not flicker tiers back and forth.
+ */
+export class ChoreographyClock {
+  private activeTier: VisualTier = 'neutral';
+  private tierStartBeat = 0;
+  private pendingUpTier: VisualTier | null = null;
+  private pendingUpAtBeat = 0;
+  private pendingDownTier: VisualTier | null = null;
+  private pendingDownAtBeat = 0;
+
+  get currentTier(): VisualTier {
+    return this.activeTier;
+  }
+
+  get startBeat(): number {
+    return this.tierStartBeat;
+  }
+
+  reset(initialTier: VisualTier = 'neutral', beatPos = 0): void {
+    this.activeTier = initialTier;
+    this.tierStartBeat = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
+    this.pendingUpTier = null;
+    this.pendingUpAtBeat = 0;
+    this.pendingDownTier = null;
+    this.pendingDownAtBeat = 0;
+  }
+
+  update(targetTier: VisualTier, beatPos: number, bpm: number): { tier: VisualTier; elapsedBeats: number } {
+    const pos = Number.isFinite(beatPos) ? Math.max(0, beatPos) : 0;
+    if (pos < this.tierStartBeat) {
+      // Song restarted or scrubbed backward
+      this.tierStartBeat = pos;
+      this.pendingUpTier = null;
+      this.pendingDownTier = null;
+    }
+
+    const curRank = TIER_RANK[this.activeTier];
+    const tgtRank = TIER_RANK[targetTier];
+
+    if (tgtRank === curRank) {
+      this.pendingUpTier = null;
+      this.pendingDownTier = null;
+    } else if (tgtRank > curRank) {
+      // Quantize upward shift to next groove-beat boundary, starting cleanly on Frame 0
+      this.pendingDownTier = null;
+      if (this.pendingUpTier === null) {
+        this.pendingUpTier = targetTier;
+        this.pendingUpAtBeat = nextGrooveBeatBoundary(pos, bpm);
+      } else if (TIER_RANK[targetTier] > TIER_RANK[this.pendingUpTier]) {
+        this.pendingUpTier = targetTier;
+      }
+      if (pos >= this.pendingUpAtBeat) {
+        this.activeTier = this.pendingUpTier;
+        this.tierStartBeat = this.pendingUpAtBeat;
+        this.pendingUpTier = null;
+      }
+    } else {
+      // Downward shift with ~2-beat miss hysteresis so 1 stray miss doesn't flicker tiers
+      this.pendingUpTier = null;
+      if (this.pendingDownTier === null) {
+        this.pendingDownTier = targetTier;
+        this.pendingDownAtBeat = pos + MISS_HYSTERESIS_BEATS;
+      } else {
+        this.pendingDownTier = targetTier;
+      }
+      if (pos >= this.pendingDownAtBeat) {
+        this.activeTier = this.pendingDownTier;
+        this.tierStartBeat = pos;
+        this.pendingDownTier = null;
+      }
+    }
+
+    return {
+      tier: this.activeTier,
+      elapsedBeats: Math.max(0, pos - this.tierStartBeat),
+    };
+  }
 }

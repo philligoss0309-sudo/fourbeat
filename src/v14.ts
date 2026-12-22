@@ -39,6 +39,8 @@ export const DUO_TRANSITION_IN_MS = 210;
 /** v14.1 playtest tuning: Auto Mode Duo needs a sustained combo of at least 50. */
 export const DUO_AUTO_MIN_COMBO = 50;
 export const DUO_TRANSITION_OUT_MS = 180;
+/** v15.1.5: Hard-clamp Duo COMBINED_LOOP pose cadence to <= 3.2 poses/sec. */
+export const DUO_MAX_POSES_PER_SEC = 3.2;
 
 export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
   if (id === 'neon' || id === 'ginger') return 'neon-ginger';
@@ -95,6 +97,21 @@ export function computeDuoCadence(bpm: number, prevHalfTime = false): DuoCadence
     return { halfTime: true, beatsPerCycle: 4, inBeats: 2, outBeats: 2, quantizeBeats: 4 };
   }
   return { halfTime: false, beatsPerCycle: 2, inBeats: 1, outBeats: 1, quantizeBeats: 2 };
+}
+
+/** Effective Duo COMBINED_LOOP beats-per-cycle ensuring <= 3.2 poses/sec across all BPMs. */
+export function duoEffectiveBeatsPerCycle(bpm: number, cadence: DuoCadence): number {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  const minBeatsForCap = (8 * (safeBpm / 60)) / DUO_MAX_POSES_PER_SEC;
+  return Math.max(cadence.beatsPerCycle, minBeatsForCap);
+}
+
+/** Effective Duo COMBINED_LOOP pose cadence in poses/sec (guaranteed <= 3.2). */
+export function duoLoopPosesPerSec(bpm: number, cadence?: DuoCadence): number {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
+  const c = cadence ?? computeDuoCadence(safeBpm, false);
+  const effBeats = duoEffectiveBeatsPerCycle(safeBpm, c);
+  return (8 / effBeats) * (safeBpm / 60);
 }
 
 export function nextQuantizedBeat(beatPos: number, quantizeBeats: number): number {
@@ -164,6 +181,7 @@ export class DuoController {
   private exitTargetBeat = 0;
   private lastBeatPos = 0;
   private lastNow = 0;
+  private lastBpm = 120;
   private lastCadence: DuoCadence = computeDuoCadence(120, false);
 
   get currentState(): DuoFsmState {
@@ -190,6 +208,7 @@ export class DuoController {
     const now = Number.isFinite(input.now) ? input.now : 0;
     this.lastBeatPos = beatPos;
     this.lastNow = now;
+    this.lastBpm = Number.isFinite(input.bpm) && input.bpm > 0 ? input.bpm : 120;
 
     const cadence = computeDuoCadence(input.bpm, this.halfTime);
     this.halfTime = cadence.halfTime;
@@ -322,15 +341,19 @@ export class DuoController {
     }
 
     if (this.state === 'COMBINED_LOOP') {
+      const safeBpm = this.lastBpm;
       const loopElapsed = Math.max(0, beatPos - this.stateStartBeat);
-      const cyclePos = (loopElapsed % cadence.beatsPerCycle) / cadence.beatsPerCycle;
+      const effBeatsPerCycle = duoEffectiveBeatsPerCycle(safeBpm, cadence);
+      const cyclePos = (loopElapsed % effBeatsPerCycle) / effBeatsPerCycle;
       const fPos = cyclePos * 8;
       const idxA = Math.floor(fPos) % 8;
       const idxB = (idxA + 1) % 8;
-      // Clamp blend window to [0.15, 0.85] for crisp pose holds per spec §1.2
+      // v15.1.5: Crisp cel-cut hold (>= 80% solid, <= 30ms micro-blend) at <= 3.2 poses/sec
       const rawFrac = fPos - Math.floor(fPos);
-      const holdFrac = clamp01((rawFrac - 0.15) / 0.7);
-      const alphaB = smoothstep(holdFrac);
+      const frameDurationMs = (1000 / Math.max(0.5, duoLoopPosesPerSec(safeBpm, cadence)));
+      const blendMs = Math.min(30, frameDurationMs * 0.2);
+      const holdCutoff = Math.max(0.8, 1 - blendMs / frameDurationMs);
+      const alphaB = rawFrac < holdCutoff ? 0 : smoothstep((rawFrac - holdCutoff) / Math.max(0.001, 1 - holdCutoff));
       return {
         state: 'COMBINED_LOOP',
         phase: 'loop',

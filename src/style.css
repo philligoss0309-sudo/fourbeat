@@ -2439,6 +2439,14 @@ button:focus-visible, input:focus-visible {
 /* ============================================================================
    Fourbeat v15 — Part 5 Borderless Animated Arcade Fighting-Game Combo Cut-Ins
    ============================================================================ */
+.combo-cutin-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 38;
+}
 .combo-cutin {
   position: fixed;
   top: 42%;

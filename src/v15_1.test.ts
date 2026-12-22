@@ -104,9 +104,9 @@ describe('Fourbeat v15.1 — desktop cut-in clearance, sw v26, icons', () => {
     expect(css).not.toMatch(/\.combo-cutin-copy \{\s*position: absolute;\s*left: -14px;/);
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v30 and keeps custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v31 and keeps custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v30';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v31';");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);
@@ -132,8 +132,8 @@ describe('Fourbeat v15.1.2 — Hype Crowd Visibility + Beat-Synced Idol Penlight
     expect(crowd).toContain('(0.45 + 0.2 * beatGlow) * handLift * fade');
     expect(render).toContain('if (!calm) {\n      this.crowdDensityShown = drawCrowdLayer(');
   });
-  it('bumps sw.js to fourbeat-shell-v30', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v30'");
+  it('bumps sw.js to fourbeat-shell-v31', () => {
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v31'");
   });
 });
 
@@ -178,7 +178,7 @@ describe('Fourbeat v15.1.4 — combo-50 hitch fix (cut-in pre-warm + staggered D
     expect(html).not.toContain('id="combo-cutin" class="combo-cutin" hidden');
     expect(css).toContain('.combo-cutin.is-warm-hidden {');
     expect(mainSrc).not.toContain('comboCutinEl.hidden = true;');
-    expect(mainSrc).toContain("img.className = 'combo-cutin-strip-img';");
+    expect(mainSrc).toContain("comboCutinCanvas.trigger(");
     expect(mainSrc).not.toContain('comboCutinStrip.style.backgroundImage = ' + String.fromCharCode(96));
   });
   it('stagger-decodes Duo frames one per animation frame and pre-warms at character select', () => {
@@ -187,7 +187,7 @@ describe('Fourbeat v15.1.4 — combo-50 hitch fix (cut-in pre-warm + staggered D
     expect(renderSrc).toContain('// v15.1.4: pre-warm Duo frames (staggered) at character select / song setup, well before combo 50.');
     expect(renderSrc).toContain('const queue: Array<[HTMLImageElement, string]> = [];');
   });
-  it('bumps sw.js to fourbeat-shell-v30', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v30'");
+  it('bumps sw.js to fourbeat-shell-v31', () => {
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v31'");
   });
 });

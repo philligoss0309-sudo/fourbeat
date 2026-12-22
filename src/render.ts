@@ -11,8 +11,13 @@ import {
   sampleBlocking,
   cheerEnvelope,
   cheerFor,
+  ChoreographyClock,
   dancerPhase,
   dancerPose,
+  emptyChoreographySample,
+  grooveBeatPos,
+  grooveHalfTime,
+  sampleChoreographyFrame,
 
   hitPulse,
   hitZoneAccent,
@@ -27,12 +32,11 @@ import {
   streakGlow,
   writeDancerBox,
   writeImpulse,
-  writeSheetSample,
   type Cheer,
   type DancerBox,
   type DancerImpulse,
   type DancerMotion,
-  type SheetSample,
+  type ChoreographySample,
 } from './dancer';
 import { blankLook, stepEnergy, writeLook, type TierLook, type VisualTier } from './visual';
 import {
@@ -309,6 +313,10 @@ export class Renderer {
   private crowd: readonly CrowdFigure[] = buildCrowd();
   private crowdDensityShown = 0;
   private breakUntil = 0;
+  private choreo = new ChoreographyClock();
+  private choreoSample: ChoreographySample = emptyChoreographySample();
+  private lastBpm = 120;
+  private lastFrameCount = 12;
   private poseShown: VisualTier = 'neutral';
   private stepShown = 0;
   private hitLane = 0;
@@ -319,16 +327,6 @@ export class Renderer {
   private impulse: DancerImpulse = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0, at: -1e9 };
   private motion: DancerMotion = { pop: 0, squash: 0, lean: 0, nudge: 0, glow: 0, drop: 0 };
   private dancerBox: DancerBox = { x: 0, y: 0, size: 0 };
-  private sheet: SheetSample = {
-    frameA: 0,
-    frameB: 0,
-    alphaA: 1,
-    alphaB: 0,
-    sxA: 0,
-    syA: 0,
-    sxB: 0,
-    syB: 0,
-  };
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -371,6 +369,7 @@ export class Renderer {
     this.zoneMiss = 0;
     this.duo.reset();
     this.lastDuoSample = null;
+    this.choreo.reset();
     this.breakUntil = 0;
     this.perfectStreak = 0;
     this.cheer = 'none';
@@ -380,6 +379,24 @@ export class Renderer {
 
   get energyShown(): number {
     return this.energy;
+  }
+
+  get choreographyTelemetry(): {
+    pose: VisualTier;
+    step: number;
+    frameCount: number;
+    posesPerSec: number;
+    halfTime: number;
+    bpm: number;
+  } {
+    return {
+      pose: this.poseShown,
+      step: this.stepShown,
+      frameCount: this.lastFrameCount,
+      posesPerSec: this.choreoSample.posesPerSec,
+      halfTime: grooveHalfTime(this.lastBpm),
+      bpm: this.lastBpm,
+    };
   }
 
   resize(): void {
@@ -1654,32 +1671,27 @@ export class Renderer {
     syncState: SyncGhostState | null = null,
     combo = 0,
   ): void {
-    const pose = dancerPose(tier, now, this.breakUntil);
-    const phase = dancerPhase(pose, beatPos);
-    const sample = writeSheetSample(phase, this.sheet);
+    const rawPose = dancerPose(tier, now, this.breakUntil);
+    const inBreak = Number.isFinite(this.breakUntil) && Number.isFinite(now) && now < this.breakUntil;
+    const choreoState = this.choreo.update(rawPose, beatPos, bpm);
+    const pose: VisualTier = inBreak ? 'dismal' : choreoState.tier;
+    const elapsedBeats = inBreak ? Math.max(0, beatPos) : choreoState.elapsedBeats;
     this.poseShown = pose;
-    this.stepShown = sample.frameA;
+    this.lastBpm = bpm;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
     const tierIdx = sheetIndex(pose);
     const activeTier = this.ensureSoloFrameSet(this.character, this.outfit)[tierIdx];
-    let imgA: HTMLImageElement | undefined;
-    let imgB: HTMLImageElement | undefined;
-    let frameAlphaA = sample.alphaA;
-    let frameAlphaB = sample.alphaB;
-    {
-      if (!activeTier || activeTier.length < 1) return;
-      const frameCount = activeTier.length;
-      const fPhase = (phase * frameCount) / 12;
-      const idxA = Math.floor(fPhase) % frameCount;
-      const idxB = (idxA + 1) % frameCount;
-      const frac = fPhase - Math.floor(fPhase);
-      frameAlphaB = frac * frac * (3 - 2 * frac);
-      frameAlphaA = 1 - frameAlphaB;
-      this.stepShown = idxA;
-      imgA = activeTier[idxA];
-      imgB = activeTier[idxB];
-      if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
-    }
+    if (!activeTier || activeTier.length < 1) return;
+    const frameCount = activeTier.length;
+    this.lastFrameCount = frameCount;
+    const cs = sampleChoreographyFrame(pose, elapsedBeats, frameCount, bpm, this.choreoSample);
+    const phase = cs.phase01 * 12;
+    this.stepShown = cs.frameA;
+    const frameAlphaA = cs.alphaA;
+    const frameAlphaB = cs.alphaB;
+    const imgA = activeTier[cs.frameA];
+    const imgB = activeTier[cs.frameB];
+    if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
 
     // Interim v15 Costume-Aware Duo safety rule (Spec §2.2):
     // Only run baked Neon+Ginger Duo when BOTH lead and partner wear default outfits.
@@ -1728,9 +1740,10 @@ export class Renderer {
     const syncFlourish = Boolean(syncState?.celebrating) && !focusMode;
     const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : syncFlourish ? Math.abs(Math.sin(beatPos * Math.PI)) * 10 : 0;
     const landing = this.cheer === 'jump' ? jumpSquash(cheerElapsed) : 0;
-    const bob = breathBob(pose, beatPos);
-    const sway = breathSway(pose, beatPos);
-    const pulse = breathPulse(pose, beatPos);
+    const gBeat = grooveBeatPos(beatPos, bpm);
+    const bob = breathBob(pose, gBeat);
+    const sway = breathSway(pose, gBeat);
+    const pulse = breathPulse(pose, gBeat);
     const duoActive = Boolean(duoSample && duoSample.duoMix > 0.01);
     const massScale = duoActive ? 0.65 : 1;
     const scaleX = motionScaleX((motion.squash + landing) * massScale) * pulse;

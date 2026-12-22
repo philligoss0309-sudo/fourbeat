@@ -82,14 +82,12 @@ import {
   type YtVideoMeta,
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
-import { clampDancerOpacity, effectiveDancerOpacity } from './settings';
+import { clampDancerOpacity } from './settings';
 import { duoPartnerForCharacter } from './v14';
+import { CutinCanvasRenderer } from './cutin-canvas';
 import {
-  cutinPingPongFrame,
-  cutinStepIntervalMs,
   duoLinkUpBannerFor,
   parseVocalChartNotes,
-  resolveCutinVisualMode,
   resultsVictoryQuip,
   shouldFireResultsPeakVocal,
   type VocalChartFileRaw,
@@ -324,12 +322,7 @@ const scPrev = must<HTMLButtonElement>('sc-prev');
 const scPlay = must<HTMLButtonElement>('sc-play');
 const scNext = must<HTMLButtonElement>('sc-next');
 const pauseRateNote = must<HTMLElement>('pause-rate-note');
-const comboCutinEl = must<HTMLElement>('combo-cutin');
-const comboCutinPortraitWrap = must<HTMLElement>('combo-cutin-portrait-wrap');
-const comboCutinStrip = must<HTMLElement>('combo-cutin-strip');
-const comboCutinFallback = must<HTMLImageElement>('combo-cutin-fallback');
-const comboCutinBadge = must<HTMLElement>('combo-cutin-badge');
-const comboCutinLine = must<HTMLElement>('combo-cutin-line');
+const comboCutinCanvas = new CutinCanvasRenderer(must<HTMLCanvasElement>('combo-cutin-canvas'));
 const duoLinkBanner = must<HTMLElement>('duo-link-banner');
 const duoLinkHeadline = must<HTMLElement>('duo-link-headline');
 const duoLinkSubline = must<HTMLElement>('duo-link-subline');
@@ -398,7 +391,7 @@ let scResolveSeq = 0;
 let scPlaylists: SavedPlaylist[] = loadSavedPlaylistsFromKey('fourbeat-sc-playlists-v1');
 const scSkipGuard = new ScSkipGuard(10);
 const comboCheerTracker = new ComboCheerTracker();
-let comboCutinStepTimer = 0;
+let residentCutinFallbackImg: HTMLImageElement | null = null;
 let duoLinkTimer = 0;
 let runTriggeredDuoLinkUp = false;
 let residentCutinKey = '';
@@ -891,7 +884,10 @@ syncToggle.addEventListener('click', () => {
   if (open) syncDrawer.appendChild(syncControls);
   else syncHome.appendChild(syncControls);
   syncToggle.setAttribute('aria-expanded', String(open));
-  requestAnimationFrame(() => renderer.resize());
+  requestAnimationFrame(() => {
+    renderer.resize();
+    comboCutinCanvas.resize(stage);
+  });
 });
 tapTempo.addEventListener('click', onTapTempo);
 bpmSlider.addEventListener('input', () => {
@@ -1260,6 +1256,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
   scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+  warmCutinFallbackPortrait(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
 }
@@ -2125,6 +2122,7 @@ function frame(now: number): void {
     ghost: ghostFrame,
     syncState,
   });
+  comboCutinCanvas.render(now, renderBpm);
   paintHud();
   paintCountdown();
   paintPads();
@@ -3204,7 +3202,7 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
         if (img.naturalWidth >= 1000 && img.naturalHeight >= 256) {
           residentCutinImg = img;
           residentCutinUrl = url;
-          warmCutinStripElement();
+          comboCutinCanvas.warmTexture(img);
         } else {
           img.src = '';
           tryNext();
@@ -3223,30 +3221,18 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
   run();
 }
 
-/** v15.1.4: mount the decoded strip as a real <img> kept composited (opacity ~0) so combo 50 is a pure GPU composite. */
-function warmCutinStripElement(): void {
-  if (!residentCutinUrl) return;
-  let img = comboCutinStrip.querySelector('img.combo-cutin-strip-img') as HTMLImageElement | null;
-  if (!img) {
-    img = document.createElement('img');
-    img.className = 'combo-cutin-strip-img';
-    img.alt = '';
-    img.decoding = 'async';
-    img.setAttribute('aria-hidden', 'true');
-    comboCutinStrip.appendChild(img);
-  }
-  const abs = new URL(residentCutinUrl, window.location.href).href;
-  if (img.src !== abs) {
-    img.src = abs;
-    if (typeof img.decode === 'function') img.decode().catch(() => {});
-  }
-  comboCutinStrip.style.backgroundImage = '';
-}
-
-function setComboCutinShown(shown: boolean): void {
-  comboCutinEl.hidden = false; // never display:none again; warm layer stays composited
-  comboCutinEl.classList.toggle('is-warm-hidden', !shown);
-  comboCutinEl.setAttribute('aria-hidden', shown ? 'false' : 'true');
+/** v15.1.5: Preload fallback portrait image off-DOM so canvas cut-in never mutates DOM. */
+function warmCutinFallbackPortrait(id: CharacterId): void {
+  const src = resolveAsset(portraitSrc(id));
+  if (residentCutinFallbackImg && residentCutinFallbackImg.src === src) return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    residentCutinFallbackImg = img;
+    comboCutinCanvas.warmTexture(img);
+  };
+  img.src = src;
+  if (typeof img.decode === 'function') img.decode().catch(() => {});
 }
 
 function hideComboCheer(): void {
@@ -3254,88 +3240,35 @@ function hideComboCheer(): void {
     window.clearTimeout(comboCheerTimer);
     comboCheerTimer = 0;
   }
-  if (comboCutinStepTimer) {
-    window.clearInterval(comboCutinStepTimer);
-    comboCutinStepTimer = 0;
-  }
-  setComboCutinShown(false);
-  comboCutinEl.className = 'combo-cutin is-warm-hidden';
+  comboCutinCanvas.hide();
 }
 
 function zipOutComboCheer(): void {
-  if (comboCutinEl.classList.contains('is-warm-hidden')) return;
-  if (comboCheerTimer) {
-    window.clearTimeout(comboCheerTimer);
-    comboCheerTimer = 0;
-  }
-  if (comboCutinStepTimer) {
-    window.clearInterval(comboCutinStepTimer);
-    comboCutinStepTimer = 0;
-  }
-  comboCutinEl.classList.remove('is-active');
-  comboCutinEl.classList.add('is-zipout');
-  comboCheerTimer = window.setTimeout(() => hideComboCheer(), 125);
+  if (!comboCutinCanvas.isActive) return;
+  comboCutinCanvas.zipOut(performance.now());
 }
 
+/** v15.1.5: Zero-hitch 60fps canvas combo cut-in (ZERO DOM mutations at combo 50!). */
 function showSilentComboCheer(cheer: ComboCheerEvent): void {
   // Hard invariant: NEVER plays audio (cheer.silent === true)
   if (!cheer.silent) return;
-  hideComboCheer();
   const meta = characterMeta(cheer.character);
   const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const idolOpacity = effectiveDancerOpacity(visuals.dancerOpacity, visuals.focusMode);
   const isCompactUpscroll =
     window.innerWidth <= 960 && visuals.compactPlayUi && visuals.scrollDirection === 'upscroll';
 
-  comboCutinEl.style.setProperty('--cutin-primary', meta.primary);
-  comboCutinEl.style.setProperty('--cutin-accent', meta.accent);
-  comboCutinBadge.textContent = `${cheer.milestone} COMBO!`;
-  comboCutinLine.textContent = cheer.line;
-
-  const stripReady = Boolean(
-    residentCutinImg && residentCutinImg.complete && residentCutinImg.naturalWidth >= 1000 && residentCutinUrl,
-  );
-  const modeVis = resolveCutinVisualMode(stripReady, true, isCompactUpscroll);
-
-  if (idolOpacity <= 0.001 || modeVis === 'text-only') {
-    comboCutinPortraitWrap.hidden = true;
-  } else {
-    comboCutinPortraitWrap.hidden = false;
-    comboCutinPortraitWrap.style.opacity = String(idolOpacity);
-    if (modeVis === 'strip' && residentCutinUrl) {
-      comboCutinFallback.hidden = true;
-      comboCutinStrip.hidden = false;
-      warmCutinStripElement();
-      const framePx = window.innerWidth <= 960 ? 112 : 220;
-      let step = 0;
-      const paintFrame = () => {
-        const frameIdx = cutinPingPongFrame(step, reducedMotion);
-        comboCutinStrip.style.transform = `translateX(-${frameIdx * framePx}px)`;
-        step += 1;
-      };
-      paintFrame();
-      if (!reducedMotion) {
-        comboCutinStepTimer = window.setInterval(paintFrame, cutinStepIntervalMs(game.bpm));
-      }
-    } else {
-      // Frame-less portrait fallback with soft bottom fade (Spec §5.6)
-      comboCutinStrip.hidden = true;
-      comboCutinFallback.hidden = false;
-      comboCutinFallback.src = cheer.portraitSrc;
-      comboCutinFallback.alt = `${meta.name} combo cut-in`;
-    }
-  }
-
-  setComboCutinShown(true);
-  requestAnimationFrame(() => {
-    const classes = ['combo-cutin', 'is-active'];
-    if (visuals.calmBackground) classes.push('is-calm');
-    if (reducedMotion) classes.push('is-reduced');
-    comboCutinEl.className = classes.join(' ');
+  comboCutinCanvas.trigger(cheer, {
+    primary: meta.primary,
+    accent: meta.accent,
+    stripImg: residentCutinImg,
+    fallbackImg: residentCutinFallbackImg,
+    dancerOpacity: visuals.dancerOpacity,
+    focusMode: visuals.focusMode,
+    calmBackground: visuals.calmBackground,
+    reducedMotion,
+    compactUpscroll: isCompactUpscroll,
+    now: performance.now(),
   });
-  comboCheerTimer = window.setTimeout(() => {
-    hideComboCheer();
-  }, cheer.durationMs);
 }
 
 // ============================================================================
@@ -3479,3 +3412,30 @@ cosmeticsBtn.addEventListener('click', () => {
 });
 renderCharacterStoryBeats(characterId);
 renderStoryGallery();
+
+
+// v15.1.5: Keep combo cut-in canvas sized to viewport and stage right-edge on resize
+comboCutinCanvas.resize(stage);
+window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
+
+// Read-only runtime telemetry for live WebKit & automated QA verification
+(window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {
+  get cutin() {
+    return comboCutinCanvas.getTelemetry();
+  },
+  get dancer() {
+    return renderer.choreographyTelemetry;
+  },
+  triggerCutinPreview(milestone = 50) {
+    const cheer = comboCheerTracker.onCombo(milestone, characterId, {
+      focusMode: visuals.focusMode,
+      calmBackground: visuals.calmBackground,
+    });
+    if (cheer) {
+      showSilentComboCheer(cheer);
+      comboCutinCanvas.render(performance.now() + 260, game.bpm);
+      return true;
+    }
+    return false;
+  },
+};
