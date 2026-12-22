@@ -33,7 +33,7 @@ describe('character roster and assets', () => {
         }
       }
     }
-    expect(allCharacterAssetSrcs()).toHaveLength(100);
+    expect(allCharacterAssetSrcs()).toHaveLength(160);
   });
 
   it('ships all 8 baked ElevenLabs menu voice barks', () => {

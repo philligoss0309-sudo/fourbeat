@@ -46,6 +46,8 @@ export interface VisualSettings {
   practiceRate: PracticeRate;
   // v14 additions
   duoShowcase: boolean;
+  // v15 additions (Part 6: Dancer Opacity 0..1, 0.05 step, default 1.0)
+  dancerOpacity: number;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -89,6 +91,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   autoPlay: false,
   practiceRate: 1.0,
   duoShowcase: false,
+  dancerOpacity: 1,
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -100,6 +103,21 @@ export function clampScrollSpeed(value: number): number {
 export function clampLaneDim(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_VISUAL_SETTINGS.laneDim;
   return Math.round(Math.max(0, Math.min(90, value)));
+}
+
+export function clampDancerOpacity(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_VISUAL_SETTINGS.dancerOpacity;
+  const clamped = Math.max(0, Math.min(1, value));
+  return Math.round(clamped * 20) / 20;
+}
+
+/**
+ * Effective multiplicative idol opacity u per v15 Spec §6.2:
+ * Focus Mode overrides to 0 without overwriting the user's saved slider value.
+ */
+export function effectiveDancerOpacity(dancerOpacity: number, focusMode: boolean): number {
+  if (focusMode) return 0;
+  return clampDancerOpacity(dancerOpacity);
 }
 
 export function clampOffsetMs(value: number): number {
@@ -164,6 +182,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     autoPlay: obj.autoPlay === true,
     practiceRate: clampPracticeRate(obj.practiceRate),
     duoShowcase: obj.duoShowcase === true,
+    dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
   };
 }
 

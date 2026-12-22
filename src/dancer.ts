@@ -379,3 +379,102 @@ export function streakGlow(streak: number): number {
   if (!Number.isFinite(streak) || streak <= 0) return 0;
   return Math.min(1, streak / 100);
 }
+
+// ============================================================================
+// Fourbeat v15 — Hybrid 2D Beat-Locked Stage Blocking (Spec §1.2–1.4)
+// ============================================================================
+
+export interface BlockingSample {
+  /** Horizontal offset in stage CSS px (clamped to safe travel bounds). */
+  dx: number;
+  /** Vertical depth offset in stage CSS px (+ = forward/down on screen). */
+  dy: number;
+  /** Perspective scale around the foot point (0.94–1.08 in peak, 0.95–1.05 in high). */
+  scale: number;
+  /** Contact shadow alpha (0..0.28). */
+  shadowAlpha: number;
+}
+
+export function emptyBlocking(): BlockingSample {
+  return { dx: 0, dy: 0, scale: 1, shadowAlpha: 0 };
+}
+
+/**
+ * Mode amplitude k per Spec §1.3:
+ * - Standard: 1.0
+ * - calmBackground: 0.45
+ * - focusMode or prefers-reduced-motion: 0 (pinned center)
+ */
+export function blockingAmplitudeForMode(opts: {
+  focusMode: boolean;
+  reducedMotion: boolean;
+  calmBackground: boolean;
+}): number {
+  if (opts.focusMode || opts.reducedMotion) return 0;
+  if (opts.calmBackground) return 0.45;
+  return 1.0;
+}
+
+/**
+ * Allocation-free Hybrid 2D beat-locked stage blocking curve.
+ * Keyed to normalized loop phase p in [0, 1) so steps land on painted footfalls.
+ * Pass converge01 in [0, 1] (0 = full solo blocking, 1 = converged at Duo center).
+ */
+export function sampleBlocking(
+  pose: VisualTier,
+  phase: number,
+  stageW: number,
+  dancerSize: number,
+  amplitude: number,
+  out: BlockingSample,
+  converge01 = 0,
+): BlockingSample {
+  const k = Math.max(0, Math.min(1, amplitude)) * (1 - Math.max(0, Math.min(1, converge01)));
+  if (k <= 0.0001 || (pose !== 'high' && pose !== 'peak')) {
+    out.dx = 0;
+    out.dy = 0;
+    out.scale = 1;
+    out.shadowAlpha = 0;
+    return out;
+  }
+
+  const p = ((phase / 12) % 1 + 1) % 1;
+  const twoPiP = Math.PI * 2 * p;
+  let bx = 0;
+  let by = 0;
+  let rawScale = 1;
+
+  if (pose === 'high') {
+    bx = Math.sin(twoPiP);
+    by = 0.5 - 0.5 * Math.cos(twoPiP); // 0..1
+    const bySigned = by * 2 - 1; // -1..1
+    rawScale = 1 + 0.05 * bySigned; // 0.95..1.05
+  } else {
+    // peak: full L -> R -> forward -> back stage route
+    bx = (Math.sin(twoPiP) + 0.35 * Math.sin(twoPiP * 2)) / 1.35;
+    by = 0.5 - 0.5 * Math.cos(twoPiP - Math.PI * 0.5); // offset 1/4 from bx
+    rawScale = 0.94 + 0.14 * by; // 0.94..1.08
+  }
+
+  const isDesktop = stageW >= 500;
+  const axCap = isDesktop ? Math.min(56, dancerSize * 0.2) : Math.min(32, dancerSize * 0.122);
+  // Hard clamp keeping widest silhouette (Sage ~0.46*size*1.08) >= 12 px inside stage edge
+  const halfSilhouette = dancerSize * 0.46 * 1.08;
+  const maxSafeAx = Math.max(0, stageW * 0.5 - halfSilhouette - 12);
+  const ax = Math.min(axCap, maxSafeAx);
+
+  const ayUp = isDesktop ? 14 : 12;
+  const ayDown = isDesktop ? 18 : 16;
+  const bySigned = by * 2 - 1; // -1 (back/up) .. +1 (forward/down)
+  const dy = bySigned >= 0 ? bySigned * ayDown * k : bySigned * ayUp * k;
+  const dx = clampAbs(bx * ax * k, maxSafeAx);
+
+  // Interpolate scale toward 1 as k decreases (and squeeze range in calm mode)
+  const scale = 1 + (rawScale - 1) * k;
+  const shadowNorm = Math.max(0, Math.min(1, (scale - 0.9) / 0.18));
+  out.dx = dx;
+  out.dy = dy;
+  out.scale = scale;
+  out.shadowAlpha = 0.28 * shadowNorm * k;
+  return out;
+}

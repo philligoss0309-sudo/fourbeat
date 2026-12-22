@@ -282,12 +282,16 @@ export interface ChorusPreviewWindow {
 export const CHORUS_PREVIEWS: Record<TrackId, ChorusPreviewWindow> = {
   'neon-01': { startSec: 26.507, endSec: 38.816, fadeSec: 0.35 },
   'neon-02': { startSec: 26.68, endSec: 38.388, fadeSec: 0.35 },
+  'neon-03': { startSec: 41.199, endSec: 53.83, fadeSec: 0.35 },
   'ginger-01': { startSec: 16.383, endSec: 34.496, fadeSec: 0.35 },
   'ginger-02': { startSec: 15.147, endSec: 30.148, fadeSec: 0.35 },
+  'ginger-03': { startSec: 18.303, endSec: 36.08, fadeSec: 0.35 },
   'cherry-01': { startSec: 14.229, endSec: 29.967, fadeSec: 0.35 },
   'cherry-02': { startSec: 33.587, endSec: 50.14, fadeSec: 0.35 },
+  'cherry-03': { startSec: 19.734, endSec: 35.218, fadeSec: 0.35 },
   'sage-01': { startSec: 23.463, endSec: 35.03, fadeSec: 0.35 },
   'sage-02': { startSec: 58.378, endSec: 72.923, fadeSec: 0.35 },
+  'sage-03': { startSec: 19.362, endSec: 31.069, fadeSec: 0.35 },
 };
 
 /** Local Personal Best (PB) & Grade Badges */

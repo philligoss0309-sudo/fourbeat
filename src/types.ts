@@ -1,16 +1,21 @@
 export type Difficulty = 'chill' | 'normal' | 'hard';
+export type VocalChartDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
 export type Mode = 'synth' | 'youtube' | 'soundcloud';
 export type JudgementName = 'perfect' | 'great' | 'good' | 'miss';
 export type GradeLetter = 'S' | 'A' | 'B' | 'C' | 'D';
 export type TrackId =
   | 'neon-01'
   | 'neon-02'
+  | 'neon-03'
   | 'ginger-01'
   | 'ginger-02'
+  | 'ginger-03'
   | 'cherry-01'
   | 'cherry-02'
+  | 'cherry-03'
   | 'sage-01'
-  | 'sage-02';
+  | 'sage-02'
+  | 'sage-03';
 
 export interface Note {
   time: number;

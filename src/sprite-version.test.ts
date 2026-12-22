@@ -18,10 +18,10 @@ const art = (src: string) => /^\.\/(dancers|portraits|jackets)\//.test(src);
 
 describe('sprite cache-busting versions', () => {
   it('pins each character to its art version', () => {
-    expect(CHARACTERS.neon.spriteVersion).toBe(4);
-    expect(CHARACTERS.ginger.spriteVersion).toBe(5);
-    expect(CHARACTERS.cherry.spriteVersion).toBe(2);
-    expect(CHARACTERS.sage.spriteVersion).toBe(2);
+    expect(CHARACTERS.neon.spriteVersion).toBe(5);
+    expect(CHARACTERS.ginger.spriteVersion).toBe(6);
+    expect(CHARACTERS.cherry.spriteVersion).toBe(3);
+    expect(CHARACTERS.sage.spriteVersion).toBe(3);
   });
 
   it('versions every sprite, portrait, and jacket URL the app requests', () => {
@@ -32,14 +32,14 @@ describe('sprite cache-busting versions', () => {
       ...CHARACTER_LIST.map((id) => portraitSrc(id)),
       ...CHARACTER_LIST.map((id) => jacketSrc(id)),
     ];
-    expect(allCharacterAssetSrcs()).toHaveLength(100);
+    expect(allCharacterAssetSrcs()).toHaveLength(160);
     for (const url of urls) {
       const id = CHARACTER_LIST.find((c) => url.includes('/' + (c === 'neon' ? 'dancer-' : c)) || url.includes(c));
       expect(id, url).toBeDefined();
       expect(url.endsWith('?v=' + CHARACTERS[id!].spriteVersion), url).toBe(true);
       expect(readdirSync('public/' + url.slice(2).split('/')[0])).toContain(url.slice(2).split('/')[1]!.split('?')[0]);
     }
-    expect(allCharacterAssetSrcs().filter((u) => u.includes('ginger-')).every((u) => u.endsWith('?v=5'))).toBe(true);
+    expect(allCharacterAssetSrcs().filter((u) => u.includes('ginger-')).every((u) => u.endsWith('?v=6'))).toBe(true);
     expect(FRAME_TIERS).toHaveLength(4);
   });
 
@@ -66,7 +66,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v24'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v25'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');

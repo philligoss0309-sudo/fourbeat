@@ -223,7 +223,7 @@ describe('charts', () => {
       expect(track.accents.some((accent) => accent.kind === 'hat')).toBe(true);
       expect(track.duration).toBeGreaterThan(55);
       expect(track.duration).toBeLessThan(100);
-      expect(track.audioSrc).toMatch(/^\.\/audio\/tracks\/[a-z0-9-]+\.mp3\?v=2$/);
+      expect(track.audioSrc).toMatch(/^\.\/audio\/tracks\/[a-z0-9-]+\.mp3\?v=\d+$/);
       expect(readFileSync('public/' + track.audioSrc.slice(2).split('?')[0]).length).toBeGreaterThan(100000);
       const step = 60 / track.bpm / 4;
       for (const accent of track.accents) {
@@ -249,30 +249,34 @@ describe('charts', () => {
   });
 
   it('pairs the 8 Creator-tier OST tracks with the right titles, tempi, offsets, and jackets', () => {
-    expect(TRACK_LIST).toHaveLength(8);
+    expect(TRACK_LIST).toHaveLength(12);
     expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual([
       'Hyperdrive Neon',
       'Overclocked Rush',
+      'Electric Encore',
       'Booty Bounce Blueprint',
       'Subwoofer Rodeo',
+      'Bounce Queen',
       'Midnight Velvet',
       'Crimson Afterhours',
+      'Beso de Fuego',
       'Sunlit Liquid',
       'Barefoot Drift',
+      'Floating Free',
     ]);
     expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual([
-      'neon', 'neon', 'ginger', 'ginger', 'cherry', 'cherry', 'sage', 'sage',
+      'neon', 'neon', 'neon', 'ginger', 'ginger', 'ginger', 'cherry', 'cherry', 'cherry', 'sage', 'sage', 'sage',
     ]);
     const built = TRACK_LIST.map((id) => buildTrack(id));
     expect(built[0]!.bpm).toBeCloseTo(155.99, 2);
     expect(built[0]!.firstBeatOffset).toBeCloseTo(0.352, 3);
-    expect(built[2]!.bpm).toBe(106);
-    expect(built[2]!.firstBeatOffset).toBeCloseTo(0.534, 3);
-    expect(built[4]!.bpm).toBe(122);
-    expect(built[4]!.firstBeatOffset).toBeCloseTo(0.458, 3);
-    expect(built[6]!.bpm).toBe(166);
-    expect(built[6]!.firstBeatOffset).toBeCloseTo(0.33, 3);
-    expect(built[4]!.audioSrc).toBe('./audio/tracks/cherry-01-midnight-velvet.mp3?v=2');
+    expect(built[3]!.bpm).toBe(106);
+    expect(built[3]!.firstBeatOffset).toBeCloseTo(0.534, 3);
+    expect(built[6]!.bpm).toBe(122);
+    expect(built[6]!.firstBeatOffset).toBeCloseTo(0.458, 3);
+    expect(built[9]!.bpm).toBe(166);
+    expect(built[9]!.firstBeatOffset).toBeCloseTo(0.33, 3);
+    expect(built[6]!.audioSrc).toBe('./audio/tracks/cherry-01-midnight-velvet.mp3?v=2');
   });
 
   it('thins the Midnight Velvet chart through its breakdown and stops cleanly at the outro', () => {

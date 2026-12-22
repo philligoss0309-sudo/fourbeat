@@ -6,7 +6,7 @@ import {
   FRAME_TIERS,
   allAltOutfitAssetSrcs,
   characterAltTierFrameSrcs,
-  tierFrameCount,
+  altTierFrameCount,
 } from './characters';
 import {
   CHARACTER_STAGE_IDENTITY,
@@ -54,7 +54,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       }
 
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v24';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v25';");
       expect(sw).not.toContain('backdrops/');
       expect(sw).not.toContain('stage-neon.webp');
     });
@@ -132,7 +132,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
         expect(charFiles).toHaveLength(expectedCounts[id]);
         for (const tier of FRAME_TIERS) {
           const srcs = characterAltTierFrameSrcs(id, tier);
-          expect(srcs).toHaveLength(tierFrameCount(id, tier));
+          expect(srcs).toHaveLength(altTierFrameCount(id, tier));
           for (const u of srcs) {
             const clean = u.replace(/^\.\//, '').split('?')[0];
             expect(readFileSync('public/' + clean).length).toBeGreaterThan(1000);

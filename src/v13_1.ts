@@ -10,6 +10,7 @@ import { parseYouTubeInput } from './parseUrl';
 import type { GradeLetter, Mode, TrackId } from './types';
 import { clampOffsetMs } from './v11';
 import type { PracticeRate } from './v12';
+import { CUTIN_DURATION_MS, isShowcaseTourComplete } from './v15';
 
 // ============================================================================
 // 1. SoundCloud URL Parsing, Source Detection & Per-Track Persistence
@@ -564,28 +565,28 @@ export const CHARACTER_CHEER_ENTRANCE: Record<CharacterId, CheerEntrance> = {
 
 export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilestone, string>> = {
   neon: {
-    50: 'Stage lights locked!',
-    100: 'Arena is electric!',
-    150: 'Peak main-stage fever!',
-    200: 'UNSTOPPABLE HEADLINER!',
+    50: 'LOCKED IN!',
+    100: 'OVERCLOCK!',
+    150: 'MAX VOLTAGE!',
+    200: 'ELECTRIC ENCORE!',
   },
   ginger: {
-    50: "Now we're boot-scootin'!",
-    100: "Bringin' that bass, sugar!",
-    150: 'Pure turbo groove!',
-    200: 'FULL-THROTTLE SHOWSTOPPER!',
+    50: 'FEEL THAT BASS!',
+    100: 'WORK IT, SUGAR!',
+    150: 'SHAKE THE FLOOR!',
+    200: 'BOUNCE QUEEN!',
   },
   cherry: {
-    50: 'Totally iconic, babe!',
-    100: 'Flashbulbs are OBSESSED!',
-    150: 'Main-character encore!',
-    200: 'LITERALLY LEGENDARY!',
+    50: 'EYES ON ME!',
+    100: 'SO HOT~',
+    150: 'ALL YOURS!',
+    200: 'BESO DE FUEGO!',
   },
   sage: {
-    50: 'Smooth flow, keep it breezy.',
-    100: 'Clean footwork, purr-fect.',
-    150: 'Untouchable cypher rhythm!',
-    200: 'NINE-LIVES MASTERCLASS!',
+    50: 'PURE FLOW~',
+    100: 'WEIGHTLESS!',
+    150: 'ZERO GRAVITY!',
+    200: 'FLOATING FREE!',
   },
 };
 
@@ -595,7 +596,7 @@ export interface ComboCheerOptions {
 }
 
 /**
- * Tracks 50 / 100 / 150 / 200 combo milestone pop-in cheers per streak.
+ * Tracks 50 / 100 / 150 / 200 combo milestone arcade cut-ins per streak.
  * - Fires at most once per milestone per streak.
  * - Resets cleanly on combo break (miss) or track restart.
  * - Suppressed completely in Focus / Public-Play Mode.
@@ -619,7 +620,6 @@ export class ComboCheerTracker {
     }
     if (hit === null) return null;
 
-    // Mark this milestone (and any lower skipped ones) as fired for this streak
     for (const m of COMBO_CHEER_MILESTONES) {
       if (m <= hit) this.fired.add(m);
     }
@@ -635,7 +635,7 @@ export class ComboCheerTracker {
       entrance: CHARACTER_CHEER_ENTRANCE[character],
       accentColor: style.glowColor,
       secondaryColor: style.secondaryGlow,
-      durationMs: 1850,
+      durationMs: CUTIN_DURATION_MS,
       reducedMotion: opts.calmBackground,
       silent: true,
     };
@@ -655,7 +655,7 @@ export class ComboCheerTracker {
 }
 
 // ============================================================================
-// 6. Opt-In Story Beats (12 Beats — 3 per Character, Strictly Opt-In)
+// 6. Opt-In Story Beats (12 Polished Solo + 4-Girl Finale + Bonus Duo Beat)
 // ============================================================================
 
 export type StoryBeatBadge = 'locked' | 'new' | 'ready' | 'read';
@@ -668,8 +668,9 @@ export interface StoryDialogueLine {
 export interface StoryBeat {
   id: string;
   character: CharacterId;
+  category?: 'solo' | 'crew' | 'duo';
   index: 1 | 2 | 3;
-  tag: 'Backstage Intro' | 'Mid-Journey Spark' | 'Alt-Outfit Unlock';
+  tag: 'Backstage Intro' | 'Mid-Journey Spark' | 'Alt-Outfit Unlock' | 'Showcase Finale' | 'Duo Beat';
   title: string;
   outfitConcept?: string;
   unlockHint: string;
@@ -679,65 +680,68 @@ export interface StoryBeat {
 }
 
 export const STORY_BEATS: readonly StoryBeat[] = [
-  // ---- NEON ----
+  // ---- NEON (Prism Arena / Electric Encore) ----
   {
     id: 'neon-beat-1',
     character: 'neon',
+    category: 'solo',
     index: 1,
     tag: 'Backstage Intro',
-    title: 'Coins Up, Lights On',
+    title: 'Coins Up at Prism Arena',
     unlockHint: 'Unlocked from start',
     optInOnly: true,
     lines: [
-      { speaker: 'neon', text: "Soundcheck's hot, cabinet glow's dialed to eleven, and I just downed half a strawberry parfait—who's ready to blow the roof off?!" },
+      { speaker: 'neon', text: "Prism Arena's soundcheck is hot, cabinet glow's dialed to eleven, and I just downed half a strawberry parfait—who's ready?!" },
       { speaker: 'ginger', text: "Slow down, captain, you're vibrating faster than the subwoofer. Save some of that juice for the chorus!" },
-      { speaker: 'neon', text: "No chance! When the BPM climbs past 130, my feet just move on their own—high-five me so we make it official!" },
+      { speaker: 'neon', text: "No chance! When the BPM climbs past 150, my feet move on their own—high-five me so we make it official!" },
       { speaker: 'sage', text: "Haha, okay, yeah, that's definitely our cue. Lead the way, Neon." },
     ],
   },
   {
     id: 'neon-beat-2',
     character: 'neon',
+    category: 'solo',
     index: 2,
     tag: 'Mid-Journey Spark',
     title: 'High-Score Rivalry',
-    unlockHint: 'Clear 2 tracks as Neon (legit run)',
+    unlockHint: 'Clear 2 songs as Neon',
     optInOnly: true,
     lines: [
-      { speaker: 'cherry', text: 'Okay, cute warm-up, Neon—like, seriously adorable—but did you see the crowd lean in during my spotlight?' },
+      { speaker: 'cherry', text: "Okay, cute warm-up at Prism Arena, Neon—seriously adorable—but did you see the crowd lean in during my spotlight?" },
       { speaker: 'neon', text: "Oh, I saw! Which just means I've gotta chain an even crazier combo next set to win 'em right back." },
-      { speaker: 'cherry', text: 'Ooh, is Miss Team Captain actually talking trash? I love when you get competitive.' },
-      { speaker: 'neon', text: 'Friendly rivalry keeps the tempo up! Loser buys fizzy berry sodas after the encore.' },
+      { speaker: 'cherry', text: "Ooh, is Miss Team Captain actually talking trash? I love when you get competitive." },
+      { speaker: 'neon', text: "Friendly rivalry keeps the tempo up! Loser buys fizzy berry sodas after the encore." },
     ],
   },
   {
     id: 'neon-beat-3',
     character: 'neon',
+    category: 'solo',
     index: 3,
     tag: 'Alt-Outfit Unlock',
-    title: 'Overclocked for the Encore',
+    title: 'Overclocked for Electric Encore',
     outfitConcept: 'Overclock Arcade Varsity',
     unlockHint: 'Hit 100+ Max Combo as Neon, or clear both Neon OST tracks',
     optInOnly: true,
     lines: [
-      { speaker: 'neon', text: 'Ta-da! Dug my midnight-arcade varsity jacket out of the locker—check out the LED piping when I spin!' },
+      { speaker: 'neon', text: "Ta-da! Dug my midnight-arcade varsity jacket out of the locker—check out the LED piping when I spin!" },
       { speaker: 'ginger', text: "Whoa—now that looks like a boss-stage power-up. You're practically glowing in the dark, sugar!" },
-      { speaker: 'neon', text: "Figured if you're gonna carry me past a hundred-note streak, I owe you my main-event look." },
+      { speaker: 'neon', text: "Figured if you're gonna rock Prism Arena with me like that, I owe you my main-event look for Electric Encore." },
       { speaker: 'neon', text: "Step back up to the cabinet—let's turn this whole floor into a full-combo fever dream!" },
     ],
   },
-
-  // ---- GINGER ----
+  // ---- GINGER (Rodeo Block Party / Bounce Queen) ----
   {
     id: 'ginger-beat-1',
     character: 'ginger',
+    category: 'solo',
     index: 1,
     tag: 'Backstage Intro',
-    title: "Drop the Bass, Y'all",
+    title: 'Drop the Bass at Rodeo Block Party',
     unlockHint: 'Unlocked from start',
     optInOnly: true,
     lines: [
-      { speaker: 'ginger', text: "Whoo! Feel that low-end thumpin' through the floorboards? That's my kind of welcome mat right there." },
+      { speaker: 'ginger', text: "Whoo! Feel that low-end thumpin' across the Rodeo Block Party? That's my kind of welcome mat right there." },
       { speaker: 'neon', text: "You're already bouncing in place and the track hasn't even started!" },
       { speaker: 'ginger', text: "Honey, down in Texas, if the bass hits and your hips don't answer back, that's just plain rude." },
       { speaker: 'ginger', text: "Lace up and stay loose—we're turnin' this stage into a whole block party!" },
@@ -746,95 +750,99 @@ export const STORY_BEATS: readonly StoryBeat[] = [
   {
     id: 'ginger-beat-2',
     character: 'ginger',
+    category: 'solo',
     index: 2,
     tag: 'Mid-Journey Spark',
     title: 'Backstage Bounce-Off',
-    unlockHint: 'Clear 2 tracks as Ginger (legit run)',
+    unlockHint: 'Clear 2 songs as Ginger',
     optInOnly: true,
     lines: [
-      { speaker: 'ginger', text: 'Hey Sage, bet you a plate of honey-butter biscuits I can hold a groove longer than you can hold that one-hand flip.' },
+      { speaker: 'ginger', text: "Hey Sage, bet you a plate of honey-butter biscuits I can hold a groove longer than you can hold that one-hand flip." },
       { speaker: 'sage', text: "Ooh, biscuits are on the line? Oh my gosh, yeah, let's do it—don't blink!" },
-      { speaker: 'cherry', text: 'Can you two please not wreck the green room five minutes before curtains? My ribbon is literally shaking.' },
+      { speaker: 'cherry', text: "Can you two please not wreck the green room five minutes before curtains? My ribbon is literally shaking." },
       { speaker: 'ginger', text: "Relax, Cher—if you're lucky, I'll teach you my over-the-shoulder hip-shake for the finale!" },
     ],
   },
   {
     id: 'ginger-beat-3',
     character: 'ginger',
+    category: 'solo',
     index: 3,
     tag: 'Alt-Outfit Unlock',
-    title: 'Certified Club Swagger',
+    title: 'Certified Bounce Queen',
     outfitConcept: 'Southside Bounce Tracksuit',
-    unlockHint: 'Clear 5 tracks (Grade B+) as Ginger, or clear both Ginger OST tracks',
+    unlockHint: 'Clear 5 songs (Grade B+) as Ginger, or clear both Ginger OST tracks',
     optInOnly: true,
     lines: [
       { speaker: 'ginger', text: "Alright, alright—popped the fresh metallic windbreaker and the gold hoops just for you. How's the fit?" },
-      { speaker: 'neon', text: 'Okay, Ginger, that jacket is unfair—you look like you just walked off a 2000s music video set!' },
-      { speaker: 'ginger', text: "You kept the groove tight all night, so it's only right I bring out the heavy-hitter bounce gear." },
+      { speaker: 'neon', text: "Okay, Ginger, that jacket is unfair—you look like you just walked straight off a 2000s music video set!" },
+      { speaker: 'ginger', text: "You kept the Rodeo Block Party shaking all night, so it's only right I bring out the heavy-hitter gear for Bounce Queen." },
       { speaker: 'ginger', text: "Crank the subwoofers up and watch me work the back beat—let's shake the whole arcade!" },
     ],
   },
-
-  // ---- CHERRY ----
+  // ---- CHERRY (Velvet Encore Lounge / Beso de Fuego) ----
   {
     id: 'cherry-beat-1',
     character: 'cherry',
+    category: 'solo',
     index: 1,
     tag: 'Backstage Intro',
-    title: 'Dim the Lights, Darling',
+    title: 'Dim the Lights at Velvet Encore',
     unlockHint: 'Unlocked from start',
     optInOnly: true,
     lines: [
-      { speaker: 'cherry', text: "Okay, quick mirror check—gloss is gleaming, garter's straight, and the velvet spotlight is finally warmed up." },
+      { speaker: 'cherry', text: "Okay, quick mirror check—gloss is gleaming, garter's straight, and Velvet Encore Lounge is finally warmed up." },
       { speaker: 'ginger', text: "Look at you, actin' like the whole club bought VIP tickets just to watch you wink." },
       { speaker: 'cherry', text: "Wait—they didn't? Please, Ginger, once the slow bass drops, nobody's looking anywhere else." },
-      { speaker: 'cherry', text: 'Keep your eyes right on me, okay? I hate dancing for a shy crowd.' },
+      { speaker: 'cherry', text: "Keep your eyes right on me, okay? I hate dancing for a shy crowd." },
     ],
   },
   {
     id: 'cherry-beat-2',
     character: 'cherry',
+    category: 'solo',
     index: 2,
     tag: 'Mid-Journey Spark',
     title: 'Heels vs. Barefoot',
-    unlockHint: 'Clear 2 tracks as Cherry (legit run)',
+    unlockHint: 'Clear 2 songs as Cherry',
     optInOnly: true,
     lines: [
-      { speaker: 'cherry', text: 'Sage, I am begging you, just try one pair of crimson heels with me for the after-hours set. Think of the silhouette!' },
+      { speaker: 'cherry', text: "Sage, I am begging you, just try one pair of crimson heels with me at Velvet Encore. Think of the silhouette!" },
       { speaker: 'sage', text: "Haha, no way, Cherry—I'd launch a stiletto straight into the DJ booth on my first spin." },
-      { speaker: 'cherry', text: 'Ugh, fine, keep your cute little ankle wraps. More spotlight drama for me anyway!' },
-      { speaker: 'sage', text: 'See? Everybody wins. Now go melt the front row for us.' },
+      { speaker: 'cherry', text: "Ugh, fine, keep your cute little ankle wraps. More spotlight drama for me anyway!" },
+      { speaker: 'sage', text: "See? Everybody wins. Now go melt the front row for us." },
     ],
   },
   {
     id: 'cherry-beat-3',
     character: 'cherry',
+    category: 'solo',
     index: 3,
     tag: 'Alt-Outfit Unlock',
-    title: 'VIP Encore',
+    title: 'Beso de Fuego VIP',
     outfitConcept: 'Velvet After-Hours',
     unlockHint: 'Reach Peak tier in 3 runs as Cherry, or clear both Cherry OST tracks',
     optInOnly: true,
     lines: [
-      { speaker: 'cherry', text: "Mmm… hitting Peak with me three times? Okay, I'll admit it—you've definitely earned the after-hours look." },
+      { speaker: 'cherry', text: "Mmm… hitting Peak with me like that? Okay, I'll admit it—you've definitely earned the Velvet After-Hours look." },
       { speaker: 'neon', text: "Whoa—crimson velvet and sheer opera gloves?! Cherry, you're gonna short-circuit the stage lights!" },
-      { speaker: 'cherry', text: "That's literally the point, babe. Day-shift idol is cute, but late-night Cherry plays for keeps." },
+      { speaker: 'cherry', text: "That's literally the point, babe. Day-shift idol is cute, but when Beso de Fuego drops, late-night Cherry plays for keeps." },
       { speaker: 'cherry', text: "Stay right on my beat—the night's just getting started, and this encore is all yours." },
     ],
   },
-
-  // ---- SAGE ----
+  // ---- SAGE (Moonlit Rooftop Cypher / Floating Free) ----
   {
     id: 'sage-beat-1',
     character: 'sage',
+    category: 'solo',
     index: 1,
     tag: 'Backstage Intro',
-    title: 'No Shoes, Pure Flow',
+    title: 'No Shoes on the Rooftop',
     unlockHint: 'Unlocked from start',
     optInOnly: true,
     lines: [
-      { speaker: 'sage', text: 'Ahhh, fresh air, smooth breakbeat, and zero shoes anywhere near my feet—oh my gosh, this is already so fun.' },
-      { speaker: 'neon', text: 'How are you this chill two minutes before a 168-BPM jungle set?!' },
+      { speaker: 'sage', text: "Ahhh, cool night breeze at Moonlit Rooftop Cypher and zero shoes anywhere near my feet—oh my gosh, this is already so fun." },
+      { speaker: 'neon', text: "How are you this chill two minutes before a high-BPM jungle set?!" },
       { speaker: 'sage', text: "Easy—you don't fight a fast beat, you just surf it. Breathe out, drop low, and let gravity do half the work." },
       { speaker: 'sage', text: "Come on, let's catch a good groove and see where it takes us!" },
     ],
@@ -842,35 +850,83 @@ export const STORY_BEATS: readonly StoryBeat[] = [
   {
     id: 'sage-beat-2',
     character: 'sage',
+    category: 'solo',
     index: 2,
     tag: 'Mid-Journey Spark',
     title: 'Rooftop Nap Club',
-    unlockHint: 'Clear 2 tracks as Sage (legit run)',
+    unlockHint: 'Clear 2 songs as Sage',
     optInOnly: true,
     lines: [
       { speaker: 'ginger', text: "Found her! Sage, we looked everywhere—you're seriously stretchin' on the rooftop ledge before soundcheck?" },
-      { speaker: 'sage', text: 'Best sunset view in the city, plus my tail gets a breeze. Want a piece of matcha mochi?' },
+      { speaker: 'sage', text: "Best skyline view in the city, plus my tail gets a breeze. Want a piece of matcha mochi?" },
       { speaker: 'cherry', text: "Only Sage could turn a pre-show panic into a picnic. Honestly, I'm kinda jealous." },
-      { speaker: 'sage', text: "Plenty of room up here—take five with me, then we'll flip the whole venue upside down." },
+      { speaker: 'sage', text: "Plenty of room up here—take five with me, then we'll flip the whole cypher upside down." },
     ],
   },
   {
     id: 'sage-beat-3',
     character: 'sage',
+    category: 'solo',
     index: 3,
     tag: 'Alt-Outfit Unlock',
-    title: 'Liquid-Jungle Sunset',
+    title: 'Floating Free at Midnight',
     outfitConcept: 'Rooftop Sunset Streetwear',
-    unlockHint: 'Clear 3 tracks (85%+ Accuracy) as Sage, or clear both Sage OST tracks',
+    unlockHint: 'Clear 3 songs (85%+ Accuracy) as Sage, or clear both Sage OST tracks',
     optInOnly: true,
     lines: [
-      { speaker: 'sage', text: 'Whoa, super clean timing out there—you made that whole flow feel weightless. Here, broke out my favorite rooftop fit!' },
-      { speaker: 'cherry', text: 'Okay, wait—off-the-shoulder mesh hoodie and a silver ear-cuff? Even barefoot, that is actually kind of a serve.' },
-      { speaker: 'sage', text: 'Right? Moves like air when I kick into a handstand, and the pink wraps catch the neon glow.' },
+      { speaker: 'sage', text: "Whoa, super clean timing out there—you made that whole flow feel weightless. Here, broke out my favorite rooftop fit!" },
+      { speaker: 'cherry', text: "Okay, wait—off-the-shoulder mesh hoodie and a silver ear-cuff? Even barefoot, that's actually kind of a serve." },
+      { speaker: 'sage', text: "Right? Moves like air when I spin into Floating Free, and the pink wraps catch the moonlight." },
       { speaker: 'sage', text: "Whenever you're ready, drop the needle—yeah, let's do it!" },
     ],
   },
+  // ---- v15 4-VENUE SHOWCASE FINALE (4-Girl Group Banter) ----
+  {
+    id: 'crew-encore-finale',
+    character: 'neon',
+    category: 'crew',
+    index: 1,
+    tag: 'Showcase Finale',
+    title: 'Fourbeat Encore — All-Star Afterparty',
+    unlockHint: 'Clear all 4 flagship vocal anthems',
+    optInOnly: true,
+    lines: [
+      { speaker: 'neon', text: "Prism Arena, Rodeo Block Party, Velvet Encore Lounge, and Moonlit Rooftop Cypher—every single venue's still buzzing! We really just pulled off the whole Fourbeat Showcase!" },
+      { speaker: 'ginger', text: "Not gonna lie, sugar, hearin' that crowd stomp along to Bounce Queen nearly blew my boots clean off." },
+      { speaker: 'cherry', text: "Please, darling—Beso de Fuego had the entire VIP row fanning themselves. Though… I guess sharing the finale spotlight with you three wasn't totally awful." },
+      { speaker: 'sage', text: "Haha, listen to her—she's practically blushing! Grab some matcha mochi and berry sodas, everybody; we earned a rooftop encore." },
+      { speaker: 'neon', text: "To the crew—and to you, our official Encore Headliner! Same cabinet tomorrow?" },
+    ],
+  },
+  // ---- v15 BONUS DUO STORY BEAT (Neon x Ginger 50+ Combo Link-Up) ----
+  {
+    id: 'duo-neon-ginger-1',
+    character: 'neon',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Prism × Rodeo',
+    unlockHint: 'Trigger the Neon + Ginger 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'neon', text: "Did you feel that handoff at 50 combo?! One beat I'm solo, next beat we're dropping into full-squat sync!" },
+      { speaker: 'ginger', text: "Haha, told ya Prism Arena and Rodeo Block Party were a lethal combo—my quads are burnin' and the crowd went wild!" },
+      { speaker: 'neon', text: "And we didn't even trip over each other's boots once! Well… okay, almost on measure twelve." },
+      { speaker: 'ginger', text: "Call that improvisin', captain! Keep the streak alive and we'll give 'em a double encore anytime." },
+    ],
+  },
 ];
+
+export const DEFAULT_UNLOCKED_BEATS: readonly string[] = [
+  'neon-beat-1',
+  'ginger-beat-1',
+  'cherry-beat-1',
+  'sage-beat-1',
+];
+
+export function storyBeatsForCharacter(character: CharacterId): StoryBeat[] {
+  return STORY_BEATS.filter((b) => b.character === character && (b.category ?? 'solo') === 'solo');
+}
 
 export const STORY_STORAGE_KEY = 'fourbeat-story-beats-v1';
 
@@ -881,29 +937,29 @@ export interface StoryProgressState {
   acc85ClearsByChar: Record<CharacterId, number>;
   bestComboByChar: Record<CharacterId, number>;
   clearedTracks: TrackId[];
+  duoLinkUps?: number;
   unlocked: string[];
   seen: string[];
   read: string[];
 }
 
-const DEFAULT_UNLOCKED_BEATS = ['neon-beat-1', 'ginger-beat-1', 'cherry-beat-1', 'sage-beat-1'];
+function emptyCharMap(): Record<CharacterId, number> {
+  return { neon: 0, ginger: 0, cherry: 0, sage: 0 };
+}
 
 export function createEmptyStoryProgress(): StoryProgressState {
   return {
-    clearsByChar: { neon: 0, ginger: 0, cherry: 0, sage: 0 },
-    gradeBPlusByChar: { neon: 0, ginger: 0, cherry: 0, sage: 0 },
-    peakRunsByChar: { neon: 0, ginger: 0, cherry: 0, sage: 0 },
-    acc85ClearsByChar: { neon: 0, ginger: 0, cherry: 0, sage: 0 },
-    bestComboByChar: { neon: 0, ginger: 0, cherry: 0, sage: 0 },
+    clearsByChar: emptyCharMap(),
+    gradeBPlusByChar: emptyCharMap(),
+    peakRunsByChar: emptyCharMap(),
+    acc85ClearsByChar: emptyCharMap(),
+    bestComboByChar: emptyCharMap(),
     clearedTracks: [],
+    duoLinkUps: 0,
     unlocked: [...DEFAULT_UNLOCKED_BEATS],
     seen: [...DEFAULT_UNLOCKED_BEATS],
     read: [],
   };
-}
-
-export function storyBeatsForCharacter(character: CharacterId): StoryBeat[] {
-  return STORY_BEATS.filter((b) => b.character === character);
 }
 
 function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
@@ -926,6 +982,10 @@ function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
       return state.clearsByChar.sage >= 2;
     case 'sage-beat-3':
       return state.acc85ClearsByChar.sage >= 3 || (has('sage-01') && has('sage-02'));
+    case 'crew-encore-finale':
+      return isShowcaseTourComplete(state.clearedTracks);
+    case 'duo-neon-ginger-1':
+      return (state.duoLinkUps ?? 0) >= 1;
     default:
       return false;
   }
@@ -938,6 +998,7 @@ export interface LegitStoryRunInput {
   accuracy: number;
   grade: GradeLetter;
   reachedPeak: boolean;
+  triggeredDuoLinkUp?: boolean;
 }
 
 /**
@@ -971,6 +1032,7 @@ export function recordLegitRunForStory(
       run.trackId && !state.clearedTracks.includes(run.trackId)
         ? [...state.clearedTracks, run.trackId]
         : [...state.clearedTracks],
+    duoLinkUps: (state.duoLinkUps ?? 0) + (run.triggeredDuoLinkUp ? 1 : 0),
     unlocked: [...state.unlocked],
     seen: [...state.seen],
     read: [...state.read],
@@ -1004,7 +1066,7 @@ export function markStoryBeatRead(state: StoryProgressState, beatId: string): St
 
 export function markStoryBeatsSeen(state: StoryProgressState, character?: CharacterId): StoryProgressState {
   const ids = character
-    ? STORY_BEATS.filter((b) => b.character === character && state.unlocked.includes(b.id)).map((b) => b.id)
+    ? STORY_BEATS.filter((b) => b.character === character && (b.category ?? 'solo') === 'solo' && state.unlocked.includes(b.id)).map((b) => b.id)
     : state.unlocked;
   const seen = Array.from(new Set([...state.seen, ...ids]));
   return { ...state, seen };
@@ -1012,7 +1074,7 @@ export function markStoryBeatsSeen(state: StoryProgressState, character?: Charac
 
 export function hasUnseenStoryBeats(state: StoryProgressState, character?: CharacterId): boolean {
   const ids = character
-    ? STORY_BEATS.filter((b) => b.character === character && state.unlocked.includes(b.id)).map((b) => b.id)
+    ? STORY_BEATS.filter((b) => b.character === character && (b.category ?? 'solo') === 'solo' && state.unlocked.includes(b.id)).map((b) => b.id)
     : state.unlocked;
   return ids.some((id) => !state.seen.includes(id));
 }
@@ -1041,12 +1103,16 @@ export function loadStoryProgress(
     const validTracks = new Set<TrackId>([
       'neon-01',
       'neon-02',
+      'neon-03',
       'ginger-01',
       'ginger-02',
+      'ginger-03',
       'cherry-01',
       'cherry-02',
+      'cherry-03',
       'sage-01',
       'sage-02',
+      'sage-03',
     ]);
     return {
       clearsByChar: sanitizeCharMap(p.clearsByChar),
@@ -1057,6 +1123,7 @@ export function loadStoryProgress(
       clearedTracks: Array.isArray(p.clearedTracks)
         ? Array.from(new Set(p.clearedTracks.filter((t): t is TrackId => typeof t === 'string' && validTracks.has(t as TrackId))))
         : [],
+      duoLinkUps: Math.max(0, Math.round(Number(p.duoLinkUps) || 0)),
       unlocked: Array.from(
         new Set([
           ...DEFAULT_UNLOCKED_BEATS,
@@ -1086,6 +1153,6 @@ export function saveStoryProgress(
   try {
     storage.setItem(STORY_STORAGE_KEY, JSON.stringify(state));
   } catch {
-    /* private mode */
+    /* ignore */
   }
 }

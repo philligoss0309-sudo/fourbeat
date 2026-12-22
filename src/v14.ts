@@ -140,6 +140,8 @@ export interface DuoSample {
   /** Partner rim-light crossfade mix (0..1) for Z0 backdrop hook. */
   partnerRimMix: number;
   halfTime: boolean;
+  /** 0..1 smoothstep re-centering progress during ARMED (1 during Duo, 0 in SOLO). */
+  armedProgress: number;
 }
 
 function clamp01(v: number): number {
@@ -155,6 +157,7 @@ export class DuoController {
   private state: DuoFsmState = 'SOLO';
   private halfTime = false;
   private targetBeat = 0;
+  private armStartBeat = 0;
   private stateStartBeat = 0;
   private transitionStartMs = 0;
   private exitRequested = false;
@@ -174,6 +177,7 @@ export class DuoController {
   reset(): void {
     this.state = 'SOLO';
     this.targetBeat = 0;
+    this.armStartBeat = 0;
     this.stateStartBeat = 0;
     this.transitionStartMs = 0;
     this.exitRequested = false;
@@ -207,6 +211,7 @@ export class DuoController {
       this.exitRequested = false;
       if (wantDuo) {
         this.state = 'ARMED';
+        this.armStartBeat = beatPos;
         this.targetBeat = input.duoShowcase
           ? nextQuantizedBeat(beatPos, 1)
           : nextQuantizedBeat(beatPos, cadence.quantizeBeats);
@@ -264,6 +269,9 @@ export class DuoController {
     const cadence = this.lastCadence;
 
     if (this.state === 'SOLO' || this.state === 'ARMED') {
+      const armedSpan = Math.max(0.1, this.targetBeat - this.armStartBeat);
+      const armedProgress =
+        this.state === 'ARMED' ? smoothstep((beatPos - this.armStartBeat) / armedSpan) : 0;
       return {
         state: this.state,
         phase: null,
@@ -279,6 +287,7 @@ export class DuoController {
         exitTintAlpha: 0,
         partnerRimMix: 0,
         halfTime: this.halfTime,
+        armedProgress,
       };
     }
 
@@ -308,6 +317,7 @@ export class DuoController {
         exitTintAlpha: this.exitRequested ? 0.14 : 0,
         partnerRimMix: duoMix,
         halfTime: this.halfTime,
+        armedProgress: 1,
       };
     }
 
@@ -336,6 +346,7 @@ export class DuoController {
         exitTintAlpha: this.exitRequested ? 0.14 : 0,
         partnerRimMix: 1,
         halfTime: this.halfTime,
+        armedProgress: 1,
       };
     }
 
@@ -363,6 +374,7 @@ export class DuoController {
       exitTintAlpha: 0,
       partnerRimMix: duoMix,
       halfTime: this.halfTime,
+      armedProgress: 1,
     };
   }
 }

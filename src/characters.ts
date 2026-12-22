@@ -7,7 +7,7 @@ export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
 export const PNG_FRAME_COUNT = 6;
 
-/** Appends the cache-busting version query, e.g. ./dancers/ginger-neutral-1.png?v=4 */
+/** Appends the cache-busting version query, e.g. ./dancers/ginger-neutral-1.png?v=5 */
 export function versionedAsset(src: string, version: number): string {
   return src + '?v=' + version;
 }
@@ -29,10 +29,16 @@ export interface CharacterMeta {
   spriteVersion: number;
   previewSrc: string;
   /**
-   * PNG frames per tier for 'frames' characters. Most tiers use PNG_FRAME_COUNT (6);
-   * Ginger HD v5 draws 8 frames on high and peak.
+   * PNG frames per tier for 'frames' characters.
+   * v15 40-frame solo sets use { dismal: 6, neutral: 6, high: 12, peak: 16 }.
    */
   tierFrames?: Partial<Record<VisualTier, number>>;
+  /** Number of lazy-loaded Results Victory Loop frames (4 when v15 44f set is wired, 0 until dropped in). */
+  victoryFrames: number;
+  /** Cache-bust version for lazy-loaded Results Victory Loop PNGs. */
+  victoryVersion: number;
+  /** Cache-bust version for lazy-loaded 1536x384 arcade cut-in strips (public/cutins/). */
+  cutinVersion: number;
 }
 
 export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
@@ -45,8 +51,12 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#2ee9ff',
     accent: '#ff3d8a',
     kind: 'frames',
-    spriteVersion: 4,
-    previewSrc: versionedAsset('./dancers/dancer-neutral-1.png', 4),
+    spriteVersion: 5,
+    previewSrc: versionedAsset('./dancers/dancer-neutral-1.png', 5),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 5,
+    cutinVersion: 1,
   },
   ginger: {
     id: 'ginger',
@@ -57,9 +67,12 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#e3c98d',
     accent: '#2a7bff',
     kind: 'frames',
-    spriteVersion: 5,
-    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 5),
-    tierFrames: { high: 8, peak: 8 },
+    spriteVersion: 6,
+    previewSrc: versionedAsset('./dancers/ginger-neutral-1.png', 6),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 6,
+    cutinVersion: 1,
   },
   cherry: {
     id: 'cherry',
@@ -70,8 +83,12 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#f7e8d8',
     accent: '#6b1830',
     kind: 'frames',
-    spriteVersion: 2,
-    previewSrc: versionedAsset('./dancers/cherry-neutral-1.png', 2),
+    spriteVersion: 3,
+    previewSrc: versionedAsset('./dancers/cherry-neutral-1.png', 3),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 3,
+    cutinVersion: 1,
   },
   sage: {
     id: 'sage',
@@ -82,8 +99,12 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#9ca3af',
     accent: '#ff5fa8',
     kind: 'frames',
-    spriteVersion: 2,
-    previewSrc: versionedAsset('./dancers/sage-neutral-1.png', 2),
+    spriteVersion: 3,
+    previewSrc: versionedAsset('./dancers/sage-neutral-1.png', 3),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 3,
+    cutinVersion: 1,
   },
 };
 
@@ -100,7 +121,7 @@ export function framePrefix(id: CharacterId): string {
   return id === 'neon' ? 'dancer' : id;
 }
 
-/** Frame count for one tier of a character (6 by default, Ginger high/peak 8). */
+/** Frame count for one tier of a character's default solo set. */
 export function tierFrameCount(id: CharacterId, tier: VisualTier): number {
   return CHARACTERS[id].tierFrames?.[tier] ?? PNG_FRAME_COUNT;
 }
@@ -114,7 +135,7 @@ export function characterTierFrameSrcs(id: CharacterId, tier: VisualTier): strin
   return out;
 }
 
-/** All static dancer asset paths for service worker precaching (100 sprites across 4 characters). */
+/** All static default solo dancer asset paths for service worker precaching. */
 export function allCharacterAssetSrcs(): string[] {
   const out: string[] = [];
   for (const id of CHARACTER_LIST) {
@@ -133,6 +154,37 @@ export function jacketSrc(id: CharacterId): string {
   return versionedAsset('./jackets/jacket-' + id + '.png', CHARACTERS[id].spriteVersion);
 }
 
+/**
+ * Lazy-loaded Results Victory Loop frame URLs (4 frames, 512x512).
+ * Strictly excluded from SW SHELL precache; loaded on demand when Results opens.
+ */
+export function victoryFrameSrcs(id: CharacterId, outfit: OutfitId = 'default'): string[] {
+  const meta = CHARACTERS[id];
+  if (!meta || meta.victoryFrames <= 0) return [];
+  const safeOutfit = outfit === 'default' ? 'default' : 'default'; // alt victory loops fall back to default until shipped
+  const out: string[] = [];
+  for (let i = 1; i <= meta.victoryFrames; i++) {
+    out.push(versionedAsset(`./dancers/victory/${id}-${safeOutfit}-victory-${i}.png`, meta.victoryVersion));
+  }
+  return out;
+}
+
+/**
+ * Ordered fallback candidates for a character's 1536x384 animated arcade cut-in strip.
+ * Strictly excluded from SW SHELL precache; lazy-loaded after stage is ready.
+ */
+export function cutinStripCandidates(id: CharacterId, outfit: OutfitId = 'default'): string[] {
+  const ver = CHARACTERS[id].cutinVersion;
+  const list: string[] = [];
+  if (outfit !== 'default') {
+    list.push(versionedAsset(`./cutins/${id}-${outfit}-cutin.webp`, ver));
+    list.push(versionedAsset(`./cutins/${id}-${outfit}-cutin.png`, ver));
+  }
+  list.push(versionedAsset(`./cutins/${id}-default-cutin.webp`, ver));
+  list.push(versionedAsset(`./cutins/${id}-default-cutin.png`, ver));
+  return list;
+}
+
 export type OutfitId = 'default' | 'alt';
 
 export interface AltOutfitMeta {
@@ -143,6 +195,8 @@ export interface AltOutfitMeta {
   unlockHint: string;
   /** Version query for cache-busting lazy-loaded alt sprites. */
   version: number;
+  /** Per-tier frame counts for alt outfit sprites (independent of default 40f upgrades until alt 40f ships). */
+  tierFrames?: Partial<Record<VisualTier, number>>;
   /** 100% cosmetic guardrail — zero gameplay stats or skills. */
   cosmeticOnly: true;
 }
@@ -164,6 +218,7 @@ export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
     description: 'Oversized flame-orange & cobalt velour club tracksuit with chrome hoop earrings.',
     unlockHint: 'Clear 5 songs (Grade B+) as Ginger, or clear both Ginger OST tracks',
     version: 1,
+    tierFrames: { high: 8, peak: 8 },
     cosmeticOnly: true,
   },
   cherry: {
@@ -186,11 +241,16 @@ export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
   },
 };
 
+/** Frame count for one tier of a character's alternate outfit set. */
+export function altTierFrameCount(id: CharacterId, tier: VisualTier): number {
+  return ALT_OUTFITS[id].tierFrames?.[tier] ?? PNG_FRAME_COUNT;
+}
+
 /** Returns every lazy-loaded alt-outfit frame URL for one tier of a character (excluded from SW SHELL precache). */
 export function characterAltTierFrameSrcs(id: CharacterId, tier: VisualTier): string[] {
   const out: string[] = [];
   const ver = ALT_OUTFITS[id].version;
-  for (let frame = 1; frame <= tierFrameCount(id, tier); frame++) {
+  for (let frame = 1; frame <= altTierFrameCount(id, tier); frame++) {
     out.push(versionedAsset(`./dancers/alt/${id}-alt-${tier}-${frame}.png`, ver));
   }
   return out;

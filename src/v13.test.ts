@@ -96,9 +96,9 @@ describe('Fourbeat v13 — Geometry Wars 2 streak-shard hit bursts', () => {
 });
 
 describe('Fourbeat v13 — service worker cache', () => {
-  it('bumps public/sw.js to fourbeat-shell-v24', () => {
+  it('bumps public/sw.js to fourbeat-shell-v25', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v24'");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v25'");
     expect(sw).not.toContain('fourbeat-shell-v19');
   });
 });

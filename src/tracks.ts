@@ -1,11 +1,21 @@
-import type { Accent, TrackId } from './types';
+import type { Accent, TrackId, VocalChartDifficulty } from './types';
 import { hashString, mulberry32 } from './prng';
 
 /**
- * Built-in Instant Play songs: 8 mastered Creator-tier OST MP3s (2 per character).
+ * Built-in Instant Play songs:
+ * - 8 mastered Creator-tier instrumental OST MP3s (2 per character, precached in SW SHELL)
+ * - 4 flagship v15 Creator-tier Vocal OST Anthems (1 per character, lazy-loaded & excluded from SW SHELL)
+ *
  * Charts are generated deterministically on each song's own beat grid:
  *   note time = firstBeatOffset + step * (60 / bpm / 4)
+ * Vocal anthems also ship pre-authored 4-difficulty chart JSONs (easy/normal/hard/expert).
  */
+export interface VocalChartSummary {
+  noteCount: number;
+  holdCount: number;
+  nps: number;
+}
+
 export interface Track {
   id: TrackId;
   title: string;
@@ -20,6 +30,16 @@ export interface Track {
   accents: Accent[];
   /** Character whose jacket fronts this song card. */
   jacket: 'neon' | 'ginger' | 'cherry' | 'sage';
+  /** True for the 4 v15 flagship vocal anthems. */
+  vocal?: boolean;
+  /** True when audio is lazy-loaded on select/play and excluded from SW SHELL precache. */
+  lazyAudio?: boolean;
+  /** Optional [startSec, endSec] chorus preview window. */
+  chorusPreview?: readonly [number, number];
+  /** Optional relative URL of pre-authored 4-difficulty chart JSON. */
+  chartSrc?: string;
+  /** Summary metadata for all 4 difficulties on vocal anthems. */
+  vocalCharts?: Record<VocalChartDifficulty, VocalChartSummary>;
 }
 
 interface Section {
@@ -41,9 +61,15 @@ interface FileTrackSpec {
   sections: Section[];
   /** Steps at or after this are the outro: no new notes. */
   endStep: number;
+  vocal?: boolean;
+  lazyAudio?: boolean;
+  chorusPreview?: readonly [number, number];
+  chartSrc?: string;
+  vocalCharts?: Record<VocalChartDifficulty, VocalChartSummary>;
 }
 
 export const TRACK_AUDIO_VERSION = 2;
+export const VOCAL_TRACK_AUDIO_VERSION = 1;
 
 const SPECS: Record<TrackId, FileTrackSpec> = {
   'neon-01': {
@@ -82,6 +108,34 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     ],
     endStep: 928,
   },
+  'neon-03': {
+    id: 'neon-03',
+    title: 'Electric Encore',
+    subtitle: 'Vocal K-Pop / hyperpop anthem · Neon',
+    bpm: 152,
+    firstBeatOffset: 0.146,
+    duration: 81.424,
+    audioSrc: `./audio/tracks/neon-03-electric-encore.mp3?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    jacket: 'neon',
+    style: 'breakbeat',
+    sections: [
+      { from: 0, style: 'groove' },
+      { from: 224, style: 'drive' },
+      { from: 448, style: 'breakdown' },
+      { from: 528, style: 'drive' },
+    ],
+    endStep: 792,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [41.199, 53.83],
+    chartSrc: `./charts/neon-03.json?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 100, holdCount: 8, nps: 1.32 },
+      normal: { noteCount: 169, holdCount: 10, nps: 2.23 },
+      hard: { noteCount: 317, holdCount: 0, nps: 4.18 },
+      expert: { noteCount: 405, holdCount: 2, nps: 5.34 },
+    },
+  },
   'ginger-01': {
     id: 'ginger-01',
     title: 'Booty Bounce Blueprint',
@@ -116,6 +170,33 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       { from: 512, style: 'drive' },
     ],
     endStep: 656,
+  },
+  'ginger-03': {
+    id: 'ginger-03',
+    title: 'Bounce Queen',
+    subtitle: 'Vocal down-south bounce anthem · Ginger',
+    bpm: 108,
+    firstBeatOffset: 0.525,
+    duration: 82.051,
+    audioSrc: `./audio/tracks/ginger-03-bounce-queen.mp3?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    jacket: 'ginger',
+    style: 'rally',
+    sections: [
+      { from: 0, style: 'groove' },
+      { from: 192, style: 'drive' },
+      { from: 384, style: 'groove' },
+    ],
+    endStep: 560,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [18.303, 36.08],
+    chartSrc: `./charts/ginger-03.json?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 72, holdCount: 6, nps: 0.94 },
+      normal: { noteCount: 137, holdCount: 9, nps: 1.77 },
+      hard: { noteCount: 225, holdCount: 5, nps: 2.91 },
+      expert: { noteCount: 293, holdCount: 1, nps: 3.79 },
+    },
   },
   'cherry-01': {
     id: 'cherry-01',
@@ -153,6 +234,34 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     ],
     endStep: 656,
   },
+  'cherry-03': {
+    id: 'cherry-03',
+    title: 'Beso de Fuego',
+    subtitle: 'Vocal Spanish salsa-house club · Cherry',
+    bpm: 124,
+    firstBeatOffset: 0.38,
+    duration: 81.711,
+    audioSrc: `./audio/tracks/cherry-03-beso-de-fuego.mp3?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    jacket: 'cherry',
+    style: 'disco',
+    sections: [
+      { from: 0, style: 'groove' },
+      { from: 224, style: 'drive' },
+      { from: 416, style: 'breakdown' },
+      { from: 480, style: 'drive' },
+    ],
+    endStep: 640,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [19.734, 35.218],
+    chartSrc: `./charts/cherry-03.json?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 70, holdCount: 1, nps: 1.06 },
+      normal: { noteCount: 103, holdCount: 3, nps: 1.57 },
+      hard: { noteCount: 191, holdCount: 4, nps: 2.88 },
+      expert: { noteCount: 282, holdCount: 3, nps: 4.25 },
+    },
+  },
   'sage-01': {
     id: 'sage-01',
     title: 'Sunlit Liquid',
@@ -189,17 +298,49 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     ],
     endStep: 752,
   },
+  'sage-03': {
+    id: 'sage-03',
+    title: 'Floating Free',
+    subtitle: 'Vocal sunlit liquid DnB groove · Sage',
+    bpm: 164,
+    firstBeatOffset: 0.337,
+    duration: 82.051,
+    audioSrc: `./audio/tracks/sage-03-floating-free.mp3?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    jacket: 'sage',
+    style: 'jungle',
+    sections: [
+      { from: 0, style: 'sparse' },
+      { from: 128, style: 'drive' },
+      { from: 480, style: 'breakdown' },
+      { from: 560, style: 'drive' },
+    ],
+    endStep: 864,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [19.362, 31.069],
+    chartSrc: `./charts/sage-03.json?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 106, holdCount: 4, nps: 1.39 },
+      normal: { noteCount: 180, holdCount: 9, nps: 2.37 },
+      hard: { noteCount: 283, holdCount: 5, nps: 3.72 },
+      expert: { noteCount: 395, holdCount: 5, nps: 5.19 },
+    },
+  },
 };
 
 export const TRACK_LIST: TrackId[] = [
   'neon-01',
   'neon-02',
+  'neon-03',
   'ginger-01',
   'ginger-02',
+  'ginger-03',
   'cherry-01',
   'cherry-02',
+  'cherry-03',
   'sage-01',
   'sage-02',
+  'sage-03',
 ];
 
 const LEGACY_TRACK_MAP: Record<string, TrackId> = {
@@ -294,7 +435,22 @@ function sectionAt(sections: Section[], step: number): Section {
 
 export function trackMeta(
   id: TrackId,
-): Pick<Track, 'id' | 'title' | 'subtitle' | 'bpm' | 'firstBeatOffset' | 'duration' | 'audioSrc' | 'jacket'> {
+): Pick<
+  Track,
+  | 'id'
+  | 'title'
+  | 'subtitle'
+  | 'bpm'
+  | 'firstBeatOffset'
+  | 'duration'
+  | 'audioSrc'
+  | 'jacket'
+  | 'vocal'
+  | 'lazyAudio'
+  | 'chorusPreview'
+  | 'chartSrc'
+  | 'vocalCharts'
+> {
   const s = SPECS[id];
   return {
     id: s.id,
@@ -305,6 +461,11 @@ export function trackMeta(
     duration: s.duration,
     audioSrc: s.audioSrc,
     jacket: s.jacket,
+    vocal: s.vocal,
+    lazyAudio: s.lazyAudio,
+    chorusPreview: s.chorusPreview,
+    chartSrc: s.chartSrc,
+    vocalCharts: s.vocalCharts,
   };
 }
 
@@ -335,5 +496,10 @@ export function buildTrack(id: TrackId): Track {
     audioSrc: spec.audioSrc,
     accents,
     jacket: spec.jacket,
+    vocal: spec.vocal,
+    lazyAudio: spec.lazyAudio,
+    chorusPreview: spec.chorusPreview,
+    chartSrc: spec.chartSrc,
+    vocalCharts: spec.vocalCharts,
   };
 }

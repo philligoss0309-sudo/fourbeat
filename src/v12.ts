@@ -1,4 +1,5 @@
 import { ALT_OUTFITS, CHARACTER_LIST, type CharacterId, type OutfitId } from './characters';
+import { isShowcaseTourComplete } from './v15';
 import type { Difficulty, GradeLetter, JudgementName, Note, TrackId } from './types';
 
 // ============================================================================
@@ -679,6 +680,15 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     unlockHint: 'Earn an All Perfect (AP)',
     cssToken: 'zerodrift',
     checkUnlock: (s) => s.apCount >= 1,
+  },
+  {
+    id: 'title-encore-headliner',
+    kind: 'title',
+    name: 'Encore Headliner',
+    description: 'Owned every spotlight across all four Fourbeat venues.',
+    unlockHint: 'Clear all 4 flagship vocal anthems',
+    cssToken: 'encore-headliner',
+    checkUnlock: (s) => isShowcaseTourComplete(s.clearedTracks),
   },
   {
     id: 'skin-default',

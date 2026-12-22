@@ -7,7 +7,14 @@ const ARROW_FALLBACK: Record<string, number> = {
   arrowright: 3,
 };
 
-const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="button"], [role="switch"], .overlay, .topbar, .yt-card, .pads';
+export const SCROLLABLE_OVERLAY_SELECTOR = '#pause-layer, .pause-layer, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card';
+const INTERACTIVE_SELECTOR =
+  'button, a, input, select, textarea, label, [role="button"], [role="switch"], .overlay, .topbar, .yt-card, .pads, ' +
+  SCROLLABLE_OVERLAY_SELECTOR;
+
+export function isScrollableOverlayTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(SCROLLABLE_OVERLAY_SELECTOR));
+}
 
 export class Input {
   pressed = [false, false, false, false];

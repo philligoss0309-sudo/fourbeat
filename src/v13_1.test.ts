@@ -44,7 +44,7 @@ function makeMemoryStorage() {
 
 describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals', () => {
   it('bundles all 8 mastered Creator-tier OST MP3s with exact manifest BPMs, offsets, and chorus windows', () => {
-    expect(TRACK_LIST).toHaveLength(8);
+    expect(TRACK_LIST).toHaveLength(12);
     expect(normalizeTrackId('atrial')).toBe('neon-01');
     expect(normalizeTrackId('night')).toBe('ginger-01');
     expect(normalizeTrackId('overdrive')).toBe('sage-01');
@@ -92,9 +92,9 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     }
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v24 and preserves custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v25 and preserves custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v24';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v25';");
     expect(sw).not.toContain('./audio/barks/');
     expect(sw).toContain('./audio/tracks/neon-01-hyperdrive-neon.mp3?v=2');
     expect(sw).toContain('./audio/tracks/sage-02-barefoot-drift.mp3?v=2');
@@ -198,7 +198,7 @@ describe('Fourbeat v13.1 — Per-Character Combo VFX & Strictly SILENT 50/100/15
 
 describe('Fourbeat v13.1 — 12 Opt-In Story Beats', () => {
   it('ships 12 strictly opt-in story beats (3 per character) with LOCKED -> NEW! -> READY -> READ persistence', () => {
-    expect(STORY_BEATS).toHaveLength(12);
+    expect(STORY_BEATS).toHaveLength(14);
     for (const id of CHARACTER_LIST) {
       const beats = storyBeatsForCharacter(id);
       expect(beats).toHaveLength(3);

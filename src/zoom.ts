@@ -12,7 +12,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return true;
 }
 
+function inScrollableOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('#pause-layer, .pause-layer, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card');
+}
+
 function inPlaySurface(target: EventTarget | null): boolean {
+  if (inScrollableOverlay(target)) return false;
   return target instanceof Element && !!target.closest('#play-col, #stage, #pads, #game, .pad');
 }
 
@@ -30,7 +35,7 @@ export function installZoomGuard(doc: Document = document): void {
   doc.addEventListener(
     'touchstart',
     (event) => {
-      if (isTypingTarget(event.target)) return;
+      if (isTypingTarget(event.target) || inScrollableOverlay(event.target)) return;
       if (inPlaySurface(event.target)) return;
       if (event.touches.length > 1 && event.cancelable) event.preventDefault();
     },
@@ -40,7 +45,7 @@ export function installZoomGuard(doc: Document = document): void {
   doc.addEventListener(
     'touchend',
     (event) => {
-      if (isTypingTarget(event.target)) return;
+      if (isTypingTarget(event.target) || inScrollableOverlay(event.target)) return;
       const now = performance.now();
       const touch = event.changedTouches ? event.changedTouches[0] : undefined;
       const x = touch ? touch.clientX : lastX;

@@ -13,8 +13,10 @@ import { ALT_OUTFITS,
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
   characterMeta,
+  cutinStripCandidates,
   isCharacterId,
   portraitSrc,
+  victoryFrameSrcs,
   type CharacterId,
  type OutfitId, } from './characters';
 import { visualTier } from './visual';
@@ -80,6 +82,18 @@ import {
   type YtVideoMeta,
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
+import { clampDancerOpacity, effectiveDancerOpacity } from './settings';
+import { duoPartnerForCharacter } from './v14';
+import {
+  cutinPingPongFrame,
+  cutinStepIntervalMs,
+  duoLinkUpBannerFor,
+  parseVocalChartNotes,
+  resolveCutinVisualMode,
+  resultsVictoryQuip,
+  shouldFireResultsPeakVocal,
+  type VocalChartFileRaw,
+} from './v15';
 import {
   COSMETIC_CATALOG,
   EMPTY_AB_LOOP,
@@ -310,11 +324,20 @@ const scPrev = must<HTMLButtonElement>('sc-prev');
 const scPlay = must<HTMLButtonElement>('sc-play');
 const scNext = must<HTMLButtonElement>('sc-next');
 const pauseRateNote = must<HTMLElement>('pause-rate-note');
-const comboCheerEl = must<HTMLElement>('combo-cheer');
-const comboCheerImg = must<HTMLImageElement>('combo-cheer-img');
-const comboCheerBadge = must<HTMLElement>('combo-cheer-badge');
-const comboCheerName = must<HTMLElement>('combo-cheer-name');
-const comboCheerLine = must<HTMLElement>('combo-cheer-line');
+const comboCutinEl = must<HTMLElement>('combo-cutin');
+const comboCutinPortraitWrap = must<HTMLElement>('combo-cutin-portrait-wrap');
+const comboCutinStrip = must<HTMLElement>('combo-cutin-strip');
+const comboCutinFallback = must<HTMLImageElement>('combo-cutin-fallback');
+const comboCutinBadge = must<HTMLElement>('combo-cutin-badge');
+const comboCutinLine = must<HTMLElement>('combo-cutin-line');
+const duoLinkBanner = must<HTMLElement>('duo-link-banner');
+const duoLinkHeadline = must<HTMLElement>('duo-link-headline');
+const duoLinkSubline = must<HTMLElement>('duo-link-subline');
+const resultsVictoryImg = must<HTMLImageElement>('results-victory-img');
+const resultsVictoryQuipEl = must<HTMLElement>('results-victory-quip');
+const visDancerOpacitySlider = must<HTMLInputElement>('vis-dancer-opacity');
+const visDancerOpacityVal = must<HTMLElement>('vis-dancer-opacity-val');
+const visDancerOpacityHint = must<HTMLElement>('vis-dancer-opacity-hint');
 const storyToggle = must<HTMLButtonElement>('story-toggle');
 const storyNewDot = must<HTMLElement>('story-new-dot');
 const idolStoryPanel = must<HTMLElement>('idol-story-panel');
@@ -375,6 +398,15 @@ let scResolveSeq = 0;
 let scPlaylists: SavedPlaylist[] = loadSavedPlaylistsFromKey('fourbeat-sc-playlists-v1');
 const scSkipGuard = new ScSkipGuard(10);
 const comboCheerTracker = new ComboCheerTracker();
+let comboCutinStepTimer = 0;
+let duoLinkTimer = 0;
+let runTriggeredDuoLinkUp = false;
+let residentCutinKey = '';
+let residentCutinImg: HTMLImageElement | null = null;
+let residentCutinUrl = '';
+let victoryLoopTimer = 0;
+let residentVictoryImgs: HTMLImageElement[] = [];
+const vocalChartCache = new Map<TrackId, VocalChartFileRaw>();
 let comboCheerTimer = 0;
 let storyProgress: StoryProgressState = loadStoryProgress();
 let lastCountdownSpoken = '';
@@ -398,6 +430,20 @@ let lastGhostSampleSec = -1;
 let dailyStreak: DailyStreakState = loadDailyStreak();
 let cosmetics: CosmeticsState = loadCosmetics();
 const syncTracker = new SyncGhostTracker();
+renderer.onDuoLinkUp = (pairId) => {
+  runTriggeredDuoLinkUp = true;
+  const banner = duoLinkUpBannerFor(pairId, visuals.focusMode);
+  if (banner && banner.silent) {
+    if (duoLinkTimer) window.clearTimeout(duoLinkTimer);
+    duoLinkHeadline.textContent = banner.headline;
+    duoLinkSubline.textContent = banner.subline;
+    duoLinkBanner.hidden = false;
+    duoLinkTimer = window.setTimeout(() => {
+      duoLinkBanner.hidden = true;
+      duoLinkTimer = 0;
+    }, banner.durationMs);
+  }
+};
 let lastRunMissAt = -1e9;
 const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
@@ -635,6 +681,10 @@ for (const btn of scrollDirBtns) {
 }
 visFocusBtn.addEventListener('click', () => {
   visuals.focusMode = !visuals.focusMode;
+  applyVisualSettings(true);
+});
+visDancerOpacitySlider.addEventListener('input', () => {
+  visuals.dancerOpacity = clampDancerOpacity(Number(visDancerOpacitySlider.value) / 100);
   applyVisualSettings(true);
 });
 visBeatSnapBtn.addEventListener('click', () => {
@@ -1013,6 +1063,10 @@ function applyVisualSettings(persist: boolean): void {
   }
   visFocusBtn.setAttribute('aria-pressed', String(visuals.focusMode));
   visFocusBtn.textContent = visuals.focusMode ? 'Focus / Public Mode: On' : 'Focus / Public Mode: Off';
+  const opacityPct = Math.round(clampDancerOpacity(visuals.dancerOpacity) * 100);
+  visDancerOpacitySlider.value = String(opacityPct);
+  visDancerOpacityVal.textContent = opacityPct === 0 ? 'Hidden (0%)' : `${opacityPct}%`;
+  visDancerOpacityHint.hidden = !visuals.focusMode;
   visBeatSnapBtn.setAttribute('aria-pressed', String(visuals.beatSnap));
   visBeatSnapBtn.textContent = visuals.beatSnap ? 'Beat-Snap Accents: On' : 'Beat-Snap Accents: Off';
   visMirrorBtn.setAttribute('aria-pressed', String(visuals.mirror));
@@ -1100,6 +1154,11 @@ function save(): void {
 }
 
 function setScreen(next: Screen): void {
+  if (screen === 'results' && next === 'menu') {
+    stopResultsVictoryLoop(true);
+  } else if (screen === 'results' && next === 'play') {
+    stopResultsVictoryLoop(false);
+  }
   screen = next;
   app.dataset.screen = next;
   if (next === 'menu') stopLoop();
@@ -1142,6 +1201,7 @@ function setMode(next: Mode): void {
 function selectTrack(id: TrackId): void {
   trackId = id;
   engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
+  fetchVocalChart(id);
   for (const track of TRACK_LIST) {
     must<HTMLButtonElement>(`track-${track}`).setAttribute('aria-pressed', String(track === id));
   }
@@ -1363,13 +1423,32 @@ function resolveAsset(src: string): string {
   return new URL(src, new URL(base, window.location.href)).href;
 }
 
+function fetchVocalChart(id: TrackId): void {
+  const meta = trackMeta(id);
+  if (!meta.chartSrc || vocalChartCache.has(id)) return;
+  void fetch(resolveAsset(meta.chartSrc))
+    .then((r) => (r.ok ? (r.json() as Promise<VocalChartFileRaw>) : null))
+    .then((data) => {
+      if (data && data.difficulties) vocalChartCache.set(id, data);
+    })
+    .catch(() => {});
+}
+
 function preloadTracks(): void {
-  for (const id of TRACK_LIST) engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
+  for (const id of TRACK_LIST) {
+    const meta = trackMeta(id);
+    if (!meta.lazyAudio) engine.preloadFile(resolveAsset(meta.audioSrc));
+  }
 }
 
 function startSynth(): void {
   const track = buildTrack(trackId);
-  const notes = applyMirrorToNotes(chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  fetchVocalChart(trackId);
+  const cachedVocal = vocalChartCache.get(trackId);
+  const rawNotes = cachedVocal
+    ? parseVocalChartNotes(cachedVocal, difficulty)
+    : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+  const notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
   shownAt = -1;
@@ -1381,6 +1460,8 @@ function startSynth(): void {
   lastCountdownSpoken = '';
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
+  runTriggeredDuoLinkUp = false;
+  scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
   syncTracker.reset();
@@ -1669,7 +1750,24 @@ function showResults(): void {
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
   resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
+  renderer.releaseDuoFrames();
   const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;
+  const quip = resultsVictoryQuip(characterId, letter, clearForVictory);
+  resultsVictoryQuipEl.textContent = quip.text;
+  startResultsVictoryLoop(characterId, equippedOutfitFor(cosmetics, characterId));
+  if (
+    shouldFireResultsPeakVocal({
+      legit,
+      grade: letter,
+      clear: clearForVictory,
+      focusMode: visuals.focusMode,
+      voicesVolume: visuals.voiceVolume / 100,
+      muted: !barks.enabled,
+    })
+  ) {
+    barks.play(characterPeakVocal(characterId));
+  }
   if (!legit) {
     const reasons: string[] = [];
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
@@ -1735,6 +1833,7 @@ function showResults(): void {
       accuracy,
       grade: letter,
       reachedPeak: runReachedPeak,
+      triggeredDuoLinkUp: runTriggeredDuoLinkUp,
     });
     storyProgress = storyRes.next;
     saveStoryProgress(storyProgress);
@@ -1767,6 +1866,7 @@ function syncFeedback(): void {
     renderer.reactBreak(event.at);
     lastRunMissAt = event.at;
     syncTracker.recordMiss();
+    zipOutComboCheer();
   }
   if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
   else {
@@ -2619,6 +2719,8 @@ function renderStreakAndCosmeticsUi(): void {
   app.classList.toggle('skin-retro-pixel', activeSkinId === 'retro-pixel');
   renderer.setBoardSkin(activeSkinId);
   renderer.setOutfit(equippedOutfitFor(cosmetics, characterId));
+  const duoPartnerId = duoPartnerForCharacter(characterId);
+  renderer.setPartnerOutfit(duoPartnerId ? equippedOutfitFor(cosmetics, duoPartnerId) : 'default');
   renderOutfitSwitcher(characterId);
   cosmeticsNewDot.hidden = !hasUnseenCosmetics(cosmetics);
 
@@ -3057,32 +3159,192 @@ scPlay.addEventListener('click', () => {
 });
 renderScFavorites();
 
-// Strictly SILENT Peripheral Character Pop-In Cheer (ZERO audio)
+// ============================================================================
+// v15 Part 5: Strictly SILENT Borderless Animated Arcade Combo Cut-Ins
+// ============================================================================
+function releaseResidentCutinStrip(): void {
+  if (residentCutinImg) {
+    residentCutinImg.src = '';
+    residentCutinImg = null;
+  }
+  residentCutinKey = '';
+  residentCutinUrl = '';
+}
+
+function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): void {
+  const key = `${id}:${outfit}`;
+  if (residentCutinKey === key && residentCutinUrl) return;
+  const run = () => {
+    if (characterId !== id) return;
+    releaseResidentCutinStrip();
+    residentCutinKey = key;
+    const candidates = cutinStripCandidates(id, outfit);
+    let idx = 0;
+    const tryNext = () => {
+      if (residentCutinKey !== key || idx >= candidates.length) return;
+      const url = resolveAsset(candidates[idx++]!);
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (residentCutinKey !== key) {
+          img.src = '';
+          return;
+        }
+        if (img.naturalWidth >= 1000 && img.naturalHeight >= 256) {
+          residentCutinImg = img;
+          residentCutinUrl = url;
+        } else {
+          img.src = '';
+          tryNext();
+        }
+      };
+      img.onerror = () => {
+        img.src = '';
+        tryNext();
+      };
+      img.src = url;
+      if (typeof img.decode === 'function') img.decode().catch(() => {});
+    };
+    tryNext();
+  };
+  const w = typeof window !== 'undefined' ? (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }) : null;
+  if (w && typeof w.requestIdleCallback === 'function') {
+    w.requestIdleCallback(run, { timeout: 800 });
+  } else if (w) {
+    w.setTimeout(run, 800);
+  }
+}
+
 function hideComboCheer(): void {
   if (comboCheerTimer) {
     window.clearTimeout(comboCheerTimer);
     comboCheerTimer = 0;
   }
-  comboCheerEl.hidden = true;
-  comboCheerEl.className = 'combo-cheer';
+  if (comboCutinStepTimer) {
+    window.clearInterval(comboCutinStepTimer);
+    comboCutinStepTimer = 0;
+  }
+  comboCutinEl.hidden = true;
+  comboCutinEl.className = 'combo-cutin';
+}
+
+function zipOutComboCheer(): void {
+  if (comboCutinEl.hidden) return;
+  if (comboCheerTimer) {
+    window.clearTimeout(comboCheerTimer);
+    comboCheerTimer = 0;
+  }
+  if (comboCutinStepTimer) {
+    window.clearInterval(comboCutinStepTimer);
+    comboCutinStepTimer = 0;
+  }
+  comboCutinEl.classList.remove('is-active');
+  comboCutinEl.classList.add('is-zipout');
+  comboCheerTimer = window.setTimeout(() => hideComboCheer(), 125);
 }
 
 function showSilentComboCheer(cheer: ComboCheerEvent): void {
   // Hard invariant: NEVER plays audio (cheer.silent === true)
   if (!cheer.silent) return;
   hideComboCheer();
-  comboCheerEl.style.setProperty('--cheer-accent', cheer.accentColor);
-  comboCheerImg.src = cheer.portraitSrc;
-  comboCheerImg.alt = `${characterMeta(cheer.character).name} cheer portrait`;
-  comboCheerBadge.textContent = `${cheer.milestone} COMBO`;
-  comboCheerName.textContent = characterMeta(cheer.character).name;
-  comboCheerLine.textContent = cheer.line;
-  comboCheerEl.hidden = false;
-  void comboCheerEl.offsetWidth;
-  comboCheerEl.className = `combo-cheer ${cheer.reducedMotion ? 'anim-reduced' : `anim-${cheer.entrance}`}`;
+  const meta = characterMeta(cheer.character);
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const idolOpacity = effectiveDancerOpacity(visuals.dancerOpacity, visuals.focusMode);
+  const isCompactUpscroll =
+    window.innerWidth <= 960 && visuals.compactPlayUi && visuals.scrollDirection === 'upscroll';
+
+  comboCutinEl.style.setProperty('--cutin-primary', meta.primary);
+  comboCutinEl.style.setProperty('--cutin-accent', meta.accent);
+  comboCutinBadge.textContent = `${cheer.milestone} COMBO!`;
+  comboCutinLine.textContent = cheer.line;
+
+  const stripReady = Boolean(
+    residentCutinImg && residentCutinImg.complete && residentCutinImg.naturalWidth >= 1000 && residentCutinUrl,
+  );
+  const modeVis = resolveCutinVisualMode(stripReady, true, isCompactUpscroll);
+
+  if (idolOpacity <= 0.001 || modeVis === 'text-only') {
+    comboCutinPortraitWrap.hidden = true;
+  } else {
+    comboCutinPortraitWrap.hidden = false;
+    comboCutinPortraitWrap.style.opacity = String(idolOpacity);
+    if (modeVis === 'strip' && residentCutinUrl) {
+      comboCutinFallback.hidden = true;
+      comboCutinStrip.hidden = false;
+      comboCutinStrip.style.backgroundImage = `url("${residentCutinUrl}")`;
+      const framePx = window.innerWidth <= 960 ? 112 : 220;
+      let step = 0;
+      const paintFrame = () => {
+        const frameIdx = cutinPingPongFrame(step, reducedMotion);
+        comboCutinStrip.style.transform = `translateX(-${frameIdx * framePx}px)`;
+        step += 1;
+      };
+      paintFrame();
+      if (!reducedMotion) {
+        comboCutinStepTimer = window.setInterval(paintFrame, cutinStepIntervalMs(game.bpm));
+      }
+    } else {
+      // Frame-less portrait fallback with soft bottom fade (Spec §5.6)
+      comboCutinStrip.hidden = true;
+      comboCutinFallback.hidden = false;
+      comboCutinFallback.src = cheer.portraitSrc;
+      comboCutinFallback.alt = `${meta.name} combo cut-in`;
+    }
+  }
+
+  comboCutinEl.hidden = false;
+  requestAnimationFrame(() => {
+    const classes = ['combo-cutin', 'is-active'];
+    if (visuals.calmBackground) classes.push('is-calm');
+    if (reducedMotion) classes.push('is-reduced');
+    comboCutinEl.className = classes.join(' ');
+  });
   comboCheerTimer = window.setTimeout(() => {
     hideComboCheer();
   }, cheer.durationMs);
+}
+
+// ============================================================================
+// v15 Results Victory Loop (Lazy-loaded 4-frame 512x512 animation, 8 fps)
+// ============================================================================
+function stopResultsVictoryLoop(evict: boolean): void {
+  if (victoryLoopTimer) {
+    window.clearInterval(victoryLoopTimer);
+    victoryLoopTimer = 0;
+  }
+  if (evict && residentVictoryImgs.length > 0) {
+    for (const img of residentVictoryImgs) img.src = '';
+    residentVictoryImgs = [];
+  }
+}
+
+function startResultsVictoryLoop(id: CharacterId, outfit: 'default' | 'alt'): void {
+  stopResultsVictoryLoop(true);
+  const urls = victoryFrameSrcs(id, outfit);
+  resultsVictoryImg.src = portraitSrc(id);
+  resultsVictoryImg.alt = `${characterMeta(id).name} victory pose`;
+  if (urls.length === 0) return;
+
+  const resolved = urls.map((u) => resolveAsset(u));
+  residentVictoryImgs = resolved.map((src) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    return img;
+  });
+
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  let frameIdx = 0;
+  const tick = () => {
+    const img = residentVictoryImgs[frameIdx];
+    if (img && img.complete && img.naturalWidth >= 2) {
+      resultsVictoryImg.src = img.src;
+    }
+    if (!reducedMotion) {
+      frameIdx = (frameIdx + 1) % residentVictoryImgs.length;
+    }
+  };
+  victoryLoopTimer = window.setInterval(tick, 125); // 8 fps = 500ms/cycle
 }
 
 // Opt-In Story Beats UI (Character Profile + Unlock Gallery)

@@ -3,9 +3,12 @@ import {
   BREAK_HOLD_MS,
   DANCER_GROUNDED_BASELINE,
   DANCER_SRC_SIZE,
+  blockingAmplitudeForMode,
   breathBob,
   breathPulse,
   breathSway,
+  emptyBlocking,
+  sampleBlocking,
   cheerEnvelope,
   cheerFor,
   dancerPhase,
@@ -44,12 +47,14 @@ import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
 import {
   DEFAULT_VISUAL_SETTINGS,
   MISS_SLATE,
+  effectiveDancerOpacity,
   findDoubleNotePairs,
   paletteColors,
   scrollPxPerSec,
   type NoteStyle,
   type VisualSettings,
 } from './settings';
+import { MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, canRunBakedDuo, computeBackdropBakeRect, soloCacheKey } from './v15';
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { SHARD_POOL_CAP, computeDancerOpacity, shardTailLength, shardTuning } from './v13';
 import {
@@ -285,16 +290,21 @@ export class Renderer {
   private zoneMiss = 0;
   private character: CharacterId = DEFAULT_CHARACTER;
   private settings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
-  private frameSets = new Map<CharacterId, HTMLImageElement[][]>();
-  private altFrameSets = new Map<CharacterId, HTMLImageElement[][]>();
+  private soloFrameLru = new SoloFrameLruCache<HTMLImageElement>(MAX_RESIDENT_SOLO_SETS);
   private outfit: OutfitId = 'default';
+  private partnerOutfit: OutfitId = 'default';
   private reducedMotionQuery: MediaQueryList | null = null;
   private duoFrameSets = new Map<DuoPairId, { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] }>();
   private duo = new DuoController();
   private lastDuoSample: DuoSample | null = null;
+  private lastDuoState: DuoFsmState = 'SOLO';
+  private lastDuoExitBeat = -10;
+  private blocking = emptyBlocking();
   private boardSkin: BoardSkinId = 'arcade-default';
   private ghostScratch: HTMLCanvasElement | null = null;
   private stageBackdrops = new Map<CharacterId, HTMLImageElement>();
+  private bakedBackdrop: { char: CharacterId; canvas: HTMLCanvasElement; w: number; h: number } | null = null;
+  onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
   private crowd: readonly CrowdFigure[] = buildCrowd();
   private crowdDensityShown = 0;
   private breakUntil = 0;
@@ -417,24 +427,52 @@ export class Renderer {
   }
 
   setCharacter(id: CharacterId): void {
-    this.character = id;
-    this.ensureFrameSet(id);
-    if (this.outfit === 'alt') {
-      this.ensureAltFrameSet(id);
+    if (this.bakedBackdrop && this.bakedBackdrop.char !== id) {
+      this.bakedBackdrop = null;
     }
+    this.character = id;
+    this.ensureSoloFrameSet(id, this.outfit);
     if (shouldFetchStageBackdrop()) {
       this.ensureStageBackdrop(id);
     }
     const pair = duoPairForCharacter(id);
-    if (pair && this.settings.duoShowcase) {
+    if (pair && this.settings.duoShowcase && canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
       this.ensureDuoFrameSet(pair);
+    } else if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+      this.releaseDuoFrames();
     }
   }
 
   setOutfit(outfit: OutfitId): void {
+    const prev = this.outfit;
     this.outfit = outfit;
-    if (outfit === 'alt') {
-      this.ensureAltFrameSet(this.character);
+    if (prev !== outfit) {
+      // Spec §3.2 #1: evict unequipped outfit on switch
+      this.soloFrameLru.evict(soloCacheKey(this.character, prev));
+    }
+    this.ensureSoloFrameSet(this.character, outfit);
+    const pair = duoPairForCharacter(this.character);
+    if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+      this.releaseDuoFrames();
+      this.duo.reset();
+      this.lastDuoSample = null;
+    }
+  }
+
+  setPartnerOutfit(outfit: OutfitId): void {
+    this.partnerOutfit = outfit;
+    const pair = duoPairForCharacter(this.character);
+    if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+      this.releaseDuoFrames();
+      this.duo.reset();
+      this.lastDuoSample = null;
+    }
+  }
+
+  releaseDuoFrames(): void {
+    for (const [oldId, oldSet] of this.duoFrameSets.entries()) {
+      for (const img of [...oldSet.in, ...oldSet.loop, ...oldSet.out]) img.src = '';
+      this.duoFrameSets.delete(oldId);
     }
   }
 
@@ -442,7 +480,12 @@ export class Renderer {
     return this.outfit;
   }
 
+  get residentSoloSetCount(): number {
+    return this.soloFrameLru.size;
+  }
+
   stageBackdropReady(id: CharacterId = this.character): boolean {
+    if (this.bakedBackdrop && this.bakedBackdrop.char === id) return true;
     const img = this.stageBackdrops.get(id);
     return Boolean(img && img.complete && img.naturalWidth >= 2);
   }
@@ -522,40 +565,28 @@ export class Renderer {
     return this.crowdDensityShown;
   }
 
-  private ensureFrameSet(id: CharacterId): HTMLImageElement[][] {
-    let set = this.frameSets.get(id);
-    if (set) return set;
+  private ensureSoloFrameSet(id: CharacterId, outfit: OutfitId = 'default'): HTMLImageElement[][] {
+    const key = soloCacheKey(id, outfit);
+    const existing = this.soloFrameLru.get(key);
+    if (existing) return existing;
     const base = import.meta.env.BASE_URL || './';
     const root = new URL(base, window.location.href);
-    set = FRAME_TIERS.map((tier) =>
-      characterTierFrameSrcs(id, tier).map((src) => {
+    const set = FRAME_TIERS.map((tier) =>
+      (outfit === 'alt' ? characterAltTierFrameSrcs(id, tier) : characterTierFrameSrcs(id, tier)).map((src) => {
         const img = new Image();
         img.decoding = 'async';
         img.src = new URL(src, root).href;
         return img;
       }),
     );
-    this.frameSets.set(id, set);
+    this.soloFrameLru.set(key, set);
     return set;
   }
 
-  /** Lazy-load alt-outfit sprites ONLY when equipped/selected (excluded from SW SHELL precache). */
-  private ensureAltFrameSet(id: CharacterId): HTMLImageElement[][] {
-    let set = this.altFrameSets.get(id);
-    if (set) return set;
-    const base = import.meta.env.BASE_URL || './';
-    const root = new URL(base, window.location.href);
-    set = FRAME_TIERS.map((tier) =>
-      characterAltTierFrameSrcs(id, tier).map((src) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = new URL(src, root).href;
-        return img;
-      }),
-    );
-    this.altFrameSets.set(id, set);
-    return set;
+  private ensureFrameSet(id: CharacterId): HTMLImageElement[][] {
+    return this.ensureSoloFrameSet(id, 'default');
   }
+
 
   readyDancers(): number {
     const set = this.ensureFrameSet(this.character);
@@ -792,7 +823,39 @@ export class Renderer {
 
     const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
     const backdropImg = !focus ? this.stageBackdrops.get(this.character) : undefined;
-    const hasLoadedBackdrop = Boolean(backdropImg && backdropImg.complete && backdropImg.naturalWidth >= 2);
+    const masterReady = Boolean(backdropImg && backdropImg.complete && backdropImg.naturalWidth >= 2);
+    const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const targetBakeW = Math.max(2, Math.round(w * dpr));
+    const targetBakeH = Math.max(2, Math.round(h * dpr));
+
+    // Viewport-bake 2048x2048 master into a single DPR-sized offscreen canvas, then release master (saves ~12.3 MiB on iPhone)
+    if (
+      !focus &&
+      masterReady &&
+      backdropImg &&
+      typeof document !== 'undefined' &&
+      (!this.bakedBackdrop ||
+        this.bakedBackdrop.char !== this.character ||
+        Math.abs(this.bakedBackdrop.w - targetBakeW) > 16 ||
+        Math.abs(this.bakedBackdrop.h - targetBakeH) > 16)
+    ) {
+      const rect = computeBackdropBakeRect(backdropImg.naturalWidth, backdropImg.naturalHeight, w, h, dpr);
+      const off = document.createElement('canvas');
+      off.width = rect.bakeWidth;
+      off.height = rect.bakeHeight;
+      const octx = off.getContext('2d');
+      if (octx) {
+        octx.imageSmoothingEnabled = true;
+        octx.drawImage(backdropImg, rect.dx, rect.dy, rect.dw, rect.dh);
+        this.bakedBackdrop = { char: this.character, canvas: off, w: rect.bakeWidth, h: rect.bakeHeight };
+        // Release 16 MiB 2048x2048 master texture
+        backdropImg.src = '';
+        this.stageBackdrops.delete(this.character);
+      }
+    }
+
+    const bakedReady = Boolean(this.bakedBackdrop && this.bakedBackdrop.char === this.character);
+    const hasLoadedBackdrop = bakedReady || masterReady;
     const vis = computeStageBackdropVisibility({
       focusMode: focus,
       calmBackground: this.settings.calmBackground,
@@ -800,17 +863,21 @@ export class Renderer {
       backdropReady: hasLoadedBackdrop,
       skinCenterDarken: skinTokens.backdropCenterDarken,
     });
-    if (vis.drawBackdrop && backdropImg) {
-      const iw = backdropImg.naturalWidth;
-      const ih = backdropImg.naturalHeight;
-      const scale = Math.max(w / iw, h / ih);
-      const dw = iw * scale;
-      const dh = ih * scale;
-      const dx = (w - dw) * 0.5;
-      const dy = (h - dh) * 0.46;
+    if (vis.drawBackdrop && (bakedReady || backdropImg)) {
       ctx.globalAlpha = vis.alpha;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(backdropImg, dx, dy, dw, dh);
+      if (bakedReady && this.bakedBackdrop) {
+        ctx.drawImage(this.bakedBackdrop.canvas, 0, 0, w, h);
+      } else if (backdropImg) {
+        const iw = backdropImg.naturalWidth;
+        const ih = backdropImg.naturalHeight;
+        const scale = Math.max(w / iw, h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = (w - dw) * 0.5;
+        const dy = (h - dh) * 0.46;
+        ctx.drawImage(backdropImg, dx, dy, dw, dh);
+      }
       // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
       const centerShade = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
       centerShade.addColorStop(0, hexFade('#07060f', vis.centerDarken));
@@ -1569,15 +1636,14 @@ export class Renderer {
     this.stepShown = sample.frameA;
     sampleMotion(this.impulse, this.holdImpact ? this.impulse.at : now, this.motion);
     const tierIdx = sheetIndex(pose);
-    const defaultTier = this.ensureFrameSet(this.character)[tierIdx];
-    const altTier = this.outfit === 'alt' ? this.ensureAltFrameSet(this.character)[tierIdx] : undefined;
+    const activeTier = this.ensureSoloFrameSet(this.character, this.outfit)[tierIdx];
     let imgA: HTMLImageElement | undefined;
     let imgB: HTMLImageElement | undefined;
     let frameAlphaA = sample.alphaA;
     let frameAlphaB = sample.alphaB;
     {
-      if (!defaultTier || defaultTier.length < 1) return;
-      const frameCount = defaultTier.length;
+      if (!activeTier || activeTier.length < 1) return;
+      const frameCount = activeTier.length;
       const fPhase = (phase * frameCount) / 12;
       const idxA = Math.floor(fPhase) % frameCount;
       const idxB = (idxA + 1) % frameCount;
@@ -1585,27 +1651,23 @@ export class Renderer {
       frameAlphaB = frac * frac * (3 - 2 * frac);
       frameAlphaA = 1 - frameAlphaB;
       this.stepShown = idxA;
-      const altA = altTier?.[idxA];
-      const altB = altTier?.[idxB];
-      if (altA && altA.complete && altA.naturalWidth >= 2) {
-        imgA = altA;
-        imgB = altB && altB.complete && altB.naturalWidth >= 2 ? altB : altA;
-      } else {
-        imgA = defaultTier[idxA];
-        imgB = defaultTier[idxB];
-      }
+      imgA = activeTier[idxA];
+      imgB = activeTier[idxB];
       if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
     }
 
-    // Matched-Entity Duo Choreography (Neon + Ginger flagship, lazy pair preload)
+    // Interim v15 Costume-Aware Duo safety rule (Spec §2.2):
+    // Only run baked Neon+Ginger Duo when BOTH lead and partner wear default outfits.
     const duoPair = duoPairForCharacter(this.character);
+    const duoAllowed = canRunBakedDuo(duoPair, this.outfit, this.partnerOutfit);
     let duoSample: DuoSample | null = null;
-    if (duoPair) {
+    if (duoPair && duoAllowed) {
       const wantPreload = this.settings.duoShowcase || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
       if (wantPreload && !focusMode) {
         this.ensureDuoFrameSet(duoPair);
       }
       const readyCount = this.readyDuoFrames(duoPair);
+      const prevState = this.lastDuoState;
       duoSample = this.duo.update({
         beatPos,
         bpm,
@@ -1618,15 +1680,25 @@ export class Renderer {
         syncTriggered: Boolean(syncState?.celebrating),
         combo,
       });
+      this.lastDuoState = duoSample.state;
+      if (prevState !== 'LOAD_IN' && duoSample.state === 'LOAD_IN') {
+        this.onDuoLinkUp?.(duoPair);
+      }
+      if (prevState === 'LOAD_OUT' && duoSample.state === 'SOLO') {
+        this.lastDuoExitBeat = beatPos;
+      }
       this.lastDuoSample = duoSample;
     } else {
       this.duo.reset();
+      this.lastDuoState = 'SOLO';
       this.lastDuoSample = null;
     }
 
     const box = writeDancerBox(w, h, this.dancerBox);
     const motion = this.motion;
     const ctx = this.ctx;
+    const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
+    const idolOpacity = effectiveDancerOpacity(this.settings.dancerOpacity, focusMode);
     const cheerElapsed = this.cheerElapsed(now);
     const syncFlourish = Boolean(syncState?.celebrating) && !focusMode;
     const lift = this.cheer === 'jump' ? jumpLift(cheerElapsed) : syncFlourish ? Math.abs(Math.sin(beatPos * Math.PI)) * 10 : 0;
@@ -1641,62 +1713,93 @@ export class Renderer {
     const foot = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
     const presence = computeDancerOpacity(pose, focusMode);
 
+    // Hybrid 2D Beat-Locked Stage Blocking with smooth ARMED convergence into Duo center (Spec §1.2–1.4)
+    const blockingAmp = blockingAmplitudeForMode({
+      focusMode,
+      reducedMotion,
+      calmBackground: calm,
+    });
+    const postExitRamp =
+      beatPos >= this.lastDuoExitBeat && beatPos - this.lastDuoExitBeat < 1
+        ? 1 - (beatPos - this.lastDuoExitBeat)
+        : 0;
+    const converge01 = duoSample && duoSample.armedProgress > 0 ? duoSample.armedProgress : postExitRamp;
+    sampleBlocking(pose, phase, w, box.size, blockingAmp, this.blocking, converge01);
+
     const showGhostDancer = Boolean(ghost && this.settings.showGhost && !focusMode && !duoActive);
+    const ghostBaseX = w * (syncFlourish ? 0.45 : 0.41);
+    const centerBaseX = box.x + box.size / 2;
     const playerBaseX = showGhostDancer
-      ? w * (syncFlourish ? 0.45 : 0.41)
-      : box.x + box.size / 2;
-    const footX = playerBaseX + motion.nudge * massScale + sway;
-    const footY = box.y + box.size * foot + motion.drop * massScale - bob - lift;
+      ? ghostBaseX + (centerBaseX - ghostBaseX) * (duoSample?.armedProgress ?? 0)
+      : centerBaseX;
+    const footX = playerBaseX + this.blocking.dx + motion.nudge * massScale + sway;
+    const footY = box.y + box.size * foot + this.blocking.dy + motion.drop * massScale - bob - lift;
 
     // Z2: Duo Transition VFX (Sleek & Subtle 210ms GW2 convergence ribbons + harmonic phase-ring)
     if (duoSample && !focusMode && (duoSample.ribbonProgress > 0.01 || duoSample.ringProgress > 0.01 || duoSample.exitTintAlpha > 0.01)) {
       this.drawDuoTransitionVfx(w, footY, box.size, duoSample, calm);
     }
 
-    // Z2: Sync-Lock Resonance Arc & Holographic Ghost Dancer (§1.4)
+    // Z2: Sync-Lock Resonance Arc & Holographic Ghost Dancer (§1.4, Part 6 Dancer Opacity)
     if (showGhostDancer && ghost) {
       const ghostFootX = w * (syncFlourish ? 0.55 : 0.59);
       const ghostFootY = footY - 4;
       if (syncState && (syncState.syncMeter >= 0.5 || syncState.celebrating || syncState.desyncFlash > 0.05)) {
         this.drawSyncResonanceVfx(footX, footY, ghostFootX, ghostFootY, box.size, syncState, beatPos, calm);
       }
-      this.drawGhostDancer(ghost, ghostFootX, ghostFootY, box.size * 0.92, beatPos, presence, syncFlourish, focusMode);
+      if (idolOpacity > 0.001) {
+        this.drawGhostDancer(ghost, ghostFootX, ghostFootY, box.size * 0.92, beatPos, presence, syncFlourish, focusMode, idolOpacity);
+      }
     }
 
-    if (motion.glow > 0.04) {
+    if (motion.glow > 0.04 && idolOpacity > 0.001) {
       const hitColor = colors[this.hitLane] ?? '#ffffff';
       ctx.beginPath();
       ctx.fillStyle = hitColor;
-      ctx.globalAlpha = Math.min(0.16, motion.glow * 0.16);
+      ctx.globalAlpha = Math.min(0.16, motion.glow * 0.16) * idolOpacity;
       ctx.arc(footX, footY - box.size * 0.28, box.size * (0.18 + motion.glow * 0.04), 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = Math.min(0.4, motion.glow * 0.4);
+      ctx.globalAlpha = Math.min(0.4, motion.glow * 0.4) * idolOpacity;
       ctx.lineWidth = 2;
       ctx.strokeStyle = hitColor;
       ctx.stroke();
     }
 
-    // Z3: Solo dancer (fades smoothly via equal-power soloMix during Duo handoff)
+    // Z2: Grounded contact shadow ellipse under solo dancer (Spec §1.2, skipped at 0% opacity)
     const soloMix = duoSample ? duoSample.soloMix : 1;
-    if (soloMix > 0.005 && imgA) {
+    if (idolOpacity > 0.001 && soloMix > 0.005 && this.blocking.shadowAlpha > 0.005 && lift < 6) {
+      const shadowW = 0.42 * box.size * this.blocking.scale * 0.5;
+      const shadowH = 0.07 * box.size * 0.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.fillStyle = '#000000';
+      ctx.globalAlpha = this.blocking.shadowAlpha * soloMix * idolOpacity;
+      ctx.ellipse(footX, footY, shadowW, shadowH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Z3: Solo dancer (fades smoothly via equal-power soloMix during Duo handoff; skipped at 0% opacity)
+    if (idolOpacity > 0.001 && soloMix > 0.005 && imgA) {
+      const bScale = this.blocking.scale;
       ctx.save();
       ctx.translate(footX, footY);
       ctx.rotate(motion.lean);
-      ctx.scale(scaleX, scaleY);
+      ctx.scale(scaleX * bScale, scaleY * bScale);
       ctx.imageSmoothingEnabled = true;
       if (frameAlphaA > 0.004) {
-        ctx.globalAlpha = presence * soloMix * frameAlphaA;
+        ctx.globalAlpha = presence * soloMix * frameAlphaA * idolOpacity;
         ctx.drawImage(imgA, -box.size / 2, -box.size * foot, box.size, box.size);
       }
       if (frameAlphaB > 0.004 && imgB && imgB.complete && imgB.naturalWidth >= 2) {
-        ctx.globalAlpha = presence * soloMix * frameAlphaB;
+        ctx.globalAlpha = presence * soloMix * frameAlphaB * idolOpacity;
         ctx.drawImage(imgB, -box.size / 2, -box.size * foot, box.size, box.size);
       }
       ctx.restore();
     }
 
-    // Z3: Matched-Entity 768x512 Duo Choreography Sheet (smooth HD behind Z4 glass)
-    if (duoPair && duoSample && duoSample.phase && duoSample.duoMix > 0.005) {
+    // Z3: Matched-Entity 768x512 Duo Choreography Sheet (smooth HD behind Z4 glass; skipped at 0% opacity)
+    if (idolOpacity > 0.001 && duoPair && duoSample && duoSample.phase && duoSample.duoMix > 0.005) {
       const set = this.duoFrameSets.get(duoPair);
       if (set) {
         const list = duoSample.phase === 'in' ? set.in : duoSample.phase === 'loop' ? set.loop : set.out;
@@ -1720,11 +1823,11 @@ export class Renderer {
             ctx.drawImage(dImgA, -duoW / 2 - 6, -duoH * duoFoot, duoW, duoH);
           }
           if (duoSample.frameAlphaA > 0.004) {
-            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaA;
+            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaA * idolOpacity;
             ctx.drawImage(dImgA, -duoW / 2, -duoH * duoFoot, duoW, duoH);
           }
           if (duoSample.frameAlphaB > 0.004 && dImgB && dImgB.complete && dImgB.naturalWidth >= 2) {
-            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaB;
+            ctx.globalAlpha = presence * duoSample.duoMix * duoSample.frameAlphaB * idolOpacity;
             ctx.drawImage(dImgB, -duoW / 2, -duoH * duoFoot, duoW, duoH);
           }
           ctx.restore();
@@ -1856,6 +1959,7 @@ export class Renderer {
     playerPresence: number,
     syncFlourish: boolean,
     focusMode: boolean,
+    idolOpacity = 1,
   ): void {
     const ghostTier: VisualTier = ghost.groove >= 85 ? 'peak' : ghost.groove >= 65 ? 'high' : ghost.groove >= 35 ? 'neutral' : 'dismal';
     const set = this.ensureFrameSet(ghost.characterId);
@@ -1894,7 +1998,7 @@ export class Renderer {
     const ghostAlpha = Math.min(0.42, 0.42 * computeDancerOpacity(ghostTier, focusMode)) * (syncFlourish ? 1.15 : 1);
     const ctx = this.ctx;
     ctx.save();
-    ctx.globalAlpha = Math.min(playerPresence * 0.55, ghostAlpha);
+    ctx.globalAlpha = Math.min(playerPresence * 0.55, ghostAlpha) * idolOpacity;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(scratch, footX - size / 2, footY - size * foot, size, size);
     ctx.restore();
