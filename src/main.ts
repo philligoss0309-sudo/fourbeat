@@ -98,6 +98,7 @@ import { IDOL_PROFILES } from './profiles';
 import { clampDancerOpacity } from './settings';
 import { duoPartnerForCharacter } from './v14';
 import { CutinCanvasRenderer } from './cutin-canvas';
+import { judgeDisplayText } from './judge-label';
 import {
   duoLinkUpBannerFor,
   parseVocalChartNotes,
@@ -1948,7 +1949,7 @@ function syncFeedback(): void {
 
 function paintJudge(event: JudgeEvent): void {
   const callout = event.broken > 0 ? 'break' : event.empty ? 'offbeat' : event.name;
-  judgeEl.textContent = callout;
+  judgeEl.textContent = judgeDisplayText(callout, characterId);
   judgeEl.className = `judge ${callout}`;
   void judgeEl.offsetWidth;
   judgeEl.classList.add('show');
