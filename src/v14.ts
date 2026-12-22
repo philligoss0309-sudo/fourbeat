@@ -41,6 +41,8 @@ export const DUO_AUTO_MIN_COMBO = 50;
 export const DUO_TRANSITION_OUT_MS = 180;
 /** v15.1.5: Hard-clamp Duo COMBINED_LOOP pose cadence to <= 3.2 poses/sec. */
 export const DUO_MAX_POSES_PER_SEC = 3.2;
+/** v15.1.6: lower clamp so Duo COMBINED_LOOP matches solo's 1.2-3.2 poses/sec window. */
+export const DUO_MIN_POSES_PER_SEC = 1.2;
 
 export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
   if (id === 'neon' || id === 'ginger') return 'neon-ginger';
@@ -99,14 +101,16 @@ export function computeDuoCadence(bpm: number, prevHalfTime = false): DuoCadence
   return { halfTime: false, beatsPerCycle: 2, inBeats: 1, outBeats: 1, quantizeBeats: 2 };
 }
 
-/** Effective Duo COMBINED_LOOP beats-per-cycle ensuring <= 3.2 poses/sec across all BPMs. */
+/** Effective Duo COMBINED_LOOP beats-per-cycle ensuring 1.2-3.2 poses/sec across all BPMs. */
 export function duoEffectiveBeatsPerCycle(bpm: number, cadence: DuoCadence): number {
   const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
-  const minBeatsForCap = (8 * (safeBpm / 60)) / DUO_MAX_POSES_PER_SEC;
-  return Math.max(cadence.beatsPerCycle, minBeatsForCap);
+  const beatsPerSec = safeBpm / 60;
+  const minBeatsForCap = (8 * beatsPerSec) / DUO_MAX_POSES_PER_SEC;
+  const maxBeatsForFloor = (8 * beatsPerSec) / DUO_MIN_POSES_PER_SEC;
+  return Math.min(maxBeatsForFloor, Math.max(cadence.beatsPerCycle, minBeatsForCap));
 }
 
-/** Effective Duo COMBINED_LOOP pose cadence in poses/sec (guaranteed <= 3.2). */
+/** Effective Duo COMBINED_LOOP pose cadence in poses/sec (guaranteed 1.2-3.2). */
 export function duoLoopPosesPerSec(bpm: number, cadence?: DuoCadence): number {
   const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
   const c = cadence ?? computeDuoCadence(safeBpm, false);

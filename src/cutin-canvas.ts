@@ -291,7 +291,9 @@ export class CutinCanvasRenderer {
 
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.vw, this.vh);
-    if (motion.done || motion.alpha <= 0.002) {
+    // v15.1.6 P1 fix: the slide-in starts at alpha 0 on its first frame, so only
+    // motion.done (duration elapsed / zip-out finished) may end the cut-in.
+    if (motion.done) {
       this.active = null;
       this.wasDirty = false;
       return;

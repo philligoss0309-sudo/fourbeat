@@ -66,7 +66,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v31'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v32'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');
