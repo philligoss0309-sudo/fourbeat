@@ -54,7 +54,8 @@ import {
   type NoteStyle,
   type VisualSettings,
 } from './settings';
-import { MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, canRunBakedDuo, computeBackdropBakeRect, soloCacheKey } from './v15';
+import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdropVerticalAnchor, canRunBakedDuo, canvasFilterSupported, computeBackdropBakeRect, liftBackdropPixels, soloCacheKey } from './v15';
+const BACKDROP_VIGNETTE_SCALE = 0.45;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
 import {
@@ -846,7 +847,12 @@ export class Renderer {
       const octx = off.getContext('2d');
       if (octx) {
         octx.imageSmoothingEnabled = true;
+        // v15.1.1: one-time brightness/saturation lift baked into the offscreen canvas (zero per-frame cost).
+        const canFilter = typeof octx.filter === 'string';
+        if (canFilter) octx.filter = BACKDROP_BAKE_FILTER;
         octx.drawImage(backdropImg, rect.dx, rect.dy, rect.dw, rect.dh);
+        if (canFilter) octx.filter = 'none';
+        if (!canFilter || !canvasFilterSupported(octx)) liftBackdropPixels(octx, off.width, off.height);
         this.bakedBackdrop = { char: this.character, canvas: off, w: rect.bakeWidth, h: rect.bakeHeight };
         // Release 16 MiB 2048x2048 master texture
         backdropImg.src = '';
@@ -875,7 +881,7 @@ export class Renderer {
         const dw = iw * scale;
         const dh = ih * scale;
         const dx = (w - dw) * 0.5;
-        const dy = (h - dh) * 0.46;
+        const dy = (h - dh) * backdropVerticalAnchor(w, h);
         ctx.drawImage(backdropImg, dx, dy, dw, dh);
       }
       // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
@@ -946,7 +952,7 @@ export class Renderer {
       this.drawNeonPerspectiveGrid(w, h, calm ? 0 : beatPos);
     }
 
-    ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55));
+    ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     ctx.drawImage(this.vignette, 0, 0, w, h);
     ctx.globalAlpha = 1;
 
@@ -991,7 +997,7 @@ export class Renderer {
 
     // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly.
     const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
-    const dimAlpha = Math.max(0.36, Math.min(0.88, (effectiveDim / 100) * 0.62 * skinTokens.laneGlassAlphaScale));
+    const dimAlpha = Math.max(0, Math.min(0.85, (effectiveDim / 100) * 0.72 * skinTokens.laneGlassAlphaScale));
     const laneRad = skinTokens.laneCornerRadius;
     if (dimAlpha > 0.01) {
       ctx.globalAlpha = dimAlpha;

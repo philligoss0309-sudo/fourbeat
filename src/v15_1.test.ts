@@ -104,9 +104,9 @@ describe('Fourbeat v15.1 — desktop cut-in clearance, sw v26, icons', () => {
     expect(css).not.toMatch(/\.combo-cutin-copy \{\s*position: absolute;\s*left: -14px;/);
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v26 and keeps custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v27 and keeps custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v26';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v27';");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);

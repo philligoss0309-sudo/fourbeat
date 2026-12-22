@@ -54,7 +54,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       }
 
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v26';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v27';");
       expect(sw).not.toContain('backdrops/');
       expect(sw).not.toContain('stage-neon.webp');
     });
@@ -70,7 +70,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       expect(normal).toEqual({
         drawBackdrop: true,
         alpha: 1,
-        centerDarken: 0.35,
+        centerDarken: 0.08,
         animateMotion: true,
       });
 
@@ -83,7 +83,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       expect(calm).toEqual({
         drawBackdrop: true,
         alpha: 0.55,
-        centerDarken: 0.45,
+        centerDarken: 0.08,
         animateMotion: false,
       });
 
@@ -97,7 +97,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       expect(reduced).toEqual({
         drawBackdrop: true,
         alpha: 1,
-        centerDarken: 0.42,
+        centerDarken: 0.08,
         animateMotion: false,
       });
 

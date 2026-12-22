@@ -29,7 +29,7 @@ describe('v10 readability, settings, double-note bridge & restart', () => {
     expect(DEFAULT_VISUAL_SETTINGS.beatGrid).toBe('subtle');
     expect(DEFAULT_VISUAL_SETTINGS.missFeedback).toBe('slate');
     expect(DEFAULT_VISUAL_SETTINGS.compactPlayUi).toBe(false);
-    expect(DEFAULT_VISUAL_SETTINGS.laneDim).toBe(70);
+    expect(DEFAULT_VISUAL_SETTINGS.laneDim).toBe(35);
   });
 
   it('clamps and normalizes persisted VisualSettings cleanly', () => {

@@ -708,10 +708,14 @@ export function computeStageBackdropVisibility(opts: {
     };
   }
   if (opts.calmBackground) {
-    return { drawBackdrop: true, alpha: 0.55, centerDarken: 0.45, animateMotion: false };
+    return { drawBackdrop: true, alpha: 0.55, centerDarken: BACKDROP_ACTIVE_CENTER_DARKEN, animateMotion: false };
   }
+  // v15.1.1: light center shade (0.08) whenever a real backdrop is drawn so venues stay vivid.
   if (opts.reducedMotion) {
-    return { drawBackdrop: true, alpha: 1, centerDarken: baseDarken, animateMotion: false };
+    return { drawBackdrop: true, alpha: 1, centerDarken: BACKDROP_ACTIVE_CENTER_DARKEN, animateMotion: false };
   }
-  return { drawBackdrop: true, alpha: 1, centerDarken: baseDarken, animateMotion: true };
+  return { drawBackdrop: true, alpha: 1, centerDarken: BACKDROP_ACTIVE_CENTER_DARKEN, animateMotion: true };
 }
+
+/** v15.1.1 Backdrop Visibility Fix: center-weighted shade when a real stage backdrop is drawn. */
+export const BACKDROP_ACTIVE_CENTER_DARKEN = 0.08;

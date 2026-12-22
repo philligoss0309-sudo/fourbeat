@@ -66,7 +66,7 @@ export const MAX_SCROLL_SPEED = 2.0;
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   compactPlayUi: false,
   scrollSpeed: 1.2,
-  laneDim: 70,
+  laneDim: 35,
   calmBackground: false,
   noteStyle: 'character',
   lanePalette: 'deconflicted',

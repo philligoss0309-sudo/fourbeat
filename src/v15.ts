@@ -349,7 +349,7 @@ export function computeBackdropBakeRect(
   const dw = srcWidth * scale;
   const dh = srcHeight * scale;
   const dx = (bakeWidth - dw) * 0.5;
-  const dy = (bakeHeight - dh) * 0.46;
+  const dy = (bakeHeight - dh) * backdropVerticalAnchor(viewportCssW, viewportCssH);
   return { bakeWidth, bakeHeight, dx, dy, dw, dh };
 }
 
@@ -392,4 +392,59 @@ export function resolveCutinVisualMode(
   if (stripReady) return 'strip';
   if (portraitReady) return 'portrait-fallback';
   return 'text-only';
+}
+
+/** v15.1.1: portrait (w/h < 0.75) anchors the cover crop higher (0.42) so top venue trusses stay in frame. */
+export function backdropVerticalAnchor(viewportCssW: number, viewportCssH: number): number {
+  return viewportCssH > 0 && viewportCssW / viewportCssH < 0.75 ? 0.42 : 0.46;
+}
+
+/** v15.1.1 one-time offscreen backdrop lift. */
+export const BACKDROP_BAKE_FILTER = 'brightness(1.18) saturate(1.12)';
+export const BACKDROP_BAKE_BRIGHTNESS = 1.18;
+export const BACKDROP_BAKE_SATURATION = 1.12;
+
+let filterSupportCache: boolean | null = null;
+/** Detect whether the engine actually applies CanvasRenderingContext2D.filter (some WebKit builds ignore it). */
+export function canvasFilterSupported(ctx: CanvasRenderingContext2D): boolean {
+  if (filterSupportCache !== null) return filterSupportCache;
+  try {
+    if (typeof ctx.filter !== 'string' || typeof document === 'undefined') return (filterSupportCache = false);
+    const probe = document.createElement('canvas');
+    probe.width = 2;
+    probe.height = 2;
+    const p = probe.getContext('2d', { willReadFrequently: true });
+    if (!p) return (filterSupportCache = false);
+    p.fillStyle = 'rgb(100,100,100)';
+    p.fillRect(0, 0, 2, 2);
+    p.filter = 'brightness(2)';
+    p.fillRect(0, 0, 2, 2);
+    p.filter = 'none';
+    filterSupportCache = p.getImageData(1, 1, 1, 1).data[0]! > 150;
+  } catch {
+    filterSupportCache = false;
+  }
+  return filterSupportCache;
+}
+
+/** Pixel fallback for the 1.18x brightness / 1.12x saturation lift (straight RGB, alpha preserved). */
+export function liftBackdropPixels(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  try {
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const b = BACKDROP_BAKE_BRIGHTNESS;
+    const sat = BACKDROP_BAKE_SATURATION;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i]! * b;
+      const g = d[i + 1]! * b;
+      const bl = d[i + 2]! * b;
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+      d[i] = Math.max(0, Math.min(255, l + (r - l) * sat));
+      d[i + 1] = Math.max(0, Math.min(255, l + (g - l) * sat));
+      d[i + 2] = Math.max(0, Math.min(255, l + (bl - l) * sat));
+    }
+    ctx.putImageData(img, 0, 0);
+  } catch {
+    /* tainted or unavailable canvas: leave the bake unlifted */
+  }
 }
