@@ -1006,7 +1006,7 @@ function closeVisualsModal(): void {
   stopOffsetWizard();
   cancelKeybindCapture();
   visualsModal.hidden = true;
-  requestAnimationFrame(() => renderer.resize());
+  requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
 }
 
 function applyVisualSettings(persist: boolean): void {
@@ -1110,7 +1110,7 @@ function applyVisualSettings(persist: boolean): void {
   syncGhostStatusUi();
 
   if (persist) save();
-  requestAnimationFrame(() => renderer.resize());
+  requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
 }
 
 function save(): void {
@@ -1169,7 +1169,7 @@ function setScreen(next: Screen): void {
   app.dataset.screen = next;
   if (next === 'menu') stopLoop();
   else startLoop();
-  requestAnimationFrame(() => renderer.resize());
+  requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
 }
 
 function setMode(next: Mode): void {

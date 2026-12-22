@@ -186,7 +186,7 @@ export class CutinCanvasRenderer {
     this.vw = vw;
     this.vh = vh;
     const stageRect = stageEl?.getBoundingClientRect();
-    if (stageRect && stageRect.width > 10) {
+    if (stageRect && stageRect.width > 10 && (vw <= 960 || stageRect.right < vw - 160)) {
       this.stageRight = Math.round(stageRect.right);
     } else {
       this.stageRight = Math.round((vw + 664) * 0.5);
