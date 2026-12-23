@@ -74,9 +74,16 @@ export function drawCrowdLayer(
   pulse: number,
   flashAccent: string,
   flashBoost: number,
+  /** Staged visual-feedback: milestone crowd jump, canvas px (negative = up). */
+  jumpY = 0,
 ): number {
   const density = crowdDensity(look.tier, look.energy);
   if (density <= 0.01) return 0;
+  const jumping = Number.isFinite(jumpY) && jumpY !== 0;
+  if (jumping) {
+    ctx.save();
+    ctx.translate(0, jumpY);
+  }
 
   // v15.1.2 Hype Crowd: raised so silhouettes sit in y ~ 0.56-0.76h (below dancer feet, above downscroll receptors)
   const baseH = Math.min(h * 0.22, Math.max(72, w * 0.26));
@@ -242,6 +249,7 @@ export function drawCrowdLayer(
   }
 
   ctx.globalAlpha = 1;
+  if (jumping) ctx.restore();
   return density;
 }
 

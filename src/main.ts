@@ -1,4 +1,6 @@
 import { SynthEngine } from './audio';
+import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
+import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
 import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
 import { Run, type JudgeEvent } from './game';
@@ -7,7 +9,7 @@ import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseU
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
-import { chordCountForLane } from './dancer';
+import { chordCountForLane, grooveHalfTime } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
 import {
   calloutAction,
@@ -99,6 +101,7 @@ import { clampDancerOpacity } from './settings';
 import { duoPartnerForCharacter } from './v14';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { judgeDisplayText } from './judge-label';
+import { VisualFeedback } from './visual-feedback-view';
 import {
   duoLinkUpBannerFor,
   parseVocalChartNotes,
@@ -320,6 +323,21 @@ const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
+// Staged visual-feedback pass: side layer (FEVER + comets + visualizer hook), cabinet jostle, crowd jump.
+const visualFeedback = new VisualFeedback({
+  app,
+  stage,
+  pads: must<HTMLElement>('pads'),
+  resolveAsset: (src) => resolveAsset(src),
+  character: () => characterId,
+  prefs: () => ({
+    calmBackground: visuals.calmBackground,
+    focusMode: visuals.focusMode,
+    reducedMotion: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+  }),
+  audioTap: () => engine.visualizerTap(),
+  mode: () => mode,
+});
 const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
 const ytCard = must<HTMLElement>('yt-card');
@@ -488,6 +506,7 @@ const sc = new SoundCloudPlayer('sc-player', {
     scSkipGuard.recordPlayable();
     scError.hidden = true;
     scNowPlaying.textContent = title || 'SoundCloud track';
+    notifyBpmSuggestSongChanged();
     const saved = scMeta[trackKey];
     if (saved) {
       applyBpm(saved.bpm, false, false);
@@ -555,6 +574,7 @@ yt.onErrorDetail = (code) => {
 
 yt.onVideo = (id, title) => {
   nowPlaying.textContent = title || 'YouTube track';
+  notifyBpmSuggestSongChanged();
   ytSkipGuard.markPlayable();
   const saved = ytVideoMeta[id];
   if (saved) {
@@ -1194,6 +1214,7 @@ function setScreen(next: Screen): void {
 function setMode(next: Mode): void {
   if (next !== 'synth') stopTrackPreview();
   mode = next;
+  notifyBpmSuggestSongChanged();
   app.dataset.mode = next;
   modeSynth.setAttribute('aria-pressed', String(next === 'synth'));
   modeYt.setAttribute('aria-pressed', String(next === 'youtube'));
@@ -1486,6 +1507,7 @@ function startSynth(): void {
   lastGhostSampleSec = -1;
   comboCheerTracker.reset();
   hideComboCheer();
+  visualFeedback.reset();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -1539,6 +1561,7 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   lastGhostSampleSec = -1;
   comboCheerTracker.reset();
   hideComboCheer();
+  visualFeedback.reset();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
@@ -1664,6 +1687,7 @@ function restartTrack(): void {
   timingTag.textContent = '';
   comboCheerTracker.reset();
   hideComboCheer();
+  visualFeedback.reset();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   floatCombo.textContent = '';
@@ -1712,6 +1736,7 @@ function quitToMenu(): void {
   arm = null;
   comboCheerTracker.reset();
   hideComboCheer();
+  visualFeedback.reset();
   if (mode === 'synth') engine.stop();
   else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
@@ -1919,6 +1944,13 @@ function syncFeedback(): void {
   const event = game.lastJudge;
   if (!event || event.at === shownAt) return;
   shownAt = event.at;
+  visualFeedback.onJudge(
+    event,
+    currentChartTime(),
+    game.bpm,
+    mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0,
+    performance.now(),
+  );
   paintJudge(event);
   renderer.impact(event.lane, event.name, event.groove);
   const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
@@ -2314,6 +2346,18 @@ function frame(now: number): void {
   });
   comboCutinCanvas.render(now, renderBpm);
   paintHud();
+  visualFeedback.frame({
+    now,
+    chartTime,
+    bpm: renderBpm,
+    firstBeat: renderFirstBeat,
+    tier: visualTier(game.score.groove),
+    grooveHalf: grooveHalfTime(renderBpm),
+    playing: game.status === 'playing',
+    introHold: introHoldActive,
+    combo: game.score.combo,
+  });
+  renderer.crowdJumpCssPx = visualFeedback.crowdJump;
   updateStartCallouts(chartTime);
   paintCountdown();
   paintPads();
@@ -3612,6 +3656,18 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
 
 // Read-only runtime telemetry for live WebKit & automated QA verification
 (window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {
+  get visualFeedback() {
+    return {
+      layer: visualFeedback.telemetry,
+      visualizer: visualFeedback.visualizerReport,
+      venue: visualFeedback.venueReport,
+      jostle: visualFeedback.jostleOffset,
+      crowdJump: visualFeedback.crowdJump,
+      stageTransform: stage.style.transform,
+      padsTransform: must<HTMLElement>('pads').style.transform,
+      log: visualFeedback.log.slice(),
+    };
+  },
   get cutin() {
     return comboCutinCanvas.getTelemetry();
   },
@@ -3623,6 +3679,21 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
   },
   get voiceGain() {
     return { sliderPercent: visuals.voiceVolume, enabled: barks.enabled, ...barks.voiceGainTelemetry() };
+  },
+  bpmPanel: {
+    open() {
+      openBpmSuggestPanel();
+    },
+    showResult(result: LookupResult) {
+      openBpmSuggestPanel();
+      bpmSuggestPanel.showResult(result);
+    },
+    setProvider(provider: BpmLookupProvider) {
+      bpmSuggestProvider = provider;
+    },
+    get state() {
+      return { ...bpmSuggestPanel.state, applyCalls: bpmSuggestPanel.applyCalls, hidden: bpmSuggestRoot.hidden };
+    },
   },
   get chartClock() {
     return { chartTime: currentChartTime(), status: game.status, bpm: game.bpm };
@@ -3640,3 +3711,71 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
     return false;
   },
 };
+
+
+// ---------------------------------------------------------------------------
+// BPM suggestion panel (staged review): looks up the imported YouTube/SoundCloud
+// title and suggests a BPM. Never changes the BPM until the player confirms.
+// ---------------------------------------------------------------------------
+var bpmSuggestReady = false;
+function notifyBpmSuggestSongChanged(): void {
+  if (bpmSuggestReady) bpmSuggestPanel.songChanged();
+}
+const bpmSuggestRoot = must<HTMLElement>('bpm-suggest-panel');
+const bpmSuggestOpen = must<HTMLButtonElement>('bpm-suggest-open');
+let bpmSuggestProvider: BpmLookupProvider = defaultBpmProvider();
+
+function currentImportedSong(): ImportedSong | null {
+  if (mode === 'youtube' && yt.videoId) {
+    const saved = ytVideoMeta[yt.videoId];
+    const d = yt.duration();
+    return { source: 'youtube', key: yt.videoId, title: yt.title || '', durationSec: d > 0 ? d : undefined, savedBpm: saved ? saved.bpm : null };
+  }
+  if (mode === 'soundcloud' && sc.trackKey) {
+    const saved = scMeta[sc.trackKey];
+    const d = sc.duration();
+    return {
+      source: 'soundcloud',
+      key: sc.trackKey,
+      title: sc.title || '',
+      artistHint: sc.artistHint || undefined,
+      isrc: sc.isrc || undefined,
+      durationSec: d > 0 ? d : undefined,
+      savedBpm: saved ? saved.bpm : null,
+    };
+  }
+  return null;
+}
+
+const bpmSuggestPanel = new BpmSuggestionPanel(bpmSuggestRoot, {
+  provider: {
+    get name() {
+      return bpmSuggestProvider.name;
+    },
+    lookup: (query) => bpmSuggestProvider.lookup(query),
+  },
+  getSong: currentImportedSong,
+  getCurrentBpm: () => bpm,
+  applyBpm: (next) => {
+    applyBpm(next, true);
+  },
+});
+
+bpmSuggestReady = true;
+
+function openBpmSuggestPanel(): void {
+  bpmSuggestPanel.open();
+  bpmSuggestOpen.setAttribute('aria-expanded', 'true');
+}
+
+bpmSuggestOpen.addEventListener('click', () => {
+  if (bpmSuggestRoot.hidden) openBpmSuggestPanel();
+  else {
+    bpmSuggestPanel.close();
+    bpmSuggestOpen.setAttribute('aria-expanded', 'false');
+  }
+});
+bpmSuggestRoot.addEventListener('click', (ev) => {
+  const t = (ev.target as HTMLElement | null)?.closest('[data-bpm-action="close"]');
+  if (t) bpmSuggestOpen.setAttribute('aria-expanded', 'false');
+});

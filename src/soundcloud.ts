@@ -134,6 +134,9 @@ export class SoundCloudPlayer {
 
   trackKey = '';
   title = '';
+  /** Uploader / metadata artist and ISRC, when the widget exposes them (BPM lookup hints). */
+  artistHint = '';
+  isrc = '';
   index = 0;
   error = '';
 
@@ -311,6 +314,9 @@ export class SoundCloudPlayer {
         const changed = key !== this.trackKey || nextTitle !== this.title;
         this.trackKey = key;
         this.title = nextTitle;
+        const meta = (sound as unknown as { publisher_metadata?: { artist?: string; isrc?: string }; user?: { username?: string } } | null) || null;
+        this.artistHint = (meta?.publisher_metadata?.artist || meta?.user?.username || '').trim();
+        this.isrc = (meta?.publisher_metadata?.isrc || '').trim();
         this.durationSec = nextDur;
         if (changed || forceNotify) {
           this.callbacks.onTrackChange(this.trackKey, this.title, this.durationSec, this.index);

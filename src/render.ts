@@ -53,6 +53,10 @@ import {
   type OutfitId,
 } from './characters';
 import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
+import { drawStageEdgeFigures } from './venue-sides';
+
+const venueAssetResolver = (src: string): string =>
+  new URL(src, new URL(import.meta.env.BASE_URL || './', window.location.href)).href;
 import {
   DEFAULT_VISUAL_SETTINGS,
   MISS_SLATE,
@@ -319,6 +323,8 @@ export class Renderer {
   onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
   private crowd: readonly CrowdFigure[] = buildCrowd();
   private crowdDensityShown = 0;
+  /** Staged visual-feedback: milestone crowd jump in CSS px (negative = up), set by main each frame. */
+  crowdJumpCssPx = 0;
   private breakUntil = 0;
   private choreo = new ChoreographyClock();
   private choreoSample: ChoreographySample = emptyChoreographySample();
@@ -844,6 +850,7 @@ export class Renderer {
     const phase = (((frame.chartTime - firstBeat) % beat) + beat) % beat;
     const pulse = calm ? 0.15 : Math.exp((-phase / beat) * 7);
     const beatIndex = Math.floor(beatPos);
+    const grooveBeatPos = beatPos * grooveHalfTime(frame.bpm);
     if (beatIndex !== this.lastBeat) {
       this.lastBeat = beatIndex;
       if (!calm && look.fireworks > 0.12) {
@@ -1007,7 +1014,23 @@ export class Renderer {
         pulse,
         hitZoneAccent(look.tier),
         this.zonePulse,
+        this.crowdJumpCssPx * (this.w / Math.max(1, this.canvas.clientWidth || this.w)),
       );
+      // Review build: small character venue figures at the backdrop edges, in the crowd band (behind notes).
+      drawStageEdgeFigures({
+        ctx,
+        w,
+        h,
+        character: this.character,
+        resolveAsset: venueAssetResolver,
+        tier: look.tier,
+        groovePhase: grooveBeatPos - Math.floor(grooveBeatPos),
+        still: reducedMotion,
+        hitPulse: this.zonePulse,
+        crowdJumpCanvasPx: this.crowdJumpCssPx * (this.w / Math.max(1, this.canvas.clientWidth || this.w)),
+        upscroll: this.settings.scrollDirection === 'upscroll',
+        cssPerCanvasPx: (this.canvas.clientWidth || this.w) / Math.max(1, this.w),
+      });
     } else {
       this.crowdDensityShown = 0;
     }

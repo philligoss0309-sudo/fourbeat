@@ -1,0 +1,356 @@
+/**
+ * Lower-side visualizer (staged). Isolated drawing module: swap the look by replacing the
+ * per-character layer PNGs in public/fever/ or this file; remove it with
+ * visualFeedback.setVisualizerHook(null) or VISUALIZER_ENABLED = false.
+ *
+ * Look: Image Studio GW2 per-character layers visualizer-gw2-<char>-layer.png (1280x800,
+ * transparent). Each bar is cut from its layer and re-drawn at a music-driven height, keeping
+ * its cap unscaled, rising from below the bottom edge. The old rainbow bar mock is not used.
+ *
+ * Spec 15:15: tier vibrancy (opacity 0.16 / 0.22 / 0.28 / 0.35, eased 400 ms), character-matched
+ * particles from the bar caps, desktop/Steam Deck only, Calm/reduced still with no particles,
+ * Focus hidden (handled by the caller).
+ */
+import type { CharacterId } from './characters';
+import type { VisualizerHook, VisualizerHookInput } from './visual-feedback-view';
+import type { Rect } from './fever-comets';
+import type { VfTier } from './visual-feedback';
+
+export const VISUALIZER_ENABLED = true;
+
+/** Layer asset per character. Swap a path here to change that character's bars. */
+export const VISUALIZER_LAYER_ASSET: Record<CharacterId, string> = {
+  neon: 'fever/visualizer-gw2-neon-layer.png',
+  ginger: 'fever/visualizer-gw2-ginger-layer.png',
+  cherry: 'fever/visualizer-gw2-cherry-layer.png',
+  sage: 'fever/visualizer-gw2-sage-layer.png',
+};
+
+export const TIER_VIBRANCY: Record<VfTier, number> = { dismal: 0.16, neutral: 0.22, high: 0.28, peak: 0.35 };
+/** Particle rate scale by tier: almost none at dismal, most at peak. */
+export const TIER_PARTICLES: Record<VfTier, number> = { dismal: 0.08, neutral: 0.3, high: 0.65, peak: 1 };
+export const TIER_EASE_MS = 400;
+/** Highest alpha inside the layer art (measured ~209/255). Used so on-screen peak opacity is ~0.35. */
+const LAYER_MAX_ALPHA = 0.82;
+
+const SRC_H = 800;
+/** Bar boxes in the 1280x800 layer: [left, right, capTop]. Same geometry for all four characters. */
+const LEFT_BARS: ReadonlyArray<readonly [number, number, number]> = [
+  [28, 36, 688], [46, 55, 605], [65, 73, 548], [83, 92, 650], [102, 110, 516], [120, 129, 592], [139, 148, 708],
+  [158, 166, 567], [176, 185, 631], [195, 203, 535], [213, 222, 676], [232, 240, 612], [250, 259, 688], [269, 277, 605],
+];
+const RIGHT_BARS: ReadonlyArray<readonly [number, number, number]> = LEFT_BARS.map(([l, r, t]) => [l + 974, r + 974, t] as const);
+const LEFT_GROUP = { x0: 18, x1: 288 };
+const RIGHT_GROUP = { x0: 992, x1: 1262 };
+const CAP_SRC_PX = 16;
+const GLOW_PAD = 6;
+const GAP_ABOVE = 12;
+const GAP_CABINET = 16;
+const GAP_SCREEN = 6;
+const PARTICLE_LIFE_MIN = 350;
+const PARTICLE_LIFE_MAX = 500;
+const MAX_PARTICLES = 28;
+
+type ParticleShape = 'faceted-diamond' | 'capsule' | 'heart' | 'cat-ear-badge';
+const PARTICLE_STYLE: Record<CharacterId, { shape: ParticleShape; colors: string[] }> = {
+  neon: { shape: 'faceted-diamond', colors: ['#2ee9ff', '#e040fb'] },
+  ginger: { shape: 'capsule', colors: ['#ffc857', '#ffb347', '#ff9a2e'] },
+  cherry: { shape: 'heart', colors: ['#ff5fa8', '#ff7fbd'] },
+  sage: { shape: 'cat-ear-badge', colors: ['#5dffc2', '#8fffe0'] },
+};
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  born: number;
+  life: number;
+  size: number;
+  color: string;
+  side: 0 | 1;
+  flare: boolean;
+}
+
+export interface VisualizerDrawReport {
+  drawn: boolean;
+  bars: number;
+  particles: number;
+  vibrancy: number;
+  leftTopLimit: number;
+  rightTopLimit: number;
+  source: string;
+  still: boolean;
+  layersReady: boolean;
+}
+
+function contentBottom(pill: Rect): number {
+  const pillH = pill.bottom - pill.top;
+  return pill.bottom + pillH * ((633 - 461) / (461 - 363));
+}
+
+class SideVisualizer {
+  private layers = new Map<CharacterId, HTMLImageElement>();
+  private particles: Particle[] = [];
+  private vib = TIER_VIBRANCY.neutral;
+  private partLevel = TIER_PARTICLES.neutral;
+  private lastNow = 0;
+  private spawnAcc = [0, 0];
+  private levels: number[][] = [LEFT_BARS.map(() => 0.2), RIGHT_BARS.map(() => 0.2)];
+  private seed = 7;
+
+  constructor(private resolveAsset: (src: string) => string) {}
+
+  private layer(c: CharacterId): HTMLImageElement {
+    let img = this.layers.get(c);
+    if (!img) {
+      img = new Image();
+      img.decoding = 'async';
+      img.src = this.resolveAsset(VISUALIZER_LAYER_ASSET[c]);
+      this.layers.set(c, img);
+    }
+    return img;
+  }
+
+  private rand(): number {
+    this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
+    return this.seed / 4294967296;
+  }
+
+  draw(input: VisualizerHookInput, cutin: Rect | null, now: number): VisualizerDrawReport {
+    const { ctx, viewport, stage } = input;
+    const h = viewport.h;
+    const still = Boolean(input.prefs.calmBackground || input.prefs.reducedMotion);
+    const dt = this.lastNow ? Math.min(100, Math.max(0, now - this.lastNow)) : 16;
+    this.lastNow = now;
+    const report: VisualizerDrawReport = {
+      drawn: false, bars: 0, particles: 0, vibrancy: 0, leftTopLimit: 0, rightTopLimit: 0,
+      source: input.bands.source, still, layersReady: false,
+    };
+    if (!VISUALIZER_ENABLED) return report;
+
+    // Tier vibrancy, eased over ~400 ms.
+    const tv = TIER_VIBRANCY[input.tier];
+    const tp = TIER_PARTICLES[input.tier];
+    const k = 1 - Math.exp(-dt / (TIER_EASE_MS / 3));
+    this.vib += (tv - this.vib) * k;
+    this.partLevel += (tp - this.partLevel) * k;
+    report.vibrancy = Math.round(this.vib * 1000) / 1000;
+
+    // Top limits.
+    const leftWord = input.words.find((w) => w.side === 'left');
+    const leftLimit = leftWord ? contentBottom(leftWord.pill) + GAP_ABOVE : stage.top + (stage.bottom - stage.top) * 0.62;
+    let rightLimit = cutin ? cutin.bottom + GAP_ABOVE : stage.top + (stage.bottom - stage.top) * 0.62;
+    const rightWord = input.words.find((w) => w.side === 'right');
+    if (rightWord && cutin && rightWord.pill.top > cutin.bottom) rightLimit = Math.max(rightLimit, contentBottom(rightWord.pill) + GAP_ABOVE);
+    report.leftTopLimit = Math.round(leftLimit);
+    report.rightTopLimit = Math.round(rightLimit);
+
+    const img = this.layer(input.character);
+    const ready = img.complete && img.naturalWidth > 2;
+    report.layersReady = ready;
+
+    const sy = h / SRC_H;
+    const regions = [
+      { side: 0 as const, bars: LEFT_BARS, group: LEFT_GROUP, x0: GAP_SCREEN, x1: stage.left - GAP_CABINET, limit: leftLimit, outward: -1 },
+      { side: 1 as const, bars: RIGHT_BARS, group: RIGHT_GROUP, x0: stage.right + GAP_CABINET, x1: viewport.w - GAP_SCREEN, limit: rightLimit, outward: 1 },
+    ];
+    const alpha = Math.min(1, this.vib / LAYER_MAX_ALPHA) * (still ? 0.8 : 1);
+    const sat = 0.55 + 0.45 * Math.min(1, this.vib / TIER_VIBRANCY.peak);
+
+    for (const rg of regions) {
+      const avail = rg.x1 - rg.x0;
+      if (avail < 40) continue;
+      const sx = avail / (rg.group.x1 - rg.group.x0);
+      const mapX = (x: number) => rg.x0 + (x - rg.group.x0) * sx;
+      const maxRise = Math.max(12, h - rg.limit - 10);
+      const caps: Array<{ x: number; y: number }> = [];
+      rg.bars.forEach((bar, i) => {
+        const [bl, br, top] = bar;
+        const band = i % 3 === 0 ? input.bands.bass : i % 3 === 1 ? input.bands.mid : input.bands.high;
+        const weight = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(i * 2.39 + rg.side * 1.7));
+        const target = still ? 0.2 : Math.max(0.04, Math.min(1, band * (i % 3 === 0 ? 1.3 : 1.05) * weight));
+        const prev = this.levels[rg.side]![i]!;
+        const lvl = still ? 0.2 : prev + (target - prev) * Math.min(1, dt / 90);
+        this.levels[rg.side]![i] = lvl;
+        const artH = (SRC_H - top) * sy;
+        const rise = Math.min(maxRise, 12 + (maxRise - 12) * lvl * Math.min(1.15, artH / (260 * sy)));
+        const dx0 = mapX(bl - GLOW_PAD);
+        const dx1 = mapX(br + GLOW_PAD);
+        const capH = Math.min(CAP_SRC_PX * sy, rise * 0.6);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rg.x0, rg.limit, avail, h - rg.limit + 2);
+        ctx.clip();
+        ctx.globalAlpha = alpha;
+        if (!still && sat < 0.999) ctx.filter = 'saturate(' + sat.toFixed(3) + ')';
+        if (ready) {
+          // Cap (unscaled vertically), then shaft stretched from below the cap to below the bottom edge.
+          ctx.drawImage(img, bl - GLOW_PAD, top - GLOW_PAD, br - bl + GLOW_PAD * 2, CAP_SRC_PX + GLOW_PAD, dx0, h - rise - GLOW_PAD * sy, dx1 - dx0, capH + GLOW_PAD * sy);
+          const shaftSrcY = top + CAP_SRC_PX;
+          const shaftDstY = h - rise + capH;
+          ctx.drawImage(img, bl - GLOW_PAD, shaftSrcY, br - bl + GLOW_PAD * 2, SRC_H - shaftSrcY, dx0, shaftDstY, dx1 - dx0, h + 30 - shaftDstY);
+        }
+        ctx.restore();
+        caps.push({ x: (dx0 + dx1) / 2, y: h - rise });
+        report.bars++;
+      });
+
+      // Particles and small flares from the bar caps.
+      if (!still) {
+        const rate = 7 * this.partLevel; // per side, per second at peak
+        this.spawnAcc[rg.side] = this.spawnAcc[rg.side]! + (rate * dt) / 1000;
+        while (this.spawnAcc[rg.side]! >= 1) {
+          this.spawnAcc[rg.side] = this.spawnAcc[rg.side]! - 1;
+          if (this.particles.length >= MAX_PARTICLES || caps.length === 0) continue;
+          const cap = caps[Math.floor(this.rand() * caps.length)]!;
+          const style = PARTICLE_STYLE[input.character];
+          const life = PARTICLE_LIFE_MIN + this.rand() * (PARTICLE_LIFE_MAX - PARTICLE_LIFE_MIN);
+          this.particles.push({
+            x: cap.x,
+            y: cap.y - 2,
+            vx: rg.outward * (6 + this.rand() * 22),
+            vy: -(40 + this.rand() * 70),
+            born: now,
+            life,
+            size: 3 + this.rand() * 2.5,
+            color: style.colors[Math.floor(this.rand() * style.colors.length)]!,
+            side: rg.side,
+            flare: this.rand() < 0.25,
+          });
+        }
+      }
+    }
+
+    if (still) this.particles.length = 0;
+    const keep: Particle[] = [];
+    for (const p of this.particles) {
+      const age = now - p.born;
+      if (age >= p.life) continue;
+      const t = age / 1000;
+      const x = p.x + p.vx * t;
+      const y = p.y + p.vy * t;
+      const rg = regions[p.side]!;
+      keep.push(p);
+      if (y < rg.limit || x < rg.x0 || x > rg.x1) continue;
+      const fade = 1 - age / p.life;
+      const style = PARTICLE_STYLE[input.character];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rg.x0, rg.limit, rg.x1 - rg.x0, h - rg.limit);
+      ctx.clip();
+      ctx.globalAlpha = Math.min(1, this.vib / TIER_VIBRANCY.peak) * fade * (0.35 + 0.65 * this.partLevel);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1.2;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 4;
+      const s = p.size;
+      particlePath(ctx, style.shape, x, y, s);
+      ctx.stroke();
+      if (style.shape === 'faceted-diamond') {
+        // inner facet lines
+        ctx.beginPath();
+        ctx.moveTo(x - s * 0.45, y - s * 0.5); ctx.lineTo(x, y + s * 0.2); ctx.lineTo(x + s * 0.45, y - s * 0.5);
+        ctx.globalAlpha *= 0.7;
+        ctx.stroke();
+      } else if (style.shape === 'capsule') {
+        ctx.beginPath();
+        ctx.moveTo(x - s * 0.55, y); ctx.lineTo(x + s * 0.55, y);
+        ctx.globalAlpha *= 0.7;
+        ctx.stroke();
+      }
+      ctx.stroke();
+      if (p.flare) {
+        ctx.beginPath();
+        ctx.moveTo(x, y + s);
+        ctx.lineTo(x - p.vx * 0.08, y + s + 7);
+        ctx.globalAlpha *= 0.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+      report.particles++;
+    }
+    this.particles = keep;
+    report.drawn = report.bars > 0;
+    return report;
+  }
+}
+
+export function makeVisualizerHook(
+  getCutin: () => Rect | null,
+  resolveAsset: (src: string) => string,
+  report?: (r: VisualizerDrawReport) => void,
+): VisualizerHook {
+  const viz = new SideVisualizer(resolveAsset);
+  return (input) => {
+    const r = viz.draw(input, getCutin(), performance.now());
+    report?.(r);
+  };
+}
+
+/** Approved character-shaped particles (SmokeDuck, 3:23 PM PT): same shapes as each character's notes. */
+function particlePath(ctx: CanvasRenderingContext2D, shape: ParticleShape, cx: number, cy: number, s: number): void {
+  ctx.beginPath();
+  if (shape === 'faceted-diamond') {
+    const w = s * 1.5;
+    const h = s * 2;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const cut = Math.min(w * 0.28, h * 0.3);
+    ctx.moveTo(x + cut, y);
+    ctx.lineTo(x + w - cut, y);
+    ctx.lineTo(x + w, y + h * 0.5);
+    ctx.lineTo(x + w - cut, y + h);
+    ctx.lineTo(x + cut, y + h);
+    ctx.lineTo(x, y + h * 0.5);
+    ctx.closePath();
+    return;
+  }
+  if (shape === 'capsule') {
+    const w = s * 2.6;
+    const h = s * 1.15;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const r = h / 2;
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, cy, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x + r, y + h);
+    ctx.arc(x + r, cy, r, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.closePath();
+    return;
+  }
+  if (shape === 'heart') {
+    const w = s * 2;
+    const h = s * 1.9;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const topDip = y + h * 0.24;
+    ctx.moveTo(cx, y + h);
+    ctx.bezierCurveTo(x + w * 0.14, y + h * 0.84, x, y + h * 0.58, x, y + h * 0.34);
+    ctx.bezierCurveTo(x, y + h * 0.04, x + w * 0.36, y - h * 0.02, cx, topDip);
+    ctx.bezierCurveTo(x + w * 0.64, y - h * 0.02, x + w, y + h * 0.04, x + w, y + h * 0.34);
+    ctx.bezierCurveTo(x + w, y + h * 0.58, x + w * 0.86, y + h * 0.84, cx, y + h);
+    ctx.closePath();
+    return;
+  }
+  // Sage: cat-ear badge
+  const w = s * 2.1;
+  const h = s * 1.9;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  const earH = h * 0.26;
+  const bodyTop = y + earH * 0.55;
+  const r = Math.min(3, (h - earH * 0.4) * 0.46);
+  ctx.moveTo(x + r, bodyTop);
+  ctx.lineTo(x + w * 0.18, y - earH * 0.22);
+  ctx.lineTo(x + w * 0.34, bodyTop);
+  ctx.lineTo(x + w * 0.66, bodyTop);
+  ctx.lineTo(x + w * 0.82, y - earH * 0.22);
+  ctx.lineTo(x + w - r, bodyTop);
+  ctx.arcTo(x + w, bodyTop, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, bodyTop, r);
+  ctx.arcTo(x, bodyTop, x + r, bodyTop, r);
+  ctx.closePath();
+}

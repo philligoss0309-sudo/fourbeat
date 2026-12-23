@@ -27,6 +27,8 @@ export class SynthEngine {
   private previewWindow: ChorusPreviewWindow | null = null;
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Staged visual-feedback: read-only analyser tap on the master bus (never connected onward). */
+  private visualTap: AnalyserNode | null = null;
   private drums: GainNode | null = null;
   private music: GainNode | null = null;
   private ticks: GainNode | null = null;
@@ -252,6 +254,30 @@ export class SynthEngine {
       if (media > 0) return media;
     }
     return Math.max(0, this.startOffset + (this.ctx.currentTime - this.startAt) * this.playbackRate);
+  }
+
+  /**
+   * Staged visual-feedback plumbing: returns a read-only analyser tapped off the master bus,
+   * plus which path the music currently uses. Connecting an analyser with no output does not
+   * change the sound. Returns analyser=null when the music is not in the Web Audio graph
+   * (HTMLAudioElement fallback), so callers use the groove-clock fallback instead.
+   */
+  visualizerTap(): { analyser: AnalyserNode | null; sampleRate: number; path: 'buffer' | 'synth' | 'element' | 'none' } {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return { analyser: null, sampleRate: 48000, path: 'none' };
+    if (this.fallback && this.fileState === 'element') return { analyser: null, sampleRate: ctx.sampleRate, path: 'element' };
+    if (!this.visualTap) {
+      try {
+        const a = ctx.createAnalyser();
+        a.fftSize = 1024;
+        a.smoothingTimeConstant = 0.6;
+        this.master.connect(a);
+        this.visualTap = a;
+      } catch {
+        return { analyser: null, sampleRate: ctx.sampleRate, path: 'none' };
+      }
+    }
+    return { analyser: this.visualTap, sampleRate: ctx.sampleRate, path: this.fileState === 'buffer' ? 'buffer' : 'synth' };
   }
 
   /** How the current file-backed song is playing (debug/tests). */
