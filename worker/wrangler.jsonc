@@ -1,0 +1,17 @@
+// Online versus relay: one Durable Object per room. STAGED, never deployed.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fourbeat-versus",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "VersusRoom" }]
+  },
+  // SQLite-backed classes are the only kind the Workers Free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VersusRoom"] }],
+  "vars": {
+    // Web pages allowed to open a room, comma separated. localhost and LAN addresses are always allowed.
+    "ALLOWED_ORIGINS": "https://philligoss0309-sudo.github.io"
+  },
+  "send_metrics": false
+}

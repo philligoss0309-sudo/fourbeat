@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   CHARACTER_LIST,
+  FULL_CHARACTER_LIST,
   CHARACTERS,
   FRAME_TIERS,
   allCharacterAssetSrcs,
@@ -28,11 +29,12 @@ describe('sprite cache-busting versions', () => {
     const urls = [
       ...allCharacterAssetSrcs(),
       ...DANCER_SRCS,
-      ...CHARACTER_LIST.map((id) => CHARACTERS[id].previewSrc),
-      ...CHARACTER_LIST.map((id) => portraitSrc(id)),
-      ...CHARACTER_LIST.map((id) => jacketSrc(id)),
+      ...FULL_CHARACTER_LIST.map((id) => CHARACTERS[id].previewSrc),
+      ...FULL_CHARACTER_LIST.map((id) => portraitSrc(id)),
+      ...FULL_CHARACTER_LIST.map((id) => jacketSrc(id)),
+      portraitSrc('cadence'),
     ];
-    expect(allCharacterAssetSrcs()).toHaveLength(160);
+    expect(allCharacterAssetSrcs()).toHaveLength(200);
     for (const url of urls) {
       const id = CHARACTER_LIST.find((c) => url.includes('/' + (c === 'neon' ? 'dancer-' : c)) || url.includes(c));
       expect(id, url).toBeDefined();
@@ -47,8 +49,10 @@ describe('sprite cache-busting versions', () => {
     const expected = new Set([
       ...allCharacterAssetSrcs(),
       ...DANCER_SRCS,
-      ...CHARACTER_LIST.map((id) => portraitSrc(id)),
-      ...CHARACTER_LIST.map((id) => jacketSrc(id)),
+      ...FULL_CHARACTER_LIST.map((id) => portraitSrc(id)),
+      ...FULL_CHARACTER_LIST.map((id) => jacketSrc(id)),
+      portraitSrc('cadence'),
+      jacketSrc('cadence'),
     ]);
     const cached = new Set(shell.filter(art));
     expect([...cached].sort()).toEqual([...expected].sort());
@@ -66,7 +70,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v36'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v37'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');
@@ -76,7 +80,7 @@ describe('sprite cache-busting versions', () => {
 
   it('keeps public/dancers free of leftover sprite files', () => {
     const expected = new Set<string>();
-    for (const c of ['neon', 'ginger', 'cherry', 'sage'] as const) for (const t of FRAME_TIERS) for (let f = 1; f <= tierFrameCount(c, t); f++) expected.add((c === 'neon' ? 'dancer' : c) + '-' + t + '-' + f + '.png');
+    for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence'] as const) for (const t of FRAME_TIERS) for (let f = 1; f <= tierFrameCount(c, t); f++) expected.add((c === 'neon' ? 'dancer' : c) + '-' + t + '-' + f + '.png');
     expect(readdirSync('public/dancers').filter((f) => f.endsWith('.png')).sort()).toEqual([...expected].sort());
   });
 });

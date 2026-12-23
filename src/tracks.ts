@@ -29,7 +29,7 @@ export interface Track {
   audioSrc: string;
   accents: Accent[];
   /** Character whose jacket fronts this song card. */
-  jacket: 'neon' | 'ginger' | 'cherry' | 'sage';
+  jacket: 'neon' | 'ginger' | 'cherry' | 'sage' | 'cadence';
   /** True for the 4 v15 flagship vocal anthems. */
   vocal?: boolean;
   /** True when audio is lazy-loaded on select/play and excluded from SW SHELL precache. */
@@ -326,6 +326,77 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       expert: { noteCount: 395, holdCount: 5, nps: 5.19 },
     },
   },
+  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  'cadence-01': {
+    id: 'cadence-01',
+    title: 'Ring the Bell',
+    subtitle: 'Vocal pop-punk walkout anthem · Cadence',
+    bpm: 171.18,
+    firstBeatOffset: 0.159,
+    duration: 99.79,
+    audioSrc: `./audio/tracks/cadence-01-ring-the-bell.mp3?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    jacket: 'cadence',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 1104,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [34.459, 45.677],
+    chartSrc: `./charts/cadence-01.json?v=${VOCAL_TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 131, holdCount: 10, nps: 1.52 },
+      normal: { noteCount: 223, holdCount: 10, nps: 2.58 },
+      hard: { noteCount: 379, holdCount: 6, nps: 4.38 },
+      expert: { noteCount: 502, holdCount: 10, nps: 5.8 },
+    },
+  },
+  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  'cadence-02': {
+    id: 'cadence-02',
+    title: 'Round Three',
+    subtitle: 'Pop-punk fight round · Cadence',
+    bpm: 178.0,
+    firstBeatOffset: 0.138,
+    duration: 90.04,
+    audioSrc: `./audio/tracks/cadence-02-round-three.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'cadence',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 1034,
+    chorusPreview: [54.071, 64.857],
+    chartSrc: `./charts/cadence-02.json?v=${TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 130, holdCount: 7, nps: 1.54 },
+      normal: { noteCount: 212, holdCount: 13, nps: 2.52 },
+      hard: { noteCount: 388, holdCount: 6, nps: 4.6 },
+      expert: { noteCount: 516, holdCount: 7, nps: 6.12 },
+    },
+  },
+  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  'cadence-03': {
+    id: 'cadence-03',
+    title: 'Split Decision',
+    subtitle: 'Pop-punk half-time swagger · Cadence',
+    bpm: 172.0,
+    firstBeatOffset: 0.318,
+    duration: 90.04,
+    audioSrc: `./audio/tracks/cadence-03-split-decision.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'cadence',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 996,
+    chorusPreview: [56.132, 67.295],
+    chartSrc: `./charts/cadence-03.json?v=${TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 131, holdCount: 6, nps: 1.54 },
+      normal: { noteCount: 215, holdCount: 8, nps: 2.53 },
+      hard: { noteCount: 393, holdCount: 8, nps: 4.6 },
+      expert: { noteCount: 506, holdCount: 7, nps: 5.92 },
+    },
+  },
 };
 
 export const TRACK_LIST: TrackId[] = [
@@ -341,6 +412,9 @@ export const TRACK_LIST: TrackId[] = [
   'sage-01',
   'sage-02',
   'sage-03',
+  'cadence-01',
+  'cadence-02',
+  'cadence-03',
 ];
 
 const LEGACY_TRACK_MAP: Record<string, TrackId> = {

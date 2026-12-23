@@ -1,3 +1,4 @@
+import { hasFullKit, type FullCharacterId } from './characters';
 import type { CharacterId } from './characters';
 import type { VisualTier } from './visual';
 
@@ -5,13 +6,27 @@ import type { VisualTier } from './visual';
 // 1. Matched-Entity Duo Choreography FSM (Neon + Ginger Flagship, 768x512)
 // ============================================================================
 
-export type DuoPairId = 'neon-ginger';
+export type DuoPairId =
+  | 'neon-ginger'
+  | 'cherry-sage'
+  | 'neon-cherry'
+  | 'ginger-sage'
+  | 'neon-sage'
+  | 'ginger-cherry'
+  | 'cadence-neon'
+  | 'cadence-ginger'
+  | 'cadence-cherry'
+  | 'cadence-sage';
 
 export type DuoFsmState = 'SOLO' | 'ARMED' | 'LOAD_IN' | 'COMBINED_LOOP' | 'LOAD_OUT';
 
 export interface DuoPairSpec {
   id: DuoPairId;
   members: readonly [CharacterId, CharacterId];
+  /** Approved pairing name. */
+  name: string;
+  /** 'live' = shipped art; 'final' = finished production frames (no badge); 'draft' = draft frames. */
+  art: 'live' | 'final' | 'draft';
   width: number;
   height: number;
   baselineY: number;
@@ -22,18 +37,19 @@ export interface DuoPairSpec {
 }
 
 export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
-  'neon-ginger': {
-    id: 'neon-ginger',
-    members: ['neon', 'ginger'],
-    width: 768,
-    height: 512,
-    baselineY: 488,
-    version: 3,
-    inFrames: 4,
-    loopFrames: 8,
-    outFrames: 4,
-  },
+  'neon-ginger': { id: 'neon-ginger', members: ['neon', 'ginger'], name: 'Prism × Rodeo', art: 'live', width: 768, height: 512, baselineY: 488, version: 3, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cherry-sage': { id: 'cherry-sage', members: ['cherry', 'sage'], name: 'Velvet × Moonlit', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'neon-cherry': { id: 'neon-cherry', members: ['neon', 'cherry'], name: 'Spotlight Rivalry', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'ginger-sage': { id: 'ginger-sage', members: ['ginger', 'sage'], name: 'Bounce-Off', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'neon-sage': { id: 'neon-sage', members: ['neon', 'sage'], name: 'Arcade Drift', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'ginger-cherry': { id: 'ginger-cherry', members: ['ginger', 'cherry'], name: 'Block Party Tease', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-neon': { id: 'cadence-neon', members: ['cadence', 'neon'], name: 'Prism Spar', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-ginger': { id: 'cadence-ginger', members: ['cadence', 'ginger'], name: 'Rodeo Warm-Up', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-cherry': { id: 'cadence-cherry', members: ['cadence', 'cherry'], name: 'Velvet Guard', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-sage': { id: 'cadence-sage', members: ['cadence', 'sage'], name: 'Moonlit Count', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
 };
+
+export const DUO_PAIR_LIST = Object.keys(DUO_PAIRS) as DuoPairId[];
 
 export const DUO_TRANSITION_IN_MS = 210;
 /** v14.1 playtest tuning: Auto Mode Duo needs a sustained combo of at least 50. */
@@ -44,15 +60,45 @@ export const DUO_MAX_POSES_PER_SEC = 3.2;
 /** v15.1.6: lower clamp so Duo COMBINED_LOOP matches solo's 1.2-3.2 poses/sec window. */
 export const DUO_MIN_POSES_PER_SEC = 1.2;
 
+/** The dancer's featured pairing, used until the player picks one. */
 export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
   if (id === 'neon' || id === 'ginger') return 'neon-ginger';
+  if (id === 'cherry' || id === 'sage') return 'cherry-sage';
   return null;
 }
 
+/** The pairing that plays: the player's pick, whoever is equipped, else the dancer's featured pair. */
+export function activeDuoPair(lead: CharacterId, picked: DuoPairId | null): DuoPairId {
+  return picked ?? duoPairForCharacter(lead) ?? 'cadence-neon';
+}
+
+export function duoPartnerFor(pair: DuoPairId | null, lead: CharacterId): CharacterId | null {
+  if (!pair) return null;
+  const [a, b] = DUO_PAIRS[pair].members;
+  return a === lead ? b : b === lead ? a : null;
+}
+
 export function duoPartnerForCharacter(id: CharacterId): CharacterId | null {
-  if (id === 'neon') return 'ginger';
-  if (id === 'ginger') return 'neon';
-  return null;
+  return duoPartnerFor(duoPairForCharacter(id), id);
+}
+
+const DUO_PICK_KEY = 'fourbeat.duoPair.v1';
+
+export function loadDuoPick(storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): DuoPairId | null {
+  try {
+    const raw = storage?.getItem(DUO_PICK_KEY) ?? '';
+    return (DUO_PAIR_LIST as string[]).includes(raw) ? (raw as DuoPairId) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDuoPick(pair: DuoPairId, storage: Pick<Storage, 'setItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try {
+    storage?.setItem(DUO_PICK_KEY, pair);
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 export interface DuoFrameUrls {
@@ -627,7 +673,7 @@ export interface CharacterStageIdentity {
   backdropSrc: string;
 }
 
-export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentity> = {
+export const CHARACTER_STAGE_IDENTITY: Record<FullCharacterId, CharacterStageIdentity> = {
   neon: {
     id: 'neon',
     venueWorkingTitle: 'Prism Arena',
@@ -693,7 +739,21 @@ export const CHARACTER_STAGE_IDENTITY: Record<CharacterId, CharacterStageIdentit
  */
 export const STAGE_BACKDROP_ASSETS_SHIPPED = true;
 
+/** Cadence has backdrop art but no named venue or badge identity of her own yet. */
+const PREVIEW_STAGE_IDENTITY: CharacterStageIdentity = {
+  ...CHARACTER_STAGE_IDENTITY.neon,
+  id: 'cadence',
+  venueWorkingTitle: 'No venue yet',
+  depthWash: '#141018',
+  rimAccent: '#ff2d7e',
+  specularHex: '#ffffff',
+  secondaryGlint: '#c8102e',
+  grooveGradient: 'linear-gradient(90deg, #c8102e, #ff2d7e 60%, #f4f4f6)',
+  backdropSrc: './backdrops/stage-cadence.webp?v=1',
+};
+
 export function characterStageIdentity(id: CharacterId): CharacterStageIdentity {
+  if (!hasFullKit(id)) return PREVIEW_STAGE_IDENTITY;
   return CHARACTER_STAGE_IDENTITY[id] ?? CHARACTER_STAGE_IDENTITY.neon;
 }
 

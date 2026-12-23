@@ -24,12 +24,14 @@ export const VENUE_PROP_ASSET: Record<CharacterId, string> = {
   ginger: 'venue/props-ginger.png',
   cherry: 'venue/props-cherry.png',
   sage: 'venue/props-sage.png',
+  cadence: 'venue/props-cadence.png',
 };
 export const VENUE_FIGURE_ASSET: Record<CharacterId, string> = {
   neon: 'venue/figure-neon.png',
   ginger: 'venue/figure-ginger.png',
   cherry: 'venue/figure-cherry.png',
   sage: 'venue/figure-sage.png',
+  cadence: 'venue/figure-cadence.png',
 };
 
 /** Logical art sizes (PNG is 2x). */
@@ -181,12 +183,12 @@ export class VenueSides {
 
   constructor(private resolveAsset: (src: string) => string) {}
 
-  private img(map: Map<CharacterId, HTMLImageElement>, c: CharacterId, asset: Record<CharacterId, string>): HTMLImageElement {
+  private img(map: Map<CharacterId, HTMLImageElement>, c: CharacterId, asset: Partial<Record<CharacterId, string>>): HTMLImageElement {
     let i = map.get(c);
     if (!i) {
       i = new Image();
       i.decoding = 'async';
-      i.src = this.resolveAsset(asset[c]);
+      i.src = this.resolveAsset(asset[c]!);
       map.set(c, i);
     }
     return i;

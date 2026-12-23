@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BARK_LIST, BARK_SRCS, characterHypeVocal, characterPeakVocal, countdownVocal } from './barks';
-import { CHARACTER_LIST } from './characters';
+import { FULL_CHARACTER_LIST } from './characters';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { CHORUS_PREVIEWS } from './v11';
 import {
@@ -44,7 +44,7 @@ function makeMemoryStorage() {
 
 describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals', () => {
   it('bundles all 8 mastered Creator-tier OST MP3s with exact manifest BPMs, offsets, and chorus windows', () => {
-    expect(TRACK_LIST).toHaveLength(12);
+    expect(TRACK_LIST).toHaveLength(15); // 12 live + 3 staged Cadence tracks
     expect(normalizeTrackId('atrial')).toBe('neon-01');
     expect(normalizeTrackId('night')).toBe('ginger-01');
     expect(normalizeTrackId('overdrive')).toBe('sage-01');
@@ -70,7 +70,7 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
   });
 
   it('bundles all 12 Creator-tier ElevenLabs vocals and ships ZERO legacy free-tier barks', () => {
-    expect(BARK_LIST).toHaveLength(12);
+    expect(BARK_LIST).toHaveLength(14);
     expect(() => readFileSync('public/audio/barks/menu-open.mp3')).toThrow();
     expect(() => readFileSync('public/audio/barks/start.mp3')).toThrow();
 
@@ -78,7 +78,7 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     expect(countdownVocal('2')).toBe('countdown-2');
     expect(countdownVocal('1')).toBe('countdown-1');
     expect(countdownVocal('GO')).toBe('countdown-go');
-    for (const id of CHARACTER_LIST) {
+    for (const id of FULL_CHARACTER_LIST) {
       expect(characterHypeVocal(id)).toBe(`${id}-hype`);
       expect(characterPeakVocal(id)).toBe(`${id}-peak`);
     }
@@ -92,9 +92,9 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     }
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v36 and preserves custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v37 and preserves custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v36';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v37';");
     expect(sw).not.toContain('./audio/barks/');
     expect(sw).toContain('./audio/tracks/neon-01-hyperdrive-neon.mp3?v=2');
     expect(sw).toContain('./audio/tracks/sage-02-barefoot-drift.mp3?v=2');
@@ -160,7 +160,7 @@ describe('Fourbeat v13.1 — SoundCloud Track & Playlist Importing', () => {
 
 describe('Fourbeat v13.1 — Per-Character Combo VFX & Strictly SILENT 50/100/150/200 Cheers', () => {
   it('provides unique font/glow styles per character and strictly silent peripheral milestone cheers', () => {
-    const fonts = new Set(CHARACTER_LIST.map((id) => comboMeterStyleFor(id).fontFamily));
+    const fonts = new Set(FULL_CHARACTER_LIST.map((id) => comboMeterStyleFor(id).fontFamily));
     expect(fonts.size).toBe(4);
     expect(Object.keys(COMBO_METER_STYLES)).toHaveLength(4);
     expect(COMBO_CHEER_MILESTONES).toEqual([50, 100, 150, 200]);
@@ -198,8 +198,8 @@ describe('Fourbeat v13.1 — Per-Character Combo VFX & Strictly SILENT 50/100/15
 
 describe('Fourbeat v13.1 — 12 Opt-In Story Beats', () => {
   it('ships 12 strictly opt-in story beats (3 per character) with LOCKED -> NEW! -> READY -> READ persistence', () => {
-    expect(STORY_BEATS).toHaveLength(14);
-    for (const id of CHARACTER_LIST) {
+    expect(STORY_BEATS).toHaveLength(17);
+    for (const id of FULL_CHARACTER_LIST) {
       const beats = storyBeatsForCharacter(id);
       expect(beats).toHaveLength(3);
       for (const b of beats) {

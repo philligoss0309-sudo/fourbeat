@@ -292,6 +292,9 @@ export const CHORUS_PREVIEWS: Record<TrackId, ChorusPreviewWindow> = {
   'sage-01': { startSec: 23.463, endSec: 35.03, fadeSec: 0.35 },
   'sage-02': { startSec: 58.378, endSec: 72.923, fadeSec: 0.35 },
   'sage-03': { startSec: 19.362, endSec: 31.069, fadeSec: 0.35 },
+  'cadence-01': { startSec: 34.459, endSec: 45.677, fadeSec: 0.35 },
+  'cadence-02': { startSec: 54.071, endSec: 64.857, fadeSec: 0.35 },
+  'cadence-03': { startSec: 56.132, endSec: 67.295, fadeSec: 0.35 },
 };
 
 /** Local Personal Best (PB) & Grade Badges */

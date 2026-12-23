@@ -1,0 +1,28 @@
+#online-root { position: fixed; inset: 0; z-index: 60; overflow: hidden; color: #fff; font-family: var(--body);
+  background: url('./bg-menu.png') center / cover, #07060f; }
+#online-root[hidden], .ov-waiting[hidden], .ov-gutter[hidden], #online-btn[hidden] { display: none; }
+#online-root[data-view='results'] { background: #05030ccc; backdrop-filter: blur(3px); }
+.ov-canvas { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; transform-origin: center; }
+.ov-canvas * { box-sizing: border-box; }
+.ov-btn { margin: 0; padding: 0; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; line-height: 1.2; }
+.ov-btn:hover:not(:disabled):not([aria-disabled='true']) { filter: brightness(1.15); }
+.ov-btn:focus-visible { outline: 2px solid #ffe56b; outline-offset: 2px; }
+.ov-btn:disabled, .ov-btn[aria-disabled='true'] { cursor: default; }
+.ov-code { border: 2px solid #ffffff44; border-radius: 14px; background: #ffffff08; text-align: center; line-height: 84px; font-size: 46px; font-weight: 900; }
+.ov-code[data-active='true'] { border-color: #ff6b9d; box-shadow: 0 0 16px #ff6b9d66; }
+.ov-caret { display: inline-block; width: 3px; height: 44px; background: #ff6b9d; vertical-align: -8px; }
+.ov-code-input { opacity: 0; cursor: text; font-size: 16px; }
+.ov-you { font-size: 12px; letter-spacing: .14em; border: 1px solid #2ee9ff; border-radius: 10px; padding: 1px 8px; color: #2ee9ff; vertical-align: 4px; }
+/* The "Room code copied" toast has to sit above the versus screen. */
+body:has(#online-root:not([hidden])) .toast { z-index: 70; }
+.ov-late { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 40; padding: 6px 16px; border: 1px solid #ffb84d; border-radius: 14px; background: #0e0a1ef2; color: #ffb84d; font: 700 12px var(--display); letter-spacing: .1em; white-space: nowrap; pointer-events: none; }
+.ov-late[hidden] { display: none; }
+.ov-gutter { position: fixed; z-index: 30; width: 278px; display: flex; flex-direction: column; color: #fff; font-family: var(--body); pointer-events: none; }
+.ov-gutter-right { gap: 8px; transform-origin: bottom left; }
+.ov-gutter-left { gap: 4px; transform-origin: bottom left; }
+.ov-gutter .ov-room-chip { height: 20px; margin-bottom: -2px; border: 1px solid #ffe56b88; border-radius: 10px; background: #07060fd9; text-align: center; line-height: 18px; font: 10px/18px var(--display); letter-spacing: .12em; color: #ffe56b; }
+.ov-gutter .ov-you-chip { height: 22px; border: 1px solid #2ee9ffaa; border-radius: 11px; background: #07060fe6; text-align: center; font: 11px/20px var(--display); letter-spacing: .1em; color: #2ee9ff; }
+.ov-opp { position: relative; width: 278px; overflow: hidden; }
+.ov-waiting { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 40; padding: 14px 24px; border: 1px solid #ffe56b88; border-radius: 16px; background: #0e0a1ef2; color: #ffe56b; font: 700 15px var(--display); letter-spacing: .14em; white-space: nowrap; }
+/* A shared match has no pause, restart or visuals drawer. */
+#app[data-online='1'] #visuals-btn, #app[data-online='1'] #pause-layer { display: none !important; }

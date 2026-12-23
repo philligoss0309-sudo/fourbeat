@@ -10,7 +10,7 @@
 import type { CharacterId, OutfitId } from './characters';
 import type { Difficulty, GradeLetter, Note, TrackId, VocalChartDifficulty } from './types';
 import type { ClearStatus } from './v11';
-import type { DuoPairId } from './v14';
+import { DUO_PAIRS, DUO_PAIR_LIST, type DuoPairId } from './v14';
 
 // ============================================================================
 // 1. 4 Flagship Vocal OST Anthems & 4-Venue Showcase Tour
@@ -144,6 +144,11 @@ export const RESULTS_VICTORY_QUIPS: Record<CharacterId, Record<ResultsVictoryTie
     clear: 'Super smooth vibe out there—loved catching that flow with you!',
     retry: "No stress at all—breathe out, drop low, and let's surf that groove again!",
   },
+  cadence: {
+    s_fc: "Clean combination. Every punch landed on the beat. ...Don't cheer. I'm still in my guard.",
+    clear: "Solid round. The timing held. Next one, we finish the combination.",
+    retry: "That round got away from me. Guard up. We run it back.",
+  },
 };
 
 export function resultsVictoryTier(grade: GradeLetter | null, clear: ClearStatus): ResultsVictoryTier {
@@ -192,15 +197,18 @@ export interface DuoLinkUpBanner {
   readonly silent: true;
 }
 
-export const DUO_LINK_UP_TAGS: Record<DuoPairId, DuoLinkUpBanner> = {
-  'neon-ginger': {
-    pairId: 'neon-ginger',
-    headline: 'DUO LINK · PRISM × RODEO',
-    subline: 'NEON × GINGER · SYNCED!',
+const duoTag = (pairId: DuoPairId): DuoLinkUpBanner => {
+  const { name, members } = DUO_PAIRS[pairId];
+  return {
+    pairId,
+    headline: `DUO LINK · ${name.toUpperCase()}`,
+    subline: `${members[0].toUpperCase()} × ${members[1].toUpperCase()} · SYNCED!`,
     durationMs: 1100,
     silent: true,
-  },
+  };
 };
+
+export const DUO_LINK_UP_TAGS = Object.fromEntries(DUO_PAIR_LIST.map((id) => [id, duoTag(id)])) as Record<DuoPairId, DuoLinkUpBanner>;
 
 export function duoLinkUpBannerFor(pairId: DuoPairId, focusMode: boolean): DuoLinkUpBanner | null {
   if (focusMode) return null;

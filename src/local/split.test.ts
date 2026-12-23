@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { SPLIT_KEYS, resultsView, splitKey } from './split';
+
+describe('local split-screen keys (as mocked)', () => {
+  it('gives each player four distinct keys', () => {
+    expect(splitKey('KeyA')).toEqual({ player: 0, lane: 0 });
+    expect(splitKey('Semicolon')).toEqual({ player: 1, lane: 3 });
+    expect(splitKey('ArrowLeft')).toBeNull();
+    expect(new Set(SPLIT_KEYS.flat()).size).toBe(8);
+  });
+});
+
+describe('local results (rev7 wording)', () => {
+  const t = (score: number, accuracy: number, maxCombo: number) => ({ score, accuracy, maxCombo });
+  it('decides by score, then accuracy, then max combo', () => {
+    expect(resultsView(t(184320, 96.4, 112), t(171905, 91.2, 64), 's')).toMatchObject({ winner: 0, pill: 'WINNER DECIDED BY SCORE', badge: '12,415', unit: 'POINTS' });
+    expect(resultsView(t(100, 94.1, 9), t(100, 96.4, 3), 's')).toMatchObject({ winner: 1, pill: 'SCORES TIED · WINNER BY ACCURACY', badge: '+2.3%' });
+    expect(resultsView(t(100, 96.4, 128), t(100, 96.4, 112), 's')).toMatchObject({ winner: 0, pill: 'SCORE AND ACCURACY TIED · WINNER BY MAX COMBO', badge: '+16' });
+  });
+  it('rolls dice when all three are equal, the same way for the same match', () => {
+    const view = resultsView(t(100, 96.4, 12), t(100, 96.4, 12), 'match-1');
+    expect(view.how).toBe('dice');
+    expect(resultsView(t(100, 96.4, 12), t(100, 96.4, 12), 'match-1')).toEqual(view);
+    const { faces, winner } = view.dice!;
+    expect(winner).toBe(view.winner === 0 ? 'p1' : 'p2');
+    expect(faces[winner]!).toBeGreaterThan(faces[winner === 'p1' ? 'p2' : 'p1']!);
+  });
+});

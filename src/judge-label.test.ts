@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { judgeDisplayText } from './judge-label';
-import { CHARACTER_LIST } from './characters';
+import { FULL_CHARACTER_LIST } from './characters';
 
 describe('Sage Purrfect judgment text', () => {
   it('shows Purrfect only for Sage on a perfect hit', () => {
     expect(judgeDisplayText('perfect', 'sage')).toBe('Purrfect');
-    for (const id of CHARACTER_LIST) {
+    for (const id of FULL_CHARACTER_LIST) {
       if (id !== 'sage') expect(judgeDisplayText('perfect', id)).toBe('perfect');
     }
   });
   it('leaves other judgements unchanged for every character', () => {
-    for (const id of CHARACTER_LIST) {
+    for (const id of FULL_CHARACTER_LIST) {
       for (const c of ['great', 'good', 'miss', 'break', 'offbeat']) {
         expect(judgeDisplayText(c, id)).toBe(c);
       }

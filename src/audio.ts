@@ -1,3 +1,4 @@
+import { hasFullKit } from './characters';
 import type { CharacterId } from './characters';
 import type { MusicEvent } from './types';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
@@ -289,6 +290,12 @@ export class SynthEngine {
     return this.fallback?.duration || 0;
   }
 
+  /** Resolves true once the song is decoded and ready to start on time. */
+  whenReady(url: string): Promise<boolean> {
+    this.preloadFile(url);
+    return this.buffers.get(url)?.then((buffer) => Boolean(buffer)) ?? Promise.resolve(false);
+  }
+
   /** Fetch + decode a song ahead of time so Play starts instantly. Safe to call repeatedly. */
   preloadFile(url: string): void {
     if (this.buffers.has(url)) return;
@@ -569,11 +576,37 @@ export class SynthEngine {
     wood.stop(time + 0.034);
   }
 
+  private stingBuffer: Promise<AudioBuffer | null> | null = null;
+
+  /** STAGED candidate sting for Cadence. The first trigger loads it; a failed load stays silent. */
+  private playStingFile(): void {
+    const ctx = this.ctx;
+    const bus = this.ticks;
+    if (!ctx || !bus) return;
+    this.stingBuffer ??= fetch('./audio/sfx/cadence-sting.mp3')
+      .then((r) => r.arrayBuffer())
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .catch(() => null);
+    const asked = ctx.currentTime;
+    void this.stingBuffer.then((buffer) => {
+      if (!buffer || ctx.currentTime - asked > 0.25) return;
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(bus);
+      node.start();
+    });
+  }
+
   /** Pure Web Audio micro-audio hit sting (§3.7), respecting Hitsounds volume & Bluetooth mute. */
   playCharacterSting(characterId: CharacterId): void {
     if (this.bluetoothMute || this.hitsoundVolume <= 0) return;
     if (!this.ctx || !this.ticks) return;
-    const spec = CHARACTER_STINGS[characterId] ?? CHARACTER_STINGS.neon;
+    if (characterId === 'cadence') {
+      this.playStingFile();
+      return;
+    }
+    if (!hasFullKit(characterId)) return;
+    const spec = CHARACTER_STINGS[characterId];
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const hpf = ctx.createBiquadFilter();

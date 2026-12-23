@@ -131,6 +131,7 @@ export class SoundCloudPlayer {
   private lastPositionAt = 0;
   private durationSec = 0;
   private soundCount = 1;
+  private embedGeneration = 0;
 
   trackKey = '';
   title = '';
@@ -212,17 +213,34 @@ export class SoundCloudPlayer {
     this.widget = widget;
     const E = SC.Widget.Events;
 
+    // Each fresh embed gets a generation. If a newer Load replaces this iframe
+    // before it reports READY, this embed's callbacks (including its 12 s
+    // timeout) must not touch the newer embed's state or show a stale error.
+    const generation = ++this.embedGeneration;
+    const stale = () => generation !== this.embedGeneration;
     return new Promise<void>((resolve, reject) => {
       let settled = false;
       const timer = window.setTimeout(() => {
         if (settled) return;
         settled = true;
+        if (stale()) {
+          resolve();
+          return;
+        }
         this.error = 'SoundCloud player took too long to load. Make sure the track or playlist is public.';
         this.callbacks.onError(this.error);
         reject(new Error(this.error));
       }, 12000);
 
       widget.bind(E.READY, () => {
+        if (stale()) {
+          if (!settled) {
+            settled = true;
+            window.clearTimeout(timer);
+            resolve();
+          }
+          return;
+        }
         this.ready = true;
         widget.setVolume(Math.round(this.musicVolume * 100));
         this.refreshSoundsCount();
@@ -235,6 +253,7 @@ export class SoundCloudPlayer {
       });
 
       widget.bind(E.PLAY, () => {
+        if (stale()) return;
         this.playing = true;
         this.ended = false;
         this.error = '';
@@ -244,11 +263,13 @@ export class SoundCloudPlayer {
       });
 
       widget.bind(E.PAUSE, () => {
+        if (stale()) return;
         this.playing = false;
         this.syncPosition();
       });
 
       widget.bind(E.PLAY_PROGRESS, (payload: unknown) => {
+        if (stale()) return;
         const p = payload as { currentPosition?: number } | undefined;
         if (p && typeof p.currentPosition === 'number') {
           this.lastPositionSec = Math.max(0, p.currentPosition / 1000);
@@ -257,11 +278,13 @@ export class SoundCloudPlayer {
       });
 
       widget.bind(E.FINISH, () => {
+        if (stale()) return;
         this.playing = false;
         this.ended = true;
       });
 
       widget.bind(E.ERROR, () => {
+        if (stale()) return;
         this.playing = false;
         const key = this.trackKey || this.target?.canonicalKey || 'sc:error';
         if (this.isPlaylist) {

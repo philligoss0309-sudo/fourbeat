@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v36';
+const CACHE = 'fourbeat-shell-v37';
 const SHELL = [
   './',
   './index.html',
@@ -174,6 +174,48 @@ const SHELL = [
   './jackets/jacket-cherry.png?v=4',
   './portraits/sage-bust.png?v=4',
   './jackets/jacket-sage.png?v=4',
+  './dancers/cadence-dismal-1.png?v=2',
+  './dancers/cadence-dismal-2.png?v=2',
+  './dancers/cadence-dismal-3.png?v=2',
+  './dancers/cadence-dismal-4.png?v=2',
+  './dancers/cadence-dismal-5.png?v=2',
+  './dancers/cadence-dismal-6.png?v=2',
+  './dancers/cadence-neutral-1.png?v=2',
+  './dancers/cadence-neutral-2.png?v=2',
+  './dancers/cadence-neutral-3.png?v=2',
+  './dancers/cadence-neutral-4.png?v=2',
+  './dancers/cadence-neutral-5.png?v=2',
+  './dancers/cadence-neutral-6.png?v=2',
+  './dancers/cadence-high-1.png?v=2',
+  './dancers/cadence-high-2.png?v=2',
+  './dancers/cadence-high-3.png?v=2',
+  './dancers/cadence-high-4.png?v=2',
+  './dancers/cadence-high-5.png?v=2',
+  './dancers/cadence-high-6.png?v=2',
+  './dancers/cadence-high-7.png?v=2',
+  './dancers/cadence-high-8.png?v=2',
+  './dancers/cadence-high-9.png?v=2',
+  './dancers/cadence-high-10.png?v=2',
+  './dancers/cadence-high-11.png?v=2',
+  './dancers/cadence-high-12.png?v=2',
+  './dancers/cadence-peak-1.png?v=2',
+  './dancers/cadence-peak-2.png?v=2',
+  './dancers/cadence-peak-3.png?v=2',
+  './dancers/cadence-peak-4.png?v=2',
+  './dancers/cadence-peak-5.png?v=2',
+  './dancers/cadence-peak-6.png?v=2',
+  './dancers/cadence-peak-7.png?v=2',
+  './dancers/cadence-peak-8.png?v=2',
+  './dancers/cadence-peak-9.png?v=2',
+  './dancers/cadence-peak-10.png?v=2',
+  './dancers/cadence-peak-11.png?v=2',
+  './dancers/cadence-peak-12.png?v=2',
+  './dancers/cadence-peak-13.png?v=2',
+  './dancers/cadence-peak-14.png?v=2',
+  './dancers/cadence-peak-15.png?v=2',
+  './dancers/cadence-peak-16.png?v=2',
+  './portraits/cadence-bust.png?v=2',
+  './jackets/jacket-cadence.png?v=2',
   './audio/vocals/countdown-3.mp3',
   './audio/vocals/countdown-2.mp3',
   './audio/vocals/countdown-1.mp3',
@@ -186,6 +228,8 @@ const SHELL = [
   './audio/vocals/cherry-peak-1.mp3',
   './audio/vocals/sage-hype-1.mp3',
   './audio/vocals/sage-peak-1.mp3',
+  './audio/vocals/cadence-hype-1.mp3',
+  './audio/vocals/cadence-peak-1.mp3',
   './audio/tracks/neon-01-hyperdrive-neon.mp3?v=2',
   './audio/tracks/neon-02-overclocked-rush.mp3?v=2',
   './audio/tracks/ginger-01-booty-bounce-blueprint.mp3?v=2',
@@ -194,6 +238,8 @@ const SHELL = [
   './audio/tracks/cherry-02-crimson-afterhours.mp3?v=2',
   './audio/tracks/sage-01-sunlit-liquid.mp3?v=2',
   './audio/tracks/sage-02-barefoot-drift.mp3?v=2',
+  './audio/tracks/cadence-02-round-three.mp3?v=2',
+  './audio/tracks/cadence-03-split-decision.mp3?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -245,11 +291,78 @@ self.addEventListener('activate', (event) => {
 });
 
 async function store(request, response) {
-  if (response && (response.ok || response.type === 'opaque') && (response.type === 'basic' || response.type === 'cors' || response.type === 'opaque')) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
+  // Cache Storage rejects 206 Partial Content. Media elements (the chorus
+  // preview <audio>) send Range requests, so never try to store a partial
+  // response, and never let a cache write failure fail the response itself.
+  if (response && response.status !== 206 && !request.headers.has('range') && (response.ok || response.type === 'opaque') && (response.type === 'basic' || response.type === 'cors' || response.type === 'opaque')) {
+    try {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    } catch {
+      /* quota or unsupported response: still serve it */
+    }
   }
   return response;
+}
+
+function cacheKeyFor(request) {
+  // Range requests are keyed by URL; look the full response up by URL.
+  return request.url;
+}
+
+async function rangeFromFullResponse(request, full) {
+  const range = request.headers.get('range') || '';
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match || !full || full.status !== 200) return null;
+  const buffer = await full.clone().arrayBuffer();
+  const size = buffer.byteLength;
+  let start;
+  let end;
+  if (match[1] === '') {
+    const suffix = Number(match[2]);
+    if (!suffix) return null;
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+  }
+  const headers = new Headers(full.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  if (start >= size || start > end) {
+    headers.set('Content-Range', `bytes */${size}`);
+    headers.delete('Content-Length');
+    return new Response(null, { status: 416, statusText: 'Range Not Satisfiable', headers });
+  }
+  const slice = buffer.slice(start, end + 1);
+  headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  headers.set('Content-Length', String(slice.byteLength));
+  return new Response(slice, { status: 206, statusText: 'Partial Content', headers });
+}
+
+async function handleRange(request) {
+  const cached = await caches.match(cacheKeyFor(request));
+  if (cached) {
+    const partial = await rangeFromFullResponse(request, cached);
+    if (partial) return partial;
+  }
+  // Not cached yet: fetch the whole file without the Range header so the
+  // network answers 200 (cacheable), store it, then slice the requested range.
+  const headers = new Headers(request.headers);
+  headers.delete('range');
+  try {
+    const full = await fetch(request.url, { headers, credentials: 'same-origin' });
+    if (full && full.status === 200) {
+      await store(new Request(request.url), full.clone());
+      const partial = await rangeFromFullResponse(request, full);
+      if (partial) return partial;
+    }
+    if (full) return full;
+  } catch {
+    /* fall through */
+  }
+  // Last resort: forward the original range request untouched, without caching.
+  return fetch(request);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -270,6 +383,11 @@ self.addEventListener('fetch', (event) => {
         .then((response) => store(request, response))
         .catch(async () => (await caches.match('./index.html')) || (await caches.match('./'))),
     );
+    return;
+  }
+
+  if (request.headers.has('range')) {
+    event.respondWith(handleRange(request));
     return;
   }
 

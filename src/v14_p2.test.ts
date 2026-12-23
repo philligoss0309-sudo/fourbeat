@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALT_OUTFITS,
   CHARACTER_LIST,
+  FULL_CHARACTER_LIST,
   FRAME_TIERS,
   allAltOutfitAssetSrcs,
   characterAltTierFrameSrcs,
@@ -37,13 +38,14 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
 
       const files = readdirSync('public/backdrops').filter((f) => f.endsWith('.webp')).sort();
       expect(files).toEqual([
+        'stage-cadence.webp',
         'stage-cherry.webp',
         'stage-ginger.webp',
         'stage-neon.webp',
         'stage-sage.webp',
       ]);
 
-      for (const id of CHARACTER_LIST) {
+      for (const id of FULL_CHARACTER_LIST) {
         const src = CHARACTER_STAGE_IDENTITY[id].backdropSrc;
         expect(src).toBe(`./backdrops/stage-${id}.webp?v=1`);
         const bytes = readFileSync(`public/backdrops/stage-${id}.webp`);
@@ -54,7 +56,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       }
 
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v36';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v37';");
       expect(sw).not.toContain('backdrops/');
       expect(sw).not.toContain('stage-neon.webp');
     });
@@ -119,13 +121,14 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
   describe('2. 4 Unlockable Alternate Outfits (100 HD PNG Frames, Lazy-Loaded)', () => {
     it('ships all 100 alt-outfit PNG frames (Neon 24, Ginger 28, Cherry 24, Sage 24) and excludes them from sw.js SHELL precache', () => {
       const files = readdirSync('public/dancers/alt').filter((f) => f.endsWith('.png')).sort();
-      expect(files).toHaveLength(100);
+      expect(files).toHaveLength(128);
 
       const expectedCounts: Record<string, number> = {
         neon: 24,
         ginger: 28,
         cherry: 24,
         sage: 24,
+        cadence: 28,
       };
       for (const id of CHARACTER_LIST) {
         const charFiles = files.filter((f) => f.startsWith(`${id}-alt-`));
@@ -139,7 +142,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
           }
         }
       }
-      expect(allAltOutfitAssetSrcs()).toHaveLength(100);
+      expect(allAltOutfitAssetSrcs()).toHaveLength(128);
 
       const sw = String(readFileSync('public/sw.js'));
       expect(sw).not.toContain('dancers/alt/');
@@ -148,13 +151,13 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
     });
 
     it('registers exact outfit names, 100% cosmetic guardrail, unlock milestones, and LOCKED -> NEW! -> READY / EQUIPPED flow', () => {
-      expect(ALT_OUTFIT_COSMETICS).toHaveLength(4);
+      expect(ALT_OUTFIT_COSMETICS).toHaveLength(5);
       expect(ALT_OUTFITS.neon.name).toBe('Overclock Arcade Varsity');
       expect(ALT_OUTFITS.ginger.name).toBe('Southside Bounce Tracksuit');
       expect(ALT_OUTFITS.cherry.name).toBe('Velvet After-Hours');
       expect(ALT_OUTFITS.sage.name).toBe('Rooftop Sunset Streetwear');
 
-      for (const id of CHARACTER_LIST) {
+      for (const id of FULL_CHARACTER_LIST) {
         expect(ALT_OUTFITS[id].cosmeticOnly).toBe(true);
         expect(COSMETIC_CATALOG.some((c) => c.id === ALT_OUTFITS[id].id)).toBe(true);
         expect(cosmeticBadgeState(DEFAULT_COSMETICS, ALT_OUTFITS[id].id)).toBe('locked');
@@ -277,6 +280,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
         ginger: 'default',
         cherry: 'default',
         sage: 'default',
+        cadence: 'default',
       });
 
       // Save unlocked + equipped alt outfit for Neon and Sage, reload cleanly

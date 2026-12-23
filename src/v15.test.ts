@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  CHARACTER_LIST,
+  FULL_CHARACTER_LIST,
   FRAME_TIERS,
   allCharacterAssetSrcs,
   characterTierFrameSrcs,
@@ -105,10 +105,10 @@ describe('Fourbeat v15 — 4 Flagship Creator-Tier Vocal OST Anthems & 4-Difficu
 
 describe('Fourbeat v15 — All 4 Base-Roster 44f Masters (40f Solo + 4f Victory) & 4 Cut-In Strips', () => {
   it('ships 40 solo frames (6/6/12/16) + 4 lazy Victory Loop frames for Neon, Ginger, Cherry, and Sage', () => {
-    expect(allCharacterAssetSrcs()).toHaveLength(160);
+    expect(allCharacterAssetSrcs()).toHaveLength(200);
     const sw = readFileSync('public/sw.js').toString('utf8');
 
-    for (const id of CHARACTER_LIST) {
+    for (const id of FULL_CHARACTER_LIST) {
       expect(tierFrameCount(id, 'dismal')).toBe(6);
       expect(tierFrameCount(id, 'neutral')).toBe(6);
       expect(tierFrameCount(id, 'high')).toBe(12);
@@ -135,7 +135,7 @@ describe('Fourbeat v15 — All 4 Base-Roster 44f Masters (40f Solo + 4f Victory)
   it('ships all 4 1536x384 animated arcade cut-in strips (.webp + .png) on disk and excludes them from sw.js SHELL', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
     expect(sw).not.toContain('./cutins/');
-    for (const id of CHARACTER_LIST) {
+    for (const id of FULL_CHARACTER_LIST) {
       const candidates = cutinStripCandidates(id, 'default');
       expect(candidates[0]).toContain(`./cutins/${id}-default-cutin.webp`);
       expect(candidates[1]).toContain(`./cutins/${id}-default-cutin.png`);
@@ -194,8 +194,8 @@ describe('Fourbeat v15 — Narrative Pack, 4-Venue Showcase Tour, Results Quips 
   });
 
   it('ships 12 polished solo beats + crew finale + bonus duo beat, 12 Results Victory quips, and peak vocal pop policy', () => {
-    expect(STORY_BEATS).toHaveLength(14);
-    for (const id of CHARACTER_LIST) {
+    expect(STORY_BEATS).toHaveLength(17);
+    for (const id of FULL_CHARACTER_LIST) {
       expect(storyBeatsForCharacter(id)).toHaveLength(3);
       expect(RESULTS_VICTORY_QUIPS[id].s_fc.length).toBeGreaterThan(20);
       expect(RESULTS_VICTORY_QUIPS[id].clear.length).toBeGreaterThan(20);
@@ -356,7 +356,7 @@ describe('Fourbeat v15 — Engine, Stage Blocking, GPU RAM Hardening, Duo Safety
     expect(SCROLLABLE_OVERLAY_SELECTOR).toContain('.pause-card');
 
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v36';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v37';");
     expect(sw).toContain('pruneStaleVersionedEntries');
     expect(sw).not.toContain('./backdrops/');
     expect(sw).not.toContain('./dancers/alt/');

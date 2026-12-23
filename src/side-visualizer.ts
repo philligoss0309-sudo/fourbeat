@@ -24,6 +24,7 @@ export const VISUALIZER_LAYER_ASSET: Record<CharacterId, string> = {
   ginger: 'fever/visualizer-gw2-ginger-layer.png',
   cherry: 'fever/visualizer-gw2-cherry-layer.png',
   sage: 'fever/visualizer-gw2-sage-layer.png',
+  cadence: 'fever/visualizer-gw2-cadence-layer.png',
 };
 
 export const TIER_VIBRANCY: Record<VfTier, number> = { dismal: 0.16, neutral: 0.22, high: 0.28, peak: 0.35 };
@@ -52,7 +53,8 @@ const PARTICLE_LIFE_MAX = 500;
 const MAX_PARTICLES = 28;
 
 type ParticleShape = 'faceted-diamond' | 'capsule' | 'heart' | 'cat-ear-badge';
-const PARTICLE_STYLE: Record<CharacterId, { shape: ParticleShape; colors: string[] }> = {
+// Cadence has no designed particle shape, so her bars run without particles.
+const PARTICLE_STYLE: Partial<Record<CharacterId, { shape: ParticleShape; colors: string[] }>> = {
   neon: { shape: 'faceted-diamond', colors: ['#2ee9ff', '#e040fb'] },
   ginger: { shape: 'capsule', colors: ['#ffc857', '#ffb347', '#ff9a2e'] },
   cherry: { shape: 'heart', colors: ['#ff5fa8', '#ff7fbd'] },
@@ -205,6 +207,7 @@ class SideVisualizer {
           if (this.particles.length >= MAX_PARTICLES || caps.length === 0) continue;
           const cap = caps[Math.floor(this.rand() * caps.length)]!;
           const style = PARTICLE_STYLE[input.character];
+          if (!style) continue;
           const life = PARTICLE_LIFE_MIN + this.rand() * (PARTICLE_LIFE_MAX - PARTICLE_LIFE_MIN);
           this.particles.push({
             x: cap.x,
@@ -235,6 +238,7 @@ class SideVisualizer {
       if (y < rg.limit || x < rg.x0 || x > rg.x1) continue;
       const fade = 1 - age / p.life;
       const style = PARTICLE_STYLE[input.character];
+      if (!style) continue;
       ctx.save();
       ctx.beginPath();
       ctx.rect(rg.x0, rg.limit, rg.x1 - rg.x0, h - rg.limit);

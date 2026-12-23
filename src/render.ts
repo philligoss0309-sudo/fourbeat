@@ -1,3 +1,4 @@
+import { hasFullKit } from './characters';
 import type { Difficulty, JudgementName, Note } from './types';
 import {
   BREAK_HOLD_MS,
@@ -77,9 +78,9 @@ import {
   boardThemeForSkin,
   characterStageIdentity,
   computeStageBackdropVisibility,
-  duoPairForCharacter,
   duoPairFrameSrcs,
-  duoPartnerForCharacter,
+  activeDuoPair,
+  duoPartnerFor,
   shouldFetchStageBackdrop,
   type BoardSkinId,
   type DuoFsmState,
@@ -306,12 +307,19 @@ export class Renderer {
   private zoneMiss = 0;
   private character: CharacterId = DEFAULT_CHARACTER;
   private settings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
+
+  /** Preview characters have no approved note shape, so they use classic notes. */
+  private get noteStyle(): VisualSettings['noteStyle'] {
+    return hasFullKit(this.character) ? this.settings.noteStyle : 'classic';
+  }
   private soloFrameLru = new SoloFrameLruCache<HTMLImageElement>(MAX_RESIDENT_SOLO_SETS);
   private outfit: OutfitId = 'default';
   private partnerOutfit: OutfitId = 'default';
   private reducedMotionQuery: MediaQueryList | null = null;
   private duoFrameSets = new Map<DuoPairId, { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] }>();
   private duo = new DuoController();
+  /** Online versus: no duo partner (an opponent could be the partner). */
+  duoDisabled = false;
   private lastDuoSample: DuoSample | null = null;
   private lastDuoState: DuoFsmState = 'SOLO';
   private lastDuoExitBeat = -10;
@@ -467,11 +475,11 @@ export class Renderer {
     if (shouldFetchStageBackdrop()) {
       this.ensureStageBackdrop(id);
     }
-    const pair = duoPairForCharacter(id);
-    if (pair && canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+    const pair = this.duoPairFor(id);
+    if (pair && canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       // v15.1.4: pre-warm Duo frames (staggered) at character select / song setup, well before combo 50.
       this.ensureDuoFrameSet(pair);
-    } else if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+    } else if (!canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       this.releaseDuoFrames();
     }
   }
@@ -484,8 +492,8 @@ export class Renderer {
       this.soloFrameLru.evict(soloCacheKey(this.character, prev));
     }
     this.ensureSoloFrameSet(this.character, outfit);
-    const pair = duoPairForCharacter(this.character);
-    if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+    const pair = this.duoPairFor(this.character);
+    if (!canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       this.releaseDuoFrames();
       this.duo.reset();
       this.lastDuoSample = null;
@@ -494,12 +502,33 @@ export class Renderer {
 
   setPartnerOutfit(outfit: OutfitId): void {
     this.partnerOutfit = outfit;
-    const pair = duoPairForCharacter(this.character);
-    if (!canRunBakedDuo(pair, this.outfit, this.partnerOutfit)) {
+    const pair = this.duoPairFor(this.character);
+    if (!canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       this.releaseDuoFrames();
       this.duo.reset();
       this.lastDuoSample = null;
     }
+  }
+
+  private duoPick: DuoPairId | null = null;
+
+  /** The equipped outfit only matters to a pairing its dancer is in. */
+  private leadOutfitIn(pair: DuoPairId | null): OutfitId {
+    return pair && duoPartnerFor(pair, this.character) ? this.outfit : 'default';
+  }
+
+  private duoPairFor(id: CharacterId): DuoPairId | null {
+    return activeDuoPair(id, this.duoPick);
+  }
+
+  /** Player's duo picker choice. Cosmetic only. */
+  setDuoPick(pick: DuoPairId | null): void {
+    if (pick === this.duoPick) return;
+    this.duoPick = pick;
+    this.releaseDuoFrames();
+    this.duo.reset();
+    this.lastDuoSample = null;
+    this.lastDuoState = 'SOLO';
   }
 
   releaseDuoFrames(): void {
@@ -940,7 +969,7 @@ export class Renderer {
       ctx.fillRect(0, 0, w, h);
       // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
       // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
-      const partnerId = duoPartnerForCharacter(this.character);
+      const partnerId = duoPartnerFor(this.duoPairFor(this.character), this.character);
       if (duoPartnerRimMix > 0.01 && partnerId) {
         const partnerRim = characterStageIdentity(partnerId).rimAccent;
         const mixAlpha = (vis.animateMotion ? 0.16 + pulse * 0.05 : 0.13) * duoPartnerRimMix;
@@ -976,7 +1005,7 @@ export class Renderer {
         ctx.globalAlpha = 1;
         ctx.fillRect(0, 0, w * 0.24, h);
         const rightRim = ctx.createLinearGradient(w, 0, w * 0.76, 0);
-        const partnerId = duoPartnerForCharacter(this.character);
+        const partnerId = duoPartnerFor(this.duoPairFor(this.character), this.character);
         const rightColor = duoPartnerRimMix > 0.05 && partnerId ? characterStageIdentity(partnerId).rimAccent : charStage.rimAccent;
         rightRim.addColorStop(0, hexFade(rightColor, rimAlpha * (1 + duoPartnerRimMix * 0.35)));
         rightRim.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1235,7 +1264,7 @@ export class Renderer {
             ? [[13, 10, 0.09], [8, 7, 0.16], [4, 4, 0.28]]
             : [[11, 9, 0.07], [7, 6, 0.12], [3.5, 3.5, 0.22]];
         for (const [pad, lw, a] of layers) {
-          traceNotePath(ctx, this.settings.noteStyle, this.character, nx - pad, ny - pad, nw + pad * 2, nh + pad * 2);
+          traceNotePath(ctx, this.noteStyle, this.character, nx - pad, ny - pad, nw + pad * 2, nh + pad * 2);
           ctx.strokeStyle = bodyColor;
           ctx.lineWidth = lw;
           ctx.globalAlpha = baseA * a * (isDouble ? 1.25 : 1);
@@ -1247,7 +1276,7 @@ export class Renderer {
       // Twin white outer rim halo for simultaneous double notes
       if (isDouble) {
         ctx.globalCompositeOperation = 'lighter';
-        traceNotePath(ctx, this.settings.noteStyle, this.character, nx - 2.5, ny - 2.5, nw + 5, nh + 5);
+        traceNotePath(ctx, this.noteStyle, this.character, nx - 2.5, ny - 2.5, nw + 5, nh + 5);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.lineWidth = 2.2;
         ctx.stroke();
@@ -1255,7 +1284,7 @@ export class Renderer {
       }
 
       // Dark glass body tinted with lane color (GW2 vector look, not flat fill)
-      traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
+      traceNotePath(ctx, this.noteStyle, this.character, nx, ny, nw, nh);
       ctx.fillStyle = note.judged ? 'rgba(30, 34, 52, 0.85)' : '#07060f';
       ctx.fill();
       if (!note.judged) {
@@ -1269,24 +1298,24 @@ export class Renderer {
 
       // Electric outer vector wireframe rim (bright lane color)
       ctx.globalCompositeOperation = note.judged ? prevOp : 'lighter';
-      traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
+      traceNotePath(ctx, this.noteStyle, this.character, nx, ny, nw, nh);
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = bodyColor;
       ctx.stroke();
 
       // Inner double-rim shimmer
-      traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3, ny + 3, nw - 6, nh - 6);
+      traceNotePath(ctx, this.noteStyle, this.character, nx + 3, ny + 3, nw - 6, nh - 6);
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = note.judged
         ? 'rgba(220, 228, 245, 0.6)'
-        : this.character === 'cherry' && this.settings.noteStyle === 'character'
+        : this.character === 'cherry' && this.noteStyle === 'character'
           ? 'rgba(255, 224, 170, 0.85)'
           : hexFade(bodyColor, 0.8);
       ctx.stroke();
 
       // Hot-white luminous laser-tube core along the outer rim
       if (!note.judged) {
-        traceNotePath(ctx, this.settings.noteStyle, this.character, nx, ny, nw, nh);
+        traceNotePath(ctx, this.noteStyle, this.character, nx, ny, nw, nh);
         ctx.lineWidth = 1.1;
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
         ctx.stroke();
@@ -1299,13 +1328,13 @@ export class Renderer {
         if (sub === 'eighth') {
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
           ctx.lineWidth = 2.2;
-          traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
+          traceNotePath(ctx, this.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
           ctx.stroke();
         } else if (sub === 'sixteenth') {
           ctx.strokeStyle = 'rgba(255, 232, 128, 0.95)';
           ctx.lineWidth = 2;
           ctx.setLineDash([4, 3]);
-          traceNotePath(ctx, this.settings.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
+          traceNotePath(ctx, this.noteStyle, this.character, nx + 3.5, ny + 3.5, nw - 7, nh - 7);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -1357,7 +1386,7 @@ export class Renderer {
 
       if (miss > 0.08 && this.settings.missFeedback !== 'off') {
         // Non-red Cool Slate/Indigo Dim-Crack (#7A8BB0)
-        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        traceNotePath(ctx, this.noteStyle, this.character, rx, ry, rw, rh);
         ctx.fillStyle = 'rgba(122, 139, 176, 0.14)';
         ctx.fill();
         ctx.globalAlpha = 0.45 + miss * 0.55;
@@ -1382,7 +1411,7 @@ export class Renderer {
       } else {
         // GW2 neon vector receptor: dark glass body, additive lane-color rim, hot-white core
         const calmRx = this.settings.calmBackground || focus;
-        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        traceNotePath(ctx, this.noteStyle, this.character, rx, ry, rw, rh);
         ctx.fillStyle = '#07060f';
         ctx.globalAlpha = 0.7;
         ctx.fill();
@@ -1399,23 +1428,23 @@ export class Renderer {
           ctx.globalAlpha = rimA * 0.16;
           ctx.lineWidth = 8;
           ctx.strokeStyle = color;
-          traceNotePath(ctx, this.settings.noteStyle, this.character, rx - 1, ry - 1, rw + 2, rh + 2);
+          traceNotePath(ctx, this.noteStyle, this.character, rx - 1, ry - 1, rw + 2, rh + 2);
           ctx.stroke();
         }
         ctx.globalAlpha = rimA * 0.3;
         ctx.lineWidth = 5;
         ctx.strokeStyle = color;
-        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        traceNotePath(ctx, this.noteStyle, this.character, rx, ry, rw, rh);
         ctx.stroke();
         ctx.globalAlpha = rimA;
         ctx.lineWidth = isPressed || (this.bounce[lane] ?? 0) > 0.2 ? 2.8 : 2.0;
         ctx.strokeStyle = color;
-        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        traceNotePath(ctx, this.noteStyle, this.character, rx, ry, rw, rh);
         ctx.stroke();
         ctx.globalAlpha = rimA * 0.85;
         ctx.lineWidth = 0.9;
         ctx.strokeStyle = '#ffffff';
-        traceNotePath(ctx, this.settings.noteStyle, this.character, rx, ry, rw, rh);
+        traceNotePath(ctx, this.noteStyle, this.character, rx, ry, rw, rh);
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
 
@@ -1543,7 +1572,7 @@ export class Renderer {
     grad.addColorStop(0, colorLeft);
     grad.addColorStop(0.5, '#ffffff');
     grad.addColorStop(1, colorRight);
-    const arc = this.settings.noteStyle === 'character' && this.character === 'sage';
+    const arc = this.noteStyle === 'character' && this.character === 'sage';
     const traceBridge = () => {
       ctx.beginPath();
       ctx.moveTo(x1, y);
@@ -1565,21 +1594,21 @@ export class Renderer {
     // Colored neon tube
     ctx.globalAlpha = 0.95;
     ctx.strokeStyle = grad;
-    ctx.lineWidth = this.settings.noteStyle === 'character' && this.character === 'ginger' ? 4.5 : 3.6;
+    ctx.lineWidth = this.noteStyle === 'character' && this.character === 'ginger' ? 4.5 : 3.6;
     traceBridge();
     ctx.stroke();
     // Hot-white laser core
     ctx.globalAlpha = 0.95;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.3;
-    if (this.settings.noteStyle === 'character' && this.character === 'ginger') ctx.setLineDash([8, 6]);
+    if (this.noteStyle === 'character' && this.character === 'ginger') ctx.setLineDash([8, 6]);
     traceBridge();
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalCompositeOperation = 'source-over';
 
     // Per-character bridge motifs (kept, now lit with neon bloom)
-    if (this.settings.noteStyle === 'character') {
+    if (this.noteStyle === 'character') {
       if (this.character === 'neon') {
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = '#E040FB';
@@ -1635,16 +1664,16 @@ export class Renderer {
       ctx.globalAlpha = Math.min(0.9, alpha * a * 1.6);
       ctx.strokeStyle = color;
       ctx.lineWidth = lw;
-      traceNotePath(ctx, this.settings.noteStyle, this.character, cx - rw / 2 - 1, cy - rh / 2 - 1, rw + 2, rh + 2);
+      traceNotePath(ctx, this.noteStyle, this.character, cx - rw / 2 - 1, cy - rh / 2 - 1, rw + 2, rh + 2);
       ctx.stroke();
     }
     ctx.globalAlpha = Math.min(0.95, alpha * 0.9);
     ctx.strokeStyle = 'rgba(255,255,255,0.95)';
     ctx.lineWidth = 1.2;
-    traceNotePath(ctx, this.settings.noteStyle, this.character, cx - rw / 2, cy - rh / 2, rw, rh);
+    traceNotePath(ctx, this.noteStyle, this.character, cx - rw / 2, cy - rh / 2, rw, rh);
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    if (this.settings.noteStyle !== 'character') {
+    if (this.noteStyle !== 'character') {
       ctx.restore();
       return;
     }
@@ -1727,8 +1756,8 @@ export class Renderer {
 
     // Interim v15 Costume-Aware Duo safety rule (Spec §2.2):
     // Only run baked Neon+Ginger Duo when BOTH lead and partner wear default outfits.
-    const duoPair = duoPairForCharacter(this.character);
-    const duoAllowed = canRunBakedDuo(duoPair, this.outfit, this.partnerOutfit);
+    const duoPair = this.duoPairFor(this.character);
+    const duoAllowed = !this.duoDisabled && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);
     let duoSample: DuoSample | null = null;
     if (duoPair && duoAllowed) {
       const wantPreload = this.settings.duoShowcase || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
@@ -2263,7 +2292,7 @@ export class Renderer {
 
   private drawKind(kind: number): void {
     const ctx = this.ctx;
-    const charStyle = this.settings.noteStyle === 'character';
+    const charStyle = this.noteStyle === 'character';
     const calmFx = this.settings.calmBackground || this.settings.focusMode;
     const bloom = calmFx ? 0.55 : 1;
     const prevOp = ctx.globalCompositeOperation;

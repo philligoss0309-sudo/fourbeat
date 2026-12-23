@@ -249,8 +249,9 @@ describe('charts', () => {
   });
 
   it('pairs the 8 Creator-tier OST tracks with the right titles, tempi, offsets, and jackets', () => {
-    expect(TRACK_LIST).toHaveLength(12);
-    expect(TRACK_LIST.map((id) => trackMeta(id).title)).toEqual([
+    const originals = TRACK_LIST.filter((id) => !id.startsWith('cadence-'));
+    expect(originals).toHaveLength(12);
+    expect(originals.map((id) => trackMeta(id).title)).toEqual([
       'Hyperdrive Neon',
       'Overclocked Rush',
       'Electric Encore',
@@ -264,10 +265,10 @@ describe('charts', () => {
       'Barefoot Drift',
       'Floating Free',
     ]);
-    expect(TRACK_LIST.map((id) => trackMeta(id).jacket)).toEqual([
+    expect(originals.map((id) => trackMeta(id).jacket)).toEqual([
       'neon', 'neon', 'neon', 'ginger', 'ginger', 'ginger', 'cherry', 'cherry', 'cherry', 'sage', 'sage', 'sage',
     ]);
-    const built = TRACK_LIST.map((id) => buildTrack(id));
+    const built = originals.map((id) => buildTrack(id));
     expect(built[0]!.bpm).toBeCloseTo(155.99, 2);
     expect(built[0]!.firstBeatOffset).toBeCloseTo(0.352, 3);
     expect(built[3]!.bpm).toBe(106);

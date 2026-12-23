@@ -1,3 +1,4 @@
+import type { FullCharacterId } from './characters';
 import { ALT_OUTFITS, CHARACTER_LIST, type CharacterId, type OutfitId } from './characters';
 import { isShowcaseTourComplete } from './v15';
 import type { Difficulty, GradeLetter, JudgementName, Note, TrackId } from './types';
@@ -243,7 +244,7 @@ export interface GhostReplay {
 export type GhostStore = Record<string, GhostReplay>;
 
 const VALID_DIFFS = new Set<Difficulty>(['chill', 'normal', 'hard']);
-const VALID_CHARS = new Set<CharacterId>(['neon', 'ginger', 'cherry', 'sage']);
+const VALID_CHARS = new Set<CharacterId>(['neon', 'ginger', 'cherry', 'sage', 'cadence']);
 const VALID_GRADES = new Set<GradeLetter>(['S', 'A', 'B', 'C', 'D']);
 
 export function ghostStoreKey(trackKey: string, difficulty: Difficulty): string {
@@ -465,7 +466,7 @@ export interface CharacterStingSpec {
   hpfHz: number;
 }
 
-export const CHARACTER_STINGS: Record<CharacterId, CharacterStingSpec> = {
+export const CHARACTER_STINGS: Record<FullCharacterId, CharacterStingSpec> = {
   neon: {
     id: 'neon',
     label: 'Prism Chime',
@@ -770,6 +771,17 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     checkUnlock: (_s, story) =>
       Boolean(story && (story.acc85ClearsByChar.sage >= 3 || (story.clearedTracks.includes('sage-01') && story.clearedTracks.includes('sage-02')))),
   },
+  {
+    id: ALT_OUTFITS.cadence.id,
+    kind: 'outfit',
+    character: 'cadence',
+    name: ALT_OUTFITS.cadence.name,
+    description: ALT_OUTFITS.cadence.description,
+    unlockHint: ALT_OUTFITS.cadence.unlockHint,
+    cssToken: 'cadence-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && (story.bestComboByChar.cadence >= 100 || (story.clearedTracks.includes('cadence-01') && story.clearedTracks.includes('cadence-02')))),
+  },
 ];
 
 export const BOARD_SKIN_COSMETICS: readonly CosmeticItem[] = COSMETIC_CATALOG.filter((c) => c.kind === 'boardSkin');
@@ -782,6 +794,7 @@ export const DEFAULT_EQUIPPED_OUTFITS: EquippedOutfitsMap = {
   ginger: 'default',
   cherry: 'default',
   sage: 'default',
+  cadence: 'default',
 };
 
 export interface CosmeticsState {
@@ -893,7 +906,7 @@ export function loadDailyStreak(storage: Pick<Storage, 'getItem'> | null = typeo
     const p = JSON.parse(raw) as Partial<DailyStreakState>;
     if (!p || typeof p !== 'object') return { ...EMPTY_STREAK };
     const tracks = Array.isArray(p.clearedTracks)
-      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02'))
+      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02' || t.startsWith('cadence-')))
       : [];
     return {
       currentStreak: Math.max(0, Math.round(Number(p.currentStreak) || 0)),

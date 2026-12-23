@@ -1,0 +1,573 @@
+/** Online versus flow: lobby, synchronised start, live panels, results. */
+import './online.css';
+import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
+import type { CharacterId } from '../characters';
+import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
+import { Hud, type LivePlayer } from './hud';
+import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
+import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS } from './room';
+import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
+import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, roomHtml } from './view';
+
+/** What the game itself has to provide. */
+export interface OnlineGameHost {
+  selection(): MatchSettings;
+  character(): CharacterId;
+  setCharacter(id: CharacterId): void;
+  /** Load the song and chart, and switch off assists, ghost and duo for the match. */
+  prepare(settings: MatchSettings): Promise<void>;
+  start(): void;
+  stats(): PlayerStats;
+  beat(): number;
+  /** Leave the play screen and give the player their own settings back. */
+  restore(): void;
+  toast(message: string): void;
+}
+
+type View = 'closed' | 'entry' | 'room' | 'match' | 'results';
+
+const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
+const PROGRESS_MS = 150;
+/** Still loading after this long: say that the others will not wait much longer. */
+const SLOW_LOAD_MS = 10_000;
+
+/** The clipboard API only exists on https and localhost, so a plain-http LAN page needs the old way. */
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* refused; try the fallback */
+    }
+  }
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.readOnly = true;
+  field.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.appendChild(field);
+  field.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    /* not supported */
+  }
+  field.remove();
+  return copied;
+}
+
+export class OnlineVersus {
+  private view: View = 'closed';
+  private transport: WebSocketTransport | null = null;
+  /** A socket that is still connecting. */
+  private opening: WebSocketTransport | null = null;
+  /** Bumped whenever the player backs out, so a late connection is thrown away. */
+  private session = 0;
+  private songReady = false;
+  /** When the relay started a match without waiting for this player, or 0. */
+  private startedWithoutMe = 0;
+  /** Whole seconds this player started behind the others, or 0. */
+  private lateBy = 0;
+  private loadNote = '';
+  private loadTimer = 0;
+  private resultNote = '';
+  private room: RoomState | null = null;
+  private me = '';
+  private name = '';
+  private code = '';
+  private error = '';
+  private notice = '';
+  private busy = false;
+  /** The relay we are in a room on only accepts the first four dancers and their songs. */
+  private oldRelay = false;
+  /** The create or join request waiting for an answer. */
+  private asked: ClientMessage | null = null;
+  private settings!: MatchSettings;
+  private originalCharacter: CharacterId = 'neon';
+  private match: MatchInfo | null = null;
+  private prepared: Promise<void> | null = null;
+  private live = new Map<string, LivePlayer>();
+  private rows: ResultRow[] = [];
+  private finished = false;
+  private popup: 'picker' | 'dancer' | null = null;
+  private ticker = 0;
+  private animations: number[] = [];
+  private goTimer = 0;
+  private hud = new Hud();
+  private root = document.createElement('div');
+  private canvas = document.createElement('div');
+  private waiting = document.createElement('div');
+  private late = document.createElement('div');
+  private host: OnlineGameHost;
+  private url: string;
+
+  constructor(host: OnlineGameHost, url: string) {
+    this.host = host;
+    this.url = url;
+    this.root.id = 'online-root';
+    this.root.hidden = true;
+    this.canvas.className = 'ov-canvas';
+    this.root.appendChild(this.canvas);
+    this.waiting.className = 'ov-waiting';
+    this.waiting.hidden = true;
+    this.waiting.textContent = 'TRACK COMPLETE · WAITING FOR THE OTHERS…';
+    this.late.className = 'ov-late';
+    this.late.hidden = true;
+    this.late.setAttribute('role', 'alert');
+    document.body.append(this.root, this.waiting, this.late);
+    this.root.addEventListener('click', (event) => {
+      const el = (event.target as Element).closest<HTMLButtonElement>('[data-act]');
+      if (el && !el.disabled) void this.act(el.dataset.act!);
+    });
+    this.root.addEventListener('input', (event) => this.onCodeInput(event.target as HTMLInputElement));
+    this.root.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.target as HTMLElement).dataset.ref === 'code') void this.act('join');
+    });
+    for (const type of ['focusin', 'focusout']) this.root.addEventListener(type, () => this.paintCode());
+    window.addEventListener('resize', () => this.fit());
+  }
+
+  /** True while the game's own menu and pause shortcuts must stay out of the way. */
+  get active(): boolean {
+    return this.view !== 'closed';
+  }
+
+  /** True from Start until this player's results are up. */
+  get inMatch(): boolean {
+    return this.view === 'match';
+  }
+
+  open(): void {
+    this.settings = this.host.selection();
+    if (!isOnlineTrack(this.settings.trackId)) this.settings = { ...this.settings, trackId: 'neon-01' };
+    this.originalCharacter = this.host.character();
+    this.name = makeGuestName();
+    this.code = this.error = '';
+    this.show('entry');
+  }
+
+  private fit(): void {
+    this.canvas.style.transform = `translate(-50%, -50%) scale(${Math.min(window.innerWidth / 1280, window.innerHeight / 800)})`;
+  }
+
+  private show(view: View): void {
+    this.view = view;
+    this.popup = null;
+    this.stopAnimations();
+    this.root.hidden = view === 'closed' || view === 'match';
+    this.root.dataset.view = view;
+    if (view !== 'match') {
+      this.hud.hide();
+      this.waiting.hidden = true;
+      this.late.hidden = true;
+    }
+    this.fit();
+    this.render();
+  }
+
+  private render(): void {
+    if (this.view === 'entry') {
+      const hadFocus = document.activeElement?.getAttribute('data-ref') === 'code';
+      this.canvas.innerHTML = entryHtml({ name: this.name, code: this.code, settings: this.settings, busy: this.busy, error: this.error });
+      if (hadFocus) this.codeInput()?.focus();
+      this.paintCode();
+    } else if (this.view === 'room' && this.room) {
+      this.canvas.innerHTML = roomHtml({ room: this.room, me: this.me, notice: this.notice, loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
+    } else if (this.view === 'results' && this.room) {
+      this.stopAnimations();
+      this.canvas.innerHTML = resultsHtml({ rows: this.rows, me: this.me, host: this.room.hostId === this.me, code: this.room.code, settings: this.match!.settings, matchNo: this.match!.matchNo, notice: this.notice || this.resultNote });
+      this.startAnimations();
+    } else {
+      this.canvas.innerHTML = '';
+      return;
+    }
+    const picking = this.view === 'entry' ? this.settings : this.room?.settings;
+    if (this.popup === 'picker' && picking) this.canvas.insertAdjacentHTML('beforeend', pickerHtml(picking, this.view === 'room' && this.oldRelay));
+    if (this.popup === 'dancer') this.canvas.insertAdjacentHTML('beforeend', dancerMenuHtml(this.oldRelay));
+  }
+
+  private codeInput(): HTMLInputElement | null {
+    return this.canvas.querySelector<HTMLInputElement>('[data-ref="code"]');
+  }
+
+  private paintCode(): void {
+    if (this.view === 'entry') paintCodeBoxes(this.canvas, this.code, document.activeElement === this.codeInput());
+  }
+
+  private onCodeInput(el: HTMLInputElement): void {
+    if (el.dataset.ref !== 'code') return;
+    this.code = cleanCodeInput(el.value);
+    el.value = this.code;
+    this.paintCode();
+  }
+
+  private send(message: ClientMessage): void {
+    this.transport?.send(message);
+  }
+
+  private async connect(code: string | null, session: number): Promise<boolean> {
+    // A connection left over from a refused join belongs to that code, so start a new one.
+    const old = this.transport;
+    this.transport = null;
+    old?.close();
+    const transport = new WebSocketTransport(roomUrl(this.url, code));
+    transport.onMessage = (m) => this.onMessage(m);
+    transport.onClose = () => {
+      if (this.transport !== transport) return;
+      this.endSession();
+      this.error = 'Lost connection to the room.';
+      this.show('entry');
+    };
+    this.opening = transport;
+    try {
+      await transport.connect();
+    } catch {
+      return false;
+    }
+    if (session !== this.session) {
+      transport.close();
+      return false;
+    }
+    this.opening = null;
+    this.transport = transport;
+    return true;
+  }
+
+  private async enter(message: ClientMessage): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    this.asked = message;
+    this.render();
+    const session = this.session;
+    const ok = await this.connect(message.type === 'join' ? message.code : null, session);
+    if (session !== this.session) return;
+    this.busy = false;
+    if (ok) this.send(message);
+    else this.error = 'Could not reach the room server.';
+    this.render();
+  }
+
+  private async act(action: string): Promise<void> {
+    const [verb, arg] = action.split(':');
+    switch (verb) {
+      case 'shuffle':
+        this.name = makeGuestName();
+        break;
+      case 'create':
+        return this.enter({ type: 'create', name: this.name, character: this.host.character(), settings: this.settings, content: ownContent() });
+      case 'join':
+        if (this.code.length < CODE_LENGTH) {
+          this.error = 'Type all 4 characters.';
+          break;
+        }
+        return this.enter({ type: 'join', code: this.code, name: this.name, character: this.host.character(), content: ownContent() });
+      case 'close':
+        this.endSession();
+        this.host.setCharacter(this.originalCharacter);
+        return this.show('closed');
+      case 'leave':
+        this.leave();
+        return;
+      case 'copy':
+        const code = this.room?.code ?? '';
+        void copyText(code).then((ok) => this.host.toast(ok ? 'Room code copied' : `Could not copy. Room code: ${code}`));
+        return;
+      case 'picker':
+        this.popup = 'picker';
+        break;
+      case 'picker-done':
+        this.popup = null;
+        break;
+      case 'track':
+      case 'diff': {
+        const base = this.view === 'room' && this.room ? this.room.settings : this.settings;
+        if (verb === 'track' && this.view === 'room' && this.oldRelay && !onOldRelay('tracks', arg)) {
+          this.popup = null;
+          this.notice = 'The online server needs an update before it can use that song.';
+          break;
+        }
+        this.settings = verb === 'track' ? { ...base, trackId: arg } : { ...base, difficulty: arg as MatchSettings['difficulty'] };
+        if (this.view === 'room' && this.room) {
+          this.room = { ...this.room, settings: this.settings };
+          this.send({ type: 'settings', settings: this.settings });
+        }
+        break;
+      }
+      case 'dancer':
+        this.popup = this.popup === 'dancer' ? null : 'dancer';
+        break;
+      case 'pick-dancer':
+        this.popup = null;
+        if (this.oldRelay && !onOldRelay('characters', arg)) {
+          this.notice = 'The online server needs an update before it can use that dancer.';
+          break;
+        }
+        this.notice = '';
+        this.host.setCharacter(arg as CharacterId);
+        this.send({ type: 'character', character: arg as CharacterId });
+        break;
+      case 'ready':
+        this.notice = '';
+        this.send({ type: 'ready', ready: !this.room?.players.find((p) => p.id === this.me)?.ready });
+        return;
+      case 'start':
+        this.notice = '';
+        this.send({ type: 'start' });
+        return;
+      case 'rematch': {
+        if (this.room?.hostId !== this.me) return;
+        // The relay lets a rematch skip Ready. That is for people who just played; anyone new must ready up.
+        const played = new Set(this.rows.map((r) => r.id));
+        const newcomer = this.room.players.find((p) => p.id !== this.me && !p.ready && !played.has(p.id));
+        this.notice = newcomer ? `${newcomer.name} is new and not ready yet.` : '';
+        if (newcomer) break;
+        this.send({ type: 'start', rematch: true });
+        return;
+      }
+      case 'back':
+        this.notice = '';
+        this.host.restore();
+        return this.show('room');
+    }
+    this.render();
+  }
+
+  /** Leave the room, from the lobby or mid-match. */
+  leave(): void {
+    this.endSession();
+    this.code = this.error = '';
+    this.show('entry');
+  }
+
+  private endSession(): void {
+    this.session += 1;
+    this.opening?.close();
+    this.opening = null;
+    this.clearLate();
+    this.send({ type: 'leave' });
+    const transport = this.transport;
+    this.transport = null;
+    transport?.close();
+    window.clearInterval(this.ticker);
+    window.clearTimeout(this.goTimer);
+    this.room = null;
+    this.match = null;
+    this.prepared = null;
+    this.busy = false;
+    this.notice = '';
+    this.host.restore();
+  }
+
+  private onMessage(m: ServerMessage): void {
+    switch (m.type) {
+      case 'joined':
+        if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
+        this.oldRelay = !m.openRoster;
+        this.me = m.you;
+        this.room = m.room;
+        this.notice = '';
+        this.watchPhase();
+        this.name = m.room.players.find((p) => p.id === m.you)?.name ?? this.name;
+        this.show('room');
+        break;
+      case 'room': {
+        if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
+        const hostChanged = this.room?.hostId !== m.room.hostId;
+        this.room = m.room;
+        this.notice = '';
+        this.watchPhase();
+        if (this.view === 'room' || (this.view === 'results' && hostChanged)) this.render();
+        break;
+      }
+      case 'error':
+        if (this.view === 'entry') this.error = this.explain(m);
+        else {
+          this.notice = this.explain(m);
+          // A refused dancer change: go back to the one the room still shows.
+          const mine = this.room?.players.find((p) => p.id === this.me)?.character;
+          if (m.code === 'content' && mine) this.host.setCharacter(mine as CharacterId);
+        }
+        this.render();
+        break;
+      case 'load':
+        if (!this.canShowRoom(m.match.players, m.match.settings)) return this.rejectRoom();
+        this.beginLoad(m.match);
+        break;
+      case 'go': {
+        // The relay only says go before this player has loaded when it has stopped waiting for them.
+        if (!this.songReady) {
+          this.startedWithoutMe = Date.now() + m.delayMs;
+          this.loadNote = 'Others have started. Your song is still loading.';
+          this.render();
+        }
+        const match = this.match;
+        void this.prepared?.then(() => {
+          // Too late: the results are already up, or a newer match replaced this one.
+          if (this.match !== match || this.view !== 'room') return;
+          this.goTimer = window.setTimeout(() => this.beginMatch(), m.delayMs);
+        });
+        break;
+      }
+      case 'progress': {
+        const p = this.live.get(m.id);
+        if (p) p.stats = m.stats;
+        break;
+      }
+      case 'gone': {
+        const p = this.live.get(m.id);
+        if (p) p.gone = true;
+        break;
+      }
+      case 'results':
+        this.showResults(m.rows);
+        break;
+    }
+  }
+
+  /** Never stand in another dancer or song for one this game does not have. */
+  private canShowRoom(players: { character: string }[], settings: MatchSettings): boolean {
+    return canShow(players.map((p) => p.character), settings.trackId);
+  }
+
+  private rejectRoom(): void {
+    this.leave();
+    this.error = 'This room uses a dancer or song your game does not have. Reload the game and join again.';
+    this.render();
+  }
+
+  /** An old relay only says "Bad request" for a dancer or song it does not know. */
+  private explain(m: { code: string; message: string }): string {
+    const asked = this.asked;
+    if (this.view !== 'entry' || m.code !== 'bad-request' || (asked?.type !== 'create' && asked?.type !== 'join')) return m.message;
+    const dancer = !onOldRelay('characters', asked.character);
+    const song = asked.type === 'create' && !onOldRelay('tracks', asked.settings.trackId);
+    if (!dancer && !song) return m.message;
+    return `The online server needs an update before it can use that ${dancer ? 'dancer' : 'song'}. Choose another and try again.`;
+  }
+
+  private beginLoad(match: MatchInfo): void {
+    this.match = match;
+    this.finished = false;
+    this.clearLate();
+    this.loadTimer = window.setTimeout(() => {
+      if (this.songReady || this.startedWithoutMe) return;
+      this.loadNote = `Slow download. Others start without you at ${LOAD_TIMEOUT_MS / 1000} s.`;
+      this.render();
+    }, SLOW_LOAD_MS);
+    this.live = new Map(match.players.map((p) => [p.id, { player: { ...p }, stats: { score: 0, accuracy: 0, combo: 0, maxCombo: 0, groove: 60 }, gone: false }]));
+    if (this.view === 'results') this.host.restore();
+    // Warm the panel dancers so frame changes do not blink.
+    for (const player of match.players) {
+      for (const tier of FRAME_TIERS) characterTierFrameSrcs(player.character, tier).forEach((src) => (new Image().src = asset(src)));
+    }
+    this.show('room');
+    const transport = this.transport;
+    const prepared = this.host.prepare(match.settings);
+    this.prepared = prepared;
+    prepared.then(
+      () => {
+        if (this.transport !== transport || this.match !== match) return;
+        this.songReady = true;
+        this.send({ type: 'loaded' });
+      },
+      () => {
+        if (this.transport !== transport) return;
+        this.leave();
+        this.error = 'Could not load that track, so you left the room.';
+        this.render();
+      },
+    );
+  }
+
+  private beginMatch(): void {
+    if (!this.match || !this.transport) return;
+    window.clearTimeout(this.loadTimer);
+    this.show('match');
+    this.warnIfLate();
+    this.host.start();
+    window.clearInterval(this.ticker);
+    this.ticker = window.setInterval(() => this.tick(), PROGRESS_MS);
+    this.tick();
+  }
+
+  private tick(): void {
+    if (!this.match || !this.room) return;
+    const self = this.live.get(this.me);
+    if (self && !this.finished) {
+      self.stats = this.host.stats();
+      this.send({ type: 'progress', stats: self.stats });
+    }
+    this.hud.update([...this.live.values()], this.me, this.room.code, this.host.beat());
+  }
+
+  localFinished(): void {
+    if (this.finished || !this.inMatch) return;
+    this.finished = true;
+    const stats = this.host.stats();
+    const self = this.live.get(this.me);
+    if (self) self.stats = stats;
+    this.waiting.hidden = false;
+    this.send({ type: 'finish', stats });
+  }
+
+  private showResults(rows: ResultRow[]): void {
+    window.clearInterval(this.ticker);
+    window.clearTimeout(this.goTimer);
+    // The room closed the match before this player finished: stop their run.
+    if (!this.finished) this.host.restore();
+    window.clearTimeout(this.loadTimer);
+    this.rows = rows;
+    this.notice = '';
+    const cutOff = rows.find((r) => r.id === this.me)?.dnf === 'timeout' && (this.lateBy > 0 || !this.songReady);
+    this.resultNote = cutOff ? 'YOUR SONG LOADED TOO LATE · THE MATCH ENDED BEFORE YOU FINISHED' : '';
+    this.show('results');
+  }
+
+  private watchPhase(): void {
+    if (this.transport && this.room) this.transport.silenceLimitMs = this.room.phase === 'lobby' ? LOBBY_SILENCE_MS : MATCH_SILENCE_MS;
+  }
+
+  private clearLate(): void {
+    window.clearTimeout(this.loadTimer);
+    this.songReady = false;
+    this.startedWithoutMe = this.lateBy = 0;
+    this.loadNote = this.resultNote = '';
+    this.late.hidden = true;
+  }
+
+  /** The others finish first, and the relay ends the match a fixed time after the first one does. */
+  private warnIfLate(): void {
+    if (!this.startedWithoutMe) return;
+    this.lateBy = Math.round((Date.now() - this.startedWithoutMe) / 1000);
+    if (this.lateBy < 1) return;
+    this.late.textContent =
+      this.lateBy < FINISH_GRACE_MS / 1000
+        ? `SLOW LOAD · YOU STARTED ${this.lateBy} S BEHIND`
+        : `YOU STARTED ${this.lateBy} S LATE · THE MATCH MAY END BEFORE YOUR SONG DOES`;
+    this.late.hidden = false;
+  }
+
+  private stopAnimations(): void {
+    for (const id of this.animations) window.clearTimeout(id);
+    this.animations = [];
+  }
+
+  private startAnimations(): void {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const run = (el: HTMLImageElement, sources: string[], delays: number[]): void => {
+      for (const src of sources) new Image().src = src;
+      const slot = this.animations.length;
+      let frame = 0;
+      const step = (): void => {
+        el.src = sources[frame];
+        this.animations[slot] = window.setTimeout(step, delays[frame % delays.length]);
+        frame = (frame + 1) % sources.length;
+      };
+      step();
+    };
+    this.canvas.querySelectorAll<HTMLImageElement>('[data-victory]').forEach((el) => run(el, victoryFrameSrcs(el.dataset.victory as CharacterId).map(asset), [125]));
+    this.canvas.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((el) => run(el, LOSS_TIMING.map((_, i) => lossSrc(el.dataset.loss as CharacterId, i + 1)), LOSS_TIMING));
+  }
+}

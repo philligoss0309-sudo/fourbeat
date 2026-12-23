@@ -1,0 +1,7 @@
+.die { display: inline-grid; grid-template-columns: repeat(3, 1fr); place-items: center; width: 46px; height: 46px; padding: 6px; box-sizing: border-box; border-radius: 13px; background: #fff; border: 3px solid var(--c); box-shadow: 0 0 12px var(--c), inset 0 -4px 0 #e9e2ff; position: relative; animation: die-tumble 1.3s cubic-bezier(.3,1.4,.6,1) both; }
+.die i { width: 7px; height: 7px; border-radius: 50%; background: #2a1540; }
+.die::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 4px; height: 6px; background: radial-gradient(circle 3px at 4px 3px, #ff8fb8 98%, #0000), radial-gradient(circle 3px at calc(100% - 4px) 3px, #ff8fb8 98%, #0000); }
+.die-reveal { animation: die-reveal 1.4s step-end both; }
+@keyframes die-tumble { 0% { transform: translateY(-26px) rotate(-200deg) scale(.7); } 35% { transform: translateY(6px) rotate(150deg) scale(1.1); } 60% { transform: translateY(-14px) rotate(300deg); } 85% { transform: translateY(3px) rotate(372deg); } 100% { transform: rotate(360deg); } }
+@keyframes die-reveal { 0% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .die, .die-reveal { animation: none; } }

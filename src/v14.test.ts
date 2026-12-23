@@ -28,7 +28,7 @@ import {
   loadCosmetics,
 } from './v12';
 import { DEFAULT_VISUAL_SETTINGS, normalizeVisualSettings } from './settings';
-import { CHARACTER_LIST } from './characters';
+import { FULL_CHARACTER_LIST } from './characters';
 
 describe('Fourbeat v14 Phase 1', () => {
   describe('1. Matched-Entity Duo Choreography (Neon + Ginger, 768x512)', () => {
@@ -45,7 +45,7 @@ describe('Fourbeat v14 Phase 1', () => {
       }
       // Lazy pair preload: NEVER precache Duo frames in sw.js install SHELL
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v36';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v37';");
       expect(sw).not.toContain('dancers/duo/');
       expect(sw).not.toContain('neon-ginger-');
     });
@@ -197,7 +197,8 @@ describe('Fourbeat v14 Phase 1', () => {
       ).toBe('ARMED');
       expect(duoPairForCharacter('neon')).toBe('neon-ginger');
       expect(duoPairForCharacter('ginger')).toBe('neon-ginger');
-      expect(duoPairForCharacter('cherry')).toBeNull();
+      expect(duoPairForCharacter('cherry')).toBe('cherry-sage');
+      expect(duoPairForCharacter('cadence')).toBeNull();
       expect(DUO_PAIRS['neon-ginger'].width).toBe(768);
       expect(DUO_PAIRS['neon-ginger'].height).toBe(512);
     });
@@ -314,7 +315,7 @@ describe('Fourbeat v14 Phase 1', () => {
 
   describe('4. Per-Character UI Identity, Z0 Backdrop Hook, Combo Fonts & Guardrails', () => {
     it('defines complete stage identity tokens for all 4 characters and avoids 404 backdrop fetches in Phase 1', () => {
-      for (const id of CHARACTER_LIST) {
+      for (const id of FULL_CHARACTER_LIST) {
         const ident = characterStageIdentity(id);
         expect(CHARACTER_STAGE_IDENTITY[id]).toBeDefined();
         expect(ident.deepAnchor).toMatch(/^#[0-9a-f]{6}$/i);
@@ -327,7 +328,7 @@ describe('Fourbeat v14 Phase 1', () => {
       expect(shouldFetchStageBackdrop(false)).toBe(false);
 
       const css = String(readFileSync('src/style.css'));
-      for (const id of CHARACTER_LIST) {
+      for (const id of FULL_CHARACTER_LIST) {
         expect(css).toContain(`#app[data-character="${id}"]`);
       }
     });

@@ -17,7 +17,9 @@ export type BarkName =
   | 'cherry-hype'
   | 'cherry-peak'
   | 'sage-hype'
-  | 'sage-peak';
+  | 'sage-peak'
+  | 'cadence-hype'
+  | 'cadence-peak';
 
 export const BARK_LIST: readonly BarkName[] = [
   'countdown-3',
@@ -32,6 +34,8 @@ export const BARK_LIST: readonly BarkName[] = [
   'cherry-peak',
   'sage-hype',
   'sage-peak',
+  'cadence-hype',
+  'cadence-peak',
 ];
 
 export const BARK_SRCS: Record<BarkName, string> = {
@@ -47,23 +51,27 @@ export const BARK_SRCS: Record<BarkName, string> = {
   'cherry-peak': './audio/vocals/cherry-peak-1.mp3',
   'sage-hype': './audio/vocals/sage-hype-1.mp3',
   'sage-peak': './audio/vocals/sage-peak-1.mp3',
+  'cadence-hype': './audio/vocals/cadence-hype-1.mp3',
+  'cadence-peak': './audio/vocals/cadence-peak-1.mp3',
 };
 
-export function characterHypeVocal(id: CharacterId): BarkName {
+export function characterHypeVocal(id: CharacterId): BarkName | null {
+  if (id === 'cadence') return 'cadence-hype';
   if (id === 'ginger') return 'ginger-hype';
   if (id === 'cherry') return 'cherry-hype';
   if (id === 'sage') return 'sage-hype';
   return 'neon-hype';
 }
 
-export function characterPeakVocal(id: CharacterId): BarkName {
+export function characterPeakVocal(id: CharacterId): BarkName | null {
+  if (id === 'cadence') return 'cadence-peak';
   if (id === 'ginger') return 'ginger-peak';
   if (id === 'cherry') return 'cherry-peak';
   if (id === 'sage') return 'sage-peak';
   return 'neon-peak';
 }
 
-export function characterBark(id: CharacterId): BarkName {
+export function characterBark(id: CharacterId): BarkName | null {
   return characterHypeVocal(id);
 }
 
@@ -343,7 +351,8 @@ export class VoiceBarks {
     this.current = null;
   }
 
-  play(name: BarkName): void {
+  play(name: BarkName | null): void {
+    if (!name) return;
     if (!this.enabled || this.gain <= 0.001 || typeof window === 'undefined' || typeof Audio === 'undefined') return;
     this.stop();
     const audio = this.getAudio(name);

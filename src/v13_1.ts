@@ -1,3 +1,4 @@
+import { hasFullKit, type FullCharacterId } from './characters';
 /**
  * Fourbeat v13.1 — SoundCloud Track & Playlist Importing + Per-Character Combo Meter VFX
  * + Strictly SILENT Peripheral Character Pop-In Cheers (50 / 100 / 150 / 200).
@@ -478,7 +479,7 @@ export interface ComboMeterStyle {
   cssClass: string;
 }
 
-export const COMBO_METER_STYLES: Record<CharacterId, ComboMeterStyle> = {
+export const COMBO_METER_STYLES: Record<FullCharacterId, ComboMeterStyle> = {
   neon: {
     id: 'neon',
     label: 'Sharp Geometric Synthwave Arcade',
@@ -530,7 +531,8 @@ export const COMBO_METER_STYLES: Record<CharacterId, ComboMeterStyle> = {
 };
 
 export function comboMeterStyleFor(id: CharacterId): ComboMeterStyle {
-  return COMBO_METER_STYLES[id];
+  // Cadence has no approved meter style: keep the stylesheet default.
+  return hasFullKit(id) ? COMBO_METER_STYLES[id] : { ...COMBO_METER_STYLES.neon, cssClass: '' };
 }
 
 // ============================================================================
@@ -561,6 +563,7 @@ export const CHARACTER_CHEER_ENTRANCE: Record<CharacterId, CheerEntrance> = {
   ginger: 'kinetic-pop',
   cherry: 'flashbulb-sweep',
   sage: 'cat-glide',
+  cadence: 'prism-snap', // shared generic entrance; no Cadence-specific motion is specified
 };
 
 export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilestone, string>> = {
@@ -588,6 +591,7 @@ export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilesto
     150: 'ZERO GRAVITY!',
     200: 'FLOATING FREE!',
   },
+  cadence: { 50: 'GUARD UP!', 100: 'ONE, TWO!', 150: 'CLEAN COMBO!', 200: 'FINAL BELL!' },
 };
 
 export interface ComboCheerOptions {
@@ -625,8 +629,7 @@ export class ComboCheerTracker {
     }
 
     if (opts.focusMode) return null;
-
-    const style = COMBO_METER_STYLES[character];
+    const style = hasFullKit(character) ? COMBO_METER_STYLES[character] : { glowColor: '#ff2d7e', secondaryGlow: '#f4f4f6' };
     return {
       character,
       milestone: hit,
@@ -898,6 +901,55 @@ export const STORY_BEATS: readonly StoryBeat[] = [
       { speaker: 'neon', text: "To the crew—and to you, our official Encore Headliner! Same cabinet tomorrow?" },
     ],
   },
+  // ---- STAGED: Cadence (beat 3 unlock is a PROPOSAL, not locked) ----
+  {
+    id: 'cadence-beat-1',
+    character: 'cadence',
+    category: 'solo',
+    index: 1,
+    tag: 'Backstage Intro',
+    title: "Bell's Up",
+    unlockHint: "Unlocked by default",
+    optInOnly: true,
+    lines: [
+      { speaker: 'cadence', text: "Wraps taped. Guard up. Don't talk to me until the bell." },
+      { speaker: 'neon', text: "Soundcheck isn't a title fight, Cadence! High-five me and loosen up!" },
+      { speaker: 'cadence', text: "...Fine. One high-five. Then I'm counting combinations." },
+      { speaker: 'cadence', text: "Stay on the beat. I'll stay on the punches. One, two, three." },
+    ],
+  },
+  {
+    id: 'cadence-beat-2',
+    character: 'cadence',
+    category: 'solo',
+    index: 2,
+    tag: 'Mid-Journey Spark',
+    title: "Don't Call Me Cute",
+    unlockHint: "Unlocks at 2 clears as Cadence",
+    optInOnly: true,
+    lines: [
+      { speaker: 'cherry', text: "Aww, look at that serious little guard. You're adorable when you scowl, Cadence." },
+      { speaker: 'cadence', text: "Don't call me cute. Watch the combo." },
+      { speaker: 'ginger', text: "Ha! She's redder than a peach cobbler, sugar." },
+      { speaker: 'cadence', text: "I-I wasn't blushing. Start the next round." },
+    ],
+  },
+  {
+    id: 'cadence-beat-3',
+    character: 'cadence',
+    category: 'solo',
+    index: 3,
+    tag: 'Alt-Outfit Unlock',
+    title: "Count It Out",
+    unlockHint: "Unlocks at 4 clears as Cadence",
+    optInOnly: true,
+    lines: [
+      { speaker: 'sage', text: "You count every step. I just let the groove carry me. Want to try it my way for one song?" },
+      { speaker: 'cadence', text: "If I stop counting, I'll drop the combo." },
+      { speaker: 'sage', text: "Or you'll find the beat without staring at it. Your call, champ." },
+      { speaker: 'cadence', text: "...One song. And if anyone cheers, I didn't smile." },
+    ],
+  },
   // ---- v15 BONUS DUO STORY BEAT (Neon x Ginger 50+ Combo Link-Up) ----
   {
     id: 'duo-neon-ginger-1',
@@ -922,6 +974,7 @@ export const DEFAULT_UNLOCKED_BEATS: readonly string[] = [
   'ginger-beat-1',
   'cherry-beat-1',
   'sage-beat-1',
+  'cadence-beat-1',
 ];
 
 export function storyBeatsForCharacter(character: CharacterId): StoryBeat[] {
@@ -944,7 +997,7 @@ export interface StoryProgressState {
 }
 
 function emptyCharMap(): Record<CharacterId, number> {
-  return { neon: 0, ginger: 0, cherry: 0, sage: 0 };
+  return { neon: 0, ginger: 0, cherry: 0, sage: 0, cadence: 0 };
 }
 
 export function createEmptyStoryProgress(): StoryProgressState {
@@ -966,6 +1019,10 @@ function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
   if (DEFAULT_UNLOCKED_BEATS.includes(beatId)) return true;
   const has = (id: TrackId) => state.clearedTracks.includes(id);
   switch (beatId) {
+    case 'cadence-beat-2':
+      return state.clearsByChar.cadence >= 2;
+    case 'cadence-beat-3': // proposed unlock
+      return state.clearsByChar.cadence >= 4;
     case 'neon-beat-2':
       return state.clearsByChar.neon >= 2;
     case 'neon-beat-3':
@@ -1086,6 +1143,7 @@ function sanitizeCharMap(raw: unknown): Record<CharacterId, number> {
     ginger: Math.max(0, Math.round(Number(obj.ginger) || 0)),
     cherry: Math.max(0, Math.round(Number(obj.cherry) || 0)),
     sage: Math.max(0, Math.round(Number(obj.sage) || 0)),
+    cadence: Math.max(0, Math.round(Number(obj.cadence) || 0)),
   };
 }
 
@@ -1113,6 +1171,9 @@ export function loadStoryProgress(
       'sage-01',
       'sage-02',
       'sage-03',
+      'cadence-01',
+      'cadence-02',
+      'cadence-03',
     ]);
     return {
       clearsByChar: sanitizeCharMap(p.clearsByChar),

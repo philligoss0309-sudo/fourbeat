@@ -1,0 +1,439 @@
+/**
+ * Local split-screen versus, desktop only. STAGED.
+ * Follows /workspace/fourbeat-v16-impl/local-versus/SPEC.md (rev2 gameplay, rev7 results) on a 1280x800 canvas.
+ * Setup, countdown and pause panels are not mocked: they are temporary placeholders, listed in FEATURES.md.
+ */
+import { dieHtml, rollDice, type DiceRoll } from '../dice';
+import './split.css';
+import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, type CharacterId } from '../characters';
+import { chordCountForLane } from '../dancer';
+import { Run } from '../game';
+import { accuracyOf } from '../grade';
+import { compareStats, decidedBy, tenth, type Decider } from '../online/ranking';
+import { Renderer } from '../render';
+import type { VisualSettings } from '../settings';
+import type { Difficulty, JudgementName, Note } from '../types';
+
+export interface SplitChart {
+  title: string;
+  notes: Note[];
+  bpm: number;
+  duration: number;
+  firstBeatOffset: number;
+}
+
+export interface SplitHost {
+  character(): CharacterId;
+  selection(): { trackId: string; difficulty: Difficulty; title: string };
+  /** Loads song and chart with assists, ghost and duo off. */
+  prepare(): Promise<SplitChart>;
+  play(): void;
+  time(): number;
+  pause(): void;
+  resume(): void;
+  sound(name: JudgementName, lane: number, empty: boolean): void;
+  visuals(): VisualSettings;
+  restore(): void;
+  toast(message: string): void;
+}
+
+/** As mocked: P1 A S D F, P2 J K L ; (physical key positions). */
+export const SPLIT_KEYS: readonly (readonly string[])[] = [
+  ['KeyA', 'KeyS', 'KeyD', 'KeyF'],
+  ['KeyJ', 'KeyK', 'KeyL', 'Semicolon'],
+];
+export function splitKey(code: string): { player: 0 | 1; lane: number } | null {
+  for (const player of [0, 1] as const) {
+    const lane = SPLIT_KEYS[player]!.indexOf(code);
+    if (lane >= 0) return { player, lane };
+  }
+  return null;
+}
+
+const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
+const COUNT_MS = 700;
+const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E' };
+const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
+const num = (n: number): string => Math.round(n).toLocaleString('en-US');
+const name = (c: CharacterId): string => characterMeta(c).name.toUpperCase();
+
+interface Side {
+  character: CharacterId;
+  run: Run;
+  renderer: Renderer;
+  pane: HTMLElement;
+  pressed: boolean[];
+  shownAt: number;
+  missAt: number;
+  cheered: number;
+  cheerUntil: number;
+  judgeUntil: number;
+}
+
+ interface Totals {
+  score: number;
+  accuracy: number;
+  maxCombo: number;
+}
+
+/** Who won and how it is worded (rev7). A full tie goes to a dice roll seeded per match. */
+export function resultsView(a: Totals, b: Totals, seed: string): { winner: 0 | 1; how: Decider | 'dice'; pill: string; badge: string; unit: string; dice: DiceRoll | null } {
+  const how = decidedBy(a, b);
+  if (how === null) {
+    const dice = rollDice(seed, ['p1', 'p2']);
+    return { winner: dice.winner === 'p1' ? 0 : 1, how: 'dice', pill: 'FULL TIE · DICE ROLL DECIDES', badge: '', unit: '', dice };
+  }
+  const winner: 0 | 1 = compareStats(a, b) < 0 ? 0 : 1;
+  const out = { winner, how, dice: null };
+  if (how === 'score') return { ...out, pill: 'WINNER DECIDED BY SCORE', badge: num(Math.abs(a.score - b.score)), unit: 'POINTS' };
+  if (how === 'accuracy') {
+    return { ...out, pill: 'SCORES TIED · WINNER BY ACCURACY', badge: `+${(Math.abs(tenth(a.accuracy) - tenth(b.accuracy)) / 10).toFixed(1)}%`, unit: 'ACCURACY' };
+  }
+  return { ...out, pill: 'SCORE AND ACCURACY TIED · WINNER BY MAX COMBO', badge: `+${Math.abs(a.maxCombo - b.maxCombo)}`, unit: 'MAX COMBO' };
+}
+
+function statsHtml(how: Decider | 'dice', t: Totals, face?: number): string {
+  const acc = (tenth(t.accuracy) / 10).toFixed(1) + '%';
+  if (how === 'score') return `<small class="sp-s-label">SCORE</small><b class="sp-s-value">${num(t.score)}</b><span class="sp-s-foot">Accuracy ${acc} · Max combo ${t.maxCombo}</span>`;
+  if (how === 'accuracy') return `<span class="sp-a-tied">SCORE ${num(t.score)} · TIED</span><i class="sp-a-rule"></i><small class="sp-a-label">ACCURACY · DECIDES</small><b class="sp-a-value">${acc}</b>`;
+  if (how === 'maxCombo') return `<span class="sp-c-score">SCORE ${num(t.score)} · TIED</span><span class="sp-c-acc">ACCURACY ${acc} · TIED</span><i class="sp-c-rule"></i><small class="sp-c-label">MAX COMBO · DECIDES</small><b class="sp-c-value">${t.maxCombo}</b>`;
+  return `<span class="sp-d-line" style="top:6px">SCORE ${num(t.score)} · TIED</span><span class="sp-d-line" style="top:28px">ACCURACY ${acc} · TIED</span><span class="sp-d-line" style="top:50px">MAX COMBO ${t.maxCombo} · TIED</span><i class="sp-d-rule"></i><small class="sp-d-label">DICE · DECIDES</small><b class="sp-d-value">ROLLED ${face}</b>`;
+}
+
+type Phase = 'closed' | 'setup' | 'loading' | 'count' | 'play' | 'paused' | 'results';
+
+export class LocalSplit {
+  phase: Phase = 'closed';
+  private root = document.createElement('div');
+  private canvas = document.createElement('div');
+  private picks: [CharacterId, CharacterId] = ['neon', 'ginger'];
+  private sides: Side[] = [];
+  private chart: SplitChart | null = null;
+  private raf = 0;
+  private countStart = 0;
+  private lastNow = 0;
+  private timers: number[] = [];
+  private session = 0;
+
+  constructor(private host: SplitHost) {
+    this.root.id = 'split-root';
+    this.root.hidden = true;
+    this.canvas.className = 'split-canvas';
+    this.root.append(this.canvas);
+    document.body.append(this.root);
+    this.root.addEventListener('click', (e) => {
+      const el = (e.target as Element).closest<HTMLElement>('[data-act]');
+      if (el) void this.act(el.dataset.act!);
+    });
+    window.addEventListener('keydown', (e) => this.key(e, true), true);
+    window.addEventListener('keyup', (e) => this.key(e, false), true);
+    window.addEventListener('blur', () => this.sides.forEach((s) => s.pressed.fill(false)));
+    window.addEventListener('resize', () => this.fit());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.phase === 'play') this.setPaused(true);
+    });
+  }
+
+  get active(): boolean {
+    return this.phase !== 'closed';
+  }
+
+  /** Read-only view for desktop checks. */
+  get snapshot() {
+    return {
+      phase: this.phase,
+      players: this.sides.map((s) => ({ character: s.character, ...s.run.score })),
+      chartTime: this.phase === 'play' ? this.host.time() : 0,
+      notes: this.chart?.notes.map((n) => ({ time: n.time, lane: n.lane })) ?? [],
+    };
+  }
+
+  open(): void {
+    const mine = this.host.character();
+    this.picks = [mine, mine === 'ginger' ? 'neon' : 'ginger'];
+    this.showSetup();
+  }
+
+  private fit(): void {
+    this.canvas.style.transform = `translate(-50%, -50%) scale(${Math.min(window.innerWidth / 1280, window.innerHeight / 800)})`;
+  }
+
+  private showSetup(note = ''): void {
+    this.phase = 'setup';
+    this.root.hidden = false;
+    this.fit();
+    const sel = this.host.selection();
+    const row = (p: 0 | 1): string =>
+      `<div class="sp-pick"><b>PLAYER ${p + 1}</b>${CHARACTER_LIST.map(
+        (c) => `<button type="button" data-act="pick:${p}:${c}" aria-pressed="${this.picks[p] === c}" style="--c:${COLORS[c]}">${name(c)}</button>`,
+      ).join('')}<small>Keys ${p === 0 ? 'A S D F' : 'J K L ;'}</small></div>`;
+    this.canvas.innerHTML = `<div class="sp-panel"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p>
+      ${row(0)}${row(1)}<p class="sp-note">${note}</p>
+      <button type="button" class="sp-main" data-act="start">START</button><button type="button" data-act="menu">Menu</button></div>`;
+  }
+
+  private async act(act: string): Promise<void> {
+    const [verb, p, c] = act.split(':');
+    if (verb === 'pick') {
+      this.picks[Number(p) as 0 | 1] = c as CharacterId;
+      this.showSetup();
+    } else if (verb === 'start' || verb === 'rematch') await this.start();
+    else if (verb === 'pause') this.setPaused(true);
+    else if (verb === 'resume') this.setPaused(false);
+    else if (verb === 'menu') this.close();
+  }
+
+  close(): void {
+    if (this.phase === 'closed') return;
+    this.session += 1;
+    this.stopLoop();
+    const prepared = this.chart !== null;
+    this.sides = [];
+    this.chart = null;
+    this.phase = 'closed';
+    this.root.hidden = true;
+    this.canvas.innerHTML = '';
+    if (prepared) this.host.restore();
+  }
+
+  /** Shared by both players of one match; feeds the full-tie dice. */
+  private matchSeed = '';
+
+  private async start(): Promise<void> {
+    const session = ++this.session;
+    this.matchSeed = `local|${session}|${Date.now()}`;
+    this.stopLoop();
+    this.phase = 'loading';
+    this.canvas.innerHTML = '<div class="sp-panel"><h2>LOADING…</h2><button type="button" data-act="menu">Menu</button></div>';
+    let chart: SplitChart;
+    try {
+      chart = await this.host.prepare();
+    } catch (error) {
+      if (session !== this.session) return;
+      this.host.restore();
+      this.showSetup(error instanceof Error ? error.message : 'Song unavailable');
+      return;
+    }
+    if (session !== this.session) {
+      this.host.restore(); // closed while loading
+      return;
+    }
+    this.chart = chart;
+    this.buildStage(chart);
+  }
+
+  private buildStage(chart: SplitChart): void {
+    const difficulty = this.host.selection().difficulty;
+    const legend = (p: 0 | 1): string =>
+      `<div class="sp-keys">${(p === 0 ? ['A', 'S', 'D', 'F'] : ['J', 'K', 'L', ';']).map((k, i) => `<i data-lane="${i}">${['←', '↓', '↑', '→'][i]} <b>${k}</b></i>`).join('')}</div>
+      <span class="sp-keypill">P${p + 1} KEYS ${p === 0 ? 'A S D F' : 'J K L ;'}</span>`;
+    const pane = (p: 0 | 1): string => {
+      const c = this.picks[p];
+      return `<section class="sp-side sp-p${p + 1}" style="--c:${COLORS[c]}">
+        <div class="sp-hud"><span><b data-ref="score">0</b><small>SCORE</small></span><span><b data-ref="combo">0</b><small>COMBO</small></span><span><b data-ref="acc">100.0%</b><small>ACCURACY</small></span><em>P${p + 1} · ${name(c)}</em></div>
+        <div class="sp-groove"><i data-ref="groove"></i></div>
+        <div class="sp-stage"><canvas></canvas><div class="sp-combo" data-ref="big"></div><div class="sp-judge" data-ref="judge"></div></div>
+        ${legend(p)}
+        <div class="sp-cheer" data-ref="cheer" hidden><span class="sp-fever">FEVER</span><span class="sp-cheer-copy"><b data-ref="cheer-n"></b><small>LOCKED IN!</small></span><span class="sp-cutin" style="background-image:url(./cutins/${c}-default-cutin.png)"></span></div>
+      </section>`;
+    };
+    this.canvas.innerHTML = `${pane(0)}${pane(1)}
+      <div class="sp-divider"></div>
+      <button type="button" class="sp-pause" data-act="pause" aria-label="Pause">❚❚</button>
+      <div class="sp-vs"></div><div class="sp-vs-text">VS</div>
+      <div class="sp-lead" data-ref="lead"></div>
+      <div class="sp-meter"><i data-ref="share"></i></div><div class="sp-tick"></div><div class="sp-marker" data-ref="marker"></div>
+      <div class="sp-wins">SCORE WINS</div>
+      <div class="sp-count" data-ref="count"></div>`;
+    this.sides = ([0, 1] as const).map((p) => {
+      const el = this.canvas.querySelector<HTMLElement>(`.sp-p${p + 1}`)!;
+      const renderer = new Renderer(el.querySelector('canvas')!);
+      renderer.setSettings({ ...this.host.visuals(), showGhost: false, duoShowcase: false });
+      renderer.duoDisabled = true;
+      renderer.setCharacter(this.picks[p]);
+      renderer.resize();
+      const run = new Run();
+      run.load(chart.notes.map((n) => ({ ...n, judged: false, skipped: false })), { bpm: chart.bpm, duration: chart.duration, difficulty, mode: 'synth' });
+      return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0 };
+    });
+    this.phase = 'count';
+    this.countStart = this.lastNow = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private stopLoop(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.timers.forEach((t) => window.clearTimeout(t));
+    this.timers = [];
+  }
+
+  private setPaused(paused: boolean): void {
+    if (paused && this.phase === 'play') {
+      this.phase = 'paused';
+      this.host.pause();
+      this.sides.forEach((s) => s.pressed.fill(false));
+      const panel = document.createElement('div');
+      panel.className = 'sp-panel sp-paused';
+      panel.innerHTML = '<h2>PAUSED</h2><button type="button" class="sp-main" data-act="resume">Resume</button><button type="button" data-act="menu">Menu</button>';
+      this.canvas.append(panel);
+    } else if (!paused && this.phase === 'paused') {
+      this.canvas.querySelector('.sp-paused')?.remove();
+      this.phase = 'play';
+      this.host.resume();
+    }
+  }
+
+  private key(e: KeyboardEvent, down: boolean): void {
+    if (this.phase === 'closed') return;
+    e.stopPropagation(); // the single-player bindings stay off while versus is open
+    if (e.code === 'Escape' && down && !e.repeat) {
+      e.preventDefault();
+      if (this.phase === 'play') this.setPaused(true);
+      else if (this.phase === 'paused') this.setPaused(false);
+      else if (this.phase === 'setup' || this.phase === 'results') this.close();
+      return;
+    }
+    const hit = splitKey(e.code);
+    if (!hit) return;
+    e.preventDefault();
+    const side = this.sides[hit.player];
+    if (!side) return;
+    side.pressed[hit.lane] = down;
+    side.pane.querySelector(`[data-lane="${hit.lane}"]`)?.classList.toggle('on', down);
+    if (!down || e.repeat || this.phase !== 'play') return;
+    const time = this.host.time();
+    if (!side.run.tryHit(hit.lane, time)) side.run.whiff(hit.lane, time);
+    this.feedback(side);
+  }
+
+  private set(side: Side, ref: string, text: string): void {
+    const el = side.pane.querySelector<HTMLElement>(`[data-ref="${ref}"]`)!;
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  private feedback(side: Side): void {
+    const event = side.run.lastJudge;
+    if (!event || event.at === side.shownAt) return;
+    side.shownAt = event.at;
+    side.renderer.impact(event.lane, event.name, event.groove);
+    side.renderer.strike(event.name, event.lane, event.name === 'miss' ? 1 : chordCountForLane(side.run.notes, event.lane), event.at);
+    side.renderer.noteResult(event.name, event.broken, event.at);
+    if (event.name === 'miss') {
+      side.renderer.reactBreak(event.at);
+      side.missAt = event.at;
+      side.cheered = 0;
+    }
+    this.host.sound(event.name, event.lane, event.empty);
+    this.set(side, 'judge', event.name.toUpperCase());
+    side.judgeUntil = performance.now() + 450;
+    // Silent combo strip under the highway (mockup 02).
+    const milestone = [200, 150, 100, 50].find((m) => event.combo >= m) ?? 0;
+    if (milestone > side.cheered) {
+      side.cheered = milestone;
+      side.cheerUntil = performance.now() + 1600;
+      this.set(side, 'cheer-n', milestone + ' COMBO!');
+    }
+  }
+
+  private frame = (now: number): void => {
+    if (!this.chart || this.phase === 'closed' || this.phase === 'results') return;
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, Math.max(0, (now - this.lastNow) / 1000));
+    this.lastNow = now;
+    if (this.phase === 'paused') return;
+    const count = this.canvas.querySelector<HTMLElement>('[data-ref="count"]')!;
+    if (this.phase === 'count') {
+      const step = Math.floor((now - this.countStart) / COUNT_MS);
+      count.textContent = ['3', '2', '1'][step] ?? '';
+      if (step >= 3) {
+        this.phase = 'play';
+        count.textContent = '';
+        this.host.play();
+      }
+    }
+    const playing = this.phase === 'play';
+    const time = playing ? this.host.time() : 0;
+    for (const side of this.sides) {
+      if (playing) {
+        side.run.update(time);
+        this.feedback(side);
+      }
+      const s = side.run.score;
+      side.renderer.render({
+        chartTime: time,
+        bpm: this.chart.bpm,
+        firstBeatOffset: this.chart.firstBeatOffset,
+        notes: side.run.notes,
+        hideNotes: !playing,
+        pressed: side.pressed,
+        difficulty: side.run.difficulty,
+        now,
+        dt,
+        groove: s.groove,
+        comboBroken: now - side.missAt < 900,
+        combo: s.combo,
+        ghost: null,
+        syncState: null,
+      });
+      this.set(side, 'score', num(s.score));
+      this.set(side, 'combo', String(s.combo));
+      this.set(side, 'acc', accuracyOf(s).toFixed(1) + '%');
+      this.set(side, 'big', s.combo >= 2 ? String(s.combo) : '');
+      if (now > side.judgeUntil) this.set(side, 'judge', '');
+      side.pane.querySelector<HTMLElement>('[data-ref="groove"]')!.style.width = s.groove + '%';
+      const cheering = now <= side.cheerUntil;
+      side.pane.querySelector<HTMLElement>('[data-ref="cheer"]')!.hidden = !cheering;
+      side.pane.classList.toggle('cheering', cheering);
+    }
+    const [a, b] = this.sides.map((s) => s.run.score.score) as [number, number];
+    const lead = a === b ? 'EVEN' : a > b ? '◀ P1 LEADS' : 'P2 LEADS ▶';
+    const leadHtml = `<small>${lead}</small><b>${a === b ? '0' : '+' + num(Math.abs(a - b))}</b><span>ON SCORE</span>`;
+    const leadEl = this.canvas.querySelector<HTMLElement>('[data-ref="lead"]')!;
+    if (leadEl.dataset.html !== leadHtml) {
+      leadEl.dataset.html = leadHtml;
+      leadEl.innerHTML = leadHtml;
+    }
+    const fill = Math.round(270 * (a + b ? a / (a + b) : 0.5));
+    this.canvas.querySelector<HTMLElement>('[data-ref="share"]')!.style.height = fill + 'px';
+    this.canvas.querySelector<HTMLElement>('[data-ref="marker"]')!.style.top = 368 + fill - 9 + 'px';
+    if (playing && this.sides.every((s) => s.run.status === 'results')) this.showResults();
+  };
+
+  private showResults(): void {
+    this.stopLoop();
+    this.phase = 'results';
+    const stats = this.sides.map((s) => ({ ...s.run.score, accuracy: accuracyOf(s.run.score) }));
+    const view = resultsView(stats[0]!, stats[1]!, this.matchSeed);
+    const veil = document.createElement('div');
+    veil.className = 'sp-results';
+    // Winner card is always on the left (rev7).
+    const order: (0 | 1)[] = view.winner === 1 ? [1, 0] : [0, 1];
+    const card = (p: 0 | 1, slot: 0 | 1): string => {
+      const c = this.sides[p]!.character;
+      const role = slot === 0 ? 'won' : 'lost';
+      const art = role === 'won' ? victoryFrameSrcs(c)[0]! : versionedAsset(lossSrc(c, 1), 1);
+      const anim = role === 'won' ? `data-victory="${c}"` : `data-loss="${c}"`;
+      const title = role === 'won' ? 'WINNER' : 'NEXT TIME';
+      return `<div class="sp-card sp-slot${slot}" data-role="${role}" style="--c:${COLORS[c]}">
+        <h2${view.dice ? ' class="die-reveal"' : ''}>${title}</h2><h3>${name(c)}</h3></div>
+        <img class="sp-art sp-art${slot}" alt="" src="${art}" ${anim}>
+        <div class="sp-stats sp-slot${slot}" data-role="${role}" data-how="${view.how}" style="--c:${COLORS[c]}">${statsHtml(view.how, stats[p]!, view.dice?.faces[`p${p + 1}`])}</div>`;
+    };
+    veil.innerHTML = `<p class="sp-header">TRACK COMPLETE · ${this.chart!.title.toUpperCase()}</p>
+      ${view.pill ? `<div class="sp-pill" data-how="${view.how}">${view.pill}</div>` : ''}
+      ${card(order[0]!, 0)}${card(order[1]!, 1)}
+      ${view.dice ? `<div class="sp-dice"><small>${view.dice.rounds > 1 ? 'DICE RE-ROLL!' : 'DICE ROLL!'}</small><span>${order.map((p) => dieHtml(view.dice!.faces[`p${p + 1}`]!, COLORS[this.sides[p]!.character])).join('')}</span></div>` : ''}
+      ${view.badge ? `<div class="sp-margin"><small>WINS BY</small><b>${view.badge}</b><small>${view.unit}</small></div>` : ''}
+      <button type="button" class="sp-main" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-act="menu">Menu</button>`;
+    this.canvas.append(veil);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const loop = (img: HTMLImageElement, frames: string[], times: number[], i = 0): void => {
+      if (this.phase !== 'results' || !img.isConnected) return;
+      img.src = frames[i % frames.length]!;
+      this.timers.push(window.setTimeout(() => loop(img, frames, times, i + 1), times[i % times.length]));
+    };
+    veil.querySelectorAll<HTMLImageElement>('[data-victory]').forEach((img) => loop(img, victoryFrameSrcs(img.dataset.victory as CharacterId), [125]));
+    veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), 1)), LOSS_TIMING));
+  }
+}

@@ -1,3 +1,4 @@
+import { type FullCharacterId } from './characters';
 /**
  * Fourbeat visual-feedback pass (staged, FOU-28). Pure logic, no DOM.
  *
@@ -9,7 +10,6 @@
  *
  * Spec: /workspace/fourbeat-visual-feedback/SPEC.md
  */
-import type { CharacterId } from './characters';
 
 export type VfTier = 'dismal' | 'neutral' | 'high' | 'peak';
 
@@ -264,7 +264,7 @@ export function visualizerVisible(viewportWidth: number, screen: string, prefs: 
 
 export type VisualizerFlavor = 'eq' | 'speakers' | 'rose' | 'mint';
 
-export const VISUALIZER_FLAVOR: Record<CharacterId, VisualizerFlavor> = {
+export const VISUALIZER_FLAVOR: Record<FullCharacterId, VisualizerFlavor> = {
   neon: 'eq',
   ginger: 'speakers',
   cherry: 'rose',

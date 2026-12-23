@@ -15,7 +15,10 @@ export type TrackId =
   | 'cherry-03'
   | 'sage-01'
   | 'sage-02'
-  | 'sage-03';
+  | 'sage-03'
+  | 'cadence-01'
+  | 'cadence-02'
+  | 'cadence-03';
 
 export interface Note {
   time: number;

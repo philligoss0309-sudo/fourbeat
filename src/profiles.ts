@@ -72,6 +72,20 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
     summary:
       'Sage is Fourbeat\u2019s effortlessly cool cat-girl breakdancer who treats gravity like a polite suggestion and every song like a fun hangout. Barefoot in pink ankle wraps, baggy gray cargos, and her sleek painted-on top, she flows straight from a relaxed capoeira sway into sweeping kicks and one-hand mid-air splits. Her chill, sun-warmed energy keeps the whole crew grounded right up until she flips upside down and steals the entire room.',
   },
+  // STAGED. Copy: CADENCE_V16_NARRATIVE_COPY.md. No quote or jacket art exists yet.
+  cadence: {
+    id: 'cadence',
+    role: 'Pop-Punk Boxer',
+    portrait: portraitSrc('cadence'),
+    jacket: jacketSrc('cadence'),
+    quote: '',
+    food: "Cinnamon churros & horchata",
+    blood: "A",
+    likes: "Shadowboxing to a fast count, pop-punk guitar riffs, perfectly taped wraps, landing a clean three-punch combo on the beat",
+    dislikes: "Being caught smiling mid-round, loose socks, anyone calling her \"cute\" right before a match",
+    crew: "Treats Neon like a sparring captain she secretly wants to impress, trades training drills with Ginger, gets flustered whenever Cherry calls her adorable, and respects Sage's calm footwork more than she'll admit.",
+    summary: "Cadence is Fourbeat's shortest dancer and its most serious one, a pop-punk boxer who steps onstage like the bell just rang. In an oversized black sleeveless hoodie vest with the hood down, compression shorts, striped mid-calf athletic socks, huge round glasses with thick spiral swirls, and a cross on a chain, she throws exaggerated boxing combinations, slips and ducks on the off-beats, and hits big iconic boxer poses built on muscular arms, abs, back, thighs, and glutes. She holds a dead-serious stare through every combo, then goes bright red the second someone cheers for her, which is exactly why the crowd can't look away.",
+  },
 };
 
 /** Built-in demo track -> character whose jacket fronts that song card. */

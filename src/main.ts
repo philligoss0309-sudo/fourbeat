@@ -1,3 +1,4 @@
+import { LocalSplit, type SplitHost } from './local/split';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
@@ -67,6 +68,8 @@ import {
 } from './v13_1';
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
+import { OnlineVersus, type OnlineGameHost } from './online/controller';
+import { relayUrl } from './online/transport';
 import {
   CHORUS_PREVIEWS,
   DEFAULT_KEYBINDS,
@@ -98,7 +101,8 @@ import {
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
 import { clampDancerOpacity } from './settings';
-import { duoPartnerForCharacter } from './v14';
+import { DUO_PAIRS, activeDuoPair, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
+import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { judgeDisplayText } from './judge-label';
 import { VisualFeedback } from './visual-feedback-view';
@@ -158,7 +162,6 @@ import {
 import {
   SyncGhostTracker,
   boardSkinIdFromCosmeticId,
-  duoPairForCharacter,
 } from './v14';
 import {
   DEFAULT_VISUAL_SETTINGS,
@@ -409,6 +412,7 @@ const presets = [...document.querySelectorAll<HTMLButtonElement>('.preset')];
 
 const engine = new SynthEngine();
 const yt = new YouTubePlayer();
+let ytStarting = false;
 const game = new Run();
 const input = new Input();
 const renderer = new Renderer(canvas);
@@ -425,6 +429,27 @@ const scSkipGuard = new ScSkipGuard(10);
 const comboCheerTracker = new ComboCheerTracker();
 let residentCutinFallbackImg: HTMLImageElement | null = null;
 let duoLinkTimer = 0;
+let duoPick: DuoPairId | null = loadDuoPick();
+let duoPickerOpen = false;
+const duoSection = must<HTMLElement>('duo-section');
+function renderDuoPicker(): void {
+  duoSection.innerHTML = duoPickerHtml({ lead: characterId, picked: duoPick, open: duoPickerOpen });
+  const [pa, pb] = duoBarColors({ lead: characterId, picked: duoPick });
+  duoSection.style.setProperty('--pa', pa);
+  duoSection.style.setProperty('--pb', pb);
+}
+duoSection.addEventListener('click', (event) => {
+  const target = (event.target as Element).closest<HTMLButtonElement>('button');
+  if (!target) return;
+  if (target.dataset.duo) {
+    duoPick = target.dataset.duo as DuoPairId;
+    saveDuoPick(duoPick);
+    renderStreakAndCosmeticsUi();
+  } else {
+    duoPickerOpen = !duoPickerOpen;
+    renderDuoPicker();
+  }
+});
 let runTriggeredDuoLinkUp = false;
 let residentCutinKey = '';
 let residentCutinImg: HTMLImageElement | null = null;
@@ -455,7 +480,7 @@ let dailyStreak: DailyStreakState = loadDailyStreak();
 let cosmetics: CosmeticsState = loadCosmetics();
 const syncTracker = new SyncGhostTracker();
 renderer.onDuoLinkUp = (pairId) => {
-  runTriggeredDuoLinkUp = true;
+  if (pairId === 'neon-ginger') runTriggeredDuoLinkUp = true; // the bonus story beat is Neon + Ginger only
   const banner = duoLinkUpBannerFor(pairId, visuals.focusMode);
   if (banner && banner.silent) {
     if (duoLinkTimer) window.clearTimeout(duoLinkTimer);
@@ -540,6 +565,11 @@ const sc = new SoundCloudPlayer('sc-player', {
 });
 
 game.onFinish = () => {
+  if (online?.inMatch) {
+    engine.latch();
+    online.localFinished();
+    return;
+  }
   if (mode === 'synth') engine.latch();
   else if (mode === 'soundcloud') sc.pause();
   else yt.latchPause();
@@ -559,7 +589,8 @@ yt.onSeek = (time) => {
 };
 
 yt.onErrorDetail = (code) => {
-  const skipCodes = new Set<number | string>([2, 5, 100, 101, 150, 'empty']);
+  // 'empty' means the link itself never loaded, so there is no track to skip past.
+  const skipCodes = new Set<number | string>([2, 5, 100, 101, 150]);
   if (!skipCodes.has(code)) return;
   if (ytSkipGuard.shouldAutoSkip(yt.videoId, yt.playlistIndex(), yt.isPlaylist)) {
     const reason = shortYouTubeErrorReason(code);
@@ -889,6 +920,10 @@ document.addEventListener('visibilitychange', () => {
 playBtn.addEventListener('pointerdown', () => engine.unlock());
 playBtn.addEventListener('click', () => void onPlay());
 pauseBtn.addEventListener('click', () => {
+  if (online?.inMatch) {
+    online.leave();
+    return;
+  }
   if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
   else if (game.status === 'paused') resumeRun();
 });
@@ -937,6 +972,7 @@ for (const preset of presets) {
 offsetSlider.addEventListener('input', () => applyOffset(Number(offsetSlider.value)));
 
 window.addEventListener('keydown', (event) => {
+  if (online?.active || localSplit?.active) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
   if (event.key === 'Escape') {
@@ -1138,7 +1174,7 @@ function applyVisualSettings(persist: boolean): void {
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
   visDuoShowcaseBtn.setAttribute('aria-checked', String(visuals.duoShowcase));
   if (visuals.duoShowcase) {
-    const pair = duoPairForCharacter(characterId);
+    const pair = activeDuoPair(characterId, duoPick);
     if (pair) renderer.ensureDuoFrameSet(pair);
   }
   autoBadge.hidden = !visuals.autoPlay;
@@ -1153,6 +1189,8 @@ function applyVisualSettings(persist: boolean): void {
 }
 
 function save(): void {
+  // Online versus borrows track, difficulty and assist settings; never persist the borrowed values.
+  if (onlineHeld) return;
   const prefs = {
     mode,
     track: trackId,
@@ -1293,12 +1331,21 @@ function selectCharacter(id: CharacterId, silent = true): void {
     if (badge) badge.textContent = item === id ? 'EQUIPPED' : 'READY';
   }
   paintIdolSpotlight(id);
+  renderer.setDuoPick(duoPick);
+  renderDuoPicker();
+  renderer.setPartnerOutfit(duoPartnerOutfit(id));
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
   scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
   warmCutinFallbackPortrait(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
+}
+
+/** Non-default if any other member of the playing pair wears an alternate outfit. */
+function duoPartnerOutfit(lead: CharacterId): OutfitId {
+  const others = DUO_PAIRS[activeDuoPair(lead, duoPick)].members.filter((id) => id !== lead);
+  return others.map((id) => equippedOutfitFor(cosmetics, id)).find((o) => o !== 'default') ?? 'default';
 }
 
 function paintIdolSpotlight(id: CharacterId): void {
@@ -1313,7 +1360,7 @@ function paintIdolSpotlight(id: CharacterId): void {
   img.alt = meta.name + ' bust portrait';
   must<HTMLElement>('idol-name').textContent = meta.name;
   must<HTMLElement>('idol-role').textContent = profile.role;
-  must<HTMLElement>('idol-quote').textContent = '“' + profile.quote + '”';
+  must<HTMLElement>('idol-quote').textContent = profile.quote ? '“' + profile.quote + '”' : '';
   must<HTMLElement>('idol-food').textContent = profile.food;
   must<HTMLElement>('idol-blood').textContent = profile.blood;
   must<HTMLElement>('idol-likes').textContent = profile.likes;
@@ -1418,6 +1465,7 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
+  if (online?.active || localSplit?.active) return;
   stopTrackPreview();
   engine.resume();
   barks.unlock();
@@ -1440,6 +1488,16 @@ async function onPlay(): Promise<void> {
   try {
     if (!yt.sameTarget(target)) await yt.ensure(target);
   } catch {
+    return;
+  }
+  // Never start the previous song because the player ignored or has not finished the new cue.
+  if (ytStarting) return;
+  ytStarting = true;
+  const readyToPlay = await yt.readyToPlay();
+  ytStarting = false;
+  if (mode !== 'youtube' || game.status === 'playing') return;
+  if (!readyToPlay) {
+    toast('Still loading that video. Press Play again in a moment.');
     return;
   }
   waitingForId = !yt.videoId;
@@ -1608,6 +1666,7 @@ function updatePauseCard(): void {
 }
 
 function pauseRun(): void {
+  if (online?.inMatch) return;
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
@@ -1669,6 +1728,7 @@ function finishResumeCountdown(): void {
  * or forcing playlist import Load.
  */
 function restartTrack(): void {
+  if (online?.active || localSplit?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
@@ -2748,7 +2808,7 @@ const debug = {
     return renderer.duoState;
   },
   get duoFramesReady() {
-    const pair = duoPairForCharacter(characterId);
+    const pair = activeDuoPair(characterId, duoPick);
     return pair ? renderer.readyDuoFrames(pair) : 0;
   },
   get boardSkin() {
@@ -2963,8 +3023,9 @@ function renderStreakAndCosmeticsUi(): void {
   app.classList.toggle('skin-retro-pixel', activeSkinId === 'retro-pixel');
   renderer.setBoardSkin(activeSkinId);
   renderer.setOutfit(equippedOutfitFor(cosmetics, characterId));
-  const duoPartnerId = duoPartnerForCharacter(characterId);
-  renderer.setPartnerOutfit(duoPartnerId ? equippedOutfitFor(cosmetics, duoPartnerId) : 'default');
+  renderer.setDuoPick(duoPick);
+  renderDuoPicker();
+  renderer.setPartnerOutfit(duoPartnerOutfit(characterId));
   renderOutfitSwitcher(characterId);
   cosmeticsNewDot.hidden = !hasUnseenCosmetics(cosmetics);
 
@@ -3103,9 +3164,9 @@ visDuoShowcaseBtn.addEventListener('click', () => {
   visuals.duoShowcase = !visuals.duoShowcase;
   applyVisualSettings(true);
   if (visuals.duoShowcase) {
-    const pair = duoPairForCharacter(characterId);
+    const pair = activeDuoPair(characterId, duoPick);
     if (pair) renderer.ensureDuoFrameSet(pair);
-    toast('Always-On Duo Showcase ON (Neon + Ginger)');
+    toast('Always-On Duo Showcase ON');
   }
 });
 
@@ -3172,6 +3233,144 @@ cosmeticsModal.addEventListener('click', (event) => {
 });
 
 (window as unknown as { __fourbeat: typeof debug }).__fourbeat = debug;
+
+// ---------------------------------------------------------------------------
+// Online versus (staged v16). Desktop only, and only where a relay is configured.
+// ---------------------------------------------------------------------------
+let online: OnlineVersus | null = null;
+let onlineHeld: {
+  mode: Mode;
+  trackId: TrackId;
+  difficulty: Difficulty;
+  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'showGhost' | 'duoShowcase'>;
+  abLoop: AbLoop;
+} | null = null;
+
+const onlineHost: OnlineGameHost = {
+  selection: () => ({ trackId, difficulty }),
+  character: () => characterId,
+  setCharacter: (id) => selectCharacter(id, true),
+  async prepare(settings) {
+    const held = onlineHeld ?? {
+      mode,
+      trackId,
+      difficulty,
+      visuals: {
+        autoPlay: visuals.autoPlay,
+        practiceRate: visuals.practiceRate,
+        noFail: visuals.noFail,
+        showGhost: visuals.showGhost,
+        duoShowcase: visuals.duoShowcase,
+      },
+      abLoop,
+    };
+    onlineHeld = held;
+    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, showGhost: false, duoShowcase: false });
+    abLoop = { ...EMPTY_AB_LOOP };
+    game.noFail = false;
+    renderer.duoDisabled = true;
+    stopTrackPreview();
+    const id = normalizeTrackId(settings.trackId);
+    setMode('synth');
+    selectTrack(id);
+    setDifficulty(settings.difficulty);
+    selectCharacter(characterId, true);
+    syncPracticeUi();
+    const meta = trackMeta(id);
+    // Everyone must build the same chart, so a missing vocal chart is an error here, not a fallback.
+    if (meta.chartSrc && !vocalChartCache.has(id)) {
+      const response = await fetch(resolveAsset(meta.chartSrc));
+      const data = (await response.json()) as VocalChartFileRaw;
+      if (!data?.difficulties) throw new Error('Chart unavailable');
+      vocalChartCache.set(id, data);
+    }
+    if (!(await engine.whenReady(resolveAsset(meta.audioSrc)))) throw new Error('Song unavailable');
+  },
+  start() {
+    engine.resume();
+    startSynth();
+    app.dataset.online = '1';
+    pauseBtn.textContent = 'Leave match';
+  },
+  stats: () => ({
+    score: game.score.score,
+    accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,
+    combo: game.score.combo,
+    maxCombo: game.score.maxCombo,
+    groove: game.score.groove,
+  }),
+  beat: () => Math.max(0, (currentChartTime() * (game.bpm || 120)) / 60),
+  restore() {
+    const held = onlineHeld;
+    if (!held) return;
+    delete app.dataset.online;
+    quitToMenu();
+    Object.assign(visuals, held.visuals);
+    abLoop = held.abLoop;
+    game.noFail = held.visuals.noFail;
+    renderer.duoDisabled = false;
+    selectTrack(held.trackId);
+    setDifficulty(held.difficulty);
+    setMode(held.mode);
+    selectCharacter(characterId, true);
+    syncPracticeUi();
+    onlineHeld = null;
+    save();
+  },
+  toast,
+};
+
+const relay = relayUrl(window.location.hostname, import.meta.env.VITE_VERSUS_RELAY);
+const onlineBtn = must<HTMLButtonElement>('online-btn');
+if (relay && window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+  online = new OnlineVersus(onlineHost, relay);
+  onlineBtn.hidden = false;
+  onlineBtn.addEventListener('click', () => {
+    onlineBtn.blur();
+    stopTrackPreview();
+    online?.open();
+  });
+}
+
+// ==================== Local split-screen (staged) ====================
+const localSplitHost: SplitHost = {
+  character: () => characterId,
+  selection: () => ({ trackId, difficulty, title: trackMeta(trackId).title }),
+  async prepare() {
+    engine.unlock();
+    await onlineHost.prepare({ trackId, difficulty });
+    const track = buildTrack(trackId);
+    const vocal = vocalChartCache.get(trackId);
+    const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
+    const notes = parsed.length > 0 ? parsed : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+    engine.stop();
+    return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).firstBeatOffset };
+  },
+  play() {
+    engine.resume();
+    engine.setPlaybackRate(1);
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc));
+  },
+  time: () => engine.songTime() + offsetMs / 1000,
+  pause: () => engine.pause(),
+  resume: () => engine.resumePlayback(),
+  sound: (name, lane, empty) => engine.accent(name, lane, empty),
+  visuals: () => renderer.getSettings(),
+  restore: () => onlineHost.restore(),
+  toast,
+};
+let localSplit: LocalSplit | null = null;
+const localBtn = must<HTMLButtonElement>('local-btn');
+if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+  localSplit = new LocalSplit(localSplitHost);
+  (window as unknown as { __fourbeatSplit?: LocalSplit }).__fourbeatSplit = localSplit; // desktop checks
+  localBtn.hidden = false;
+  localBtn.addEventListener('click', () => {
+    localBtn.blur();
+    stopTrackPreview();
+    localSplit?.open();
+  });
+}
 
 window.addEventListener('hashchange', applyUrlHashParams);
 loadPrefs();
@@ -3372,25 +3571,6 @@ scSaveFav.addEventListener('click', () => {
     renderScFavorites();
     toast(`Saved "${label}"`);
   })();
-});
-scLoad.addEventListener('click', () => void loadSoundCloudFromInput());
-scUrl.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  void loadSoundCloudFromInput();
-});
-scSaveFav.addEventListener('click', () => {
-  const target = currentScTarget();
-  if (!target) {
-    toast('Paste a valid SoundCloud URL before saving.');
-    return;
-  }
-  const label = scFavLabel.value.trim() || sc.title || (target.kind === 'playlist' ? 'SoundCloud Playlist' : 'SoundCloud Track');
-  scPlaylists = addSavedPlaylist(scPlaylists, label, target.url);
-  saveScPlaylists();
-  scFavLabel.value = '';
-  renderScFavorites();
-  toast(`Saved "${label}"`);
 });
 scPrev.addEventListener('click', () => {
   if (sc.isPlaylist) sc.prev();
@@ -3763,9 +3943,35 @@ const bpmSuggestPanel = new BpmSuggestionPanel(bpmSuggestRoot, {
 
 bpmSuggestReady = true;
 
+/**
+ * The suggestion panel opens below the fold of the menu scroller, partly under
+ * the bottom Play bar. Scroll the menu so the whole panel is visible (or, if the
+ * panel is taller than the visible menu area, so its top sits at the top).
+ */
+function revealBpmSuggestPanel(): void {
+  const scroller = document.getElementById('menu-scroll');
+  if (!scroller || bpmSuggestRoot.hidden) return;
+  const pad = 8;
+  const view = scroller.getBoundingClientRect();
+  const panel = bpmSuggestRoot.getBoundingClientRect();
+  const launch = bpmSuggestOpen.getBoundingClientRect();
+  let delta = 0;
+  if (panel.bottom > view.bottom - pad) delta = panel.bottom - (view.bottom - pad);
+  const top = Math.min(panel.top, launch.top);
+  if (top - delta < view.top + pad) delta = top - (view.top + pad);
+  if (Math.abs(delta) < 1) return;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  try {
+    scroller.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+  } catch {
+    scroller.scrollTop += delta;
+  }
+}
+
 function openBpmSuggestPanel(): void {
   bpmSuggestPanel.open();
   bpmSuggestOpen.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => revealBpmSuggestPanel());
 }
 
 bpmSuggestOpen.addEventListener('click', () => {

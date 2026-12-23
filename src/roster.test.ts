@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BARK_LIST, BARK_SRCS, characterBark } from './barks';
 import {
-  CHARACTER_LIST,
+  FULL_CHARACTER_LIST,
   CHARACTERS,
   FRAME_TIERS,
   tierFrameCount,
@@ -14,7 +14,7 @@ import { buildCrowd, crowdDensity } from './crowd';
 
 describe('character roster and assets', () => {
   it('defines Neon, Ginger, Cherry, and Sage with distinct palettes and complete sprite files', () => {
-    expect(CHARACTER_LIST).toEqual(['neon', 'ginger', 'cherry', 'sage']);
+    expect(FULL_CHARACTER_LIST).toEqual(['neon', 'ginger', 'cherry', 'sage']);
     expect(isCharacterId('neon')).toBe(true);
     expect(isCharacterId('ginger')).toBe(true);
     expect(isCharacterId('cherry')).toBe(true);
@@ -33,11 +33,11 @@ describe('character roster and assets', () => {
         }
       }
     }
-    expect(allCharacterAssetSrcs()).toHaveLength(160);
+    expect(allCharacterAssetSrcs()).toHaveLength(200);
   });
 
   it('ships all 8 baked ElevenLabs menu voice barks', () => {
-    expect(BARK_LIST).toHaveLength(12);
+    expect(BARK_LIST).toHaveLength(14);
     expect(characterBark('neon')).toBe('neon-hype');
     expect(characterBark('ginger')).toBe('ginger-hype');
     expect(characterBark('cherry')).toBe('cherry-hype');

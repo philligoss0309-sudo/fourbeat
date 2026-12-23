@@ -9,6 +9,8 @@ interface YtPlayer {
   previousVideo(): void;
   cueVideoById(videoId: string): void;
   cuePlaylist(args: { list: string; index?: number }): void;
+  getPlaylist?(): string[] | null;
+  stopVideo?(): void;
   getCurrentTime(): number;
   getDuration(): number;
   getPlayerState(): number;
@@ -39,6 +41,12 @@ interface YtPlayerOptions {
 const YT_ENDED = 0;
 const YT_PLAYING = 1;
 const YT_CUED = 5;
+const YT_UNSTARTED = -1;
+
+/** How often, and for how long, to check that the embed really loaded the requested target. */
+const VERIFY_STEP_MS = 500;
+const VERIFY_DEADLINE_MS = 10000;
+const VERIFY_RESEND_MS = [2500, 5000];
 
 let apiPromise: Promise<void> | null = null;
 
@@ -114,6 +122,22 @@ export class YouTubePlayer {
   private latchTime = 0;
   private watchdog = 0;
   private openedWithTarget = false;
+  /** True when the embed was last opened or cued with a playlist. */
+  private playlistLoaded = false;
+  /** Playlist contents just before the last cue; null when the embed was created with the target. */
+  private listBeforeCue: string | null = null;
+  /** Last target the embed was seen to have loaded. */
+  private confirmedKey = '';
+  /** Set once Play is pressed, so a late check never re-cues over playback. */
+  private playRequested = false;
+  /** True from the start of create() until the embed reports ready or fails. */
+  private creating = false;
+  /** The last cue is known to have reached the embed. */
+  private landed = false;
+  /** A Load arrived before the embed was ready; apply its target on ready. */
+  private cueWhenReady = false;
+  /** Target the embed was created with. */
+  private openedTarget: YtTarget | null = null;
 
   sameTarget(target: YtTarget): boolean {
     return this.target?.kind === target.kind && this.target.id === target.id && this.ready;
@@ -139,11 +163,46 @@ export class YouTubePlayer {
       if (timeout) window.clearTimeout(timeout);
     }
 
-    if (!this.player) await this.create();
-    else this.applyCue();
+    if (!this.player && !this.creating) {
+      this.creating = true;
+      try {
+        await this.create();
+      } finally {
+        this.creating = false;
+      }
+    } else if (!this.ready) {
+      // The embed exists but has not reported ready yet (for example the
+      // default playlist is still loading when the player taps Load).
+      // Cueing now makes YouTube report an error and drops the request, so
+      // remember it; onReady applies the latest target.
+      this.cueWhenReady = true;
+    } else this.applyCue();
+  }
+
+  /** True while the embed may still hold the previous song instead of the requested one. */
+  private stillMissing(): boolean {
+    if (!this.player || !this.target || this.landed) return false;
+    if (!this.ready) return true;
+    const { loaded, missing } = this.targetStatus(this.target);
+    return !loaded && missing;
+  }
+
+  /**
+   * Call before Play. Waits only briefly, so the tap still counts as the gesture that starts
+   * video on iPhone. False means Play would start the wrong song.
+   */
+  async readyToPlay(waitMs = 800): Promise<boolean> {
+    for (let waited = 0; this.stillMissing() && waited < waitMs; waited += 100) {
+      await new Promise((done) => window.setTimeout(done, 100));
+    }
+    if (!this.stillMissing()) return true;
+    // The automatic re-sends are over, so ask once more.
+    if (this.ready && !this.watchdog) this.applyCue();
+    return false;
   }
 
   play(): void {
+    this.playRequested = true;
     this.latched = false;
     this.primed = false;
     this.endedFlag = false;
@@ -335,6 +394,7 @@ export class YouTubePlayer {
         this.fail('timeout');
         reject(new Error('timeout'));
       }, 12000);
+      this.openedTarget = this.target;
       const playerVars: Record<string, string | number> = {
         autoplay: 0,
         controls: 1,
@@ -359,7 +419,16 @@ export class YouTubePlayer {
             window.clearTimeout(timeout);
             this.ready = true;
             this.setVolume(this.desiredVolume);
-            if (this.openedWithTarget) this.armWatchdog();
+            const opened = this.openedTarget;
+            const changed = !!this.target && (!opened || opened.kind !== this.target.kind || opened.id !== this.target.id);
+            if (this.cueWhenReady || changed) {
+              this.cueWhenReady = false;
+              this.applyCue();
+            } else if (this.openedWithTarget) {
+              this.listBeforeCue = null;
+              this.playRequested = false;
+              this.armWatchdog();
+            }
             else this.applyCue();
             resolve();
           },
@@ -371,9 +440,11 @@ export class YouTubePlayer {
         playerVars.listType = 'playlist';
         playerVars.list = this.target.id;
         this.openedWithTarget = true;
+        this.playlistLoaded = true;
       } else if (this.target?.kind === 'video') {
         options.videoId = this.target.id;
         this.openedWithTarget = true;
+        this.playlistLoaded = false;
       }
       this.player = new YT.Player('yt-player', options);
     });
@@ -383,19 +454,50 @@ export class YouTubePlayer {
     if (!this.player || !this.target) return;
     this.primed = false;
     this.endedFlag = false;
+    this.playRequested = false;
     this.clearError();
-    try {
-      if (this.target.kind === 'playlist') this.player.cuePlaylist({ list: this.target.id, index: 0 });
-      else this.player.cueVideoById(this.target.id);
-    } catch {
+    this.listBeforeCue = this.playlistKey();
+    if (!this.sendCue()) {
       this.fail('empty');
       return;
     }
     this.armWatchdog();
   }
 
+  private sendCue(): boolean {
+    if (!this.player || !this.target) return false;
+    try {
+      if (this.target.kind === 'playlist') {
+        // YouTube ignores cuePlaylist() while the player is already showing a
+        // playlist (e.g. the default Do No Harm playlist), so the old playlist
+        // stayed on screen while the new one was reported ready. Leaving
+        // playlist mode first with stopVideo() makes the cue take effect.
+        // stopVideo() does not start playback.
+        if (this.playlistLoaded) {
+          try {
+            this.player.stopVideo?.();
+          } catch {
+            /* older embed */
+          }
+        }
+        this.player.cuePlaylist({ list: this.target.id, index: 0 });
+        this.playlistLoaded = true;
+      } else {
+        this.player.cueVideoById(this.target.id);
+        this.playlistLoaded = false;
+      }
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   private onState(state: number): void {
     if (state === YT_PLAYING) this.clearError();
+    // A very slow cue can land after the check gave up; drop the stale banner.
+    if (state === YT_CUED && this.errorCode === 'empty' && this.target && this.targetStatus(this.target).loaded) {
+      this.clearError();
+    }
     if (state === YT_ENDED) {
       this.endedFlag = true;
       this.playing = false;
@@ -420,18 +522,86 @@ export class YouTubePlayer {
     this.videoId = id;
     if (title) this.title = title;
     if (idChanged || titleChanged) {
-      if (this.watchdog) window.clearTimeout(this.watchdog);
-      this.watchdog = 0;
       this.onVideo?.(this.videoId, this.title);
     }
   }
 
+  private playlistKey(): string {
+    try {
+      return this.player?.getPlaylist?.()?.join(',') ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  private loadedState(): { id: string; title: string; state: number } {
+    try {
+      const data = this.player?.getVideoData();
+      return {
+        id: data?.video_id || '',
+        title: data?.title || '',
+        state: this.player?.getPlayerState() ?? YT_UNSTARTED,
+      };
+    } catch {
+      return { id: '', title: '', state: YT_UNSTARTED };
+    }
+  }
+
+  /** Whether the embed holds the target (loaded), or clearly does not (missing). */
+  private targetStatus(target: YtTarget): { loaded: boolean; missing: boolean } {
+    const now = this.loadedState();
+    if (target.kind === 'video') {
+      const loaded = now.id === target.id && (!!now.title || now.state !== YT_UNSTARTED);
+      return { loaded, missing: !loaded };
+    }
+    const list = this.playlistKey();
+    let empty = false;
+    try {
+      const raw = this.player?.getPlaylist?.();
+      empty = Array.isArray(raw) && raw.length === 0;
+    } catch {
+      /* player not ready */
+    }
+    const key = `${target.kind}:${target.id}`;
+    const stale = !!list && list === this.listBeforeCue && key !== this.confirmedKey;
+    const loaded = this.listBeforeCue === null ? !!now.id : !!list && !stale;
+    // Some embeds report the playlist contents late (null); a video id is enough
+    // then. An empty list is a playlist that does not exist.
+    return { loaded, missing: stale || (!list && (empty || !now.id)) };
+  }
+
+  /**
+   * The embed can silently ignore a cue and keep showing the previous song, and
+   * a playlist opened with the embed reports no state change. So ask the player
+   * what it holds, re-send an ignored cue, and only report an error if the
+   * requested target never shows up.
+   */
   private armWatchdog(): void {
+    this.landed = false;
     if (this.watchdog) window.clearTimeout(this.watchdog);
-    this.watchdog = window.setTimeout(() => {
+    const target = this.target;
+    if (!target) return;
+    const key = `${target.kind}:${target.id}`;
+    let elapsed = 0;
+    const check = () => {
       this.watchdog = 0;
-      if (!this.videoId && !this.error) this.fail('empty');
-    }, 10000);
+      if (this.error) return;
+      const { loaded, missing } = this.targetStatus(target);
+      elapsed += VERIFY_STEP_MS;
+      if (loaded || (elapsed >= VERIFY_DEADLINE_MS && !missing)) {
+        this.confirmedKey = key;
+        this.landed = true;
+        this.readVideo();
+        return;
+      }
+      if (elapsed >= VERIFY_DEADLINE_MS) {
+        this.fail('empty');
+        return;
+      }
+      if (!this.playRequested && VERIFY_RESEND_MS.includes(elapsed)) this.sendCue();
+      this.watchdog = window.setTimeout(check, VERIFY_STEP_MS);
+    };
+    this.watchdog = window.setTimeout(check, VERIFY_STEP_MS);
   }
 
   private clearError(): void {

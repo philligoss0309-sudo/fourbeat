@@ -241,6 +241,42 @@
                 <span class="track-preview" role="button" tabindex="0" data-preview-track="sage-03" aria-label="Preview Floating Free chorus" aria-pressed="false">&#9654; Chorus</span>
               </span>
             </button>
+            <button class="track has-jacket is-vocal" id="track-cadence-01" type="button" data-track="cadence-01" data-jacket="cadence" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-bpm">171</span>
+              <span>
+                <strong>Ring the Bell <span class="vocal-pill">VOCAL</span></strong>
+                <em>Vocal pop-punk walkout anthem &middot; Cadence &middot; working title</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="cadence-01">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="cadence-01" aria-label="Preview Ring the Bell chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-cadence-02" type="button" data-track="cadence-02" data-jacket="cadence" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-bpm">178</span>
+              <span>
+                <strong>Round Three</strong>
+                <em>Pop-punk fight round &middot; Cadence &middot; working title</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="cadence-02">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="cadence-02" aria-label="Preview Round Three chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
+            <button class="track has-jacket" id="track-cadence-03" type="button" data-track="cadence-03" data-jacket="cadence" aria-pressed="false">
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-bpm">172</span>
+              <span>
+                <strong>Split Decision</strong>
+                <em>Pop-punk half-time swagger &middot; Cadence &middot; working title</em>
+              </span>
+              <span class="track-meta-row">
+                <span class="track-pb" data-pb-track="cadence-03">—</span>
+                <span class="track-preview" role="button" tabindex="0" data-preview-track="cadence-03" aria-label="Preview Split Decision chorus" aria-pressed="false">&#9654; Chorus</span>
+              </span>
+            </button>
           </div>
 
           <div id="yt-panel" class="yt-only menu-only">
@@ -414,6 +450,21 @@
                 <span class="char-acc">Mint cat ears &amp; tail</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
               </button>
+              <button
+                id="char-cadence"
+                class="char-card"
+                type="button"
+                role="radio"
+                data-character="cadence"
+                aria-checked="false"
+                style="--char-primary:#ff2d7e;--char-secondary:#f4f4f6;--char-accent:#c8102e"
+              >
+                <span class="char-badge">READY</span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cadence-neutral-1.png?v=2" alt="" /></span>
+                <strong class="char-name">Cadence</strong>
+                <span class="char-acc">Spiral-swirl glasses</span>
+                <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
             </div>
             <div id="idol-spotlight" class="idol-spotlight" style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a">
               <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=6" alt="Neon bust portrait" /></div>
@@ -456,6 +507,7 @@
                 <div id="story-reader-lines" class="story-reader-lines"></div>
               </div>
             </div>
+            <section id="duo-section" class="duo-sec" aria-label="Duo pairing"></section>
           </section>
 
           <div class="difficulty menu-only" role="radiogroup" aria-label="Difficulty">
@@ -477,6 +529,8 @@
 
         <div class="menu-actions menu-only">
           <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Hyperdrive Neon</span></button>
+          <button id="online-btn" type="button" hidden>Online Versus</button>
+          <button id="local-btn" type="button" hidden>Local Versus</button>
         </div>
 
         <div class="play-col" id="play-col">
@@ -858,8 +912,8 @@
 
             <div class="vis-compact-card">
               <div class="vis-compact-copy">
-                <strong>Always-On Duo Showcase (Neon + Ginger)</strong>
-                <small>Locks Neon + Ginger matched-entity Duo choreography on during play instead of waiting for Peak Groove. Respects Focus Mode.</small>
+                <strong>Always-On Duo Showcase</strong>
+                <small>Locks your duo pairing on during play instead of waiting for Peak Groove. Respects Focus Mode.</small>
               </div>
               <button id="vis-duo-showcase" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Always-On Duo Showcase"><i></i></button>
             </div>

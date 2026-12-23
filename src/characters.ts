@@ -1,8 +1,17 @@
 import type { VisualTier } from './visual';
 
-export type CharacterId = 'neon' | 'ginger' | 'cherry' | 'sage';
+/** Characters with a complete asset kit (STUDIO_BIBLE asset parity). */
+export type FullCharacterId = 'neon' | 'ginger' | 'cherry' | 'sage';
+/** STAGED, UNPUBLISHED: Cadence has production frames but is NOT parity-complete (no named venue, note shape or combo styling). */
+export type CharacterId = FullCharacterId | 'cadence';
 
-export const CHARACTER_LIST: readonly CharacterId[] = ['neon', 'ginger', 'cherry', 'sage'];
+export const FULL_CHARACTER_LIST: readonly FullCharacterId[] = ['neon', 'ginger', 'cherry', 'sage'];
+export const CHARACTER_LIST: readonly CharacterId[] = [...FULL_CHARACTER_LIST, 'cadence'];
+
+/** False while kit pieces are missing: callers must skip those extras instead of borrowing another's. */
+export function hasFullKit(id: CharacterId): id is FullCharacterId {
+  return id !== 'cadence';
+}
 export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
 export const PNG_FRAME_COUNT = 6;
@@ -106,10 +115,27 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     victoryVersion: 4,
     cutinVersion: 2,
   },
+  cadence: {
+    id: 'cadence',
+    name: 'Cadence',
+    badge: 'UNLOCK',
+    accessory: 'Spiral-swirl glasses',
+    // Colours sampled from the approved art (black vest, hot-pink trim, red wraps); not a locked UI identity.
+    primary: '#ff2d7e',
+    secondary: '#f4f4f6',
+    accent: '#c8102e',
+    kind: 'frames',
+    spriteVersion: 2,
+    previewSrc: versionedAsset('./dancers/cadence-neutral-1.png', 2),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 1,
+    cutinVersion: 1,
+  },
 };
 
 export function isCharacterId(value: unknown): value is CharacterId {
-  return value === 'neon' || value === 'ginger' || value === 'cherry' || value === 'sage';
+  return value === 'neon' || value === 'ginger' || value === 'cherry' || value === 'sage' || value === 'cadence';
 }
 
 export function characterMeta(id: CharacterId): CharacterMeta {
@@ -239,6 +265,16 @@ export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
     version: 2,
     cosmeticOnly: true,
   },
+  cadence: {
+    id: 'outfit-cadence-alt',
+    character: 'cadence',
+    name: 'Pink Robe & White Shorts',
+    description: 'Open pink satin boxing robe with white trim, white top and shorts, white lace-up boots.',
+    unlockHint: 'Hit 100+ Max Combo as Cadence, or clear Ring the Bell and Round Three',
+    version: 1,
+    tierFrames: { high: 8, peak: 8 },
+    cosmeticOnly: true,
+  },
 };
 
 /** Frame count for one tier of a character's alternate outfit set. */
@@ -256,7 +292,7 @@ export function characterAltTierFrameSrcs(id: CharacterId, tier: VisualTier): st
   return out;
 }
 
-/** All 100 alt-outfit sprite asset paths across all 4 characters (lazy-loaded on equip; NOT precached in SW SHELL). */
+/** All alt-outfit sprite asset paths across every character (lazy-loaded on equip; NOT precached in SW SHELL). */
 export function allAltOutfitAssetSrcs(): string[] {
   const out: string[] = [];
   for (const id of CHARACTER_LIST) {
