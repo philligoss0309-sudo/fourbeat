@@ -32,6 +32,8 @@ export interface RoomPlayer {
   name: string;
   character: OnlineCharacter;
   ready: boolean;
+  /** Connection lost; the seat is held for them for a short while. */
+  away?: boolean;
 }
 
 export interface RoomState {
@@ -62,8 +64,11 @@ export interface ResultRow {
 }
 
 export type ClientMessage =
-  | { type: 'create'; name: string; character: OnlineCharacter; settings: MatchSettings; content?: ContentList }
-  | { type: 'join'; code: string; name: string; character: OnlineCharacter; content?: ContentList }
+  // resume: this game can take its seat back after a lost connection, so hold it.
+  | { type: 'create'; name: string; character: OnlineCharacter; settings: MatchSettings; content?: ContentList; resume?: boolean }
+  | { type: 'join'; code: string; name: string; character: OnlineCharacter; content?: ContentList; resume?: boolean }
+  // Sent on a new connection in place of join. The relay handles it, not the room.
+  | { type: 'resume'; code: string; token: string }
   | { type: 'settings'; settings: MatchSettings }
   | { type: 'character'; character: OnlineCharacter }
   | { type: 'ready'; ready: boolean }
@@ -73,11 +78,14 @@ export type ClientMessage =
   | { type: 'finish'; stats: PlayerStats }
   | { type: 'leave' };
 
-export type RoomErrorCode = 'bad-code' | 'full' | 'in-progress' | 'not-host' | 'not-ready' | 'bad-request' | 'content';
+export type RoomErrorCode = 'bad-code' | 'full' | 'in-progress' | 'not-host' | 'not-ready' | 'bad-request' | 'content' | 'expired';
 
 export type ServerMessage =
   // openRoster is absent from relays that only accept the first four dancers.
-  | { type: 'joined'; you: string; room: RoomState; openRoster?: boolean }
+  // token is absent from relays that cannot hold a seat.
+  | { type: 'joined'; you: string; room: RoomState; openRoster?: boolean; token?: string }
+  // match: there is one running that this player is in. results: the last ones that included them.
+  | { type: 'resumed'; you: string; room: RoomState; match?: MatchInfo; results?: { matchNo: number; rows: ResultRow[] } }
   | { type: 'room'; room: RoomState }
   | { type: 'error'; code: RoomErrorCode; message: string }
   | { type: 'load'; match: MatchInfo }

@@ -134,7 +134,7 @@ function slot(x: number, y: number, p: RoomPlayer | undefined, seat: number, m: 
   if (p.id === m.me) h += box(x + 142, y + 14, 60, 22, `${D}font-size:11px;letter-spacing:.14em;border-radius:11px;text-align:center;line-height:20px;border:1px solid #2ee9ff;color:#2ee9ff`, 'YOU');
   h += box(x + 16, y + 46, W - 180, 32, `${D}font-size:24px;font-weight:800;letter-spacing:.04em`, p.name);
   h += box(x + 16, y + 84, W - 180, 22, `${D}font-size:14px;letter-spacing:.18em;color:${color}`, charName(p.character));
-  const [text, c] = p.ready ? ['READY', '#38F2A8'] : ['NOT READY', '#ffb84d'];
+  const [text, c] = p.away ? ['RECONNECTING', '#ffb84d'] : p.ready ? ['READY', '#38F2A8'] : ['NOT READY', '#ffb84d'];
   h += box(x + 16, y + H - 46, 118, 28, `${D}font-size:12px;letter-spacing:.12em;border-radius:14px;text-align:center;line-height:26px;border:1px solid ${c};color:${c}`, text, `data-ready="${p.name}"`);
   return h;
 }

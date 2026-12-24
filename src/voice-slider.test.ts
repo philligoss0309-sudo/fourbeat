@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { VoiceBarks, voicePercentToGain } from './barks';
+import { BARK_LIST, NAME_CALLOUT_SRCS, VoiceBarks, characterNameVocal, voicePercentToGain } from './barks';
+import { CHARACTER_LIST } from './characters';
 
 class FakeParam {
   value = 1;
@@ -112,12 +114,13 @@ describe('VoiceBarks slider scaling', () => {
     }
   });
 
-  it('scales character bark elements (routed through the voices gain node)', () => {
+  it('scales character lines through the voices gain node', async () => {
     const b = new VoiceBarks();
     b.unlock();
     for (const [pct, g] of [[0, 0], [25, 0.25], [50, 0.5], [75, 0.75], [100, 1]] as const) {
       b.setVolume(voicePercentToGain(pct));
       b.play('neon-hype');
+      await flush();
       const t = b.voiceGainTelemetry();
       const neon = t.barks.find((x) => x.name === 'neon-hype')!;
       expect(neon.routed).toBe(true);
@@ -126,20 +129,88 @@ describe('VoiceBarks slider scaling', () => {
     }
   });
 
-  it('falls back to element volume when MediaElementSource is unavailable', () => {
+  it('falls back to element volume when MediaElementSource is unavailable', async () => {
     (FakeCtx.prototype as unknown as { createMediaElementSource?: unknown }).createMediaElementSource = undefined;
     const saved = FakeCtx.prototype.createMediaElementSource;
     try {
+      // Element playback is now only the fallback for a clip that cannot be decoded.
+      vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }));
       const b = new VoiceBarks();
       b.unlock();
       b.setVolume(voicePercentToGain(25));
       b.play('ginger-peak');
+      await flush();
       const g = b.voiceGainTelemetry().barks.find((x) => x.name === 'ginger-peak')!;
       expect(g.routed).toBe(false);
       expect(g.elementVolume).toBeCloseTo(0.25, 6);
     } finally {
       FakeCtx.prototype.createMediaElementSource = saved;
     }
+  });
+
+  it('plays every character line from a decoded buffer, with no <audio> element to unlock', async () => {
+    let started = 0;
+    const spy = vi.spyOn(FakeSource.prototype, 'start').mockImplementation(() => {
+      started += 1;
+    });
+    const b = new VoiceBarks();
+    b.unlock();
+    for (const name of BARK_LIST.filter((n) => !n.startsWith('countdown'))) {
+      b.play(name);
+      await flush();
+    }
+    expect(started).toBe(10); // the ten character lines; the name callout is covered above
+    expect(audios.length).toBe(0);
+    spy.mockRestore();
+  });
+
+  it('only starts the latest line when two are asked for before decoding finishes', async () => {
+    const spy = vi.spyOn(FakeSource.prototype, 'start');
+    const b = new VoiceBarks();
+    b.play('cadence-hype');
+    b.play('cadence-peak');
+    await flush();
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
+  it('wires one cleared name callout per dancer and none of the archived free-tier clips', () => {
+    // sha256 (of the base64 text) of the archived pre-v13.1 crew clips, which are not cleared and must never ship.
+    const archived = [
+      'd81aa23291029940e56268ae168ddfcde737053e3247d5710839b62d148a6483',
+      '1e8a325dab8d280585c43643df943494008b10c711f3c5284a8ce628422476c6',
+      '2a73d39a7fd9b4bb210383d2f4870129dfac7b99dddd52654b7d030efa12398c',
+      '68dc15bc0739bf9c5807e0db2a4e3556136e70e3f608b5027b2e37af72d9510d',
+    ];
+    for (const id of CHARACTER_LIST) {
+      expect(characterNameVocal(id)).toBe(`${id}-name`);
+      expect(NAME_CALLOUT_SRCS[id]).toBe(`./audio/names/char-${id}.mp3`);
+      const clip = readFileSync(`public/audio/names/char-${id}.mp3`);
+      expect(clip.length).toBeGreaterThan(10_000);
+      expect(archived).not.toContain(createHash('sha256').update(clip.toString('base64')).digest('hex'));
+    }
+  });
+
+  it('plays the name callout first, then the line, and a new tap drops the queued line', async () => {
+    const sources: FakeSource[] = [];
+    const spy = vi.spyOn(FakeSource.prototype, 'start').mockImplementation(function (this: FakeSource) {
+      sources.push(this);
+    });
+    const b = new VoiceBarks();
+    b.playSequence(['cadence-name', 'cadence-hype']);
+    await flush();
+    expect(sources.length).toBe(1);
+    sources[0].onended?.();
+    await flush();
+    expect(sources.length).toBe(2);
+    b.playSequence(['neon-name', 'neon-hype']);
+    await flush();
+    b.play('ginger-peak');
+    await flush();
+    sources[2].onended?.();
+    await flush();
+    expect(sources.length).toBe(4);
+    spy.mockRestore();
   });
 
   it('scales the HTMLAudio call-out fallback element', async () => {

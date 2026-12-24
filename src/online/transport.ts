@@ -6,7 +6,8 @@ export const HEARTBEAT_PONG = 'pong';
 /**
  * Longest the client waits without hearing anything before it calls the connection lost.
  * The relay pings every 15 s in a lobby and every 5 s from loading to results, so each limit is
- * at least two missed pings, and later than the point where the relay itself gives the seat up.
+ * at least two missed pings, and later than the point where the relay itself closes the connection.
+ * The relay then holds the seat for a while, and the game tries to take it back.
  */
 export const LOBBY_SILENCE_MS = 35_000;
 export const MATCH_SILENCE_MS = 15_000;

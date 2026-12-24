@@ -896,10 +896,10 @@
 
             <div class="vis-compact-card">
               <div class="vis-compact-copy">
-                <strong>Ghost Dancer Pace</strong>
-                <small>Shows live +/- score delta against your PB or an imported friend Ghost during play.</small>
+                <strong>Ghost Dancers &amp; Pace</strong>
+                <small>Shows the holographic ghost dancer and the live +/- score delta against your PB or an imported friend Ghost during play.</small>
               </div>
-              <button id="vis-show-ghost" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Ghost Dancer Pace"><i></i></button>
+              <button id="vis-show-ghost" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Ghost Dancers &amp; Pace"><i></i></button>
             </div>
 
             <div class="vis-compact-card">
@@ -910,12 +910,17 @@
               <button id="vis-autoplay" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Auto-Play Showcase"><i></i></button>
             </div>
 
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Always-On Duo Showcase</strong>
-                <small>Locks your duo pairing on during play instead of waiting for Peak Groove. Respects Focus Mode.</small>
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <span>Duo Choreography</span>
+                <span class="vis-tag">STAGE</span>
               </div>
-              <button id="vis-duo-showcase" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Always-On Duo Showcase"><i></i></button>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Duo Choreography">
+                <button type="button" role="radio" data-duo-mode="solo" aria-checked="false">Solo Only</button>
+                <button type="button" role="radio" data-duo-mode="auto" aria-checked="true">Auto</button>
+                <button type="button" role="radio" data-duo-mode="always" aria-checked="false">Always On</button>
+              </div>
+              <small class="vis-subnote"><b>Auto</b>: your duo joins at Peak Groove. <b>Solo Only</b>: your duo never takes over. <b>Always On</b>: your duo stays on during play. Focus Mode keeps the stage solo.</small>
             </div>
 
             <div class="vis-group">

@@ -128,8 +128,8 @@ describe('Fourbeat v15.1.6 — Duo COMBINED_LOOP 1.2-3.2 poses/sec clamp & deplo
     expect(duoLoopPosesPerSec(15, computeDuoCadence(15, false))).toBeCloseTo(1.2, 6);
   });
 
-  it('bumps sw.js to fourbeat-shell-v37 and keeps custom PWA icons byte-for-byte', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v37';");
+  it('bumps sw.js to fourbeat-shell-v38 and keeps custom PWA icons byte-for-byte', () => {
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v38';");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);

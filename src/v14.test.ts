@@ -45,7 +45,7 @@ describe('Fourbeat v14 Phase 1', () => {
       }
       // Lazy pair preload: NEVER precache Duo frames in sw.js install SHELL
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v37';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v38';");
       expect(sw).not.toContain('dancers/duo/');
       expect(sw).not.toContain('neon-ginger-');
     });
@@ -203,10 +203,13 @@ describe('Fourbeat v14 Phase 1', () => {
       expect(DUO_PAIRS['neon-ginger'].height).toBe(512);
     });
 
-    it('normalizes duoShowcase visual setting safely', () => {
-      expect(DEFAULT_VISUAL_SETTINGS.duoShowcase).toBe(false);
-      expect(normalizeVisualSettings({ duoShowcase: true }).duoShowcase).toBe(true);
-      expect(normalizeVisualSettings({}).duoShowcase).toBe(false);
+    it('migrates the old duoShowcase switch to the three-way duoMode', () => {
+      expect(DEFAULT_VISUAL_SETTINGS.duoMode).toBe('auto');
+      expect(normalizeVisualSettings({}).duoMode).toBe('auto');
+      expect(normalizeVisualSettings({ duoShowcase: true } as never).duoMode).toBe('always');
+      expect(normalizeVisualSettings({ duoShowcase: false } as never).duoMode).toBe('auto');
+      expect(normalizeVisualSettings({ duoMode: 'solo', duoShowcase: true } as never).duoMode).toBe('solo');
+      expect(normalizeVisualSettings({ duoMode: 'nope' } as never).duoMode).toBe('auto');
     });
   });
 

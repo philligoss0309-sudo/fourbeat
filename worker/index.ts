@@ -62,6 +62,8 @@ interface Seat {
   create: boolean;
   /** Pinged and not heard from since. */
   waiting: boolean;
+  /** This connection has given up its seat, or another one has taken it over. */
+  replaced?: boolean;
 }
 
 interface Saved {
@@ -90,11 +92,11 @@ export class VersusRoom extends DurableObject<Env> {
       this.code = saved.room.state.code;
       this.heartbeatAt = saved.heartbeatAt;
       this.hub.restore(saved.room);
-      // Anyone whose socket did not survive (a redeploy or crash) has left.
-      const here = new Set(ctx.getWebSockets().map((ws) => this.seat(ws).id));
+      // Sockets that did not survive (a redeploy or crash) are lost: held if resumable, else gone.
+      const here = new Set(ctx.getWebSockets().map((ws) => this.seat(ws)).filter((s) => !s.replaced).map((s) => s.id));
       const gone = saved.room.state.players.filter((p) => !here.has(p.id));
-      for (const p of gone) this.hub.drop(p.id);
-      console.log(`room ${this.code} restored, ${here.size} connected, ${gone.length} dropped`);
+      for (const p of gone) this.hub.lost(p.id);
+      console.log(`room ${this.code} restored, ${here.size} connected, ${gone.length} lost`);
     });
   }
 
@@ -103,11 +105,13 @@ export class VersusRoom extends DurableObject<Env> {
   }
 
   private deliver(id: string, message: ServerMessage): void {
-    for (const ws of this.ctx.getWebSockets(id)) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const seat = this.seat(ws);
+      if (seat.id !== id || seat.replaced) continue;
       try {
         ws.send(JSON.stringify(message));
       } catch {
-        /* closing; its close event drops the player */
+        /* closing; its close event handles the seat */
       }
     }
   }
@@ -123,7 +127,7 @@ export class VersusRoom extends DurableObject<Env> {
 
     const { 0: client, 1: server } = new WebSocketPair();
     const seat: Seat = { id: crypto.randomUUID().slice(0, 8), code, create, waiting: false };
-    this.ctx.acceptWebSocket(server, [seat.id]);
+    this.ctx.acceptWebSocket(server);
     server.serializeAttachment(seat);
     await this.schedule();
     return new Response(null, { status: 101, webSocket: client });
@@ -132,6 +136,7 @@ export class VersusRoom extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const seat = this.seat(ws);
     this.code = seat.code;
+    if (seat.replaced) return;
     if (typeof data !== 'string' || data.length > MAX_MESSAGE) return this.shut(ws, 1009, 'Message too large');
     if (seat.waiting) ws.serializeAttachment({ ...seat, waiting: false });
     if (data === 'pong') return;
@@ -145,13 +150,33 @@ export class VersusRoom extends DurableObject<Env> {
       if (message?.type === 'join' && String(message.code).toUpperCase() !== seat.code) {
         return this.deliver(seat.id, { type: 'error', code: 'bad-code', message: 'No room with that code.' });
       }
-      this.hub.handle(seat.id, message);
+      if (message?.type === 'resume') this.resume(ws, seat, message);
+      else this.hub.handle(seat.id, message);
     } catch (error) {
       console.warn('bad message', (error as Error).message);
       return;
     }
     // Score updates arrive several times a second and are only needed while the object stays awake.
     if (message?.type !== 'progress') await this.save();
+  }
+
+  /** Move a new connection onto the seat its token opens, replacing whatever held it. */
+  private resume(ws: WebSocket, seat: Seat, message: Extract<ClientMessage, { type: 'resume' }>): void {
+    const id = String(message.code).toUpperCase() === seat.code ? this.hub.seatFor(seat.code, message.token) : null;
+    if (!id) return this.deliver(seat.id, { type: 'error', code: 'expired', message: 'Your seat in that room has expired.' });
+    if (seat.id !== id) this.hub.drop(seat.id); // one connection, one seat
+    for (const old of this.ctx.getWebSockets()) {
+      const held = this.seat(old);
+      if (old === ws || held.id !== id) continue;
+      old.serializeAttachment({ ...held, replaced: true });
+      try {
+        old.close(1000, 'replaced');
+      } catch {
+        /* already closed */
+      }
+    }
+    ws.serializeAttachment({ ...seat, id, waiting: false });
+    this.hub.back(id);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -179,7 +204,11 @@ export class VersusRoom extends DurableObject<Env> {
     } catch {
       /* already closed */
     }
-    this.hub.drop(seat.id);
+    // Each connection gives up its seat once: a late second close must not undo a resume.
+    if (!seat.replaced) {
+      ws.serializeAttachment({ ...seat, replaced: true });
+      this.hub.lost(seat.id);
+    }
     await this.save(ws);
   }
 
@@ -220,7 +249,9 @@ export class VersusRoom extends DurableObject<Env> {
     const connected = this.ctx.getWebSockets().some((ws) => ws !== closing && ws.readyState === WebSocket.OPEN);
     if (!connected) {
       this.heartbeatAt = 0;
-      return this.ctx.storage.deleteAlarm();
+      // Held seats still have to expire when nobody is connected.
+      const expiry = this.hub.nextDeadline(this.code);
+      return expiry ? this.ctx.storage.setAlarm(expiry) : this.ctx.storage.deleteAlarm();
     }
     const phase = this.hub.roomState(this.code)?.phase;
     const every = phase === 'loading' || phase === 'playing' ? MATCH_HEARTBEAT_MS : LOBBY_HEARTBEAT_MS;

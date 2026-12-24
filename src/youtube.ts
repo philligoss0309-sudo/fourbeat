@@ -1,4 +1,5 @@
 import type { YtTarget } from './parseUrl';
+import { isAppleTouchDevice } from './pwa';
 import { nearestYoutubeRate, type PracticeRate } from './v12';
 
 interface YtPlayer {
@@ -47,6 +48,14 @@ const YT_UNSTARTED = -1;
 const VERIFY_STEP_MS = 500;
 const VERIFY_DEADLINE_MS = 10000;
 const VERIFY_RESEND_MS = [2500, 5000];
+/**
+ * A Play tapped in the first moments of a new embed can leave the video unstarted for good on
+ * iPhone-size WebKit, and no scripted retry revives it. On iPhone and iPad only, hold Play back
+ * until this long after ready. Desktop never showed it, so it is not made to wait.
+ */
+export const EMBED_SETTLE_MS = 1500;
+/** Still unstarted this long after Play: tell the player to tap the video. */
+const START_NOTICE_MS = 8000;
 
 let apiPromise: Promise<void> | null = null;
 
@@ -108,6 +117,10 @@ export class YouTubePlayer {
   onSeek: ((time: number) => void) | null = null;
   onErrorMessage: ((message: string) => void) | null = null;
   onErrorDetail: ((code: number | 'script' | 'timeout' | 'empty', message: string) => void) | null = null;
+  /** Play was asked for some seconds ago and the video still has not started. */
+  onStartStalled: (() => void) | null = null;
+  private startNotice = 0;
+  private readyAt = 0;
   private desiredVolume = 85;
   private rate = 1;
 
@@ -187,17 +200,24 @@ export class YouTubePlayer {
     return !loaded && missing;
   }
 
+  /** True while a newly created embed is not yet safe to start. */
+  private settling(): boolean {
+    if (!this.player || !isAppleTouchDevice(navigator)) return false;
+    return !this.ready || performance.now() - this.readyAt < EMBED_SETTLE_MS;
+  }
+
   /**
    * Call before Play. Waits only briefly, so the tap still counts as the gesture that starts
-   * video on iPhone. False means Play would start the wrong song.
+   * video on iPhone. False means Play would start the wrong song, or not start at all.
    */
   async readyToPlay(waitMs = 800): Promise<boolean> {
-    for (let waited = 0; this.stillMissing() && waited < waitMs; waited += 100) {
+    const busy = () => this.stillMissing() || this.settling();
+    for (let waited = 0; busy() && waited < waitMs; waited += 100) {
       await new Promise((done) => window.setTimeout(done, 100));
     }
-    if (!this.stillMissing()) return true;
+    if (!busy()) return true;
     // The automatic re-sends are over, so ask once more.
-    if (this.ready && !this.watchdog) this.applyCue();
+    if (this.ready && !this.watchdog && this.stillMissing()) this.applyCue();
     return false;
   }
 
@@ -211,6 +231,17 @@ export class YouTubePlayer {
     } catch {
       /* player not ready */
     }
+    this.clearStartNotice();
+    this.startNotice = window.setTimeout(() => {
+      this.startNotice = 0;
+      const { state } = this.loadedState();
+      if (!this.error && (state === YT_UNSTARTED || state === YT_CUED)) this.onStartStalled?.();
+    }, START_NOTICE_MS);
+  }
+
+  private clearStartNotice(): void {
+    if (this.startNotice) window.clearTimeout(this.startNotice);
+    this.startNotice = 0;
   }
 
   setVolume(pct: number): void {
@@ -224,6 +255,7 @@ export class YouTubePlayer {
   }
 
   pause(): void {
+    this.clearStartNotice();
     this.playing = false;
     try {
       this.player?.pauseVideo();
@@ -418,6 +450,7 @@ export class YouTubePlayer {
             settled = true;
             window.clearTimeout(timeout);
             this.ready = true;
+            this.readyAt = performance.now();
             this.setVolume(this.desiredVolume);
             const opened = this.openedTarget;
             const changed = !!this.target && (!opened || opened.kind !== this.target.kind || opened.id !== this.target.id);

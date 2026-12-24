@@ -18,7 +18,6 @@ import {
   cheerEnvelope,
   cheerFor,
   ChoreographyClock,
-  dancerPhase,
   dancerPose,
   emptyChoreographySample,
   grooveBeatPos,
@@ -336,6 +335,8 @@ export class Renderer {
   private breakUntil = 0;
   private choreo = new ChoreographyClock();
   private choreoSample: ChoreographySample = emptyChoreographySample();
+  private ghostChoreo = new ChoreographyClock();
+  private ghostSample: ChoreographySample = emptyChoreographySample();
   private lastBpm = 120;
   private lastFrameCount = 12;
   private poseShown: VisualTier = 'neutral';
@@ -392,6 +393,7 @@ export class Renderer {
     this.duo.reset();
     this.lastDuoSample = null;
     this.choreo.reset();
+    this.ghostChoreo.reset();
     this.breakUntil = 0;
     this.perfectStreak = 0;
     this.cheer = 'none';
@@ -1757,10 +1759,11 @@ export class Renderer {
     // Interim v15 Costume-Aware Duo safety rule (Spec §2.2):
     // Only run baked Neon+Ginger Duo when BOTH lead and partner wear default outfits.
     const duoPair = this.duoPairFor(this.character);
-    const duoAllowed = !this.duoDisabled && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);
+    // Solo Only: the duo controller never arms, so no partner, ribbons, phase ring or link-up tag.
+    const duoAllowed = !this.duoDisabled && this.settings.duoMode !== 'solo' && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);
     let duoSample: DuoSample | null = null;
     if (duoPair && duoAllowed) {
-      const wantPreload = this.settings.duoShowcase || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
+      const wantPreload = this.settings.duoMode === 'always' || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
       if (wantPreload && !focusMode) {
         this.ensureDuoFrameSet(duoPair);
       }
@@ -1773,7 +1776,7 @@ export class Renderer {
         tier,
         comboBroken,
         focusMode,
-        duoShowcase: this.settings.duoShowcase,
+        duoShowcase: this.settings.duoMode === 'always',
         assetsReady: readyCount >= 16,
         syncTriggered: Boolean(syncState?.celebrating),
         combo,
@@ -1849,12 +1852,13 @@ export class Renderer {
     // Z2: Sync-Lock Resonance Arc & Holographic Ghost Dancer (§1.4, Part 6 Dancer Opacity)
     if (showGhostDancer && ghost) {
       const ghostFootX = w * (syncFlourish ? 0.55 : 0.59);
-      const ghostFootY = footY - 4;
+      // Stable floor: the ghost does not copy the player's hop, hit recoil or landing.
+      const ghostFootY = box.y + box.size * foot - 4;
       if (syncState && (syncState.syncMeter >= 0.5 || syncState.celebrating || syncState.desyncFlash > 0.05)) {
         this.drawSyncResonanceVfx(footX, footY, ghostFootX, ghostFootY, box.size, syncState, beatPos, calm);
       }
       if (idolOpacity > 0.001) {
-        this.drawGhostDancer(ghost, ghostFootX, ghostFootY, box.size * 0.92, beatPos, presence, syncFlourish, focusMode, idolOpacity);
+        this.drawGhostDancer(ghost, ghostFootX, ghostFootY, box.size * 0.92, beatPos, bpm, presence, syncFlourish, focusMode, idolOpacity);
       }
     }
 
@@ -2063,6 +2067,7 @@ export class Renderer {
     footY: number,
     size: number,
     beatPos: number,
+    bpm: number,
     playerPresence: number,
     syncFlourish: boolean,
     focusMode: boolean,
@@ -2070,11 +2075,12 @@ export class Renderer {
   ): void {
     const ghostTier: VisualTier = ghost.groove >= 85 ? 'peak' : ghost.groove >= 65 ? 'high' : ghost.groove >= 35 ? 'neutral' : 'dismal';
     const set = this.ensureFrameSet(ghost.characterId);
-    const tierFrames = set[sheetIndex(ghostTier)];
+    // Same clock as the solo dancer: capped pose cadence, half-time on fast songs, and
+    // beat-quantized tier changes (2-beat hold on the way down) so groove noise cannot flicker it.
+    const state = this.ghostChoreo.update(syncFlourish ? 'peak' : ghostTier, beatPos, bpm);
+    const tierFrames = set[sheetIndex(state.tier)];
     if (!tierFrames || tierFrames.length === 0) return;
-    const phase = dancerPhase(syncFlourish ? 'peak' : ghostTier, beatPos);
-    const idx = Math.floor((phase * tierFrames.length) / 12) % tierFrames.length;
-    const img = tierFrames[idx];
+    const img = tierFrames[sampleChoreographyFrame(state.tier, state.elapsedBeats, tierFrames.length, bpm, this.ghostSample).frameA];
     if (!img || !img.complete || img.naturalWidth < 2) return;
 
     if (!this.ghostScratch && typeof document !== 'undefined') {

@@ -12,22 +12,38 @@ const hub = new RoomHub((id, message) => {
 
 const server = new WebSocketServer({ port, maxPayload: 4096 });
 server.on('connection', (socket) => {
-  const id = randomUUID().slice(0, 8);
-  sockets.set(id, socket);
+  // socket.seat changes if this connection resumes an earlier seat.
+  socket.seat = randomUUID().slice(0, 8);
+  sockets.set(socket.seat, socket);
   socket.alive = true;
   socket.on('pong', () => (socket.alive = true));
   socket.on('message', (data) => {
     if (String(data) === 'pong') return;
+    if (!socket.seat) return;
     try {
-      hub.handle(id, JSON.parse(String(data)));
+      const message = JSON.parse(String(data));
+      if (message?.type !== 'resume') return hub.handle(socket.seat, message);
+      const id = hub.seatFor(message.code, message.token);
+      if (!id) return socket.send(JSON.stringify({ type: 'error', code: 'expired', message: 'Your seat in that room has expired.' }));
+      if (socket.seat !== id) hub.drop(socket.seat); // one connection, one seat
+      const old = sockets.get(id);
+      if (old && old !== socket) {
+        old.seat = null;
+        old.terminate();
+      }
+      sockets.delete(socket.seat);
+      socket.seat = id;
+      sockets.set(id, socket);
+      hub.back(id);
     } catch (error) {
       console.warn('bad message', error.message);
     }
   });
   socket.on('error', () => {});
   socket.on('close', () => {
-    sockets.delete(id);
-    hub.drop(id);
+    if (!socket.seat) return;
+    sockets.delete(socket.seat);
+    hub.lost(socket.seat);
   });
 });
 setInterval(() => hub.tick(), 1000);

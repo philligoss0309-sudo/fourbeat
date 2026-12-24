@@ -6,6 +6,7 @@ import { isGuestName, makeGuestName, makeRoomCode } from './codes.ts';
 import type {
   ClientMessage,
   ContentList,
+  MatchInfo,
   MatchSettings,
   OnlineCharacter,
   PlayerStats,
@@ -19,6 +20,8 @@ export const MAX_PLAYERS = 4;
 export const LOAD_TIMEOUT_MS = 20_000;
 export const FINISH_GRACE_MS = 30_000;
 export const START_DELAY_MS = 600;
+/** How long a seat is held after the relay notices that its connection is gone. */
+export const AWAY_HOLD_MS = 45_000;
 
 /** One room as plain JSON, so a host that sleeps between messages can store and restore it. */
 export type RoomSnapshot = Omit<Room, 'match'> & { match: MatchPlayer[] };
@@ -37,6 +40,12 @@ export interface Room {
   content?: Record<string, ContentList>;
   loadDeadline: number;
   finishDeadline: number;
+  /** Secret per seat for taking it back, by player id. Never sent to anyone else. */
+  tokens?: Record<string, string>;
+  /** When each disconnected seat is given up, by player id. */
+  away?: Record<string, number>;
+  /** The last results, for a player who was disconnected when they went out. */
+  last?: { matchNo: number; rows: ResultRow[] };
 }
 
 /**
@@ -219,7 +228,7 @@ export class RoomHub {
     };
     this.rooms.set(code, room);
     this.where.set(id, code);
-    this.send(id, { type: 'joined', you: id, room: room.state, openRoster: true });
+    this.send(id, { type: 'joined', you: id, room: room.state, openRoster: true, token: this.issueToken(room, id, msg.resume) });
   }
 
   private join(id: string, msg: Extract<ClientMessage, { type: 'join' }>): void {
@@ -239,8 +248,13 @@ export class RoomHub {
     (room.content ??= {})[id] = content;
     room.state.players.push({ id, name: this.freeName(room, msg.name), character: msg.character, ready: false });
     this.where.set(id, room.state.code);
-    this.send(id, { type: 'joined', you: id, room: room.state, openRoster: true });
+    this.send(id, { type: 'joined', you: id, room: room.state, openRoster: true, token: this.issueToken(room, id, msg.resume) });
     this.publish(room);
+  }
+
+  /** Only games that say they can resume get a held seat; older ones leave as soon as they drop. */
+  private issueToken(room: Room, id: string, resume: unknown): string | undefined {
+    return resume === true ? ((room.tokens ??= {})[id] = crypto.randomUUID()) : undefined;
   }
 
   private start(room: Room, id: string, rematch: boolean): void {
@@ -248,6 +262,8 @@ export class RoomHub {
     if (state.hostId !== id) return this.fail(id, 'not-host', 'Only the host can start.');
     if (state.phase !== 'lobby') return;
     if (state.players.length < 2) return this.fail(id, 'not-ready', 'Waiting for a second player.');
+    const away = state.players.find((p) => p.away);
+    if (away) return this.fail(id, 'not-ready', `${away.name} is reconnecting.`);
     const waiting = state.players.find((p) => !p.ready && p.id !== state.hostId);
     if (waiting && !(rematch && state.matchNo > 0)) return this.fail(id, 'not-ready', `${waiting.name} is not ready yet.`);
     state.phase = 'loading';
@@ -282,8 +298,9 @@ export class RoomHub {
     if (!force && entries.some((m) => !m.finished && !m.dnf)) return;
     const rows: ResultRow[] = entries.map(({ loaded: _l, finished, ...row }) => ({
       ...row,
-      dnf: row.dnf ?? (finished ? null : 'timeout'),
+      dnf: row.dnf ?? (finished ? null : room.away?.[row.id] ? 'disconnected' : 'timeout'),
     }));
+    room.last = { matchNo: room.state.matchNo, rows };
     room.state.phase = 'lobby';
     room.finishDeadline = 0;
     room.match = new Map();
@@ -292,7 +309,42 @@ export class RoomHub {
     this.publish(room);
   }
 
-  /** A player left or their connection dropped. The next player in the room becomes host. */
+  /** A connection closed without the player leaving. Hold the seat if their game can take it back. */
+  lost(id: string): void {
+    const room = this.rooms.get(this.where.get(id) ?? '');
+    const player = room?.state.players.find((p) => p.id === id);
+    if (!room || !player || !room.tokens?.[id]) return this.drop(id);
+    if (player.away) return;
+    player.away = true;
+    (room.away ??= {})[id] = this.now() + AWAY_HOLD_MS;
+    this.publish(room);
+  }
+
+  /** The seat a resume token opens, or null. The relay then moves the new connection onto that id. */
+  seatFor(code: unknown, token: unknown): string | null {
+    const tokens = this.rooms.get(String(code).toUpperCase())?.tokens;
+    if (!tokens || typeof token !== 'string') return null;
+    return Object.keys(tokens).find((id) => tokens[id] === token) ?? null;
+  }
+
+  /** The player of this seat is connected again, under the id seatFor() returned. */
+  back(id: string): void {
+    const room = this.rooms.get(this.where.get(id) ?? '');
+    const player = room?.state.players.find((p) => p.id === id);
+    if (!room || !player) return;
+    delete player.away;
+    delete room.away?.[id];
+    const state = room.state;
+    const match: MatchInfo | undefined =
+      state.phase !== 'lobby' && room.match.has(id)
+        ? { matchNo: state.matchNo, settings: state.settings, players: state.players, hostId: state.hostId }
+        : undefined;
+    const results = room.last?.rows.some((r) => r.id === id) ? room.last : undefined;
+    this.send(id, { type: 'resumed', you: id, room: state, match, results });
+    for (const p of state.players) if (p.id !== id) this.send(p.id, { type: 'room', room: state });
+  }
+
+  /** A player left, or their seat was given up. The next player in the room becomes host. */
   drop(id: string): void {
     const code = this.where.get(id);
     if (!code) return;
@@ -302,13 +354,16 @@ export class RoomHub {
     const state = room.state;
     state.players = state.players.filter((p) => p.id !== id);
     delete room.content?.[id];
+    delete room.tokens?.[id];
+    delete room.away?.[id];
     if (!state.players.length) {
       this.rooms.delete(code);
       return;
     }
     if (state.hostId === id) {
-      state.hostId = state.players[0].id;
-      state.players[0].ready = true;
+      const next = state.players.find((p) => !p.away) ?? state.players[0];
+      state.hostId = next.id;
+      next.ready = true;
     }
     const entry = room.match.get(id);
     if (entry && !entry.finished) {
@@ -334,8 +389,11 @@ export class RoomHub {
   /** When tick() next has something to do for this room, or 0 if nothing is timed. */
   nextDeadline(code: string): number {
     const room = this.rooms.get(code);
-    if (room?.state.phase === 'loading') return room.loadDeadline;
-    return room?.state.phase === 'playing' ? room.finishDeadline : 0;
+    if (!room) return 0;
+    const phase = room.state.phase;
+    const match = phase === 'loading' ? room.loadDeadline : phase === 'playing' ? room.finishDeadline : 0;
+    const times = [match, ...Object.values(room.away ?? {})].filter((t) => t > 0);
+    return times.length ? Math.min(...times) : 0;
   }
 
   /** Call about once a second, or at nextDeadline(). */
@@ -344,6 +402,7 @@ export class RoomHub {
     for (const room of this.rooms.values()) {
       if (room.state.phase === 'loading' && now >= room.loadDeadline) this.maybeGo(room, true);
       if (room.state.phase === 'playing' && room.finishDeadline && now >= room.finishDeadline) this.maybeResults(room, true);
+      for (const [id, until] of Object.entries(room.away ?? {})) if (now >= until) this.drop(id);
     }
   }
 }

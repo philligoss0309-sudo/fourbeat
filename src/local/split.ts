@@ -248,7 +248,7 @@ export class LocalSplit {
     this.sides = ([0, 1] as const).map((p) => {
       const el = this.canvas.querySelector<HTMLElement>(`.sp-p${p + 1}`)!;
       const renderer = new Renderer(el.querySelector('canvas')!);
-      renderer.setSettings({ ...this.host.visuals(), showGhost: false, duoShowcase: false });
+      renderer.setSettings({ ...this.host.visuals(), showGhost: false, duoMode: 'auto' });
       renderer.duoDisabled = true;
       renderer.setCharacter(this.picks[p]);
       renderer.resize();

@@ -5,7 +5,10 @@ import type { CharacterId } from './characters';
  * 100% commercial-cleared Creator-tier audio (zero legacy free-tier barks).
  * Note: 50/100/150/200 combo pop-in cheers are STRICTLY SILENT (never play audio here).
  */
-export type BarkName =
+/** Name callouts have no BARK_SRCS entry: they play only once a cleared file is listed below. */
+export type NameBark = `${CharacterId}-name`;
+
+export type VocalName =
   | 'countdown-3'
   | 'countdown-2'
   | 'countdown-1'
@@ -21,7 +24,9 @@ export type BarkName =
   | 'cadence-hype'
   | 'cadence-peak';
 
-export const BARK_LIST: readonly BarkName[] = [
+export type BarkName = VocalName | NameBark;
+
+export const BARK_LIST: readonly VocalName[] = [
   'countdown-3',
   'countdown-2',
   'countdown-1',
@@ -38,7 +43,7 @@ export const BARK_LIST: readonly BarkName[] = [
   'cadence-peak',
 ];
 
-export const BARK_SRCS: Record<BarkName, string> = {
+export const BARK_SRCS: Record<VocalName, string> = {
   'countdown-3': './audio/vocals/countdown-3.mp3',
   'countdown-2': './audio/vocals/countdown-2.mp3',
   'countdown-1': './audio/vocals/countdown-1.mp3',
@@ -69,6 +74,28 @@ export function characterPeakVocal(id: CharacterId): BarkName | null {
   if (id === 'cherry') return 'cherry-peak';
   if (id === 'sage') return 'sage-peak';
   return 'neon-peak';
+}
+
+/**
+ * Only cleared Creator-tier clips belong here (crew replacements: /workspace/fourbeat-name-callouts-creator).
+ * The archived pre-v13.1 clips (kept outside this repo) are not cleared: never point at them.
+ */
+export const NAME_CALLOUT_SRCS: Partial<Record<CharacterId, string>> = {
+  neon: './audio/names/char-neon.mp3',
+  ginger: './audio/names/char-ginger.mp3',
+  cherry: './audio/names/char-cherry.mp3',
+  sage: './audio/names/char-sage.mp3',
+  cadence: './audio/names/char-cadence.mp3',
+};
+
+/** "Neon!", "Cadence!" ... for a tapped dancer card, or null while that name has no cleared file. */
+export function characterNameVocal(id: CharacterId): NameBark | null {
+  return NAME_CALLOUT_SRCS[id] ? `${id}-name` : null;
+}
+
+function clipSrc(name: BarkName): string {
+  if (name.endsWith('-name')) return NAME_CALLOUT_SRCS[name.slice(0, -5) as CharacterId] ?? '';
+  return BARK_SRCS[name as VocalName];
 }
 
 export function characterBark(id: CharacterId): BarkName | null {
@@ -104,6 +131,10 @@ export class VoiceBarks {
   /** Fallback call-out elements currently routed (kept referenced until they end). */
   private liveFallback = new Set<HTMLAudioElement>();
   private liveCallouts = new Set<AudioBufferSourceNode>();
+  /** Character line playing through Web Audio (no per-clip <audio> element, so no per-element iOS unlock). */
+  private currentSource: AudioBufferSourceNode | null = null;
+  private barkEpoch = 0;
+  private decodedNames = new Set<BarkName>();
   private calloutEpoch = 0;
   /** Recent call-out trigger log for review/debug (step, scheduled ctx time). */
   readonly calloutLog: { name: BarkName; ctxTime: number; delaySec: number; path: 'webaudio' | 'element' }[] = [];
@@ -166,23 +197,28 @@ export class VoiceBarks {
     calloutCtxState: string | null;
     barks: { name: BarkName; routed: boolean; elementVolume: number; effectiveGain: number }[];
   } {
+    const elements = [...this.pool.entries()].map(([name, audio]) => ({
+      name,
+      routed: this.elementSources.has(audio),
+      elementVolume: audio.volume,
+      effectiveGain: this.effectiveElementGain(audio),
+    }));
+    // Buffer-played lines always go through the voices gain node.
+    const buffered = [...this.decodedNames]
+      .filter((name) => !this.pool.has(name))
+      .map((name) => ({ name, routed: true, elementVolume: 1, effectiveGain: this.calloutGain?.gain.value ?? this.gain }));
     return {
       gain: this.gain,
       calloutGainNode: this.calloutGain ? this.calloutGain.gain.value : null,
       calloutCtxState: this.calloutCtx ? this.calloutCtx.state : null,
-      barks: [...this.pool.entries()].map(([name, audio]) => ({
-        name,
-        routed: this.elementSources.has(audio),
-        elementVolume: audio.volume,
-        effectiveGain: this.effectiveElementGain(audio),
-      })),
+      barks: [...buffered, ...elements],
     };
   }
 
   private getAudio(name: BarkName): HTMLAudioElement {
     let audio = this.pool.get(name);
     if (audio) return audio;
-    audio = new Audio(this.resolve(BARK_SRCS[name]));
+    audio = new Audio(this.resolve(clipSrc(name)));
     audio.preload = 'auto';
     audio.volume = this.gain;
     this.routeElement(audio);
@@ -215,7 +251,7 @@ export class VoiceBarks {
     }
   }
 
-  /** Call from a user gesture (same places as unlock) so iOS lets the call-out context run, and decode the 4 clips. */
+  /** Call from a user gesture (same places as unlock) so iOS lets the voice context run, and decode the countdown clips. */
   unlockCallouts(): void {
     const ctx = this.ensureCalloutCtx();
     if (!ctx) return;
@@ -228,7 +264,7 @@ export class VoiceBarks {
     if (cached) return cached;
     const ctx = this.ensureCalloutCtx();
     if (!ctx) return Promise.resolve(null);
-    const job = fetch(this.resolve(BARK_SRCS[name]))
+    const job = fetch(this.resolve(clipSrc(name)))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.arrayBuffer();
@@ -244,7 +280,13 @@ export class VoiceBarks {
             if (maybe && typeof maybe.then === 'function') maybe.then((buffer) => resolve(buffer), () => resolve(null));
           }),
       )
-      .catch(() => null);
+      .catch(() => null)
+      .then((buffer) => {
+        // A failed fetch/decode is retried on the next request instead of muting that line for good.
+        if (buffer) this.decodedNames.add(name);
+        else this.calloutBuffers.delete(name);
+        return buffer;
+      });
     this.calloutBuffers.set(name, job);
     return job;
   }
@@ -296,7 +338,7 @@ export class VoiceBarks {
     if (typeof Audio === 'undefined') return;
     const fire = () => {
       try {
-        const audio = new Audio(this.resolve(BARK_SRCS[name]));
+        const audio = new Audio(this.resolve(clipSrc(name)));
         this.routeElement(audio);
         this.applyElementVolume(audio);
         this.liveFallback.add(audio);
@@ -334,13 +376,25 @@ export class VoiceBarks {
 
   preload(): void {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
-    for (const name of BARK_LIST) {
-      this.getAudio(name);
+    const ctx = this.ensureCalloutCtx();
+    const names = (Object.keys(NAME_CALLOUT_SRCS) as CharacterId[]).map((id): BarkName => `${id}-name`);
+    for (const name of [...BARK_LIST, ...names]) {
+      if (ctx && this.calloutGain) void this.decodeCallout(name);
+      else this.getAudio(name);
     }
   }
 
   stop(): void {
     this.cancelCallouts();
+    this.barkEpoch += 1;
+    if (this.currentSource) {
+      try {
+        this.currentSource.stop();
+      } catch {
+        /* already ended */
+      }
+      this.currentSource = null;
+    }
     if (!this.current) return;
     try {
       this.current.pause();
@@ -352,10 +406,56 @@ export class VoiceBarks {
   }
 
   play(name: BarkName | null): void {
+    this.playSequence([name]);
+  }
+
+  /** Play lines back to back. Any later play() or stop() cancels the rest. */
+  playSequence(names: ReadonlyArray<BarkName | null>): void {
+    const [name, ...rest] = names.filter((n): n is BarkName => Boolean(n));
     if (!name) return;
     if (!this.enabled || this.gain <= 0.001 || typeof window === 'undefined' || typeof Audio === 'undefined') return;
     this.stop();
+    const ctx = this.ensureCalloutCtx();
+    if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
+    this.startLine(name, rest, this.barkEpoch);
+  }
+
+  private startLine(name: BarkName, rest: BarkName[], epoch: number): void {
+    const next = () => {
+      const [following, ...remaining] = rest;
+      if (following && epoch === this.barkEpoch) this.startLine(following, remaining, epoch);
+    };
+    const ctx = this.ensureCalloutCtx();
+    if (!ctx || !this.calloutGain) {
+      this.playElement(name, next);
+      return;
+    }
+    void this.decodeCallout(name).then((buffer) => {
+      if (epoch !== this.barkEpoch || !this.enabled || this.gain <= 0.001) return;
+      if (!buffer) {
+        this.playElement(name, next);
+        return;
+      }
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(this.calloutGain!);
+        src.onended = () => {
+          if (this.currentSource === src) this.currentSource = null;
+          next();
+        };
+        this.currentSource = src;
+        src.start();
+      } catch {
+        this.playElement(name, next);
+      }
+    });
+  }
+
+  /** Fallback when Web Audio is missing or a line cannot be decoded. */
+  private playElement(name: BarkName, onEnded: () => void): void {
     const audio = this.getAudio(name);
+    audio.onended = onEnded;
     this.routeElement(audio);
     this.applyElementVolume(audio);
     try {

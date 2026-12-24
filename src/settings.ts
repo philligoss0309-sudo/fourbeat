@@ -15,6 +15,14 @@ export type LanePaletteId = 'deconflicted' | 'high-contrast' | 'classic';
 export type BeatGridMode = 'subtle' | 'bright' | 'off';
 export type MissFeedbackMode = 'slate' | 'pulse' | 'off';
 
+export type DuoMode = 'solo' | 'auto' | 'always';
+
+/** Saves from before the three-way choice stored `duoShowcase`: true was Always On, false was Auto. */
+function normalizeDuoMode(mode: unknown, legacyShowcase: unknown): DuoMode {
+  if (mode === 'solo' || mode === 'auto' || mode === 'always') return mode;
+  return legacyShowcase === true ? 'always' : 'auto';
+}
+
 export interface VisualSettings {
   compactPlayUi: boolean;
   scrollSpeed: number;
@@ -45,7 +53,8 @@ export interface VisualSettings {
   autoPlay: boolean;
   practiceRate: PracticeRate;
   // v14 additions
-  duoShowcase: boolean;
+  /** Visuals "Duo Choreography": Solo Only | Auto | Always On. */
+  duoMode: DuoMode;
   // v15 additions (Part 6: Dancer Opacity 0..1, 0.05 step, default 1.0)
   dancerOpacity: number;
 }
@@ -90,7 +99,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   showGhost: true,
   autoPlay: false,
   practiceRate: 1.0,
-  duoShowcase: false,
+  duoMode: 'auto',
   dancerOpacity: 1,
 };
 
@@ -181,7 +190,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     showGhost: obj.showGhost !== false,
     autoPlay: obj.autoPlay === true,
     practiceRate: clampPracticeRate(obj.practiceRate),
-    duoShowcase: obj.duoShowcase === true,
+    duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
   };
 }

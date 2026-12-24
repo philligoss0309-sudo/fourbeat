@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v37';
+const CACHE = 'fourbeat-shell-v38';
 const SHELL = [
   './',
   './index.html',
@@ -230,6 +230,11 @@ const SHELL = [
   './audio/vocals/sage-peak-1.mp3',
   './audio/vocals/cadence-hype-1.mp3',
   './audio/vocals/cadence-peak-1.mp3',
+  './audio/names/char-neon.mp3',
+  './audio/names/char-ginger.mp3',
+  './audio/names/char-cherry.mp3',
+  './audio/names/char-sage.mp3',
+  './audio/names/char-cadence.mp3',
   './audio/tracks/neon-01-hyperdrive-neon.mp3?v=2',
   './audio/tracks/neon-02-overclocked-rush.mp3?v=2',
   './audio/tracks/ginger-01-booty-bounce-blueprint.mp3?v=2',

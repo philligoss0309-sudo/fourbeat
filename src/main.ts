@@ -11,7 +11,7 @@ import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
-import { VoiceBarks, characterHypeVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
+import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
 import {
   calloutAction,
   calloutDelaySec,
@@ -316,7 +316,7 @@ const visRateVal = must<HTMLElement>('vis-rate-val');
 const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
-const visDuoShowcaseBtn = must<HTMLButtonElement>('vis-duo-showcase');
+const duoModeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-duo-mode]')];
 const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
 const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
 const ghostClearBtn = must<HTMLButtonElement>('ghost-clear-btn');
@@ -579,6 +579,10 @@ game.onFinish = () => {
 yt.onErrorMessage = (message) => {
   ytError.hidden = message.length === 0;
   ytError.textContent = message;
+};
+
+yt.onStartStalled = () => {
+  if (mode === 'youtube' && game.status === 'playing') toast('The video has not started. Tap the video to play it.');
 };
 
 yt.onSeek = (time) => {
@@ -895,8 +899,10 @@ for (const id of CHARACTER_LIST) {
   must<HTMLButtonElement>(`char-${id}`).addEventListener('click', () => {
     barks.unlock();
     const same = characterId === id;
-    selectCharacter(id, false);
-    barks.play(same ? characterPeakVocal(id) : characterHypeVocal(id));
+    // selectCharacter stays silent here; the line below is the only voice for this tap.
+    selectCharacter(id);
+    // Name callout first (off until cleared files are listed), then the line this tap already played.
+    barks.playSequence([characterNameVocal(id), same ? characterPeakVocal(id) : characterHypeVocal(id)]);
   });
 }
 installZoomGuard();
@@ -1172,8 +1178,11 @@ function applyVisualSettings(persist: boolean): void {
   visCharStingsBtn.setAttribute('aria-checked', String(visuals.characterStings));
   visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
-  visDuoShowcaseBtn.setAttribute('aria-checked', String(visuals.duoShowcase));
-  if (visuals.duoShowcase) {
+  for (const btn of duoModeBtns) {
+    btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
+  }
+  if (visuals.duoMode === 'solo') duoLinkBanner.hidden = true;
+  if (visuals.duoMode === 'always') {
     const pair = activeDuoPair(characterId, duoPick);
     if (pair) renderer.ensureDuoFrameSet(pair);
   }
@@ -1226,7 +1235,7 @@ function save(): void {
     showGhost: visuals.showGhost,
     autoPlay: visuals.autoPlay,
     practiceRate: visuals.practiceRate,
-    duoShowcase: visuals.duoShowcase,
+    duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
   };
   try {
@@ -3160,15 +3169,14 @@ visAutoPlayBtn.addEventListener('click', () => {
   applyVisualSettings(true);
   if (visuals.autoPlay) toast('Auto-Play Showcase ON (excluded from PB/streak)');
 });
-visDuoShowcaseBtn.addEventListener('click', () => {
-  visuals.duoShowcase = !visuals.duoShowcase;
-  applyVisualSettings(true);
-  if (visuals.duoShowcase) {
-    const pair = activeDuoPair(characterId, duoPick);
-    if (pair) renderer.ensureDuoFrameSet(pair);
-    toast('Always-On Duo Showcase ON');
-  }
-});
+for (const btn of duoModeBtns) {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.duoMode;
+    if (val !== 'solo' && val !== 'auto' && val !== 'always') return;
+    visuals.duoMode = val;
+    applyVisualSettings(true);
+  });
+}
 
 ghostCopyBtn.addEventListener('click', () => {
   if (!lastRunGhost) return;
@@ -3242,7 +3250,7 @@ let onlineHeld: {
   mode: Mode;
   trackId: TrackId;
   difficulty: Difficulty;
-  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'showGhost' | 'duoShowcase'>;
+  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'showGhost' | 'duoMode'>;
   abLoop: AbLoop;
 } | null = null;
 
@@ -3260,12 +3268,12 @@ const onlineHost: OnlineGameHost = {
         practiceRate: visuals.practiceRate,
         noFail: visuals.noFail,
         showGhost: visuals.showGhost,
-        duoShowcase: visuals.duoShowcase,
+        duoMode: visuals.duoMode,
       },
       abLoop,
     };
     onlineHeld = held;
-    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, showGhost: false, duoShowcase: false });
+    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, showGhost: false, duoMode: 'auto' });
     abLoop = { ...EMPTY_AB_LOOP };
     game.noFail = false;
     renderer.duoDisabled = true;
@@ -3587,9 +3595,15 @@ renderScFavorites();
 // ============================================================================
 // v15 Part 5: Strictly SILENT Borderless Animated Arcade Combo Cut-Ins
 // ============================================================================
+/** Detach first: clearing src raises another error event, which would run the handlers forever. */
+function discardImage(img: HTMLImageElement): void {
+  img.onload = img.onerror = null;
+  img.src = '';
+}
+
 function releaseResidentCutinStrip(): void {
   if (residentCutinImg) {
-    residentCutinImg.src = '';
+    discardImage(residentCutinImg);
     residentCutinImg = null;
   }
   residentCutinKey = '';
@@ -3612,7 +3626,7 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
       img.decoding = 'async';
       img.onload = () => {
         if (residentCutinKey !== key) {
-          img.src = '';
+          discardImage(img);
           return;
         }
         if (img.naturalWidth >= 1000 && img.naturalHeight >= 256) {
@@ -3620,12 +3634,12 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
           residentCutinUrl = url;
           comboCutinCanvas.warmTexture(img);
         } else {
-          img.src = '';
+          discardImage(img);
           tryNext();
         }
       };
       img.onerror = () => {
-        img.src = '';
+        discardImage(img);
         tryNext();
       };
       img.src = url;

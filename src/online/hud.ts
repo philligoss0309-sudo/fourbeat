@@ -30,6 +30,7 @@ function chip(x: number, y: number, w: number, h: number, o: Ranked, me: Ranked,
   const theirs = `background:${color};color:#120a1e`;
   const grey = 'border:1px solid #ffffff44;color:#c9c3e0';
   if (o.gone) [text, style] = ['DISCONNECTED', 'border:1px solid #ffb84d;color:#ffb84d'];
+  else if (o.player.away) [text, style] = ['RECONNECTING', 'border:1px solid #ffb84d;color:#ffb84d'];
   else if (gap === 0) [text, style] = ['EVEN', grey];
   else if (duel) [text, style] = gap > 0 ? ['YOU LEAD', yellow] : ['OPP. LEADS', theirs];
   else if (gap > 0) [text, style] = ['YOU AHEAD', yellow];

@@ -5,7 +5,7 @@ import type { CharacterId } from '../characters';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
-import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS } from './room';
+import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
 import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, roomHtml } from './view';
 
@@ -30,6 +30,11 @@ const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const PROGRESS_MS = 150;
 /** Still loading after this long: say that the others will not wait much longer. */
 const SLOW_LOAD_MS = 10_000;
+/** After losing the connection, keep trying to get the seat back for this long. */
+export const RESUME_WINDOW_MS = 60_000;
+/** A reconnect that opens but gets no answer in this time is tried again. */
+const RESUME_REPLY_MS = 8_000;
+const RESUME_RETRY_MS = [500, 1000, 2000, 3000];
 
 /** The clipboard API only exists on https and localhost, so a plain-http LAN page needs the old way. */
 async function copyText(text: string): Promise<boolean> {
@@ -99,6 +104,13 @@ export class OnlineVersus {
   private canvas = document.createElement('div');
   private waiting = document.createElement('div');
   private late = document.createElement('div');
+  private offline = document.createElement('div');
+  /** Opens our seat again after a lost connection, or '' on a relay that cannot hold one. */
+  private token = '';
+  private reconnecting = false;
+  private retryTimer = 0;
+  private replyTimer = 0;
+  private giveUpTimer = 0;
   private host: OnlineGameHost;
   private url: string;
 
@@ -115,7 +127,15 @@ export class OnlineVersus {
     this.late.className = 'ov-late';
     this.late.hidden = true;
     this.late.setAttribute('role', 'alert');
-    document.body.append(this.root, this.waiting, this.late);
+    this.offline.className = 'ov-late';
+    this.offline.hidden = true;
+    this.offline.setAttribute('role', 'alert');
+    this.offline.textContent = 'CONNECTION LOST · RECONNECTING…';
+    document.body.append(this.root, this.waiting, this.late, this.offline);
+    // Closing the tab is leaving: do not have the others wait for a held seat.
+    window.addEventListener('pagehide', (event) => {
+      if (!event.persisted) this.send({ type: 'leave' });
+    });
     this.root.addEventListener('click', (event) => {
       const el = (event.target as Element).closest<HTMLButtonElement>('[data-act]');
       if (el && !el.disabled) void this.act(el.dataset.act!);
@@ -215,9 +235,8 @@ export class OnlineVersus {
     transport.onMessage = (m) => this.onMessage(m);
     transport.onClose = () => {
       if (this.transport !== transport) return;
-      this.endSession();
-      this.error = 'Lost connection to the room.';
-      this.show('entry');
+      if (this.token && this.room) this.reconnect();
+      else this.disconnected();
     };
     this.opening = transport;
     try {
@@ -232,6 +251,112 @@ export class OnlineVersus {
     this.opening = null;
     this.transport = transport;
     return true;
+  }
+
+  private disconnected(): void {
+    this.endSession();
+    this.error = 'Lost connection to the room.';
+    this.show('entry');
+  }
+
+  /** The relay holds the seat for a while. The song keeps playing while we try to take it back. */
+  private reconnect(): void {
+    this.transport = null;
+    if (!this.reconnecting) {
+      this.reconnecting = true;
+      this.offline.hidden = false;
+      this.giveUpTimer = window.setTimeout(() => this.disconnected(), RESUME_WINDOW_MS);
+    }
+    this.retryResume(0);
+  }
+
+  private retryResume(attempt: number): void {
+    window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.replyTimer);
+    const delay = RESUME_RETRY_MS[Math.min(attempt, RESUME_RETRY_MS.length - 1)];
+    this.retryTimer = window.setTimeout(() => void this.tryResume(attempt + 1), delay);
+  }
+
+  private async tryResume(attempt: number): Promise<void> {
+    const code = this.room?.code;
+    if (!code || !this.reconnecting) return;
+    const session = this.session;
+    const transport = new WebSocketTransport(roomUrl(this.url, code));
+    const again = (): void => {
+      if (session !== this.session || this.transport !== transport) return;
+      if (!this.reconnecting) return this.reconnect();
+      this.transport = null;
+      transport.close();
+      this.retryResume(attempt);
+    };
+    transport.onMessage = (m) => {
+      if (this.transport === transport) this.onMessage(m);
+    };
+    transport.onClose = again;
+    this.opening = transport;
+    try {
+      await transport.connect();
+    } catch {
+      if (session === this.session) this.retryResume(attempt);
+      return;
+    }
+    if (session !== this.session) return transport.close();
+    this.opening = null;
+    this.transport = transport;
+    this.send({ type: 'resume', code, token: this.token });
+    this.replyTimer = window.setTimeout(again, RESUME_REPLY_MS);
+  }
+
+  private stopReconnecting(): void {
+    this.reconnecting = false;
+    this.offline.hidden = true;
+    window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.replyTimer);
+    window.clearTimeout(this.giveUpTimer);
+  }
+
+  /** Back in our seat: catch up with whatever happened while the connection was down. */
+  private resumed(m: Extract<ServerMessage, { type: 'resumed' }>): void {
+    this.stopReconnecting();
+    this.room = m.room;
+    this.notice = '';
+    this.watchPhase();
+    this.markAway();
+    const phase = m.room.phase;
+    const missed = m.results && this.match && m.results.matchNo === this.match.matchNo ? m.results.rows : null;
+    if (this.view === 'results') return this.render();
+    if (phase === 'lobby') {
+      // The match this player was loading or playing ended without them.
+      if (this.match && missed) return this.showResults(missed);
+      if (this.view === 'match') {
+        window.clearInterval(this.ticker);
+        this.host.restore();
+        this.notice = 'The match ended while you were reconnecting.';
+        return this.show('room');
+      }
+      return this.render();
+    }
+    if (!m.match) return this.render();
+    if (this.view === 'match' && this.match?.matchNo === m.match.matchNo) {
+      // Sent into a dead connection, perhaps: say again that we are done.
+      if (this.finished) this.send({ type: 'finish', stats: this.live.get(this.me)?.stats ?? this.host.stats() });
+      return;
+    }
+    if (this.match?.matchNo !== m.match.matchNo) {
+      if (this.view === 'match') this.host.restore();
+      this.beginLoad(m.match);
+    }
+    else if (this.songReady) this.send({ type: 'loaded' });
+    // The go was sent while we were away.
+    if (phase === 'playing') this.onMessage({ type: 'go', delayMs: START_DELAY_MS });
+    this.render();
+  }
+
+  private markAway(): void {
+    for (const p of this.room?.players ?? []) {
+      const live = this.live.get(p.id);
+      if (live) live.player = { ...live.player, away: p.away };
+    }
   }
 
   private async enter(message: ClientMessage): Promise<void> {
@@ -256,13 +381,13 @@ export class OnlineVersus {
         this.name = makeGuestName();
         break;
       case 'create':
-        return this.enter({ type: 'create', name: this.name, character: this.host.character(), settings: this.settings, content: ownContent() });
+        return this.enter({ type: 'create', name: this.name, character: this.host.character(), settings: this.settings, content: ownContent(), resume: true });
       case 'join':
         if (this.code.length < CODE_LENGTH) {
           this.error = 'Type all 4 characters.';
           break;
         }
-        return this.enter({ type: 'join', code: this.code, name: this.name, character: this.host.character(), content: ownContent() });
+        return this.enter({ type: 'join', code: this.code, name: this.name, character: this.host.character(), content: ownContent(), resume: true });
       case 'close':
         this.endSession();
         this.host.setCharacter(this.originalCharacter);
@@ -343,6 +468,7 @@ export class OnlineVersus {
 
   private endSession(): void {
     this.session += 1;
+    this.stopReconnecting();
     this.opening?.close();
     this.opening = null;
     this.clearLate();
@@ -353,6 +479,7 @@ export class OnlineVersus {
     window.clearInterval(this.ticker);
     window.clearTimeout(this.goTimer);
     this.room = null;
+    this.token = '';
     this.match = null;
     this.prepared = null;
     this.busy = false;
@@ -366,6 +493,7 @@ export class OnlineVersus {
         if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
         this.oldRelay = !m.openRoster;
         this.me = m.you;
+        this.token = m.token ?? '';
         this.room = m.room;
         this.notice = '';
         this.watchPhase();
@@ -378,10 +506,16 @@ export class OnlineVersus {
         this.room = m.room;
         this.notice = '';
         this.watchPhase();
+        this.markAway();
         if (this.view === 'room' || (this.view === 'results' && hostChanged)) this.render();
         break;
       }
+      case 'resumed':
+        this.resumed(m);
+        break;
       case 'error':
+        // The seat was given up before we got back to it.
+        if (m.code === 'expired') return this.disconnected();
         if (this.view === 'entry') this.error = this.explain(m);
         else {
           this.notice = this.explain(m);
@@ -403,9 +537,11 @@ export class OnlineVersus {
           this.render();
         }
         const match = this.match;
+        window.clearTimeout(this.goTimer);
         void this.prepared?.then(() => {
           // Too late: the results are already up, or a newer match replaced this one.
           if (this.match !== match || this.view !== 'room') return;
+          window.clearTimeout(this.goTimer);
           this.goTimer = window.setTimeout(() => this.beginMatch(), m.delayMs);
         });
         break;
