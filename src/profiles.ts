@@ -78,7 +78,7 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
     role: 'Pop-Punk Boxer',
     portrait: portraitSrc('cadence'),
     jacket: jacketSrc('cadence'),
-    quote: '',
+    quote: 'Guard up. Count it with me. One, two, three!',
     food: "Cinnamon churros & horchata",
     blood: "A",
     likes: "Shadowboxing to a fast count, pop-punk guitar riffs, perfectly taped wraps, landing a clean three-punch combo on the beat",

@@ -53,7 +53,7 @@ describe('Cadence preview (staged, not parity complete)', () => {
 
   it('has the narrative card and three opt-in beats, unlocking at 0, 2 and 4 clears', () => {
     expect(IDOL_PROFILES.cadence.role).toBe('Pop-Punk Boxer');
-    expect(IDOL_PROFILES.cadence.quote).toBe('');
+    expect(IDOL_PROFILES.cadence.quote).toBe('Guard up. Count it with me. One, two, three!');
     const beats = storyBeatsForCharacter('cadence');
     expect(beats.map((b) => b.id)).toEqual(['cadence-beat-1', 'cadence-beat-2', 'cadence-beat-3']);
     expect(beats.every((b) => b.optInOnly && b.lines.length === 4)).toBe(true);
