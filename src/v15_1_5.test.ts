@@ -172,9 +172,9 @@ describe('Fourbeat v15.1.5 — Zero-Hitch Canvas Combo Cut-In & Deploy Invariant
     expect(mainSrc).not.toContain('comboCutinEl.className =');
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v40 and preserves custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v41 and preserves custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v40';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v41';");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);

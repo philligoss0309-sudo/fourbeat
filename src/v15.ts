@@ -220,18 +220,16 @@ export function duoLinkUpBannerFor(pairId: DuoPairId, focusMode: boolean): DuoLi
 // ============================================================================
 
 /**
- * Interim v15 safety rule: until two-layer Duo sheets ship in v16+,
- * run the baked Neon+Ginger Duo sheet ONLY when BOTH Neon and Ginger
- * have their default outfit equipped. If either wears an alternate outfit,
- * stay SOLO so equipped outfits never visually swap mid-song.
+ * A selected duo takes priority over alternate outfits: the pair plays its existing
+ * baked duo art even if the lead or the partner wears an alternate outfit.
+ * Outfit arguments are kept for callers; only a missing pair keeps the stage solo.
  */
 export function canRunBakedDuo(
   pairId: DuoPairId | null,
-  leadOutfit: OutfitId,
-  partnerOutfit: OutfitId,
+  _leadOutfit: OutfitId,
+  _partnerOutfit: OutfitId,
 ): boolean {
-  if (!pairId) return false;
-  return leadOutfit === 'default' && partnerOutfit === 'default';
+  return Boolean(pairId);
 }
 
 // ============================================================================

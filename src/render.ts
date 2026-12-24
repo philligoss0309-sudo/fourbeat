@@ -1792,8 +1792,7 @@ export class Renderer {
     const imgB = activeTier[cs.frameB];
     if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
 
-    // Interim v15 Costume-Aware Duo safety rule (Spec §2.2):
-    // Only run baked Neon+Ginger Duo when BOTH lead and partner wear default outfits.
+    // A selected duo takes priority over alternate outfits and plays its existing duo art.
     const duoPair = this.duoPairFor(this.character);
     // Solo Only: the duo controller never arms, so no partner, ribbons, phase ring or link-up tag.
     const duoAllowed = !this.duoDisabled && this.settings.duoMode !== 'solo' && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);

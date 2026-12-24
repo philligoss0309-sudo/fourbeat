@@ -92,9 +92,9 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     }
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v40 and preserves custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v41 and preserves custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v40';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v41';");
     expect(sw).not.toContain('./audio/barks/');
     expect(sw).toContain('./audio/tracks/neon-01-hyperdrive-neon.mp3?v=2');
     expect(sw).toContain('./audio/tracks/sage-02-barefoot-drift.mp3?v=2');
@@ -198,7 +198,7 @@ describe('Fourbeat v13.1 — Per-Character Combo VFX & Strictly SILENT 50/100/15
 
 describe('Fourbeat v13.1 — 12 Opt-In Story Beats', () => {
   it('ships 12 strictly opt-in story beats (3 per character) with LOCKED -> NEW! -> READY -> READ persistence', () => {
-    expect(STORY_BEATS).toHaveLength(17);
+    expect(STORY_BEATS).toHaveLength(26); // 17 + 9 bonus duo beats, one per pairing
     for (const id of FULL_CHARACTER_LIST) {
       const beats = storyBeatsForCharacter(id);
       expect(beats).toHaveLength(3);

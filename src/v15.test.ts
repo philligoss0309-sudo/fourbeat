@@ -194,7 +194,7 @@ describe('Fourbeat v15 — Narrative Pack, 4-Venue Showcase Tour, Results Quips 
   });
 
   it('ships 12 polished solo beats + crew finale + bonus duo beat, 12 Results Victory quips, and peak vocal pop policy', () => {
-    expect(STORY_BEATS).toHaveLength(17);
+    expect(STORY_BEATS).toHaveLength(26); // 17 + 9 bonus duo beats, one per pairing
     for (const id of FULL_CHARACTER_LIST) {
       expect(storyBeatsForCharacter(id)).toHaveLength(3);
       expect(RESULTS_VICTORY_QUIPS[id].s_fc.length).toBeGreaterThan(20);
@@ -247,11 +247,13 @@ describe('Fourbeat v15 — Narrative Pack, 4-Venue Showcase Tour, Results Quips 
 });
 
 describe('Fourbeat v15 — Engine, Stage Blocking, GPU RAM Hardening, Duo Safety & Dancer Opacity', () => {
-  it('enforces Interim Costume-Aware Duo Safety Rule (default+default only)', () => {
+  it('lets a selected duo run regardless of alternate outfits, and stays solo with no pair', () => {
     expect(canRunBakedDuo('neon-ginger', 'default', 'default')).toBe(true);
-    expect(canRunBakedDuo('neon-ginger', 'alt', 'default')).toBe(false);
-    expect(canRunBakedDuo('neon-ginger', 'default', 'alt')).toBe(false);
-    expect(canRunBakedDuo('neon-ginger', 'alt', 'alt')).toBe(false);
+    // A selected duo takes priority over alternate outfits.
+    expect(canRunBakedDuo('neon-ginger', 'alt', 'default')).toBe(true);
+    expect(canRunBakedDuo('neon-ginger', 'default', 'alt')).toBe(true);
+    expect(canRunBakedDuo('neon-ginger', 'alt', 'alt')).toBe(true);
+    expect(canRunBakedDuo('cadence-neon', 'alt', 'alt')).toBe(true);
     expect(canRunBakedDuo(null, 'default', 'default')).toBe(false);
   });
 
@@ -356,7 +358,7 @@ describe('Fourbeat v15 — Engine, Stage Blocking, GPU RAM Hardening, Duo Safety
     expect(SCROLLABLE_OVERLAY_SELECTOR).toContain('.pause-card');
 
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v40';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v41';");
     expect(sw).toContain('pruneStaleVersionedEntries');
     expect(sw).not.toContain('./backdrops/');
     expect(sw).not.toContain('./dancers/alt/');

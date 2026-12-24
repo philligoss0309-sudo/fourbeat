@@ -45,8 +45,11 @@ describe('duo pairings (staged)', () => {
     expect(html.match(/class="duo-pair"/g)).toHaveLength(11);
     for (const id of DUO_PAIR_LIST) expect(existsSync('public/ui/duo-picker/pairs/pair-' + id + '.png'), id).toBe(true);
     expect(html).not.toContain('placeholders/');
-    // Finished art carries no draft wording for any selection; the live pair keeps its badge.
+    // Finished art carries no draft wording and no badge for any selection, Prism × Rodeo included.
     for (const id of DUO_PAIR_LIST) expect(duoPickerHtml({ lead: 'neon', picked: id, open: true })).not.toMatch(/draft/i);
-    expect(html).toContain('Live art');
+    expect(html).not.toContain('Live art');
+    expect(html).not.toContain('duo-badge');
+    expect(html.match(/class="duo-group"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/Crew duos|Cadence duos/);
   });
 });

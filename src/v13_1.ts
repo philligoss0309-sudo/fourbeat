@@ -12,6 +12,7 @@ import type { GradeLetter, Mode, TrackId } from './types';
 import { clampOffsetMs } from './v11';
 import type { PracticeRate } from './v12';
 import { CUTIN_DURATION_MS, isShowcaseTourComplete } from './v15';
+import { DUO_PAIR_LIST, type DuoPairId } from './v14';
 
 // ============================================================================
 // 1. SoundCloud URL Parsing, Source Detection & Per-Track Persistence
@@ -981,6 +982,159 @@ export const STORY_BEATS: readonly StoryBeat[] = [
       { speaker: 'ginger', text: "Call that improvisin', captain! Keep the streak alive and we'll give 'em a double encore anytime." },
     ],
   },
+  // ---- BONUS DUO STORY BEAT (Neon + Cherry 50+ Combo Link-Up) ----
+  {
+    id: 'duo-neon-cherry-1',
+    character: 'neon',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Spotlight Rivalry',
+    unlockHint: 'Trigger the Neon + Cherry 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'cherry', text: 'Okay, did you see that?! Fifty combo, and suddenly we\'re sharing the spotlight like it was always a duet!' },
+      { speaker: 'neon', text: 'Sharing? You tried to steal the center on every downbeat, Cherry!' },
+      { speaker: 'cherry', text: 'Please, darling, I wasn\'t stealing. I was making the lights work harder. And you kept right up with me.' },
+      { speaker: 'neon', text: 'Then let\'s call it a tie and give them one more chorus together. Opening night\'s big enough for two!' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Neon + Sage 50+ Combo Link-Up) ----
+  {
+    id: 'duo-neon-sage-1',
+    character: 'neon',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Arcade Drift',
+    unlockHint: 'Trigger the Neon + Sage 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'neon', text: 'Sage! We hit 50 combo and you just drifted right into my rhythm like you\'d been there the whole song!' },
+      { speaker: 'sage', text: 'Mmm, that\'s the trick. I didn\'t chase your beat, I just floated alongside it.' },
+      { speaker: 'neon', text: 'I was counting every step, and you looked like you were halfway through a nap!' },
+      { speaker: 'sage', text: 'Haha, a very awake nap. Keep the streak going, captain. I\'ll drift right back in whenever you\'re ready.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Ginger + Cherry 50+ Combo Link-Up) ----
+  {
+    id: 'duo-ginger-cherry-1',
+    character: 'ginger',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Block Party Tease',
+    unlockHint: 'Trigger the Ginger + Cherry 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'ginger', text: 'Well, look at that, sugar! Fifty combo, and your fancy encore slid right into my block party bounce.' },
+      { speaker: 'cherry', text: 'Slid? Excuse me, I glided. Dramatically. And somehow your boots kept perfect time with my heels.' },
+      { speaker: 'ginger', text: 'Ha! Admit it, you had fun gettin\' a little dusty out there.' },
+      { speaker: 'cherry', text: 'Fine. A little. But next time, the block party comes to my lounge, and I\'m picking the lighting.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Ginger + Sage 50+ Combo Link-Up) ----
+  {
+    id: 'duo-ginger-sage-1',
+    character: 'ginger',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Bounce-Off',
+    unlockHint: 'Trigger the Ginger + Sage 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'ginger', text: 'Sage, that 50-combo handoff turned into a full bounce-off! You flipped, I stomped, and nobody missed a beat!' },
+      { speaker: 'sage', text: 'Haha, your warm-up bounce and my spins just sort of agreed with each other.' },
+      { speaker: 'ginger', text: 'Agreed? Sugar, you tried to turn my hip-shake into a handstand contest!' },
+      { speaker: 'sage', text: 'And you almost won. Almost. Keep the groove rolling and I\'ll call the rematch.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Cherry + Sage 50+ Combo Link-Up) ----
+  {
+    id: 'duo-cherry-sage-1',
+    character: 'cherry',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Velvet × Moonlit',
+    unlockHint: 'Trigger the Cherry + Sage 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'cherry', text: 'Sage! Fifty combo, and our two worlds just melted together. Velvet lounge sparkle, moonlit rooftop calm. Gorgeous!' },
+      { speaker: 'sage', text: 'Haha, it felt easy. You brought the drama, I brought the breeze.' },
+      { speaker: 'cherry', text: 'And you still refused the heels. Barefoot, mid-spin, in front of everyone!' },
+      { speaker: 'sage', text: 'Shoes would\'ve ruined the landing. But okay, for one encore, I\'ll stand next to your sparkle.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Cadence + Neon 50+ Combo Link-Up) ----
+  {
+    id: 'duo-cadence-neon-1',
+    character: 'cadence',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Prism Spar',
+    unlockHint: 'Trigger the Cadence + Neon 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'neon', text: 'Cadence! Fifty combo, and your jab-cross landed right on my downbeat! That was a perfect spar!' },
+      { speaker: 'cadence', text: 'One, two. I counted it. Your tempo held.' },
+      { speaker: 'neon', text: 'High-five, partner! You earned it!' },
+      { speaker: 'cadence', text: '...Fine. One high-five. And I wasn\'t blushing. Run it again.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Cadence + Ginger 50+ Combo Link-Up) ----
+  {
+    id: 'duo-cadence-ginger-1',
+    character: 'cadence',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Rodeo Warm-Up',
+    unlockHint: 'Trigger the Cadence + Ginger 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'ginger', text: 'Ha! Fifty combo, and our warm-up drills locked in, sugar. You slipped, I bounced, and the beat never dropped!' },
+      { speaker: 'cadence', text: 'Slip, step, guard. Your bounce stayed on the count.' },
+      { speaker: 'ginger', text: 'Was that a compliment? You\'re smilin\' under that serious face!' },
+      { speaker: 'cadence', text: 'I-I wasn\'t smiling. That was focus. ...Same drill next round.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Cadence + Cherry 50+ Combo Link-Up) ----
+  {
+    id: 'duo-cadence-cherry-1',
+    character: 'cadence',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Velvet Guard',
+    unlockHint: 'Trigger the Cadence + Cherry 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'cherry', text: 'Aww, fifty combo, and your serious little guard never cracked once! Adorable.' },
+      { speaker: 'cadence', text: 'Don\'t call me cute. The combination landed. That\'s what matters.' },
+      { speaker: 'cherry', text: 'Mm-hm. Then why did you turn bright red the second I winked?' },
+      { speaker: 'cadence', text: 'Stage lights. ...Guard stays up. One more round.' },
+    ],
+  },
+  // ---- BONUS DUO STORY BEAT (Cadence + Sage 50+ Combo Link-Up) ----
+  {
+    id: 'duo-cadence-sage-1',
+    character: 'cadence',
+    category: 'duo',
+    index: 1,
+    tag: 'Duo Beat',
+    title: 'Sync Check: Moonlit Count',
+    unlockHint: 'Trigger the Cadence + Sage 50+ Combo Duo link-up in a legit run',
+    optInOnly: true,
+    lines: [
+      { speaker: 'sage', text: 'Fifty combo, and you counted every step while I just rode the groove. Funny how it lined up.' },
+      { speaker: 'cadence', text: 'I counted. You drifted. We still hit the same beat.' },
+      { speaker: 'sage', text: 'See? You don\'t have to stare at the count for it to find you, champ.' },
+      { speaker: 'cadence', text: '...Maybe. One more song. And if anyone cheers, I didn\'t smile.' },
+    ],
+  },
 ];
 
 export const DEFAULT_UNLOCKED_BEATS: readonly string[] = [
@@ -1005,6 +1159,8 @@ export interface StoryProgressState {
   bestComboByChar: Record<CharacterId, number>;
   clearedTracks: TrackId[];
   duoLinkUps?: number;
+  /** Pairs whose 50+ combo Duo link-up happened in a legit run. Each pair unlocks only its own bonus duo beat. */
+  duoLinkUpPairs?: DuoPairId[];
   unlocked: string[];
   seen: string[];
   read: string[];
@@ -1023,6 +1179,7 @@ export function createEmptyStoryProgress(): StoryProgressState {
     bestComboByChar: emptyCharMap(),
     clearedTracks: [],
     duoLinkUps: 0,
+    duoLinkUpPairs: [],
     unlocked: [...DEFAULT_UNLOCKED_BEATS],
     seen: [...DEFAULT_UNLOCKED_BEATS],
     read: [],
@@ -1057,6 +1214,24 @@ function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
       return isShowcaseTourComplete(state.clearedTracks);
     case 'duo-neon-ginger-1':
       return (state.duoLinkUps ?? 0) >= 1;
+    case 'duo-neon-cherry-1':
+      return (state.duoLinkUpPairs ?? []).includes('neon-cherry');
+    case 'duo-neon-sage-1':
+      return (state.duoLinkUpPairs ?? []).includes('neon-sage');
+    case 'duo-ginger-cherry-1':
+      return (state.duoLinkUpPairs ?? []).includes('ginger-cherry');
+    case 'duo-ginger-sage-1':
+      return (state.duoLinkUpPairs ?? []).includes('ginger-sage');
+    case 'duo-cherry-sage-1':
+      return (state.duoLinkUpPairs ?? []).includes('cherry-sage');
+    case 'duo-cadence-neon-1':
+      return (state.duoLinkUpPairs ?? []).includes('cadence-neon');
+    case 'duo-cadence-ginger-1':
+      return (state.duoLinkUpPairs ?? []).includes('cadence-ginger');
+    case 'duo-cadence-cherry-1':
+      return (state.duoLinkUpPairs ?? []).includes('cadence-cherry');
+    case 'duo-cadence-sage-1':
+      return (state.duoLinkUpPairs ?? []).includes('cadence-sage');
     default:
       return false;
   }
@@ -1070,6 +1245,17 @@ export interface LegitStoryRunInput {
   grade: GradeLetter;
   reachedPeak: boolean;
   triggeredDuoLinkUp?: boolean;
+  /** Every pair that linked up during this legit run. */
+  triggeredDuoPairs?: readonly DuoPairId[];
+}
+
+
+function mergeDuoLinkUpPairs(state: StoryProgressState, run: LegitStoryRunInput): DuoPairId[] {
+  const set = new Set<DuoPairId>(state.duoLinkUpPairs ?? []);
+  // Legacy total: before per-pair tracking, only Neon + Ginger set the link-up flag.
+  if ((state.duoLinkUps ?? 0) >= 1 || run.triggeredDuoLinkUp) set.add('neon-ginger');
+  for (const id of run.triggeredDuoPairs ?? []) if ((DUO_PAIR_LIST as string[]).includes(id)) set.add(id);
+  return Array.from(set);
 }
 
 /**
@@ -1104,6 +1290,7 @@ export function recordLegitRunForStory(
         ? [...state.clearedTracks, run.trackId]
         : [...state.clearedTracks],
     duoLinkUps: (state.duoLinkUps ?? 0) + (run.triggeredDuoLinkUp ? 1 : 0),
+    duoLinkUpPairs: mergeDuoLinkUpPairs(state, run),
     unlocked: [...state.unlocked],
     seen: [...state.seen],
     read: [...state.read],
@@ -1199,6 +1386,13 @@ export function loadStoryProgress(
         ? Array.from(new Set(p.clearedTracks.filter((t): t is TrackId => typeof t === 'string' && validTracks.has(t as TrackId))))
         : [],
       duoLinkUps: Math.max(0, Math.round(Number(p.duoLinkUps) || 0)),
+    // Saves from before per-pair tracking: a recorded link-up could only have been Neon + Ginger.
+    duoLinkUpPairs: Array.from(
+      new Set<DuoPairId>([
+        ...(Array.isArray(p.duoLinkUpPairs) ? p.duoLinkUpPairs.filter((id): id is DuoPairId => (DUO_PAIR_LIST as string[]).includes(id as string)) : []),
+        ...((Math.round(Number(p.duoLinkUps) || 0) >= 1 ? ['neon-ginger'] : []) as DuoPairId[]),
+      ]),
+    ),
       unlocked: Array.from(
         new Set([
           ...DEFAULT_UNLOCKED_BEATS,

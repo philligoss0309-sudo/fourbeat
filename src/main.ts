@@ -451,6 +451,7 @@ duoSection.addEventListener('click', (event) => {
   }
 });
 let runTriggeredDuoLinkUp = false;
+let runTriggeredDuoPairs: DuoPairId[] = [];
 let residentCutinKey = '';
 let residentCutinImg: HTMLImageElement | null = null;
 let residentCutinUrl = '';
@@ -481,6 +482,7 @@ let cosmetics: CosmeticsState = loadCosmetics();
 const syncTracker = new SyncGhostTracker();
 renderer.onDuoLinkUp = (pairId) => {
   if (pairId === 'neon-ginger') runTriggeredDuoLinkUp = true; // the bonus story beat is Neon + Ginger only
+  if (!runTriggeredDuoPairs.includes(pairId)) runTriggeredDuoPairs.push(pairId); // each pair unlocks its own bonus duo beat
   const banner = duoLinkUpBannerFor(pairId, visuals.focusMode);
   if (banner && banner.silent) {
     if (duoLinkTimer) window.clearTimeout(duoLinkTimer);
@@ -1578,6 +1580,7 @@ function startSynth(): void {
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
+  runTriggeredDuoPairs = [];
   scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   renderer.resetRun();
@@ -1610,6 +1613,8 @@ function beginChart(videoId: string): void {
   roundStartedAt = performance.now();
   ghostSamples = [];
   lastGhostSampleSec = -1;
+  runTriggeredDuoLinkUp = false;
+  runTriggeredDuoPairs = [];
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
   yt.setPlaybackRate(visuals.practiceRate);
   game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
@@ -1631,6 +1636,8 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   visualFeedback.reset();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
+  runTriggeredDuoLinkUp = false;
+  runTriggeredDuoPairs = [];
   runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
   game.load(notes, { bpm, duration, difficulty, mode: 'soundcloud' });
 }
@@ -1759,6 +1766,8 @@ function restartTrack(): void {
   visualFeedback.reset();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
+  runTriggeredDuoLinkUp = false;
+  runTriggeredDuoPairs = [];
   floatCombo.textContent = '';
   floatCombo.className = '';
   countEl.textContent = '';
@@ -1990,6 +1999,7 @@ function showResults(): void {
       grade: letter,
       reachedPeak: runReachedPeak,
       triggeredDuoLinkUp: runTriggeredDuoLinkUp,
+      triggeredDuoPairs: runTriggeredDuoPairs,
     });
     storyProgress = storyRes.next;
     saveStoryProgress(storyProgress);
