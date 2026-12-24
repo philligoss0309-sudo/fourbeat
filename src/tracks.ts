@@ -326,7 +326,7 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       expert: { noteCount: 395, holdCount: 5, nps: 5.19 },
     },
   },
-  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  // Title locked. Machine-made chart, not playtested; BPM and offset are estimates.
   'cadence-01': {
     id: 'cadence-01',
     title: 'Ring the Bell',
@@ -351,7 +351,7 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       expert: { noteCount: 502, holdCount: 10, nps: 5.8 },
     },
   },
-  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  // Title locked. Machine-made chart, not playtested; BPM and offset are estimates.
   'cadence-02': {
     id: 'cadence-02',
     title: 'Round Three',
@@ -374,7 +374,7 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       expert: { noteCount: 516, holdCount: 7, nps: 6.12 },
     },
   },
-  // STAGED. Working title; machine-made chart, not playtested; BPM and offset are estimates.
+  // Title locked. Machine-made chart, not playtested; BPM and offset are estimates.
   'cadence-03': {
     id: 'cadence-03',
     title: 'Split Decision',

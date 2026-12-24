@@ -2,7 +2,7 @@ import type { VisualTier } from './visual';
 
 /** Characters with a complete asset kit (STUDIO_BIBLE asset parity). */
 export type FullCharacterId = 'neon' | 'ginger' | 'cherry' | 'sage';
-/** STAGED, UNPUBLISHED: Cadence has production frames but is NOT parity-complete (no named venue, note shape or combo styling). */
+/** Shipped: Cadence has production frames, the Final Bell Gym venue label, the taped-knuckle note shape and Anton combo styling. */
 export type CharacterId = FullCharacterId | 'cadence';
 
 export const FULL_CHARACTER_LIST: readonly FullCharacterId[] = ['neon', 'ginger', 'cherry', 'sage'];

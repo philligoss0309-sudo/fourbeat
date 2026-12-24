@@ -7548,7 +7548,7 @@
     }
   },
   "status": "STAGED DRAFT - machine-generated chart, not playtested, offset not confirmed by ear, not in the live game",
-  "titleStatus": "working title, not approved",
+  "titleStatus": "locked, approved",
   "chorusPreview": [
     54.071,
     64.857

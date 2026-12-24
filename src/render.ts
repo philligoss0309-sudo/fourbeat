@@ -1,4 +1,3 @@
-import { hasFullKit } from './characters';
 import type { Difficulty, JudgementName, Note } from './types';
 import {
   BREAK_HOLD_MS,
@@ -177,6 +176,26 @@ function traceNotePath(
     roundRect(ctx, x, y, w, h, h * 0.5);
     return;
   }
+  if (character === 'cadence') {
+    // Taped-Knuckle Plate: three shallow rounded lobes across the top, chamfered lower corners
+    const lobe = Math.min(8, h * 0.20);
+    const top = y + lobe;
+    const c = Math.min(w * 0.10, h * 0.30);
+    const r = Math.min(5, h * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(x + r, top);
+    for (let i = 0; i < 3; i++) {
+      const a = x + (w / 3) * i;
+      const b = x + (w / 3) * (i + 1);
+      ctx.quadraticCurveTo((a + b) / 2, y - lobe * 0.9, b - (i === 2 ? r : 0), top);
+    }
+    ctx.lineTo(x + w, y + h - c);
+    ctx.lineTo(x + w - c, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.closePath();
+    return;
+  }
   if (character === 'cherry') {
     // Beveled Heart-Gem
     const cx = x + w * 0.5;
@@ -307,9 +326,9 @@ export class Renderer {
   private character: CharacterId = DEFAULT_CHARACTER;
   private settings: VisualSettings = { ...DEFAULT_VISUAL_SETTINGS };
 
-  /** Preview characters have no approved note shape, so they use classic notes. */
+  /** The player's Note Style setting. Character Unique draws Cadence's taped-knuckle plate. */
   private get noteStyle(): VisualSettings['noteStyle'] {
-    return hasFullKit(this.character) ? this.settings.noteStyle : 'classic';
+    return this.settings.noteStyle;
   }
   private soloFrameLru = new SoloFrameLruCache<HTMLImageElement>(MAX_RESIDENT_SOLO_SETS);
   private outfit: OutfitId = 'default';
@@ -1295,6 +1314,23 @@ export class Renderer {
         ctx.globalAlpha = ctx.globalAlpha * 0.42;
         ctx.fillStyle = bodyColor;
         ctx.fillRect(nx - 2, ny - 2, nw + 4, nh + 4);
+        ctx.restore();
+      }
+
+      // Cadence taped-knuckle plate: two faint diagonal tape stripes, clipped to the note shape.
+      // Skipped on judged (dimmed) notes so they do not clutter that state.
+      if (this.character === 'cadence' && this.noteStyle === 'character' && !note.judged) {
+        ctx.save();
+        traceNotePath(ctx, this.noteStyle, this.character, nx, ny, nw, nh);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = Math.max(1.5, nh * 0.06);
+        for (const f of [0.40, 0.60]) {
+          ctx.beginPath();
+          ctx.moveTo(nx + nw * f - nh * 0.25, ny + nh);
+          ctx.lineTo(nx + nw * f + nh * 0.25, ny);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 

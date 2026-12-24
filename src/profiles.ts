@@ -72,7 +72,7 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
     summary:
       'Sage is Fourbeat\u2019s effortlessly cool cat-girl breakdancer who treats gravity like a polite suggestion and every song like a fun hangout. Barefoot in pink ankle wraps, baggy gray cargos, and her sleek painted-on top, she flows straight from a relaxed capoeira sway into sweeping kicks and one-hand mid-air splits. Her chill, sun-warmed energy keeps the whole crew grounded right up until she flips upside down and steals the entire room.',
   },
-  // STAGED. Copy: CADENCE_V16_NARRATIVE_COPY.md. No quote or jacket art exists yet.
+  // Shipped. Copy: /workspace/fourbeat/CHARACTER_PROFILES.md.
   cadence: {
     id: 'cadence',
     role: 'Pop-Punk Boxer',

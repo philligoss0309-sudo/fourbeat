@@ -51,7 +51,7 @@ describe('Cadence preview (staged, not parity complete)', () => {
     expect(duoPairForCharacter('cadence')).toBeNull();
   });
 
-  it('has the narrative card and three opt-in beats, unlocking at 0, 2 and 4 clears', () => {
+  it('has the narrative card and three opt-in beats; beat 2 at 2 clears, beat 3 matching Pink Robe & White Shorts', () => {
     expect(IDOL_PROFILES.cadence.role).toBe('Pop-Punk Boxer');
     expect(IDOL_PROFILES.cadence.quote).toBe('Guard up. Count it with me. One, two, three!');
     const beats = storyBeatsForCharacter('cadence');
@@ -63,8 +63,21 @@ describe('Cadence preview (staged, not parity complete)', () => {
     for (let n = 1; n <= 4; n++) {
       state = recordLegitRunForStory(state, run).next;
       expect(state.unlocked.includes('cadence-beat-2')).toBe(n >= 2);
-      expect(state.unlocked.includes('cadence-beat-3')).toBe(n >= 4);
+      expect(state.unlocked.includes('cadence-beat-3')).toBe(false);
     }
+    // Beat 3: 100+ max combo as Cadence...
+    const combo = recordLegitRunForStory(createEmptyStoryProgress(), { ...run, maxCombo: 99 }).next;
+    expect(combo.unlocked).not.toContain('cadence-beat-3');
+    const combo100 = recordLegitRunForStory(combo, { ...run, maxCombo: 100 }).next;
+    expect(combo100.unlocked).toContain('cadence-beat-3');
+    // ...or clearing Ring the Bell and Round Three.
+    const one = recordLegitRunForStory(createEmptyStoryProgress(), { ...run, trackId: 'cadence-01' }).next;
+    expect(one.unlocked).not.toContain('cadence-beat-3');
+    const both = recordLegitRunForStory(one, { ...run, trackId: 'cadence-02' }).next;
+    expect(both.unlocked).toContain('cadence-beat-3');
+    // Another dancer's combo does not unlock it.
+    const other = recordLegitRunForStory(createEmptyStoryProgress(), { ...run, character: 'neon', maxCombo: 150 }).next;
+    expect(other.unlocked).not.toContain('cadence-beat-3');
   });
 });
 

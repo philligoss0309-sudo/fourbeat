@@ -2424,6 +2424,17 @@ button:focus-visible, input:focus-visible {
     0 0 18px #ff3d8a,
     0 0 34px rgba(255, 209, 230, 0.82);
 }
+#float-combo.combo-style-cadence {
+  font-family: 'Anton', 'Oxanium', sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #f4f4f6;
+  text-shadow:
+    0 0 8px #ffffff,
+    0 0 18px #ff2d7e,
+    0 0 34px rgba(200, 16, 46, 0.85);
+}
 #float-combo.combo-style-sage {
   font-family: 'Fredoka', 'Outfit', sans-serif;
   font-style: normal;
@@ -2968,7 +2979,7 @@ button:focus-visible, input:focus-visible {
   --char-accent: #c8102e;
   --char-frame-cut: 10px;
   --char-venue-wash: #141018;
-  --char-combo-font: 'Oxanium', sans-serif;
+  --char-combo-font: 'Anton', 'Oxanium', sans-serif;
   --char-groove-fill: linear-gradient(90deg, #c8102e, #ff2d7e 60%, #f4f4f6);
 }
 

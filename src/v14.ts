@@ -743,7 +743,7 @@ export const STAGE_BACKDROP_ASSETS_SHIPPED = true;
 const PREVIEW_STAGE_IDENTITY: CharacterStageIdentity = {
   ...CHARACTER_STAGE_IDENTITY.neon,
   id: 'cadence',
-  venueWorkingTitle: 'No venue yet',
+  venueWorkingTitle: 'Final Bell Gym',
   depthWash: '#141018',
   rimAccent: '#ff2d7e',
   specularHex: '#ffffff',

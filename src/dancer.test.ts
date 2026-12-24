@@ -268,7 +268,7 @@ describe('dancer frames', () => {
       expect(u32(bytes, 20)).toBe(512);
     }
     const worker = readFileSync('public/sw.js').toString('utf8');
-    expect(worker).toContain('fourbeat-shell-v39');
+    expect(worker).toContain('fourbeat-shell-v40');
     for (const src of DANCER_SRCS) expect(worker).toContain(src);
     expect(worker).not.toContain('fourbeat-shell-v19');
     expect(worker).not.toContain('-sheet.webp');

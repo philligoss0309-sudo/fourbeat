@@ -5,7 +5,7 @@ import {
   resolveCutinVisualMode,
 } from './v15';
 import { effectiveDancerOpacity } from './settings';
-import type { ComboCheerEvent } from './v13_1';
+import type { CheerEntrance, ComboCheerEvent } from './v13_1';
 
 export interface CutinRect {
   left: number;
@@ -142,10 +142,72 @@ export function computeCutinMotion(
   };
 }
 
+/** Glove-jab (Cadence): portrait stops this many px short of its usual rest, to the right. */
+export const GLOVE_JAB_INSET_PX = 12;
+/** Glove-jab scale punch at each jab peak (about 4%). */
+export const GLOVE_JAB_SCALE_PUNCH = 0.04;
+/** Progress windows (fraction of the cut-in duration). Slide-in ends at 0.18 and slide-out starts at 0.85, as usual. */
+const GLOVE_JAB_WINDOWS = [
+  [0.18, 0.25], // jab 1
+  [0.28, 0.35], // jab 2
+] as const;
+const GLOVE_JAB_SETTLE_END = 0.42;
+
+/** 0..1..0 bump over a window, peaking in the middle. */
+function bump(p: number, from: number, to: number): number {
+  if (p <= from || p >= to) return 0;
+  const u = (p - from) / (to - from);
+  return Math.sin(Math.PI * u);
+}
+
+/**
+ * Per-entrance portrait motion. Only 'glove-jab' differs: the portrait slides in with the
+ * usual curve but stops GLOVE_JAB_INSET_PX short (to the right), throws two quick forward
+ * jabs toward the rest position with a ~4% scale punch each, settles to the usual rest,
+ * holds, and leaves on the usual slide-out. Every other entrance (and reduced motion)
+ * returns offset 0 / scale 1, so the existing motion is unchanged. Silent: no audio.
+ */
+export function computeCutinPortraitMotion(
+  entrance: CheerEntrance | string | undefined,
+  elapsedMs: number,
+  durationMs: number,
+  zipOutElapsedMs: number,
+  reducedMotion: boolean,
+  width: number,
+): { offsetX: number; scale: number } {
+  const rest = { offsetX: 0, scale: 1 };
+  if (entrance !== 'glove-jab' || reducedMotion || zipOutElapsedMs >= 0) return rest;
+  const span = Math.max(200, durationMs);
+  if (elapsedMs >= span) return rest;
+  const p = clamp01(elapsedMs / span);
+  if (p < 0.18) {
+    // Usual slide-in curve, trailing by the inset. The usual easeOutBack overshoots past rest,
+    // so clamp: the portrait never goes left of the short stop (rest + inset) while sliding in.
+    const group = computeCutinMotion(elapsedMs, durationMs, zipOutElapsedMs, false, width).offsetX;
+    return { offsetX: Math.max(GLOVE_JAB_INSET_PX, GLOVE_JAB_INSET_PX - group), scale: 1 };
+  }
+  if (p >= 0.85) return rest; // usual slide-out
+  for (const [from, to] of GLOVE_JAB_WINDOWS) {
+    if (p >= from && p < to) {
+      const b = bump(p, from, to);
+      return { offsetX: GLOVE_JAB_INSET_PX * (1 - b), scale: 1 + GLOVE_JAB_SCALE_PUNCH * b };
+    }
+  }
+  const lastJabEnd = GLOVE_JAB_WINDOWS[1][1];
+  if (p >= lastJabEnd && p < GLOVE_JAB_SETTLE_END) {
+    const u = (p - lastJabEnd) / (GLOVE_JAB_SETTLE_END - lastJabEnd);
+    const e = 1 - Math.pow(1 - u, 2);
+    return { offsetX: GLOVE_JAB_INSET_PX * (1 - e), scale: 1 };
+  }
+  if (p >= GLOVE_JAB_SETTLE_END) return rest;
+  return { offsetX: GLOVE_JAB_INSET_PX, scale: 1 }; // guard between jabs
+}
+
 interface ActiveCutinState {
   milestone: number;
   line: string;
   character: CharacterId;
+  entrance: CheerEntrance;
   durationMs: number;
   primary: string;
   accent: string;
@@ -226,6 +288,7 @@ export class CutinCanvasRenderer {
       milestone: cheer.milestone,
       line: cheer.line,
       character: cheer.character,
+      entrance: cheer.entrance,
       durationMs: cheer.durationMs,
       primary: opts.primary,
       accent: opts.accent,
@@ -367,6 +430,18 @@ export class CutinCanvasRenderer {
     // 2. Borderless 4-frame ping-pong portrait strip (or fallback portrait)
     if (idolOpacity > 0.001 && visMode !== 'text-only') {
       ctx.save();
+      // Per-entrance portrait motion (glove-jab only; identity for every other entrance).
+      const portraitMotion = computeCutinPortraitMotion(st.entrance, elapsedMs, st.durationMs, zipElapsed, st.reducedMotion, rect.width);
+      if (portraitMotion.offsetX !== 0 || portraitMotion.scale !== 1) {
+        ctx.translate(portraitMotion.offsetX, 0);
+        if (portraitMotion.scale !== 1) {
+          const anchorX = rect.width - (isMobile ? 4 : 0);
+          const anchorY = isMobile ? 0 : rect.height;
+          ctx.translate(anchorX, anchorY);
+          ctx.scale(portraitMotion.scale, portraitMotion.scale);
+          ctx.translate(-anchorX, -anchorY);
+        }
+      }
       ctx.globalAlpha = motion.alpha * idolOpacity;
       ctx.imageSmoothingEnabled = true;
       if (visMode === 'strip' && st.stripImg && stripReady) {

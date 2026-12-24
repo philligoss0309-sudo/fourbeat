@@ -530,8 +530,22 @@ export const COMBO_METER_STYLES: Record<FullCharacterId, ComboMeterStyle> = {
   },
 };
 
+/** Cadence combo meter: Heavy Fight-Poster Condensed (Anton, upright). */
+export const CADENCE_COMBO_METER_STYLE: ComboMeterStyle = {
+  id: 'cadence',
+  label: 'Heavy Fight-Poster Condensed',
+  fontFamily: "'Anton', 'Oxanium', sans-serif",
+  fontStyle: 'normal',
+  fontWeight: 400,
+  letterSpacing: '0.02em',
+  primaryColor: '#f4f4f6',
+  glowColor: '#ff2d7e',
+  secondaryGlow: '#c8102e',
+  cssClass: 'combo-style-cadence',
+};
+
 export function comboMeterStyleFor(id: CharacterId): ComboMeterStyle {
-  // Cadence has no approved meter style: keep the stylesheet default.
+  if (id === 'cadence') return CADENCE_COMBO_METER_STYLE;
   return hasFullKit(id) ? COMBO_METER_STYLES[id] : { ...COMBO_METER_STYLES.neon, cssClass: '' };
 }
 
@@ -542,7 +556,7 @@ export function comboMeterStyleFor(id: CharacterId): ComboMeterStyle {
 export const COMBO_CHEER_MILESTONES = [50, 100, 150, 200] as const;
 export type ComboCheerMilestone = (typeof COMBO_CHEER_MILESTONES)[number];
 
-export type CheerEntrance = 'prism-snap' | 'kinetic-pop' | 'flashbulb-sweep' | 'cat-glide';
+export type CheerEntrance = 'prism-snap' | 'kinetic-pop' | 'flashbulb-sweep' | 'cat-glide' | 'glove-jab';
 
 export interface ComboCheerEvent {
   character: CharacterId;
@@ -563,7 +577,7 @@ export const CHARACTER_CHEER_ENTRANCE: Record<CharacterId, CheerEntrance> = {
   ginger: 'kinetic-pop',
   cherry: 'flashbulb-sweep',
   sage: 'cat-glide',
-  cadence: 'prism-snap', // shared generic entrance; no Cadence-specific motion is specified
+  cadence: 'glove-jab',
 };
 
 export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilestone, string>> = {
@@ -901,7 +915,7 @@ export const STORY_BEATS: readonly StoryBeat[] = [
       { speaker: 'neon', text: "To the crew—and to you, our official Encore Headliner! Same cabinet tomorrow?" },
     ],
   },
-  // ---- STAGED: Cadence (beat 3 unlock is a PROPOSAL, not locked) ----
+  // ---- Shipped: Cadence (beat 3 unlock matches the Pink Robe & White Shorts unlock) ----
   {
     id: 'cadence-beat-1',
     character: 'cadence',
@@ -941,7 +955,7 @@ export const STORY_BEATS: readonly StoryBeat[] = [
     index: 3,
     tag: 'Alt-Outfit Unlock',
     title: "Count It Out",
-    unlockHint: "Unlocks at 4 clears as Cadence",
+    unlockHint: "Hit 100+ Max Combo as Cadence, or clear Ring the Bell and Round Three",
     optInOnly: true,
     lines: [
       { speaker: 'sage', text: "You count every step. I just let the groove carry me. Want to try it my way for one song?" },
@@ -1021,8 +1035,8 @@ function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
   switch (beatId) {
     case 'cadence-beat-2':
       return state.clearsByChar.cadence >= 2;
-    case 'cadence-beat-3': // proposed unlock
-      return state.clearsByChar.cadence >= 4;
+    case 'cadence-beat-3': // matches the Pink Robe & White Shorts unlock
+      return state.bestComboByChar.cadence >= 100 || (has('cadence-01') && has('cadence-02'));
     case 'neon-beat-2':
       return state.clearsByChar.neon >= 2;
     case 'neon-beat-3':
