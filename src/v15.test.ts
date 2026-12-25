@@ -358,7 +358,7 @@ describe('Fourbeat v15 — Engine, Stage Blocking, GPU RAM Hardening, Duo Safety
     expect(SCROLLABLE_OVERLAY_SELECTOR).toContain('.pause-card');
 
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v45';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v46';");
     expect(sw).toContain('pruneStaleVersionedEntries');
     expect(sw).not.toContain('./backdrops/');
     expect(sw).not.toContain('./dancers/alt/');
