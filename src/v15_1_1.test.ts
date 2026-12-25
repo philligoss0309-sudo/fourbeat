@@ -50,8 +50,8 @@ describe('Fourbeat v15.1.1 — Backdrop Visibility Fix', () => {
     expect(desktop.dy).toBeCloseTo((desktop.bakeHeight - desktop.dh) * 0.46, 5);
   });
 
-  it('bumps sw.js to fourbeat-shell-v46 and preserves custom PWA icons', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v46'");
+  it('bumps sw.js to fourbeat-shell-v47 and preserves custom PWA icons', () => {
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain("const CACHE = 'fourbeat-shell-v47'");
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);
