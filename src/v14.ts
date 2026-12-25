@@ -62,7 +62,7 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
 };
 
 /** Clear space kept between a tall duo's hair and the top edge of the playfield, in CSS px. */
-export const DUO_HEAD_MARGIN = 8;
+export const DUO_HEAD_MARGIN = 28;
 /** Tall duos draw slightly smaller so the beat hop still has room above the head. */
 export const DUO_TALL_SCALE = 0.94;
 
