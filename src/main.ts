@@ -1,4 +1,5 @@
 import { LocalSplit, type SplitHost } from './local/split';
+import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
@@ -4029,3 +4030,127 @@ bpmSuggestRoot.addEventListener('click', (ev) => {
   const t = (ev.target as HTMLElement | null)?.closest('[data-bpm-action="close"]');
   if (t) bpmSuggestOpen.setAttribute('aria-expanded', 'false');
 });
+
+// ==================== Fuller gamepad support (staged) ====================
+// Outside a song, D-pad / left stick move a visible focus, A confirms, B goes back.
+// During a song the v12 lane mapping and Start = pause stay exactly as they were.
+const gpFocus = new MenuFocus();
+const gpNav = new MenuNavPoller();
+let gpWasMenu = false;
+let gpScopeKey = '';
+
+function gpPads(): readonly (Gamepad | null)[] {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
+  try {
+    return navigator.getGamepads() ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function gpScope(): NavScope | null {
+  if (localSplit?.active) return null; // split-screen handles its own pads
+  if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
+  if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
+  if (!cosmeticsModal.hidden) return { kind: 'cosmetics', root: cosmeticsModal };
+  const onlineRoot = document.getElementById('online-root');
+  if (online?.active && onlineRoot && !onlineRoot.hidden) return { kind: 'online', root: onlineRoot };
+  if (online?.inMatch) return null;
+  if (screen === 'play' && game.status === 'playing') return null;
+  if (screen === 'play' && resumeCountdownUntil > 0) return null;
+  if (screen === 'play' && game.status === 'paused' && !pauseLayer.hidden) return { kind: 'pause', root: pauseLayer };
+  if (screen === 'results' && !results.hidden) return { kind: 'results', root: results };
+  if (screen === 'menu') return { kind: 'menu', root: app };
+  return null;
+}
+
+function gpPreferred(scope: NavScope): HTMLElement | null {
+  const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? 'play-btn' : '';
+  return id ? document.getElementById(id) : null;
+}
+
+function gpBack(scope: NavScope): void {
+  switch (scope.kind) {
+    case 'dialogue':
+      storyDialogueRoot.querySelector<HTMLButtonElement>('[data-dialogue="close"]')?.click();
+      return;
+    case 'visuals':
+      closeVisualsModal();
+      return;
+    case 'cosmetics':
+      cosmeticsClose.click();
+      return;
+    case 'online':
+      // Online screens are left with their own on-screen buttons; focus the one that leaves.
+      return;
+    case 'pause':
+      resumeRun();
+      return;
+    case 'results':
+      menuBtn.click();
+      return;
+    case 'menu':
+      return;
+  }
+}
+
+function gpFrame(now: number): void {
+  requestAnimationFrame(gpFrame);
+  const pads = gpPads();
+  if (localSplit?.active) {
+    localSplit.pollGamepads(pads, now);
+    if (gpFocus.active) gpFocus.clear();
+    gpWasMenu = false;
+    return;
+  }
+  const scope = gpScope();
+  const ev = gpNav.poll(pads, now);
+  // Keep the PAD badge current on the menu, where the song loop (and its poll) is stopped.
+  if (screen === 'menu' && ev.connected !== gamepadConnected) {
+    gamepadConnected = ev.connected;
+    gamepadBadge.hidden = !gamepadConnected;
+    if (gamepadConnected) toast('🎮 Gamepad connected');
+  }
+  if (!scope) {
+    if (gpFocus.active) gpFocus.clear();
+    gpWasMenu = false;
+    gpScopeKey = '';
+    return;
+  }
+  const key = scope.kind;
+  if (!gpWasMenu || key !== gpScopeKey) {
+    // Entering a menu: a button still held from the song must not act immediately.
+    gpScopeKey = key;
+    gpWasMenu = true;
+    if (gpFocus.active) gpFocus.clear();
+    return;
+  }
+  const acted = ev.dirs.length > 0 || ev.confirm || ev.back || ev.start;
+  if (!acted) {
+    if (gpFocus.active && gpFocus.current && !gpFocus.current.isConnected) gpFocus.ensure(scope, () => gpPreferred(scope));
+    return;
+  }
+  if (!gpFocus.active || !gpFocus.current) {
+    // First press only shows the focus ring.
+    gpFocus.ensure(scope, () => gpPreferred(scope));
+    return;
+  }
+  for (const d of ev.dirs) gpFocus.move(scope, d);
+  if (ev.confirm) gpFocus.confirm(scope);
+  if (ev.start) {
+    if (scope.kind === 'menu') playBtn.click();
+    else if (scope.kind === 'pause') resumeRun();
+    else if (scope.kind === 'results') retryBtn.click();
+    else gpFocus.confirm(scope);
+  }
+  if (ev.back) gpBack(scope);
+}
+
+document.addEventListener(
+  'pointerdown',
+  () => {
+    if (gpFocus.active) gpFocus.clear();
+  },
+  { capture: true },
+);
+requestAnimationFrame(gpFrame);

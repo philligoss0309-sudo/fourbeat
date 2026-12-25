@@ -3482,3 +3482,15 @@ button:focus-visible, input:focus-visible {
 /* Local split-screen entry (placeholder placement next to Online Versus) */
 #online-root[hidden], .ov-waiting[hidden], .ov-gutter[hidden], #local-btn[hidden] { display: none; }
 #local-btn { width: 100%; height: 40px; margin-top: 8px; border-radius: 14px; border: 1px solid #2ee9ff88; background: #0e0a1e; color: #fff; font: 700 14px var(--display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
+
+/* Fuller gamepad support (staged): visible focus ring while navigating with a controller. */
+.gp-focus {
+  outline: 3px solid #ffe56a !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(255, 229, 106, 0.35), 0 0 22px rgba(46, 233, 255, 0.65) !important;
+  position: relative;
+  z-index: 3;
+}
+html.gp-nav :focus:not(.gp-focus) {
+  outline-color: transparent;
+}

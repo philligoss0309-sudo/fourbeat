@@ -90,3 +90,10 @@
 .sp-dice { position: absolute; left: 560px; top: 312px; width: 160px; height: 108px; text-align: center; border: 2px solid #ffe56b; border-radius: 14px; background: #140b2b; box-shadow: 0 0 18px #e040fb; font-family: var(--display); }
 .sp-dice small { display: block; margin-top: 8px; font-size: 12px; letter-spacing: .14em; color: #ffe56b; }
 .sp-dice > span { display: flex; justify-content: center; gap: 18px; margin-top: 14px; }
+
+/* Fuller gamepad support (staged): focus ring on split-screen buttons. */
+.gp-focus {
+  outline: 4px solid #ffe56a !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 8px rgba(255, 229, 106, 0.35) !important;
+}

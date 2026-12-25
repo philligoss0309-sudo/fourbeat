@@ -3,6 +3,8 @@
  * Follows /workspace/fourbeat-v16-impl/local-versus/SPEC.md (rev2 gameplay, rev7 results) on a 1280x800 canvas.
  * Setup, countdown and pause panels are not mocked: they are temporary placeholders, listed in FEATURES.md.
  */
+import { GAMEPAD_LANE_BUTTONS } from '../v12';
+import { buttonDown, connectedPads, nextFocusIndex, type NavDir, type NavPadLike } from '../gamepad-nav';
 import { dieHtml, rollDice, type DiceRoll } from '../dice';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 import './split.css';
@@ -445,5 +447,148 @@ export class LocalSplit {
     };
     veil.querySelectorAll<HTMLImageElement>('[data-victory]').forEach((img) => loop(img, victoryFrameSrcs(img.dataset.victory as CharacterId), [125]));
     veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), lossVersion(img.dataset.loss as CharacterId, i + 1))), LOSS_TIMING));
+  }
+
+  // ---- Gamepads (staged): pad 1 plays P1, pad 2 plays P2; one pad plays P1 only. ----
+  private padPrev: boolean[][] = [];
+  private padStartPrev = false;
+  private padNavPrev = { up: false, down: false, left: false, right: false, confirm: false, back: false };
+  private padNavAt = { up: 0, down: 0, left: 0, right: 0 };
+  private padNavRepeat = { up: 0, down: 0, left: 0, right: 0 };
+  private padFocus: HTMLElement | null = null;
+  padPlayers = 0;
+
+  private padButtons(): HTMLElement[] {
+    return Array.from(this.canvas.querySelectorAll<HTMLElement>('button[data-act]')).filter((b) => !(b as HTMLButtonElement).disabled);
+  }
+
+  private padSetFocus(el: HTMLElement | null): void {
+    if (this.padFocus && this.padFocus !== el) this.padFocus.classList.remove('gp-focus');
+    this.padFocus = el;
+    if (el) {
+      el.classList.add('gp-focus');
+      el.focus({ preventScroll: true });
+    }
+  }
+
+  private padEnsureFocus(): HTMLElement | null {
+    const list = this.padButtons();
+    if (this.padFocus && this.padFocus.isConnected && list.includes(this.padFocus)) {
+      this.padFocus.classList.add('gp-focus');
+      return this.padFocus;
+    }
+    const main = list.find((b) => b.classList.contains('sp-main')) ?? list[0] ?? null;
+    this.padSetFocus(main);
+    return main;
+  }
+
+  private padMove(dir: NavDir): void {
+    const list = this.padButtons();
+    const cur = this.padEnsureFocus();
+    if (!cur || !list.length) return;
+    const next = nextFocusIndex(list.map((b) => b.getBoundingClientRect()), list.indexOf(cur), dir);
+    if (next >= 0) this.padSetFocus(list[next]!);
+  }
+
+  private padLane(player: 0 | 1, lane: number, down: boolean): void {
+    const side = this.sides[player];
+    if (!side) return;
+    if (side.pressed[lane] === down) return;
+    side.pressed[lane] = down;
+    side.pane.querySelector('[data-lane="' + lane + '"]')?.classList.toggle('on', down);
+    if (!down || this.phase !== 'play') return;
+    const time = this.host.time();
+    if (!side.run.tryHit(lane, time)) side.run.whiff(lane, time);
+    this.feedback(side);
+  }
+
+  /**
+   * Called every animation frame while split-screen is open.
+   * Play: each pad uses the normal lane mapping for its player; Start pauses.
+   * Setup / pause / results: D-pad or left stick moves focus, A confirms, B goes back, Start confirms.
+   */
+  pollGamepads(pads: readonly (NavPadLike | null | undefined)[], now: number): void {
+    if (this.phase === 'closed') return;
+    const active = connectedPads(pads);
+    this.padPlayers = Math.min(2, active.length);
+    const inPlay = this.phase === 'play' || this.phase === 'count';
+    let startNow = false;
+    active.forEach((pad, i) => {
+      if (buttonDown(pad, 9)) startNow = true;
+      if (i > 1) return;
+      const player = i as 0 | 1;
+      const prev = this.padPrev[player] ?? [false, false, false, false];
+      for (let lane = 0; lane < 4; lane += 1) {
+        const down = inPlay && GAMEPAD_LANE_BUTTONS[lane]!.some((b) => buttonDown(pad, b));
+        if (down !== prev[lane]) this.padLane(player, lane, down);
+        prev[lane] = down;
+      }
+      this.padPrev[player] = prev;
+    });
+    for (const player of [0, 1] as const) {
+      if (active.length > player) continue;
+      for (let lane = 0; lane < 4; lane += 1) if (this.padPrev[player]?.[lane]) this.padLane(player, lane, false);
+      this.padPrev[player] = [false, false, false, false];
+    }
+    const startEdge = startNow && !this.padStartPrev;
+    this.padStartPrev = startNow;
+
+    const nav = { up: false, down: false, left: false, right: false, confirm: false, back: false };
+    if (!inPlay) {
+      for (const pad of active) {
+        const x = pad.axes?.[0] ?? 0;
+        const y = pad.axes?.[1] ?? 0;
+        if (buttonDown(pad, 12) || y < -0.55) nav.up = true;
+        if (buttonDown(pad, 13) || y > 0.55) nav.down = true;
+        if (buttonDown(pad, 14) || x < -0.55) nav.left = true;
+        if (buttonDown(pad, 15) || x > 0.55) nav.right = true;
+        if (buttonDown(pad, 0)) nav.confirm = true;
+        if (buttonDown(pad, 1)) nav.back = true;
+      }
+    }
+    const fire: NavDir[] = [];
+    for (const d of ['up', 'down', 'left', 'right'] as const) {
+      if (nav[d] && !this.padNavPrev[d]) {
+        fire.push(d);
+        this.padNavAt[d] = now;
+        this.padNavRepeat[d] = now;
+      } else if (nav[d] && now - this.padNavAt[d] >= 380 && now - this.padNavRepeat[d] >= 140) {
+        fire.push(d);
+        this.padNavRepeat[d] = now;
+      }
+      this.padNavPrev[d] = nav[d];
+    }
+    const confirmEdge = nav.confirm && !this.padNavPrev.confirm;
+    const backEdge = nav.back && !this.padNavPrev.back;
+    this.padNavPrev.confirm = nav.confirm;
+    this.padNavPrev.back = nav.back;
+
+    if (this.phase === 'play' && startEdge) this.setPaused(true);
+    else if (this.phase === 'paused' && startEdge) this.setPaused(false);
+    if (inPlay) return;
+    if (this.phase === 'loading') {
+      if (backEdge) this.close();
+      return;
+    }
+    if (active.length && !this.padFocus?.isConnected) this.padEnsureFocus();
+    for (const d of fire) this.padMove(d);
+    if (confirmEdge || (startEdge && (this.phase === 'setup' || this.phase === 'results'))) {
+      const cur = this.padEnsureFocus();
+      const act = cur?.dataset.act;
+      if (act) {
+        void this.act(act);
+        this.padFocus = null;
+        if (this.phase === 'setup' || this.phase === 'results' || this.phase === 'paused') {
+          const again = this.padButtons().find((b) => b.dataset.act === act);
+          this.padSetFocus(again ?? null);
+          if (!again) this.padEnsureFocus();
+        }
+      }
+    }
+    if (backEdge) {
+      if (this.phase === 'paused') this.setPaused(false);
+      else if (this.phase === 'setup' || this.phase === 'results') this.close();
+      this.padFocus = null;
+    }
   }
 }
