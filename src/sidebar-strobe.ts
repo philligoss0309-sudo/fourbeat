@@ -1,5 +1,5 @@
 /**
- * Sidebar strobe (staged review build, v4 look). Desktop / Steam Deck sidebars only.
+ * Sidebar strobe (v4 look). Desktop / Steam Deck sidebars only.
  *
  * Character-specific strobing emblems scattered in the midscreen side gutters, above the
  * lower-side bar visualizer, with a few more scattered above and below the cluster, plus
@@ -33,6 +33,7 @@ export const STROBE_STYLE: Partial<Record<CharacterId, StrobeStyle>> = {
   cherry: { colors: ['#ff5fa8', '#ff7fbd'], base: { w: 40, h: 36 } },
   sage: { colors: ['#5dffc2', '#8fffe0'], base: { w: 46, h: 26 } },
   cadence: { colors: ['#ff2d7e', '#ff6aa8', '#f4f4f6'], base: { w: 80, h: 26 }, tape: true, impact: true },
+  drifa: { colors: ['#a8e6ff', '#d7f4ff'], base: { w: 44, h: 26 }, crack: true },
 };
 
 export function hasStrobePattern(character: string): boolean {
@@ -108,12 +109,22 @@ function pathCadence(w: number, h: number): Pt[] {
   return pts;
 }
 
+/** Broken glacier crown, from the approved v4 mockup (44x26 design box). */
+function pathDrifa(w: number, h: number): Pt[] {
+  const src: Pt[] = [
+    [0, 10.92], [6.16, 0], [13.2, 9.36], [22, 0.52], [30.8, 9.36], [37.84, 0], [44, 10.92], [44, 22.48],
+    [40.48, 26], [3.52, 26], [0, 22.48],
+  ];
+  return src.map(([x, y]) => [(x / 44) * w, (y / 26) * h]);
+}
+
 const PATHS: Partial<Record<CharacterId, (w: number, h: number) => Pt[]>> = {
   neon: pathNeon,
   ginger: pathGinger,
   cherry: pathCherry,
   sage: pathSage,
   cadence: pathCadence,
+  drifa: pathDrifa,
 };
 
 // ---------------------------------------------------------------- colours
@@ -315,6 +326,16 @@ function drawEmblem(
       ctx.lineTo(f * w + h * 0.22, 0);
       ctx.stroke();
     }
+  }
+  // The break in the crown: the second colour's emblems only, never the faint copies.
+  if (style.crack && glow && color === style.colors[1]) {
+    ctx.strokeStyle = rgba([244, 251, 255], 0.82 * alpha);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - w * 0.07, h * 0.18);
+    ctx.lineTo(w / 2 + w * 0.07, h * 0.5);
+    ctx.lineTo(w / 2 - w * 0.045, h * 0.84);
+    ctx.stroke();
   }
   ctx.restore();
 }

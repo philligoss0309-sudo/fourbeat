@@ -214,9 +214,9 @@ describe('Fourbeat v14.1 — on.soundcloud.com & m.soundcloud.com mobile share l
 });
 
 describe('Fourbeat v14.1 — service worker & PWA preservation', () => {
-  it('bumps public/sw.js to fourbeat-shell-v50 and keeps lazy assets out of SHELL', () => {
+  it('bumps public/sw.js to fourbeat-shell-v51 and keeps lazy assets out of SHELL', () => {
     const sw = String(readFileSync('public/sw.js'));
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v50';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v51';");
     expect(sw).not.toContain('dancers/duo/');
     expect(sw).not.toContain('dancers/alt/');
     expect(sw).not.toContain('backdrops/');

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { STROBE_STYLE, hasStrobePattern, strobeLevel, strobeScatter } from './sidebar-strobe';
 
 describe('sidebar strobe (staged v4 look)', () => {
-  it('has a pattern for the five live characters and none for anyone else', () => {
-    for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence']) expect(hasStrobePattern(c)).toBe(true);
-    expect(hasStrobePattern('drifa')).toBe(false);
-    expect(Object.keys(STROBE_STYLE).sort()).toEqual(['cadence', 'cherry', 'ginger', 'neon', 'sage']);
+  it('has a pattern for all six live characters and none for anyone else', () => {
+    for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence', 'drifa']) expect(hasStrobePattern(c)).toBe(true);
+    expect(hasStrobePattern('nobody')).toBe(false);
+    expect(Object.keys(STROBE_STYLE).sort()).toEqual(['cadence', 'cherry', 'drifa', 'ginger', 'neon', 'sage']);
   });
 
   it('scatters a midscreen cluster plus a few emblems above and below, differently on each side', () => {
@@ -24,7 +24,7 @@ describe('sidebar strobe (staged v4 look)', () => {
   });
 
   it('keeps each emblem slower than 3 flashes per second', () => {
-    for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence']) {
+    for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence', 'drifa']) {
       for (const e of strobeScatter(c)) expect(e.period).toBeGreaterThan(1 / 3);
     }
     const e = { period: 1, offset: 0, duty: 0.5 };
