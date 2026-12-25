@@ -81,6 +81,7 @@ import {
   duoPairFrameSrcs,
   activeDuoPair,
   duoPartnerFor,
+  placeDuoArt,
   shouldFetchStageBackdrop,
   type BoardSkinId,
   type DuoFsmState,
@@ -1963,15 +1964,14 @@ export class Renderer {
         const dImgB = list[duoSample.frameIdxB];
         if (dImgA && dImgA.complete && dImgA.naturalWidth >= 2) {
           const spec = DUO_PAIRS[duoPair];
-          const aspect = spec.width / spec.height; // 1.5 (768x512)
-          const maxDuoW = w * 0.94;
-          const duoH = Math.min(box.size, maxDuoW / aspect);
-          const duoW = duoH * aspect;
+          const lean = motion.lean * 0.65;
+          const duoScaleY = scaleY * (1 - bounceQ);
+          const { width: duoW, height: duoH, footY: duoFootY } = placeDuoArt(spec, box.size, w, footY, duoScaleY, lean);
           const duoFoot = spec.baselineY / spec.height;
           ctx.save();
-          ctx.translate(w * 0.5 + motion.nudge * 0.5 + sway * 0.65, footY);
-          ctx.rotate(motion.lean * 0.65);
-          ctx.scale(scaleX * (1 + bounceQ), scaleY * (1 - bounceQ));
+          ctx.translate(w * 0.5 + motion.nudge * 0.5 + sway * 0.65, duoFootY);
+          ctx.rotate(lean);
+          ctx.scale(scaleX * (1 + bounceQ), duoScaleY);
           ctx.imageSmoothingEnabled = true;
           // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
           if (!calm && duoSample.smearAlpha > 0.01) {

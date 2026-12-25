@@ -35,6 +35,8 @@ export interface DuoPairSpec {
   width: number;
   height: number;
   baselineY: number;
+  /** Highest opaque row across the 16 frames. Set only where the art is tall enough to need a headroom clamp. */
+  artTopY?: number;
   version: number;
   inFrames: number;
   loopFrames: number;
@@ -52,12 +54,39 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
   'cadence-ginger': { id: 'cadence-ginger', members: ['cadence', 'ginger'], name: 'Rodeo Warm-Up', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'cadence-cherry': { id: 'cadence-cherry', members: ['cadence', 'cherry'], name: 'Velvet Guard', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'cadence-sage': { id: 'cadence-sage', members: ['cadence', 'sage'], name: 'Moonlit Count', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-neon': { id: 'drifa-neon', members: ['drifa', 'neon'], name: 'Prism Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-ginger': { id: 'drifa-ginger', members: ['drifa', 'ginger'], name: 'Rodeo Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-cherry': { id: 'drifa-cherry', members: ['drifa', 'cherry'], name: 'Velvet Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-sage': { id: 'drifa-sage', members: ['drifa', 'sage'], name: 'Moonlit Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-neon': { id: 'drifa-neon', members: ['drifa', 'neon'], name: 'Prism Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-ginger': { id: 'drifa-ginger', members: ['drifa', 'ginger'], name: 'Rodeo Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cherry': { id: 'drifa-cherry', members: ['drifa', 'cherry'], name: 'Velvet Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-sage': { id: 'drifa-sage', members: ['drifa', 'sage'], name: 'Moonlit Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
 };
+
+/** Clear space kept between a tall duo's hair and the top edge of the playfield, in CSS px. */
+export const DUO_HEAD_MARGIN = 8;
+/** Tall duos draw slightly smaller so the beat hop still has room above the head. */
+export const DUO_TALL_SCALE = 0.94;
+
+/**
+ * Size and foot line for the duo sheet. Pairs without artTopY are placed as before. Tall pairs keep a
+ * steady size and have their foot line pushed down whenever hop, stretch or lean would lift the head
+ * past the top edge. Both dancers move together, so neither is cropped.
+ */
+export function placeDuoArt(
+  spec: DuoPairSpec,
+  boxSize: number,
+  stageW: number,
+  footY: number,
+  scaleY: number,
+  lean: number,
+): { width: number; height: number; footY: number } {
+  const aspect = spec.width / spec.height;
+  const fit = Math.min(boxSize, (stageW * 0.94) / aspect);
+  if (spec.artTopY === undefined) return { width: fit * aspect, height: fit, footY };
+  const height = fit * DUO_TALL_SCALE;
+  const width = height * aspect;
+  const rise = (height * (spec.baselineY - spec.artTopY) * scaleY) / spec.height + (Math.abs(Math.sin(lean)) * width) / 2;
+  return { width, height, footY: Math.max(footY, DUO_HEAD_MARGIN + rise) };
+}
 
 export const DUO_PAIR_LIST = Object.keys(DUO_PAIRS) as DuoPairId[];
 
