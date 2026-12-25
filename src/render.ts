@@ -72,6 +72,8 @@ import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdr
 const BACKDROP_VIGNETTE_SCALE = 0.45;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
+import { drawNeonBurst, neonBurstActive } from './neon-burst';
+import { drawSnowdriftSnow, snowdriftSnowActive } from './snowdrift-snow';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
 import {
   DUO_PAIRS,
@@ -359,6 +361,10 @@ export class Renderer {
   private crowd: readonly CrowdFigure[] = buildCrowd();
   /** Staged unique per-character effect clock (seconds), advanced by frame dt. */
   private uniqueFxClock = 0;
+  /** Staged Neon burst clock (seconds), advanced by frame dt while the peak band is active. */
+  private neonBurstClock = 0;
+  /** Staged snow clock (seconds), advanced by frame dt. */
+  private snowClock = 0;
   private crowdDensityShown = 0;
   /** Staged visual-feedback: milestone crowd jump in CSS px (negative = up), set by main each frame. */
   crowdJumpCssPx = 0;
@@ -1063,12 +1069,30 @@ export class Renderer {
     ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     ctx.drawImage(this.vignette, 0, 0, w, h);
     ctx.globalAlpha = 1;
-    // STAGED, NOT LIVE: approved unique effect for Ginger, Cherry, Sage or Cadence only,
-    // behind crowd, dancer, notes and receptors. Existing ring-and-dot fireworks are unchanged.
-    const uniqueFx = uniqueFxCharacter(this.character as string);
-    if (!calm && uniqueFx) {
-      this.uniqueFxClock += Math.max(0, Math.min(0.1, step));
-      drawUniqueFx(ctx, w, h, uniqueFx, this.uniqueFxClock);
+    // STAGED, NOT LIVE: approved background effects behind crowd, dancer, notes and receptors.
+    // Solo: only the lead character's own effect. Duo on stage (previous frame's duo mix > 0):
+    // both partners' effects together. Existing ring-and-dot fireworks are unchanged.
+    {
+      const onStage: string[] = [this.character as string];
+      const duoOnStage = Boolean(this.lastDuoSample && this.lastDuoSample.duoMix > 0.01);
+      if (duoOnStage) {
+        const partner = duoPartnerFor(this.duoPairFor(this.character), this.character);
+        if (partner && !onStage.includes(partner as string)) onStage.push(partner as string);
+      }
+      const dt = Math.max(0, Math.min(0.1, step));
+      if (!calm && onStage.some((c) => snowdriftSnowActive(c))) {
+        this.snowClock += dt;
+        drawSnowdriftSnow(ctx, w, h, this.snowClock);
+      }
+      const uniqueChars = onStage.map((c) => uniqueFxCharacter(c)).filter((c): c is NonNullable<typeof c> => c !== null);
+      if (!calm && uniqueChars.length) {
+        this.uniqueFxClock += dt;
+        for (const c of uniqueChars) drawUniqueFx(ctx, w, h, c, this.uniqueFxClock);
+      }
+      if (!calm && look.fireworks > 0.12 && onStage.some((c) => neonBurstActive(c))) {
+        this.neonBurstClock += dt;
+        drawNeonBurst(ctx, w, h, this.neonBurstClock);
+      }
     }
 
     if (!calm) {

@@ -1,0 +1,61 @@
+/**
+ * STAGED, NOT LIVE: approved Blender firework burst for Neon / Prism Arena.
+ * One upper-left burst: rise, flash, bloom, spread, fade. The five frames are the
+ * approved transparent renders from /workspace/fourbeat-blender-vfx-mockups/fireworks
+ * (review-firework-f1..f5, 1328x1166 = 2x the 664x583 desktop stage canvas), cropped
+ * losslessly to x 16..476, y 48..708 of that 2x canvas.
+ * Drawn behind crowd, dancer, notes and receptors. The game's existing ring-and-dot
+ * fireworks are unchanged and keep playing alongside it.
+ */
+export const NEON_BURST_SRC_W = 1328;
+export const NEON_BURST_SRC_H = 1166;
+export const NEON_BURST_CROP = { x: 16, y: 48, w: 460, h: 660 } as const;
+/** Seconds each phase is held: rise, flash, bloom, spread, fade. */
+export const NEON_BURST_PHASES = [0.42, 0.16, 0.34, 0.42, 0.5] as const;
+/** Pause after the fade before the next single upper-left burst. */
+export const NEON_BURST_GAP = 0.9;
+export const NEON_BURST_CYCLE =
+  NEON_BURST_PHASES.reduce((a, b) => a + b, 0) + NEON_BURST_GAP;
+
+/** Frame index 0..4 for the burst clock, or -1 during the gap. */
+export function neonBurstFrame(seconds: number): number {
+  let t = ((seconds % NEON_BURST_CYCLE) + NEON_BURST_CYCLE) % NEON_BURST_CYCLE;
+  for (let i = 0; i < NEON_BURST_PHASES.length; i++) {
+    if (t < NEON_BURST_PHASES[i]!) return i;
+    t -= NEON_BURST_PHASES[i]!;
+  }
+  return -1;
+}
+
+/** Only Neon's Prism Arena gets the new burst. */
+export function neonBurstActive(character: string): boolean {
+  return character === 'neon';
+}
+
+let frames: HTMLImageElement[] | null = null;
+function loadFrames(): HTMLImageElement[] {
+  if (frames) return frames;
+  const base = new URL(import.meta.env.BASE_URL || './', window.location.href);
+  frames = [1, 2, 3, 4, 5].map((i) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = new URL(`fx/neon-burst-${i}.webp`, base).href;
+    return img;
+  });
+  return frames;
+}
+
+export function drawNeonBurst(ctx: CanvasRenderingContext2D, w: number, h: number, seconds: number): boolean {
+  const k = neonBurstFrame(seconds);
+  if (k < 0) return false;
+  const img = loadFrames()[k]!;
+  if (!img.complete || img.naturalWidth < 2) return false;
+  const sx = w / NEON_BURST_SRC_W;
+  const sy = h / NEON_BURST_SRC_H;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, NEON_BURST_CROP.x * sx, NEON_BURST_CROP.y * sy, NEON_BURST_CROP.w * sx, NEON_BURST_CROP.h * sy);
+  ctx.restore();
+  return true;
+}
