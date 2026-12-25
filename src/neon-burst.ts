@@ -1,6 +1,6 @@
 /**
- * STAGED, NOT LIVE: approved Blender firework burst for Neon / Prism Arena.
- * One upper-left burst: rise, flash, bloom, spread, fade. The five frames are the
+ * Approved Blender firework bursts for Neon / Prism Arena: three bursts (upper-left,
+ * upper-right, mid-right), each rise, flash, bloom, spread, fade. The five frames are the
  * approved transparent renders from /workspace/fourbeat-blender-vfx-mockups/fireworks
  * (review-firework-f1..f5, 1328x1166 = 2x the 664x583 desktop stage canvas), cropped
  * losslessly to x 16..476, y 48..708 of that 2x canvas.
@@ -12,7 +12,7 @@ export const NEON_BURST_SRC_H = 1166;
 export const NEON_BURST_CROP = { x: 16, y: 48, w: 460, h: 660 } as const;
 /** Seconds each phase is held: rise, flash, bloom, spread, fade. */
 export const NEON_BURST_PHASES = [0.42, 0.16, 0.34, 0.42, 0.5] as const;
-/** Pause after the fade before the next single upper-left burst. */
+/** Pause after the fade before the same burst goes again. */
 export const NEON_BURST_GAP = 0.9;
 export const NEON_BURST_CYCLE =
   NEON_BURST_PHASES.reduce((a, b) => a + b, 0) + NEON_BURST_GAP;
@@ -27,7 +27,17 @@ export function neonBurstFrame(seconds: number): number {
   return -1;
 }
 
-/** Only Neon's Prism Arena gets the new burst. */
+/**
+ * The three bursts, in 2x source pixels (the space of NEON_BURST_CROP): the upper-left
+ * original, then upper-right and mid-right copies, offset in time so they do not flash together.
+ */
+export const NEON_BURSTS = [
+  { dx: 0, dy: 0, timeOffset: 0 },
+  { dx: 842, dy: -58, timeOffset: 0.5 },
+  { dx: 854, dy: 272, timeOffset: 1.0 },
+] as const;
+
+/** Only Neon's Prism Arena gets the new bursts. */
 export function neonBurstActive(character: string): boolean {
   return character === 'neon';
 }
@@ -45,17 +55,18 @@ function loadFrames(): HTMLImageElement[] {
   return frames;
 }
 
-export function drawNeonBurst(ctx: CanvasRenderingContext2D, w: number, h: number, seconds: number): boolean {
-  const k = neonBurstFrame(seconds);
-  if (k < 0) return false;
-  const img = loadFrames()[k]!;
-  if (!img.complete || img.naturalWidth < 2) return false;
+export function drawNeonBursts(ctx: CanvasRenderingContext2D, w: number, h: number, seconds: number): void {
   const sx = w / NEON_BURST_SRC_W;
   const sy = h / NEON_BURST_SRC_H;
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(img, NEON_BURST_CROP.x * sx, NEON_BURST_CROP.y * sy, NEON_BURST_CROP.w * sx, NEON_BURST_CROP.h * sy);
+  for (const b of NEON_BURSTS) {
+    const k = neonBurstFrame(seconds + b.timeOffset);
+    if (k < 0) continue;
+    const img = loadFrames()[k]!;
+    if (!img.complete || img.naturalWidth < 2) continue;
+    ctx.drawImage(img, (NEON_BURST_CROP.x + b.dx) * sx, (NEON_BURST_CROP.y + b.dy) * sy, NEON_BURST_CROP.w * sx, NEON_BURST_CROP.h * sy);
+  }
   ctx.restore();
-  return true;
 }

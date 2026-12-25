@@ -72,7 +72,7 @@ import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdr
 const BACKDROP_VIGNETTE_SCALE = 0.45;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
-import { drawNeonBurst, neonBurstActive } from './neon-burst';
+import { drawNeonBursts, neonBurstActive } from './neon-burst';
 import { drawSnowdriftSnow, snowdriftSnowActive } from './snowdrift-snow';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
 import {
@@ -1091,7 +1091,7 @@ export class Renderer {
       }
       if (!calm && look.fireworks > 0.12 && onStage.some((c) => neonBurstActive(c))) {
         this.neonBurstClock += dt;
-        drawNeonBurst(ctx, w, h, this.neonBurstClock);
+        drawNeonBursts(ctx, w, h, this.neonBurstClock);
       }
     }
 
