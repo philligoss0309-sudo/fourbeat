@@ -30,6 +30,7 @@ import {
 import { drawCometBurst, layoutComets, type CometSpec, type Rect } from './fever-comets';
 import { makeVisualizerHook, type VisualizerDrawReport } from './side-visualizer';
 import { VenueSides, venueMotion, type VenueSideReport } from './venue-sides';
+import { SidebarStrobe, type SidebarStrobeReport } from './sidebar-strobe';
 
 
 export interface VisualFeedbackDeps {
@@ -70,6 +71,10 @@ export class VisualFeedback {
   private hitStrength = 0;
   private lastCombo = 0;
   private venue: VenueSides;
+  private strobe: SidebarStrobe;
+  get strobeReport(): SidebarStrobeReport | null {
+    return this.strobe.report;
+  }
   get venueReport(): VenueSideReport | null {
     return this.venue.report;
   }
@@ -103,6 +108,7 @@ export class VisualFeedback {
       },
     );
     this.venue = new VenueSides(deps.resolveAsset);
+    this.strobe = new SidebarStrobe();
     deps.stage.classList.add('vf-cabinet');
     deps.pads.classList.add('vf-cabinet');
   }
@@ -267,6 +273,21 @@ export class VisualFeedback {
 
     const elapsed = this.feverStart >= 0 ? now - this.feverStart : -1;
     const env = feverEnvelope(elapsed, prefs);
+    const feverForStrobe = env;
+
+    // Sidebar strobe (staged v4 look): faint underwater copies first, then sharp emblems, faint copies sit over the visualizer bars; FEVER words stay on top.
+    this.strobe.draw({
+      ctx,
+      viewport: { w, h },
+      stage: stageRect,
+      character: this.deps.character(),
+      prefs,
+      desktop: mode === 'desktop',
+      now,
+      words,
+      feverAlpha: feverForStrobe.visible ? feverForStrobe.alpha : 0,
+    });
+
     if (!env.visible || prefs.focusMode) {
       this.telemetry = { fever: null, words: [], comets: 0 };
       return;

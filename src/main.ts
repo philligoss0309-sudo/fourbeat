@@ -3884,6 +3884,7 @@ window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
       layer: visualFeedback.telemetry,
       visualizer: visualFeedback.visualizerReport,
       venue: visualFeedback.venueReport,
+      strobe: visualFeedback.strobeReport,
       jostle: visualFeedback.jostleOffset,
       crowdJump: visualFeedback.crowdJump,
       stageTransform: stage.style.transform,
