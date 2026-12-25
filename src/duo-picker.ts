@@ -1,6 +1,6 @@
 /** Duo pairing picker (mockup: fourbeat-duo-picker-mockups). Character cosmetic only. */
 import { characterMeta, versionedAsset, type CharacterId } from './characters';
-import { DUO_PAIRS, DUO_PAIR_LIST, activeDuoPair, type DuoPairId } from './v14';
+import { DUO_PAIRS, activeDuoPair, duosForCharacter, type DuoPairId } from './v14';
 
 type Art = 'live' | 'final' | 'draft';
 const COLORS: Record<CharacterId, string> = { neon: '#b07cff', ginger: '#ff8a2b', cherry: '#e63252', sage: '#6ee7b7', cadence: '#ff3fa4' };
@@ -26,14 +26,16 @@ export function duoShown(m: Pick<DuoPickerModel, 'lead' | 'picked'>): DuoPairId 
 
 export function duoPickerHtml(m: DuoPickerModel): string {
   const shown = duoShown(m);
+  // Only duos the equipped character is in are listed, so every listed duo can be selected.
+  const listed = duosForCharacter(m.lead);
   const pair = DUO_PAIRS[shown];
   const option = (id: DuoPairId): string =>
     `<button type="button" class="duo-opt" role="radio" aria-checked="${id === shown}" data-duo="${id}">${thumb(id)}<span class="t"><span class="n">${DUO_PAIRS[id].name}</span><span class="p">${who(id)}</span><span class="b">${badge(DUO_PAIRS[id].art)}</span></span>${id === shown ? '<span class="chk">SELECTED</span>' : ''}</button>`;
-  const draft = DUO_PAIR_LIST.filter((id) => DUO_PAIRS[id].art === 'draft').length;
+  const draft = listed.filter((id) => DUO_PAIRS[id].art === 'draft').length;
   const draftNote = pair.art === 'draft' ? `<div class="duo-draftcall">DRAFT ART SELECTED · “${pair.name}” uses draft duo art only.</div>` : '';
   return `<button type="button" class="duo-head" data-duo-toggle aria-expanded="${m.open}">${thumb(shown)}<span class="duo-copy"><span class="duo-kicker">Duo Pairing <span class="cos">Character cosmetic</span></span><span class="duo-name">${pair.name}</span><span class="duo-sub">${who(shown)}${badge(pair.art)}</span></span><span class="duo-right">${badge(pair.art)}<span class="duo-change">${m.open ? 'Close ▴' : 'Change ▾'}</span></span></button>` +
     (m.open
-      ? `<div class="duo-panel"><div class="duo-group">Duos · ${DUO_PAIR_LIST.length}</div><div class="duo-grid" role="radiogroup" aria-label="Duos">${DUO_PAIR_LIST.map(option).join('')}</div>${draftNote}<p class="duo-note">${draft ? `<b>Draft art</b> ${draft}. ` : ''}Pairing is cosmetic and does not change the song or chart.</p></div><div class="duo-scrollhint"></div>`
+      ? `<div class="duo-panel"><div class="duo-group">Duos · ${listed.length}</div><div class="duo-grid" role="radiogroup" aria-label="Duos">${listed.map(option).join('')}</div>${draftNote}<p class="duo-note">${draft ? `<b>Draft art</b> ${draft}. ` : ''}Pairing is cosmetic and does not change the song or chart.</p></div><div class="duo-scrollhint"></div>`
       : '');
 }
 

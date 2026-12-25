@@ -67,9 +67,24 @@ export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
   return null;
 }
 
-/** The pairing that plays: the player's pick, whoever is equipped, else the dancer's featured pair. */
+/** True when the character is one of the two members of the pairing. */
+export function duoIncludesCharacter(pair: DuoPairId, id: CharacterId): boolean {
+  return DUO_PAIRS[pair].members.includes(id);
+}
+
+/** The pairings a character may pick: only duos that include that character. */
+export function duosForCharacter(id: CharacterId): DuoPairId[] {
+  return DUO_PAIR_LIST.filter((pair) => duoIncludesCharacter(pair, id));
+}
+
+/** A saved pick stays only while the equipped character is in that duo; otherwise it is cleared. */
+export function duoPickForCharacter(lead: CharacterId, picked: DuoPairId | null): DuoPairId | null {
+  return picked && duoIncludesCharacter(picked, lead) ? picked : null;
+}
+
+/** The pairing that plays: the player's pick (only if the equipped character is in it), else the dancer's featured pair. */
 export function activeDuoPair(lead: CharacterId, picked: DuoPairId | null): DuoPairId {
-  return picked ?? duoPairForCharacter(lead) ?? 'cadence-neon';
+  return duoPickForCharacter(lead, picked) ?? duoPairForCharacter(lead) ?? 'cadence-neon';
 }
 
 export function duoPartnerFor(pair: DuoPairId | null, lead: CharacterId): CharacterId | null {
@@ -90,6 +105,14 @@ export function loadDuoPick(storage: Pick<Storage, 'getItem'> | null = typeof lo
     return (DUO_PAIR_LIST as string[]).includes(raw) ? (raw as DuoPairId) : null;
   } catch {
     return null;
+  }
+}
+
+export function clearDuoPick(storage: Pick<Storage, 'removeItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try {
+    storage?.removeItem(DUO_PICK_KEY);
+  } catch {
+    /* storage unavailable */
   }
 }
 

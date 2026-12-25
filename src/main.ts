@@ -104,7 +104,7 @@ import {
 import { IDOL_PROFILES } from './profiles';
 import { createStoryDialogue } from './story-dialogue';
 import { clampDancerOpacity } from './settings';
-import { DUO_PAIRS, activeDuoPair, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
+import { DUO_PAIRS, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
 import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { judgeDisplayText } from './judge-label';
@@ -436,7 +436,10 @@ duoSection.addEventListener('click', (event) => {
   const target = (event.target as Element).closest<HTMLButtonElement>('button');
   if (!target) return;
   if (target.dataset.duo) {
-    duoPick = target.dataset.duo as DuoPairId;
+    const chosen = target.dataset.duo as DuoPairId;
+    // A duo can be selected only if the equipped character is one of its two members.
+    if (!duoIncludesCharacter(chosen, characterId)) return;
+    duoPick = chosen;
     saveDuoPick(duoPick);
     renderStreakAndCosmeticsUi();
   } else {
@@ -1337,8 +1340,17 @@ function setVoice(on: boolean): void {
   save();
 }
 
+/** Drop a chosen duo once the equipped character is no longer one of its members. */
+function dropDuoPickOutsideCharacter(id: CharacterId): void {
+  if (duoPick && !duoPickForCharacter(id, duoPick)) {
+    duoPick = null;
+    clearDuoPick();
+  }
+}
+
 function selectCharacter(id: CharacterId, silent = true): void {
   characterId = id;
+  dropDuoPickOutsideCharacter(id);
   app.dataset.character = id;
   charCurrent.textContent = characterMeta(id).name;
   for (const item of CHARACTER_LIST) {
