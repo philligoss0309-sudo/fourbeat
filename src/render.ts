@@ -71,6 +71,7 @@ import {
 import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdropVerticalAnchor, canRunBakedDuo, canvasFilterSupported, computeBackdropBakeRect, liftBackdropPixels, soloCacheKey } from './v15';
 const BACKDROP_VIGNETTE_SCALE = 0.45;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
+import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
 import {
   DUO_PAIRS,
@@ -356,6 +357,8 @@ export class Renderer {
   private bakedBackdrop: { char: CharacterId; canvas: HTMLCanvasElement; w: number; h: number } | null = null;
   onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
   private crowd: readonly CrowdFigure[] = buildCrowd();
+  /** Staged unique per-character effect clock (seconds), advanced by frame dt. */
+  private uniqueFxClock = 0;
   private crowdDensityShown = 0;
   /** Staged visual-feedback: milestone crowd jump in CSS px (negative = up), set by main each frame. */
   crowdJumpCssPx = 0;
@@ -1060,6 +1063,13 @@ export class Renderer {
     ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     ctx.drawImage(this.vignette, 0, 0, w, h);
     ctx.globalAlpha = 1;
+    // STAGED, NOT LIVE: approved unique effect for Ginger, Cherry, Sage or Cadence only,
+    // behind crowd, dancer, notes and receptors. Existing ring-and-dot fireworks are unchanged.
+    const uniqueFx = uniqueFxCharacter(this.character as string);
+    if (!calm && uniqueFx) {
+      this.uniqueFxClock += Math.max(0, Math.min(0.1, step));
+      drawUniqueFx(ctx, w, h, uniqueFx, this.uniqueFxClock);
+    }
 
     if (!calm) {
       this.crowdDensityShown = drawCrowdLayer(
