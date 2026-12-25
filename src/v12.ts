@@ -1057,6 +1057,11 @@ export class GamepadPoller {
     };
   }
 
+  /** A Start press already used by a menu does nothing more until the button is released. */
+  ignoreHeldStart(): void {
+    this.prevStart = true;
+  }
+
   reset(): void {
     this.prevLane = [false, false, false, false];
     this.prevStart = false;

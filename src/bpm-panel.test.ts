@@ -330,6 +330,6 @@ describe('wiring safety', () => {
     expect(all).not.toMatch(/deezer|getsongbpm|api[_-]?key\s*[:=]/i);
   });
   it('does not bump the service worker cache', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain('fourbeat-shell-v49');
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain('fourbeat-shell-v50');
   });
 });

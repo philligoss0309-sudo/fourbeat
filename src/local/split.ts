@@ -159,6 +159,10 @@ export class LocalSplit {
   open(): void {
     const mine = this.host.character();
     this.picks = [mine, mine === 'ginger' ? 'neon' : 'ginger'];
+    // The press that opened this screen may still be held; wait for its release.
+    this.padStartPrev = true;
+    this.padNavPrev.confirm = true;
+    this.padNavPrev.back = true;
     this.showSetup();
   }
 

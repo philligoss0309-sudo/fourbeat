@@ -4141,6 +4141,8 @@ function gpFrame(now: number): void {
   for (const d of ev.dirs) gpFocus.move(scope, d);
   if (ev.confirm) gpFocus.confirm(scope);
   if (ev.start) {
+    // The same held press must not also pause (or re-pause) the song it starts or resumes.
+    gamepadPoller.ignoreHeldStart();
     if (scope.kind === 'menu') playBtn.click();
     else if (scope.kind === 'pause') resumeRun();
     else if (scope.kind === 'results') retryBtn.click();

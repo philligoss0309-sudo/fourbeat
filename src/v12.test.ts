@@ -235,6 +235,18 @@ describe('Fourbeat v12 — Character Hit Stings, Daily Streak, Cosmetics, Gamepa
     expect(COSMETIC_CATALOG.length).toBeGreaterThanOrEqual(8);
   });
 
+  it('ignores a Start press a menu already used until it is released', () => {
+    const poller = new GamepadPoller();
+    const pad = (start: boolean) => [
+      { id: 'Standard Pad', connected: true, buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: start && i === 9, value: start && i === 9 ? 1 : 0 })) },
+    ];
+    poller.ignoreHeldStart();
+    expect(poller.poll(pad(true)).pausePressed).toBe(false);
+    expect(poller.poll(pad(true)).pausePressed).toBe(false);
+    expect(poller.poll(pad(false)).pausePressed).toBe(false);
+    expect(poller.poll(pad(true)).pausePressed).toBe(true);
+  });
+
   it('edge-triggers Gamepad 4-lane buttons + Start without double-firing and supports Auto-Play Showcase', () => {
     const poller = new GamepadPoller();
     const makeButtons = (pressedIndices: number[]) =>
