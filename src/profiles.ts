@@ -1,3 +1,4 @@
+import { DRIFA_PROFILE } from './drifa-narrative';
 import { portraitSrc, jacketSrc, type CharacterId } from './characters';
 
 export interface IdolProfile {
@@ -86,6 +87,7 @@ export const IDOL_PROFILES: Record<CharacterId, IdolProfile> = {
     crew: "Treats Neon like a sparring captain she secretly wants to impress, trades training drills with Ginger, gets flustered whenever Cherry calls her adorable, and respects Sage's calm footwork more than she'll admit.",
     summary: "Cadence is Fourbeat's shortest dancer and its most serious one, a pop-punk boxer who steps onstage like the bell just rang. In an oversized black sleeveless hoodie vest with the hood down, compression shorts, striped mid-calf athletic socks, huge round glasses with thick spiral swirls, and a cross on a chain, she throws exaggerated boxing combinations, slips and ducks on the off-beats, and hits big iconic boxer poses built on muscular arms, abs, back, thighs, and glutes. She holds a dead-serious stare through every combo, then goes bright red the second someone cheers for her, which is exactly why the crowd can't look away.",
   },
+  drifa: { ...DRIFA_PROFILE, portrait: portraitSrc('drifa'), jacket: jacketSrc('drifa') },
 };
 
 /** Built-in demo track -> character whose jacket fronts that song card. */
@@ -96,6 +98,9 @@ export const TRACK_JACKET_OWNER = {
   'ginger-02': 'ginger',
   'cherry-01': 'cherry',
   'cherry-02': 'cherry',
+  'drifa-01': 'drifa',
+  'drifa-02': 'drifa',
+  'drifa-03': 'drifa',
   'sage-01': 'sage',
   'sage-02': 'sage',
 } as const;

@@ -25,6 +25,7 @@ export const VISUALIZER_LAYER_ASSET: Record<CharacterId, string> = {
   cherry: 'fever/visualizer-gw2-cherry-layer.png',
   sage: 'fever/visualizer-gw2-sage-layer.png',
   cadence: 'fever/visualizer-gw2-cadence-layer.png',
+  drifa: 'fever/visualizer-gw2-drifa-layer.png',
 };
 
 export const TIER_VIBRANCY: Record<VfTier, number> = { dismal: 0.16, neutral: 0.22, high: 0.28, peak: 0.35 };

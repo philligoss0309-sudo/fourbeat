@@ -295,6 +295,9 @@ export const CHORUS_PREVIEWS: Record<TrackId, ChorusPreviewWindow> = {
   'cadence-01': { startSec: 34.459, endSec: 45.677, fadeSec: 0.35 },
   'cadence-02': { startSec: 54.071, endSec: 64.857, fadeSec: 0.35 },
   'cadence-03': { startSec: 56.132, endSec: 67.295, fadeSec: 0.35 },
+  'drifa-01': { startSec: 25.411, endSec: 37.411, fadeSec: 0.35 },
+  'drifa-02': { startSec: 44.296, endSec: 56.296, fadeSec: 0.35 },
+  'drifa-03': { startSec: 45.582, endSec: 57.582, fadeSec: 0.35 },
 };
 
 /** Local Personal Best (PB) & Grade Badges */

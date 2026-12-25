@@ -159,7 +159,7 @@ describe('VoiceBarks slider scaling', () => {
       b.play(name);
       await flush();
     }
-    expect(started).toBe(10); // the ten character lines; the name callout is covered above
+    expect(started).toBe(12); // the twelve character lines; the name callout is covered above
     expect(audios.length).toBe(0);
     spy.mockRestore();
   });

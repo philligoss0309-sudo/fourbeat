@@ -8,7 +8,7 @@ import { BASELINE_CONTENT, MAX_PLAYERS } from './room';
 import type { ContentList, MatchSettings, ResultRow, RoomPlayer, RoomState } from './protocol';
 import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled } from './ranking';
 
-export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E' };
+export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 export const charName = (id: CharacterId): string => characterMeta(id).name.toUpperCase();
 export const asset = (src: string): string => new URL(src, document.baseURI).href;
 export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png${id === 'neon' && frame === 3 ? '?v=2' : ''}`);

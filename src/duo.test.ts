@@ -6,8 +6,8 @@ import { CHARACTER_LIST } from './characters';
 import { DUO_LINK_UP_TAGS } from './v15';
 
 describe('duo pairings (staged)', () => {
-  it('has all ten approved pairings with 16 frames each on disk', () => {
-    expect(DUO_PAIR_LIST).toHaveLength(10);
+  it('has all fifteen approved pairings with 16 frames each on disk', () => {
+    expect(DUO_PAIR_LIST).toHaveLength(15);
     for (const id of DUO_PAIR_LIST) {
       const { all } = duoPairFrameSrcs(id);
       expect(all).toHaveLength(16);
@@ -16,12 +16,14 @@ describe('duo pairings (staged)', () => {
       expect(DUO_LINK_UP_TAGS[id].silent).toBe(true);
     }
     expect(DUO_LINK_UP_TAGS['cadence-neon'].subline).toBe('CADENCE × NEON · SYNCED!');
+    expect(DUO_LINK_UP_TAGS['drifa-neon'].subline).toBe('DRÍFA × NEON · SYNCED!');
   });
 
   it('plays a pairing only when the lead is in it', () => {
     expect(activeDuoPair('neon', null)).toBe('neon-ginger');
     expect(activeDuoPair('sage', null)).toBe('cherry-sage');
     expect(activeDuoPair('cadence', null)).toBe('cadence-neon');
+    expect(activeDuoPair('drifa', null)).toBe('drifa-neon');
     expect(activeDuoPair('cadence', 'cadence-sage')).toBe('cadence-sage');
     // A pick that does not include the equipped character is ignored and falls back to the featured pair.
     expect(activeDuoPair('ginger', 'cadence-sage')).toBe('neon-ginger');
@@ -41,12 +43,12 @@ describe('duo pairings (staged)', () => {
 
   it('lists only the duos that include the equipped character', () => {
     const html = duoPickerHtml({ lead: 'neon', picked: null, open: true });
-    expect(html.match(/data-duo="/g)).toHaveLength(4);
-    expect(html).toContain('Duos · 4');
+    expect(html.match(/data-duo="/g)).toHaveLength(5);
+    expect(html).toContain('Duos · 5');
     expect(html).toContain('Prism × Rodeo');
     expect(html).not.toMatch(/mockup/i);
     // One paired thumbnail per option plus the header; no portrait placeholders.
-    expect(html.match(/class="duo-pair"/g)).toHaveLength(5);
+    expect(html.match(/class="duo-pair"/g)).toHaveLength(6);
     for (const id of DUO_PAIR_LIST) expect(existsSync('public/ui/duo-picker/pairs/pair-' + id + '.png'), id).toBe(true);
     expect(html).not.toContain('placeholders/');
     // Finished art carries no draft wording and no badge for any selection, Prism × Rodeo included.
@@ -61,10 +63,11 @@ describe('duo pairings (staged)', () => {
 describe('duo menu filter by equipped character', () => {
   const ids = (html: string) => [...html.matchAll(/data-duo="([^"]+)"/g)].map((m) => m[1]);
 
-  it('lists exactly the four duos each character is in', () => {
+  it('lists exactly the five duos each character is in, Drífa included', () => {
     for (const c of CHARACTER_LIST) {
       const listed = ids(duoPickerHtml({ lead: c, picked: null, open: true }));
-      expect(listed).toHaveLength(4);
+      expect(listed).toHaveLength(5);
+      expect(listed.filter((id) => id!.includes('drifa'))).toHaveLength(c === 'drifa' ? 5 : 1);
       expect(listed).toEqual(duosForCharacter(c));
       for (const id of listed) expect(DUO_PAIRS[id as keyof typeof DUO_PAIRS].members).toContain(c);
       for (const id of DUO_PAIR_LIST) if (!DUO_PAIRS[id].members.includes(c)) expect(listed).not.toContain(id);

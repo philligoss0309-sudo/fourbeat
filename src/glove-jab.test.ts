@@ -17,6 +17,7 @@ describe('Cadence glove-jab cheer entrance', () => {
       cherry: 'flashbulb-sweep',
       sage: 'cat-glide',
       cadence: 'glove-jab',
+      drifa: 'frost-stomp',
     });
     const cheer = new ComboCheerTracker().onCombo(50, 'cadence', { focusMode: false, calmBackground: false });
     expect(cheer?.entrance).toBe('glove-jab');

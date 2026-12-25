@@ -1,3 +1,4 @@
+import { drifaAltOutfitUnlocked } from './drifa';
 import type { FullCharacterId } from './characters';
 import { ALT_OUTFITS, CHARACTER_LIST, type CharacterId, type OutfitId } from './characters';
 import { isShowcaseTourComplete } from './v15';
@@ -244,7 +245,7 @@ export interface GhostReplay {
 export type GhostStore = Record<string, GhostReplay>;
 
 const VALID_DIFFS = new Set<Difficulty>(['chill', 'normal', 'hard']);
-const VALID_CHARS = new Set<CharacterId>(['neon', 'ginger', 'cherry', 'sage', 'cadence']);
+const VALID_CHARS = new Set<CharacterId>(['neon', 'ginger', 'cherry', 'sage', 'cadence', 'drifa']);
 const VALID_GRADES = new Set<GradeLetter>(['S', 'A', 'B', 'C', 'D']);
 
 export function ghostStoreKey(trackKey: string, difficulty: Difficulty): string {
@@ -782,6 +783,20 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     checkUnlock: (_s, story) =>
       Boolean(story && (story.bestComboByChar.cadence >= 100 || (story.clearedTracks.includes('cadence-01') && story.clearedTracks.includes('cadence-02')))),
   },
+  {
+    id: ALT_OUTFITS.drifa.id,
+    kind: 'outfit',
+    character: 'drifa',
+    name: ALT_OUTFITS.drifa.name,
+    description: ALT_OUTFITS.drifa.description,
+    unlockHint: ALT_OUTFITS.drifa.unlockHint,
+    cssToken: 'drifa-alt',
+    checkUnlock: (_s, story) =>
+      Boolean(story && drifaAltOutfitUnlocked({
+        bestComboAsDrifa: story.bestComboByChar.drifa,
+        drifaSongsCleared: new Set(story.clearedTracks.filter((t) => t.startsWith('drifa-'))).size,
+      })),
+  },
 ];
 
 export const BOARD_SKIN_COSMETICS: readonly CosmeticItem[] = COSMETIC_CATALOG.filter((c) => c.kind === 'boardSkin');
@@ -795,6 +810,7 @@ export const DEFAULT_EQUIPPED_OUTFITS: EquippedOutfitsMap = {
   cherry: 'default',
   sage: 'default',
   cadence: 'default',
+  drifa: 'default',
 };
 
 export interface CosmeticsState {
@@ -906,7 +922,7 @@ export function loadDailyStreak(storage: Pick<Storage, 'getItem'> | null = typeo
     const p = JSON.parse(raw) as Partial<DailyStreakState>;
     if (!p || typeof p !== 'object') return { ...EMPTY_STREAK };
     const tracks = Array.isArray(p.clearedTracks)
-      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02' || t.startsWith('cadence-')))
+      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02' || t.startsWith('cadence-') || t.startsWith('drifa-')))
       : [];
     return {
       currentStreak: Math.max(0, Math.round(Number(p.currentStreak) || 0)),

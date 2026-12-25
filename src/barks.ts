@@ -24,7 +24,9 @@ export type VocalName =
   | 'sage-hype'
   | 'sage-peak'
   | 'cadence-hype'
-  | 'cadence-peak';
+  | 'cadence-peak'
+  | 'drifa-hype'
+  | 'drifa-peak';
 
 export type BarkName = VocalName | NameBark | GradeBark | VersusBark;
 
@@ -43,6 +45,8 @@ export const BARK_LIST: readonly VocalName[] = [
   'sage-peak',
   'cadence-hype',
   'cadence-peak',
+  'drifa-hype',
+  'drifa-peak',
 ];
 
 export const BARK_SRCS: Record<VocalName, string> = {
@@ -60,9 +64,12 @@ export const BARK_SRCS: Record<VocalName, string> = {
   'sage-peak': './audio/vocals/sage-peak-1.mp3',
   'cadence-hype': './audio/vocals/cadence-hype-1.mp3',
   'cadence-peak': './audio/vocals/cadence-peak-1.mp3',
+  'drifa-hype': './audio/vocals/drifa-hype-1.mp3',
+  'drifa-peak': './audio/vocals/drifa-peak-1.mp3',
 };
 
 export function characterHypeVocal(id: CharacterId): BarkName | null {
+  if (id === 'drifa') return 'drifa-hype';
   if (id === 'cadence') return 'cadence-hype';
   if (id === 'ginger') return 'ginger-hype';
   if (id === 'cherry') return 'cherry-hype';
@@ -71,6 +78,7 @@ export function characterHypeVocal(id: CharacterId): BarkName | null {
 }
 
 export function characterPeakVocal(id: CharacterId): BarkName | null {
+  if (id === 'drifa') return 'drifa-peak';
   if (id === 'cadence') return 'cadence-peak';
   if (id === 'ginger') return 'ginger-peak';
   if (id === 'cherry') return 'cherry-peak';
@@ -88,6 +96,7 @@ export const NAME_CALLOUT_SRCS: Partial<Record<CharacterId, string>> = {
   cherry: './audio/names/char-cherry.mp3',
   sage: './audio/names/char-sage.mp3',
   cadence: './audio/names/char-cadence.mp3',
+  drifa: './audio/names/char-drifa.mp3',
 };
 
 /** "Neon!", "Cadence!" ... for a tapped dancer card, or null while that name has no cleared file. */

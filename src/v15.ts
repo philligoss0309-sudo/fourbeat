@@ -1,3 +1,5 @@
+import { DRIFA_RESULTS_VICTORY_QUIPS } from './drifa-narrative';
+import { characterMeta } from './characters';
 /**
  * Fourbeat v15 — Flagship Vocal OST Anthems, 4-Venue Showcase Tour,
  * Grade-Tiered Results Victory Quips + Peak Vocal Pop, Silent Duo Link-Up Tag,
@@ -149,6 +151,7 @@ export const RESULTS_VICTORY_QUIPS: Record<CharacterId, Record<ResultsVictoryTie
     clear: "Solid round. The timing held. Next one, we finish the combination.",
     retry: "That round got away from me. Guard up. We run it back.",
   },
+  drifa: DRIFA_RESULTS_VICTORY_QUIPS,
 };
 
 export function resultsVictoryTier(grade: GradeLetter | null, clear: ClearStatus): ResultsVictoryTier {
@@ -202,7 +205,7 @@ const duoTag = (pairId: DuoPairId): DuoLinkUpBanner => {
   return {
     pairId,
     headline: `DUO LINK · ${name.toUpperCase()}`,
-    subline: `${members[0].toUpperCase()} × ${members[1].toUpperCase()} · SYNCED!`,
+    subline: `${characterMeta(members[0]).name.toUpperCase()} × ${characterMeta(members[1]).name.toUpperCase()} · SYNCED!`,
     durationMs: 1100,
     silent: true,
   };

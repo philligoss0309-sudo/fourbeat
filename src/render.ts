@@ -1,3 +1,5 @@
+import { traceDrifaIceCrown } from './drifa';
+import { drawFrostMark, drawIceShatter } from './drifa-fx';
 import type { Difficulty, JudgementName, Note } from './types';
 import {
   BREAK_HOLD_MS,
@@ -148,7 +150,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 function traceNotePath(
   ctx: CanvasRenderingContext2D,
   style: NoteStyle,
-  character: CharacterId,
+  character: CharacterId | 'drifa',
   x: number,
   y: number,
   w: number,
@@ -174,6 +176,11 @@ function traceNotePath(
   if (character === 'ginger') {
     // Sporty Goggle-Capsule (full pill)
     roundRect(ctx, x, y, w, h, h * 0.5);
+    return;
+  }
+  if ((character as string) === 'drifa') {
+    // Drífa (staged): three-spike ice crown. Unreachable until Drífa is wired into CharacterId.
+    traceDrifaIceCrown(ctx, x, y, w, h);
     return;
   }
   if (character === 'cadence') {
@@ -1744,6 +1751,9 @@ export class Renderer {
       // Flashbulb Twinkle
       this.drawStar(cx - rw * 0.58, cy, 5.5, alpha);
       this.drawStar(cx + rw * 0.58, cy, 5.5, alpha);
+    } else if ((this.character as string) === 'drifa') {
+      // Drífa (staged): six-spoke frost mark instead of Sage's arc.
+      drawFrostMark(ctx, cx, cy, Math.min(rw, rh) * 0.55);
     } else {
       // Sage: Capoeira Arc-Slash
       ctx.strokeStyle = color;
@@ -2438,6 +2448,9 @@ export class Renderer {
           } else if (this.character === 'cherry') {
             // Flashbulb Star-Petal Glint
             this.drawStar(spark.x, spark.y, r * 0.9, alpha);
+          } else if ((this.character as string) === 'drifa') {
+            // Drífa (staged): Ice Shatter. Own branch so she never falls through to Sage's arc.
+            drawIceShatter(ctx, spark.x, spark.y, r, alpha, { calm: this.settings.calmBackground || this.settings.focusMode });
           } else {
             // Sage: Capoeira Arc-Slash + Paw-Glint
             ctx.lineWidth = 3;

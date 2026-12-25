@@ -1,4 +1,5 @@
 import type { CharacterId } from './characters';
+import { computeFrostStompMotion, FROST_STOMP } from './drifa-fx';
 import {
   cutinPingPongFrame,
   cutinStepIntervalMs,
@@ -432,6 +433,29 @@ export class CutinCanvasRenderer {
       ctx.save();
       // Per-entrance portrait motion (glove-jab only; identity for every other entrance).
       const portraitMotion = computeCutinPortraitMotion(st.entrance, elapsedMs, st.durationMs, zipElapsed, st.reducedMotion, rect.width);
+      // Drífa (staged) silent frost-stomp: vertical drop, non-uniform squash around the
+      // portrait's bottom edge, and a glacier-blue frost crack. Identity for every other entrance.
+      const frost = st.entrance === (FROST_STOMP.entrance as string) || (st.character as string) === 'drifa'
+        ? computeFrostStompMotion(elapsedMs, st.durationMs, st.reducedMotion, zipElapsed)
+        : null;
+      let frostBox: { dx: number; dy: number; size: number } | null = null;
+      if (frost && (frost.offsetY !== 0 || frost.scaleX !== 1 || frost.scaleY !== 1 || frost.crack !== 0)) {
+        if (visMode === 'strip' && st.stripImg && stripReady) {
+          const size = isMobile ? 112 : Math.min(220, rect.width);
+          frostBox = { dx: rect.width - size - (isMobile ? 4 : 0), dy: isMobile ? -12 : rect.height - size, size };
+        } else if (st.fallbackImg && fallbackReady) {
+          const size = isMobile ? 96 : Math.min(200, rect.width);
+          frostBox = { dx: rect.width - size - (isMobile ? 4 : 0), dy: isMobile ? -8 : rect.height - size, size };
+        }
+        if (frostBox) {
+          const ax = frostBox.dx + frostBox.size / 2;
+          const ay = frostBox.dy + frostBox.size;
+          ctx.translate(0, frost.offsetY * frostBox.size);
+          ctx.translate(ax, ay);
+          ctx.scale(frost.scaleX, frost.scaleY);
+          ctx.translate(-ax, -ay);
+        }
+      }
       if (portraitMotion.offsetX !== 0 || portraitMotion.scale !== 1) {
         ctx.translate(portraitMotion.offsetX, 0);
         if (portraitMotion.scale !== 1) {
@@ -468,6 +492,26 @@ export class CutinCanvasRenderer {
         ctx.drawImage(st.fallbackImg, dx, dy, drawSize, drawSize);
       }
       ctx.restore();
+      if (frost && frostBox && frost.crack > 0) {
+        ctx.save();
+        ctx.translate(rect.left + motion.offsetX, rect.top);
+        ctx.globalAlpha = motion.alpha * idolOpacity * frost.crack;
+        ctx.strokeStyle = FROST_STOMP.crackColor;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        const by = frostBox.dy + frostBox.size;
+        const cxm = frostBox.dx + frostBox.size / 2;
+        ctx.beginPath();
+        for (let k = -2; k <= 2; k++) {
+          const ex = cxm + k * frostBox.size * 0.16;
+          ctx.moveTo(cxm, by);
+          ctx.lineTo(ex, by - frostBox.size * (k % 2 ? 0.05 : 0.08));
+          ctx.moveTo(ex, by - frostBox.size * (k % 2 ? 0.05 : 0.08));
+          ctx.lineTo(ex + frostBox.size * 0.04, by - frostBox.size * 0.1);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 3. Crisp arcade badge & callout copy (layered shadow, zero shadowBlur overhead)

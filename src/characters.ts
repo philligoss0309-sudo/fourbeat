@@ -3,14 +3,14 @@ import type { VisualTier } from './visual';
 /** Characters with a complete asset kit (STUDIO_BIBLE asset parity). */
 export type FullCharacterId = 'neon' | 'ginger' | 'cherry' | 'sage';
 /** Shipped: Cadence has production frames, the Final Bell Gym venue label, the taped-knuckle note shape and Anton combo styling. */
-export type CharacterId = FullCharacterId | 'cadence';
+export type CharacterId = FullCharacterId | 'cadence' | 'drifa';
 
 export const FULL_CHARACTER_LIST: readonly FullCharacterId[] = ['neon', 'ginger', 'cherry', 'sage'];
-export const CHARACTER_LIST: readonly CharacterId[] = [...FULL_CHARACTER_LIST, 'cadence'];
+export const CHARACTER_LIST: readonly CharacterId[] = [...FULL_CHARACTER_LIST, 'cadence', 'drifa'];
 
 /** False while kit pieces are missing: callers must skip those extras instead of borrowing another's. */
 export function hasFullKit(id: CharacterId): id is FullCharacterId {
-  return id !== 'cadence';
+  return id !== 'cadence' && id !== 'drifa';
 }
 export const DEFAULT_CHARACTER: CharacterId = 'neon';
 export const FRAME_TIERS: readonly VisualTier[] = ['dismal', 'neutral', 'high', 'peak'];
@@ -132,10 +132,26 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     victoryVersion: 1,
     cutinVersion: 1,
   },
+  drifa: {
+    id: 'drifa',
+    name: 'Drífa',
+    badge: 'READY',
+    accessory: 'Corpse paint',
+    primary: '#f4fbff',
+    secondary: '#a8e6ff',
+    accent: '#5f7fa6',
+    kind: 'frames',
+    spriteVersion: 1,
+    previewSrc: versionedAsset('./dancers/drifa-neutral-1.png', 1),
+    tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
+    victoryFrames: 4,
+    victoryVersion: 1,
+    cutinVersion: 1,
+  },
 };
 
 export function isCharacterId(value: unknown): value is CharacterId {
-  return value === 'neon' || value === 'ginger' || value === 'cherry' || value === 'sage' || value === 'cadence';
+  return value === 'neon' || value === 'ginger' || value === 'cherry' || value === 'sage' || value === 'cadence' || value === 'drifa';
 }
 
 export function characterMeta(id: CharacterId): CharacterMeta {
@@ -271,6 +287,16 @@ export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
     name: 'Pink Robe & White Shorts',
     description: 'Open pink satin boxing robe with white trim, white top and shorts, white lace-up boots.',
     unlockHint: 'Hit 100+ Max Combo as Cadence, or clear Ring the Bell and Round Three',
+    version: 1,
+    tierFrames: { high: 8, peak: 8 },
+    cosmeticOnly: true,
+  },
+  drifa: {
+    id: 'outfit-drifa-alt',
+    character: 'drifa',
+    name: 'Frost Court Stage Coat',
+    description: 'Her alternate stage look. The black leather stage kit stays the default.',
+    unlockHint: 'Hit 100+ Max Combo as Drífa, or clear two of her songs',
     version: 1,
     tierFrames: { high: 8, peak: 8 },
     cosmeticOnly: true,

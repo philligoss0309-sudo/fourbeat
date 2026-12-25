@@ -105,7 +105,7 @@ describe('Fourbeat v15 — 4 Flagship Creator-Tier Vocal OST Anthems & 4-Difficu
 
 describe('Fourbeat v15 — All 4 Base-Roster 44f Masters (40f Solo + 4f Victory) & 4 Cut-In Strips', () => {
   it('ships 40 solo frames (6/6/12/16) + 4 lazy Victory Loop frames for Neon, Ginger, Cherry, and Sage', () => {
-    expect(allCharacterAssetSrcs()).toHaveLength(200);
+    expect(allCharacterAssetSrcs()).toHaveLength(240);
     const sw = readFileSync('public/sw.js').toString('utf8');
 
     for (const id of FULL_CHARACTER_LIST) {
@@ -194,7 +194,7 @@ describe('Fourbeat v15 — Narrative Pack, 4-Venue Showcase Tour, Results Quips 
   });
 
   it('ships 12 polished solo beats + crew finale + bonus duo beat, 12 Results Victory quips, and peak vocal pop policy', () => {
-    expect(STORY_BEATS).toHaveLength(26); // 17 + 9 bonus duo beats, one per pairing
+    expect(STORY_BEATS).toHaveLength(34); // 26 + 3 Drífa solo + 5 Drífa duo beats
     for (const id of FULL_CHARACTER_LIST) {
       expect(storyBeatsForCharacter(id)).toHaveLength(3);
       expect(RESULTS_VICTORY_QUIPS[id].s_fc.length).toBeGreaterThan(20);

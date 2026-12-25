@@ -1,3 +1,5 @@
+import { DRIFA_COMBO_STYLE } from './drifa';
+import { DRIFA_STORY_BEATS } from './drifa-narrative';
 import { hasFullKit, type FullCharacterId } from './characters';
 /**
  * Fourbeat v13.1 — SoundCloud Track & Playlist Importing + Per-Character Combo Meter VFX
@@ -545,7 +547,16 @@ export const CADENCE_COMBO_METER_STYLE: ComboMeterStyle = {
   cssClass: 'combo-style-cadence',
 };
 
+/** Drífa combo meter: Grenze upright 900. */
+export const DRIFA_COMBO_METER_STYLE: ComboMeterStyle = {
+  id: 'drifa',
+  label: 'Grenze Black Upright',
+  fontStyle: 'normal',
+  ...DRIFA_COMBO_STYLE,
+};
+
 export function comboMeterStyleFor(id: CharacterId): ComboMeterStyle {
+  if (id === 'drifa') return DRIFA_COMBO_METER_STYLE;
   if (id === 'cadence') return CADENCE_COMBO_METER_STYLE;
   return hasFullKit(id) ? COMBO_METER_STYLES[id] : { ...COMBO_METER_STYLES.neon, cssClass: '' };
 }
@@ -557,7 +568,7 @@ export function comboMeterStyleFor(id: CharacterId): ComboMeterStyle {
 export const COMBO_CHEER_MILESTONES = [50, 100, 150, 200] as const;
 export type ComboCheerMilestone = (typeof COMBO_CHEER_MILESTONES)[number];
 
-export type CheerEntrance = 'prism-snap' | 'kinetic-pop' | 'flashbulb-sweep' | 'cat-glide' | 'glove-jab';
+export type CheerEntrance = 'prism-snap' | 'kinetic-pop' | 'flashbulb-sweep' | 'cat-glide' | 'glove-jab' | 'frost-stomp';
 
 export interface ComboCheerEvent {
   character: CharacterId;
@@ -579,6 +590,7 @@ export const CHARACTER_CHEER_ENTRANCE: Record<CharacterId, CheerEntrance> = {
   cherry: 'flashbulb-sweep',
   sage: 'cat-glide',
   cadence: 'glove-jab',
+  drifa: 'frost-stomp',
 };
 
 export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilestone, string>> = {
@@ -607,6 +619,8 @@ export const CHARACTER_CHEER_LINES: Record<CharacterId, Record<ComboCheerMilesto
     200: 'FLOATING FREE!',
   },
   cadence: { 50: 'GUARD UP!', 100: 'ONE, TWO!', 150: 'CLEAN COMBO!', 200: 'FINAL BELL!' },
+  // Draft lines: no Drífa pop-in text was supplied; needs approval before publish.
+  drifa: { 50: 'HOLD THE COLD!', 100: 'FROSTBITE!', 150: 'WHITEOUT!', 200: 'BOW TO THE FROST!' },
 };
 
 export interface ComboCheerOptions {
@@ -644,7 +658,9 @@ export class ComboCheerTracker {
     }
 
     if (opts.focusMode) return null;
-    const style = hasFullKit(character) ? COMBO_METER_STYLES[character] : { glowColor: '#ff2d7e', secondaryGlow: '#f4f4f6' };
+    const style = hasFullKit(character)
+      ? COMBO_METER_STYLES[character]
+      : character === 'drifa' ? DRIFA_COMBO_STYLE : { glowColor: '#ff2d7e', secondaryGlow: '#f4f4f6' };
     return {
       character,
       milestone: hit,
@@ -1135,6 +1151,8 @@ export const STORY_BEATS: readonly StoryBeat[] = [
       { speaker: 'cadence', text: '...Maybe. One more song. And if anyone cheers, I didn\'t smile.' },
     ],
   },
+  // ---- Drífa (Snowdrift Hall): copy lives in drifa-narrative.ts, word for word ----
+  ...DRIFA_STORY_BEATS,
 ];
 
 export const DEFAULT_UNLOCKED_BEATS: readonly string[] = [
@@ -1143,6 +1161,7 @@ export const DEFAULT_UNLOCKED_BEATS: readonly string[] = [
   'cherry-beat-1',
   'sage-beat-1',
   'cadence-beat-1',
+  'drifa-beat-1',
 ];
 
 export function storyBeatsForCharacter(character: CharacterId): StoryBeat[] {
@@ -1167,7 +1186,7 @@ export interface StoryProgressState {
 }
 
 function emptyCharMap(): Record<CharacterId, number> {
-  return { neon: 0, ginger: 0, cherry: 0, sage: 0, cadence: 0 };
+  return { neon: 0, ginger: 0, cherry: 0, sage: 0, cadence: 0, drifa: 0 };
 }
 
 export function createEmptyStoryProgress(): StoryProgressState {
@@ -1190,6 +1209,20 @@ function checkBeatUnlock(beatId: string, state: StoryProgressState): boolean {
   if (DEFAULT_UNLOCKED_BEATS.includes(beatId)) return true;
   const has = (id: TrackId) => state.clearedTracks.includes(id);
   switch (beatId) {
+    case 'drifa-beat-2':
+      return state.clearsByChar.drifa >= 2;
+    case 'drifa-beat-3': // matches the Frost Court Stage Coat unlock
+      return state.bestComboByChar.drifa >= 100 || [has('drifa-01'), has('drifa-02'), has('drifa-03')].filter(Boolean).length >= 2;
+    case 'duo-drifa-neon-1':
+      return (state.duoLinkUpPairs ?? []).includes('drifa-neon');
+    case 'duo-drifa-ginger-1':
+      return (state.duoLinkUpPairs ?? []).includes('drifa-ginger');
+    case 'duo-drifa-cherry-1':
+      return (state.duoLinkUpPairs ?? []).includes('drifa-cherry');
+    case 'duo-drifa-sage-1':
+      return (state.duoLinkUpPairs ?? []).includes('drifa-sage');
+    case 'duo-drifa-cadence-1':
+      return (state.duoLinkUpPairs ?? []).includes('drifa-cadence');
     case 'cadence-beat-2':
       return state.clearsByChar.cadence >= 2;
     case 'cadence-beat-3': // matches the Pink Robe & White Shorts unlock
@@ -1345,6 +1378,7 @@ function sanitizeCharMap(raw: unknown): Record<CharacterId, number> {
     cherry: Math.max(0, Math.round(Number(obj.cherry) || 0)),
     sage: Math.max(0, Math.round(Number(obj.sage) || 0)),
     cadence: Math.max(0, Math.round(Number(obj.cadence) || 0)),
+    drifa: Math.max(0, Math.round(Number(obj.drifa) || 0)),
   };
 }
 
@@ -1375,6 +1409,9 @@ export function loadStoryProgress(
       'cadence-01',
       'cadence-02',
       'cadence-03',
+      'drifa-01',
+      'drifa-02',
+      'drifa-03',
     ]);
     return {
       clearsByChar: sanitizeCharMap(p.clearsByChar),

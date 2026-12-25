@@ -30,7 +30,7 @@ function mem() {
 describe('bonus duo story beats, one per pairing', () => {
   const duoBeats = STORY_BEATS.filter((b) => b.category === 'duo');
 
-  it('ships one bonus duo beat for each of the 10 pairs, with the Narrative copy unchanged', () => {
+  it('ships one bonus duo beat for each of the 15 pairs, with the Narrative copy unchanged', () => {
     expect(duoBeats.map((b) => b.id).sort()).toEqual(DUO_PAIR_LIST.map((p) => `duo-${p}-1`).sort());
     for (const b of duoBeats) {
       expect(b.tag).toBe('Duo Beat');
@@ -39,7 +39,7 @@ describe('bonus duo story beats, one per pairing', () => {
     }
     const md = (() => { try { return readFileSync('/workspace/fourbeat/DUO_STORY_BEATS.md', 'utf8'); } catch { return null; } })();
     if (md) {
-      for (const b of duoBeats.filter((x) => x.id !== 'duo-neon-ginger-1')) {
+      for (const b of duoBeats.filter((x) => x.id !== 'duo-neon-ginger-1' && !x.id.includes('drifa'))) {
         expect(md).toContain(`**Title:** ${b.title}`);
         expect(md).toContain(`**Unlock hint:** ${b.unlockHint}`);
         for (const l of b.lines) expect(md).toContain(`"${l.text}"`);

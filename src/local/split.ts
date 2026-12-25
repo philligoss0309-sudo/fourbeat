@@ -58,7 +58,7 @@ export function splitKey(code: string): { player: 0 | 1; lane: number } | null {
 
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
-const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E' };
+const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
 /** Neon loss frame 3 was replaced with the glowstick art; bump only that file's query. */
 const lossVersion = (c: CharacterId, frame: number): number => (c === 'neon' && frame === 3 ? 2 : 1);

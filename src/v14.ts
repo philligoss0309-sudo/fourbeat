@@ -16,7 +16,12 @@ export type DuoPairId =
   | 'cadence-neon'
   | 'cadence-ginger'
   | 'cadence-cherry'
-  | 'cadence-sage';
+  | 'cadence-sage'
+  | 'drifa-neon'
+  | 'drifa-ginger'
+  | 'drifa-cherry'
+  | 'drifa-sage'
+  | 'drifa-cadence';
 
 export type DuoFsmState = 'SOLO' | 'ARMED' | 'LOAD_IN' | 'COMBINED_LOOP' | 'LOAD_OUT';
 
@@ -47,6 +52,11 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
   'cadence-ginger': { id: 'cadence-ginger', members: ['cadence', 'ginger'], name: 'Rodeo Warm-Up', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'cadence-cherry': { id: 'cadence-cherry', members: ['cadence', 'cherry'], name: 'Velvet Guard', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'cadence-sage': { id: 'cadence-sage', members: ['cadence', 'sage'], name: 'Moonlit Count', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-neon': { id: 'drifa-neon', members: ['drifa', 'neon'], name: 'Prism Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-ginger': { id: 'drifa-ginger', members: ['drifa', 'ginger'], name: 'Rodeo Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cherry': { id: 'drifa-cherry', members: ['drifa', 'cherry'], name: 'Velvet Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-sage': { id: 'drifa-sage', members: ['drifa', 'sage'], name: 'Moonlit Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
 };
 
 export const DUO_PAIR_LIST = Object.keys(DUO_PAIRS) as DuoPairId[];
@@ -63,6 +73,7 @@ export const DUO_MIN_POSES_PER_SEC = 1.2;
 /** The dancer's featured pairing, used until the player picks one. */
 export function duoPairForCharacter(id: CharacterId): DuoPairId | null {
   if (id === 'neon' || id === 'ginger') return 'neon-ginger';
+  if (id === 'drifa') return 'drifa-neon';
   if (id === 'cherry' || id === 'sage') return 'cherry-sage';
   return null;
 }
@@ -775,7 +786,24 @@ const PREVIEW_STAGE_IDENTITY: CharacterStageIdentity = {
   backdropSrc: './backdrops/stage-cadence.webp?v=1',
 };
 
+/** Drífa: Snowdrift Hall backdrop, side props and venue figure. */
+const DRIFA_STAGE_IDENTITY: CharacterStageIdentity = {
+  id: 'drifa',
+  venueWorkingTitle: 'Snowdrift Hall',
+  deepAnchor: '#05070b',
+  depthWash: '#0b121c',
+  rimAccent: '#5f7fa6',
+  specularHex: '#f4fbff',
+  secondaryGlint: '#a8e6ff',
+  badgeShape: 'chamfer',
+  frameCutPx: 8,
+  comboFont: "'Grenze', 'Oxanium', serif",
+  grooveGradient: 'linear-gradient(90deg, #5f7fa6, #a8e6ff 60%, #f4fbff)',
+  backdropSrc: './backdrops/stage-drifa.webp?v=1',
+};
+
 export function characterStageIdentity(id: CharacterId): CharacterStageIdentity {
+  if (id === 'drifa') return DRIFA_STAGE_IDENTITY;
   if (!hasFullKit(id)) return PREVIEW_STAGE_IDENTITY;
   return CHARACTER_STAGE_IDENTITY[id] ?? CHARACTER_STAGE_IDENTITY.neon;
 }

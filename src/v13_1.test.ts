@@ -44,7 +44,7 @@ function makeMemoryStorage() {
 
 describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals', () => {
   it('bundles all 8 mastered Creator-tier OST MP3s with exact manifest BPMs, offsets, and chorus windows', () => {
-    expect(TRACK_LIST).toHaveLength(15); // 12 live + 3 staged Cadence tracks
+    expect(TRACK_LIST).toHaveLength(18); // 12 base + 3 Cadence + 3 Drífa
     expect(normalizeTrackId('atrial')).toBe('neon-01');
     expect(normalizeTrackId('night')).toBe('ginger-01');
     expect(normalizeTrackId('overdrive')).toBe('sage-01');
@@ -70,7 +70,7 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
   });
 
   it('bundles all 12 Creator-tier ElevenLabs vocals and ships ZERO legacy free-tier barks', () => {
-    expect(BARK_LIST).toHaveLength(14);
+    expect(BARK_LIST).toHaveLength(16);
     expect(() => readFileSync('public/audio/barks/menu-open.mp3')).toThrow();
     expect(() => readFileSync('public/audio/barks/start.mp3')).toThrow();
 
@@ -198,7 +198,7 @@ describe('Fourbeat v13.1 — Per-Character Combo VFX & Strictly SILENT 50/100/15
 
 describe('Fourbeat v13.1 — 12 Opt-In Story Beats', () => {
   it('ships 12 strictly opt-in story beats (3 per character) with LOCKED -> NEW! -> READY -> READ persistence', () => {
-    expect(STORY_BEATS).toHaveLength(26); // 17 + 9 bonus duo beats, one per pairing
+    expect(STORY_BEATS).toHaveLength(34); // 26 + 3 Drífa solo + 5 Drífa duo beats
     for (const id of FULL_CHARACTER_LIST) {
       const beats = storyBeatsForCharacter(id);
       expect(beats).toHaveLength(3);

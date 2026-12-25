@@ -1,3 +1,4 @@
+import { syncRosterLayout } from './drifa';
 import { LocalSplit, type SplitHost } from './local/split';
 import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
 import { SynthEngine } from './audio';
@@ -398,6 +399,8 @@ const voiceBtn = must<HTMLButtonElement>('voice-toggle');
 const charToggle = must<HTMLButtonElement>('char-toggle');
 const charCurrent = must<HTMLElement>('char-current');
 const charGrid = must<HTMLElement>('char-grid');
+// Six-dancer layout only once Drífa's staged roster slot is shown.
+syncRosterLayout(charGrid);
 const diffBlurb = must<HTMLElement>('diff-blurb');
 const toastEl = must<HTMLElement>('toast');
 const modeSynth = must<HTMLButtonElement>('mode-synth');

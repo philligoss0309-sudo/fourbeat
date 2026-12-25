@@ -40,6 +40,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       expect(files).toEqual([
         'stage-cadence.webp',
         'stage-cherry.webp',
+        'stage-drifa.webp',
         'stage-ginger.webp',
         'stage-neon.webp',
         'stage-sage.webp',
@@ -121,7 +122,8 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
   describe('2. 4 Unlockable Alternate Outfits (100 HD PNG Frames, Lazy-Loaded)', () => {
     it('ships all 100 alt-outfit PNG frames (Neon 24, Ginger 28, Cherry 24, Sage 24) and excludes them from sw.js SHELL precache', () => {
       const files = readdirSync('public/dancers/alt').filter((f) => f.endsWith('.png')).sort();
-      expect(files).toHaveLength(128);
+      // 128 live alt frames + 28 staged Drífa Frost Court Stage Coat frames (unreferenced).
+      expect(files).toHaveLength(156);
 
       const expectedCounts: Record<string, number> = {
         neon: 24,
@@ -129,6 +131,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
         cherry: 24,
         sage: 24,
         cadence: 28,
+        drifa: 28,
       };
       for (const id of CHARACTER_LIST) {
         const charFiles = files.filter((f) => f.startsWith(`${id}-alt-`));
@@ -142,7 +145,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
           }
         }
       }
-      expect(allAltOutfitAssetSrcs()).toHaveLength(128);
+      expect(allAltOutfitAssetSrcs()).toHaveLength(156);
 
       const sw = String(readFileSync('public/sw.js'));
       expect(sw).not.toContain('dancers/alt/');
@@ -151,7 +154,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
     });
 
     it('registers exact outfit names, 100% cosmetic guardrail, unlock milestones, and LOCKED -> NEW! -> READY / EQUIPPED flow', () => {
-      expect(ALT_OUTFIT_COSMETICS).toHaveLength(5);
+      expect(ALT_OUTFIT_COSMETICS).toHaveLength(6);
       expect(ALT_OUTFITS.neon.name).toBe('Overclock Arcade Varsity');
       expect(ALT_OUTFITS.ginger.name).toBe('Southside Bounce Tracksuit');
       expect(ALT_OUTFITS.cherry.name).toBe('Velvet After-Hours');
@@ -281,6 +284,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
         cherry: 'default',
         sage: 'default',
         cadence: 'default',
+        drifa: 'default',
       });
 
       // Save unlocked + equipped alt outfit for Neon and Sage, reload cleanly

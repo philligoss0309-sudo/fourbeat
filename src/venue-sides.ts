@@ -25,6 +25,7 @@ export const VENUE_PROP_ASSET: Record<CharacterId, string> = {
   cherry: 'venue/props-cherry.png',
   sage: 'venue/props-sage.png',
   cadence: 'venue/props-cadence.png',
+  drifa: 'venue/props-drifa.png',
 };
 export const VENUE_FIGURE_ASSET: Record<CharacterId, string> = {
   neon: 'venue/figure-neon.png',
@@ -32,6 +33,7 @@ export const VENUE_FIGURE_ASSET: Record<CharacterId, string> = {
   cherry: 'venue/figure-cherry.png',
   sage: 'venue/figure-sage.png',
   cadence: 'venue/figure-cadence.png',
+  drifa: 'venue/figure-drifa.png',
 };
 
 /** Logical art sizes (PNG is 2x). */

@@ -110,7 +110,8 @@ describe('post-song grade callouts', () => {
           count += 1;
         }
     expect(count).toBe(75);
-    expect(sw).not.toContain('drifa');
+    expect(sw).not.toContain('audio/grades/drifa');
+    expect(sw).not.toContain('audio/versus/drifa');
   });
 
   it('uses the approved Ginger selection line and leaves the other names alone', () => {

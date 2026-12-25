@@ -249,7 +249,7 @@ describe('charts', () => {
   });
 
   it('pairs the 8 Creator-tier OST tracks with the right titles, tempi, offsets, and jackets', () => {
-    const originals = TRACK_LIST.filter((id) => !id.startsWith('cadence-'));
+    const originals = TRACK_LIST.filter((id) => !id.startsWith('cadence-') && !id.startsWith('drifa-'));
     expect(originals).toHaveLength(12);
     expect(originals.map((id) => trackMeta(id).title)).toEqual([
       'Hyperdrive Neon',

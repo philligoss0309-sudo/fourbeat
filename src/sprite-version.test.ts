@@ -34,8 +34,9 @@ describe('sprite cache-busting versions', () => {
       ...FULL_CHARACTER_LIST.map((id) => portraitSrc(id)),
       ...FULL_CHARACTER_LIST.map((id) => jacketSrc(id)),
       portraitSrc('cadence'),
+      portraitSrc('drifa'),
     ];
-    expect(allCharacterAssetSrcs()).toHaveLength(200);
+    expect(allCharacterAssetSrcs()).toHaveLength(240);
     for (const url of urls) {
       const id = CHARACTER_LIST.find((c) => url.includes('/' + (c === 'neon' ? 'dancer-' : c)) || url.includes(c));
       expect(id, url).toBeDefined();
@@ -55,6 +56,8 @@ describe('sprite cache-busting versions', () => {
       portraitSrc('cadence'),
       jacketSrc('cadence'),
       NEON_DIALOGUE_BUST,
+      portraitSrc('drifa'),
+      jacketSrc('drifa'),
     ]);
     const cached = new Set(shell.filter(art));
     expect([...cached].sort()).toEqual([...expected].sort());
@@ -83,6 +86,11 @@ describe('sprite cache-busting versions', () => {
   it('keeps public/dancers free of leftover sprite files', () => {
     const expected = new Set<string>();
     for (const c of ['neon', 'ginger', 'cherry', 'sage', 'cadence'] as const) for (const t of FRAME_TIERS) for (let f = 1; f <= tierFrameCount(c, t); f++) expected.add((c === 'neon' ? 'dancer' : c) + '-' + t + '-' + f + '.png');
+    // Staged Drífa partial art (dismal 6 + neutral 6), copied in but not referenced while she is hidden.
+    for (const t of ['dismal', 'neutral']) for (let f = 1; f <= 6; f++) expected.add('drifa-' + t + '-' + f + '.png');
+    // Staged Drífa high 12 + peak 16 (full 40-frame solo set), unreferenced while she is hidden.
+    for (let f = 1; f <= 12; f++) expected.add('drifa-high-' + f + '.png');
+    for (let f = 1; f <= 16; f++) expected.add('drifa-peak-' + f + '.png');
     expect(readdirSync('public/dancers').filter((f) => f.endsWith('.png')).sort()).toEqual([...expected].sort());
   });
 });

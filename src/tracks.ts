@@ -29,7 +29,7 @@ export interface Track {
   audioSrc: string;
   accents: Accent[];
   /** Character whose jacket fronts this song card. */
-  jacket: 'neon' | 'ginger' | 'cherry' | 'sage' | 'cadence';
+  jacket: 'neon' | 'ginger' | 'cherry' | 'sage' | 'cadence' | 'drifa';
   /** True for the 4 v15 flagship vocal anthems. */
   vocal?: boolean;
   /** True when audio is lazy-loaded on select/play and excluded from SW SHELL precache. */
@@ -397,6 +397,81 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
       expert: { noteCount: 506, holdCount: 7, nps: 5.92 },
     },
   },
+  // Working title. Machine-made chart, not playtested; BPM and offset are estimates.
+  'drifa-01': {
+    id: 'drifa-01',
+    title: 'Glacier Crown',
+    subtitle: 'Melodic death metal frost march · Drífa',
+    bpm: 152.0,
+    firstBeatOffset: 0.148,
+    duration: 99.19,
+    audioSrc: `./audio/tracks/drifa-01-glacier-crown.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'drifa',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 968,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [25.411, 37.411],
+    chartSrc: `./charts/drifa-01.json?v=${TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 129, holdCount: 0, nps: 1.35 },
+      normal: { noteCount: 223, holdCount: 0, nps: 2.31 },
+      hard: { noteCount: 393, holdCount: 0, nps: 4.06 },
+      expert: { noteCount: 519, holdCount: 0, nps: 5.36 },
+    },
+  },
+  // Working title. Machine-made chart, not playtested; BPM and offset are estimates.
+  'drifa-02': {
+    id: 'drifa-02',
+    title: 'Black Ice Procession',
+    subtitle: 'Slow death metal procession · Drífa',
+    bpm: 87.99,
+    firstBeatOffset: 0.655,
+    duration: 99.19,
+    audioSrc: `./audio/tracks/drifa-02-black-ice-procession.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'drifa',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 560,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [44.296, 56.296],
+    chartSrc: `./charts/drifa-02.json?v=${TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 105, holdCount: 0, nps: 1.1 },
+      normal: { noteCount: 184, holdCount: 0, nps: 1.91 },
+      hard: { noteCount: 306, holdCount: 0, nps: 3.18 },
+      expert: { noteCount: 405, holdCount: 0, nps: 4.2 },
+    },
+  },
+  // Working title. Machine-made chart, not playtested; BPM and offset are estimates.
+  'drifa-03': {
+    id: 'drifa-03',
+    title: 'Whiteout',
+    subtitle: 'Fast death metal blizzard · Drífa',
+    bpm: 196.0,
+    firstBeatOffset: 0.276,
+    duration: 92.5,
+    audioSrc: `./audio/tracks/drifa-03-whiteout.mp3?v=${TRACK_AUDIO_VERSION}`,
+    jacket: 'drifa',
+    style: 'breakbeat',
+    // Only used if the chart JSON cannot be fetched.
+    sections: [{ from: 0, style: 'groove' }],
+    endStep: 1160,
+    vocal: true,
+    lazyAudio: true,
+    chorusPreview: [45.582, 57.582],
+    chartSrc: `./charts/drifa-03.json?v=${TRACK_AUDIO_VERSION}`,
+    vocalCharts: {
+      easy: { noteCount: 115, holdCount: 0, nps: 1.28 },
+      normal: { noteCount: 224, holdCount: 0, nps: 2.49 },
+      hard: { noteCount: 384, holdCount: 0, nps: 4.26 },
+      expert: { noteCount: 518, holdCount: 0, nps: 5.75 },
+    },
+  },
 };
 
 export const TRACK_LIST: TrackId[] = [
@@ -415,6 +490,9 @@ export const TRACK_LIST: TrackId[] = [
   'cadence-01',
   'cadence-02',
   'cadence-03',
+  'drifa-01',
+  'drifa-02',
+  'drifa-03',
 ];
 
 const LEGACY_TRACK_MAP: Record<string, TrackId> = {

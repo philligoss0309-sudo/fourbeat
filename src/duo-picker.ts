@@ -3,7 +3,7 @@ import { characterMeta, versionedAsset, type CharacterId } from './characters';
 import { DUO_PAIRS, activeDuoPair, duosForCharacter, type DuoPairId } from './v14';
 
 type Art = 'live' | 'final' | 'draft';
-const COLORS: Record<CharacterId, string> = { neon: '#b07cff', ginger: '#ff8a2b', cherry: '#e63252', sage: '#6ee7b7', cadence: '#ff3fa4' };
+const COLORS: Record<CharacterId, string> = { neon: '#b07cff', ginger: '#ff8a2b', cherry: '#e63252', sage: '#6ee7b7', cadence: '#ff3fa4', drifa: '#A8E6FF' };
 const ui = (path: string): string => versionedAsset('./ui/duo-picker/' + path, 2);
 const who = (id: DuoPairId): string => DUO_PAIRS[id].members.map((m) => characterMeta(m).name).join(' + ');
 // Only draft art is badged, so every finished pair (including Prism × Rodeo) renders the same.
