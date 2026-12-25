@@ -1,5 +1,6 @@
 import type { CharacterId } from './characters';
 import { gradeCalloutSrc, type GradeBark } from './grade-callouts';
+import { versusCalloutSrc, type VersusBark } from './versus-callouts';
 
 /**
  * Creator-tier ElevenLabs vocal pack (12 mastered -14 LUFS clips in public/audio/vocals/).
@@ -25,7 +26,7 @@ export type VocalName =
   | 'cadence-hype'
   | 'cadence-peak';
 
-export type BarkName = VocalName | NameBark | GradeBark;
+export type BarkName = VocalName | NameBark | GradeBark | VersusBark;
 
 export const BARK_LIST: readonly VocalName[] = [
   'countdown-3',
@@ -96,7 +97,7 @@ export function characterNameVocal(id: CharacterId): NameBark | null {
 
 function clipSrc(name: BarkName): string {
   if (name.endsWith('-name')) return NAME_CALLOUT_SRCS[name.slice(0, -5) as CharacterId] ?? '';
-  return gradeCalloutSrc(name) ?? BARK_SRCS[name as VocalName];
+  return gradeCalloutSrc(name) ?? versusCalloutSrc(name) ?? BARK_SRCS[name as VocalName];
 }
 
 export function characterBark(id: CharacterId): BarkName | null {

@@ -4,6 +4,7 @@
  * Setup, countdown and pause panels are not mocked: they are temporary placeholders, listed in FEATURES.md.
  */
 import { dieHtml, rollDice, type DiceRoll } from '../dice';
+import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 import './split.css';
 import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, type CharacterId } from '../characters';
 import { chordCountForLane } from '../dancer';
@@ -34,6 +35,9 @@ export interface SplitHost {
   sound(name: JudgementName, lane: number, empty: boolean): void;
   visuals(): VisualSettings;
   restore(): void;
+  /** Speak the result line for a dancer, after delayMs. */
+  callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
+  stopCallout(): void;
   toast(message: string): void;
 }
 
@@ -54,6 +58,8 @@ const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
 const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E' };
 const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
+/** Neon loss frame 3 was replaced with the glowstick art; bump only that file's query. */
+const lossVersion = (c: CharacterId, frame: number): number => (c === 'neon' && frame === 3 ? 2 : 1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 const name = (c: CharacterId): string => characterMeta(c).name.toUpperCase();
 
@@ -187,6 +193,7 @@ export class LocalSplit {
     if (this.phase === 'closed') return;
     this.session += 1;
     this.stopLoop();
+    if (this.phase === 'results') this.host.stopCallout();
     const prepared = this.chart !== null;
     this.sides = [];
     this.chart = null;
@@ -201,6 +208,7 @@ export class LocalSplit {
 
   private async start(): Promise<void> {
     const session = ++this.session;
+    if (this.phase === 'results') this.host.stopCallout(); // rematch
     this.matchSeed = `local|${session}|${Date.now()}`;
     this.stopLoop();
     this.phase = 'loading';
@@ -427,6 +435,8 @@ export class LocalSplit {
       ${view.badge ? `<div class="sp-margin"><small>WINS BY</small><b>${view.badge}</b><small>${view.unit}</small></div>` : ''}
       <button type="button" class="sp-main" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-act="menu">Menu</button>`;
     this.canvas.append(veil);
+    // One line per match. Player 1 is the local profile (their setup pick starts on the selected dancer).
+    this.host.callout(this.sides[0]!.character, view.winner === 0 ? 'win' : 'loss', view.dice ? VERSUS_DICE_REVEAL_MS : 0);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const loop = (img: HTMLImageElement, frames: string[], times: number[], i = 0): void => {
       if (this.phase !== 'results' || !img.isConnected) return;
@@ -434,6 +444,6 @@ export class LocalSplit {
       this.timers.push(window.setTimeout(() => loop(img, frames, times, i + 1), times[i % times.length]));
     };
     veil.querySelectorAll<HTMLImageElement>('[data-victory]').forEach((img) => loop(img, victoryFrameSrcs(img.dataset.victory as CharacterId), [125]));
-    veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), 1)), LOSS_TIMING));
+    veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), lossVersion(img.dataset.loss as CharacterId, i + 1))), LOSS_TIMING));
   }
 }

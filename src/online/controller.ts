@@ -7,7 +7,8 @@ import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, roomHtml } from './view';
+import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml } from './view';
+import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 
 /** What the game itself has to provide. */
 export interface OnlineGameHost {
@@ -21,6 +22,9 @@ export interface OnlineGameHost {
   beat(): number;
   /** Leave the play screen and give the player their own settings back. */
   restore(): void;
+  /** Speak the result line for a dancer, after delayMs. */
+  callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
+  stopCallout(): void;
   toast(message: string): void;
 }
 
@@ -94,6 +98,8 @@ export class OnlineVersus {
   private prepared: Promise<void> | null = null;
   private live = new Map<string, LivePlayer>();
   private rows: ResultRow[] = [];
+  /** Match whose result line has been spoken, so a resent result stays quiet. */
+  private calledOut = '';
   private finished = false;
   private popup: 'picker' | 'dancer' | null = null;
   private ticker = 0;
@@ -172,6 +178,7 @@ export class OnlineVersus {
   }
 
   private show(view: View): void {
+    if (this.view === 'results' && view !== 'results') this.host.stopCallout();
     this.view = view;
     this.popup = null;
     this.stopAnimations();
@@ -659,6 +666,21 @@ export class OnlineVersus {
     const cutOff = rows.find((r) => r.id === this.me)?.dnf === 'timeout' && (this.lateBy > 0 || !this.songReady);
     this.resultNote = cutOff ? 'YOUR SONG LOADED TOO LATE · THE MATCH ENDED BEFORE YOU FINISHED' : '';
     this.show('results');
+    this.speakResult();
+  }
+
+  /** The line follows this client's own row: first place wins, anyone else (shared places too) did not. */
+  private speakResult(): void {
+    if (!this.room || !this.match || this.view !== 'results') return;
+    const key = `${this.room.code}|${this.match.matchNo}`;
+    if (this.calledOut === key) return;
+    const settled = settleMatch({ rows: this.rows, code: this.room.code, matchNo: this.match.matchNo, settings: this.match.settings });
+    const mine = settled.rows.find((r) => r.id === this.me);
+    // Alone on the screen there is no winner or loser to call.
+    if (!mine || settled.rows.length < 2) return;
+    this.calledOut = key;
+    const result = settled.rows[0]!.id === this.me ? 'win' : 'loss';
+    this.host.callout(mine.character, result, settled.dice ? VERSUS_DICE_REVEAL_MS : 0);
   }
 
   private watchPhase(): void {

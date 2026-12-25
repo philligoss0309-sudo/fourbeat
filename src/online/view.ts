@@ -11,7 +11,7 @@ import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled }
 export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E' };
 export const charName = (id: CharacterId): string => characterMeta(id).name.toUpperCase();
 export const asset = (src: string): string => new URL(src, document.baseURI).href;
-export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png`);
+export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png${id === 'neon' && frame === 3 ? '?v=2' : ''}`);
 export const DIFFICULTY_LABEL = { chill: 'Chill', normal: 'Normal', hard: 'Hard' } as const;
 export const num = (n: number): string => n.toLocaleString('en-US');
 const pct = (n: number): string => `${(tenth(n) / 10).toFixed(1)}%`;
@@ -372,8 +372,15 @@ function rankingHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
   return h;
 }
 
+type MatchKey = Pick<ResultsModel, 'rows' | 'code' | 'matchNo' | 'settings'>;
+
+/** Ranked rows as the results screen shows them; the seed is shared by every client. */
+export function settleMatch(m: MatchKey): Settled<ResultRow> {
+  return settleTop(m.rows, `${m.code}|${m.matchNo}|${m.settings.trackId}|${m.settings.difficulty}`);
+}
+
 export function resultsHtml(m: ResultsModel): string {
-  const settled = settleTop(m.rows, `${m.code}|${m.matchNo}|${m.settings.trackId}|${m.settings.difficulty}`);
+  const settled = settleMatch(m);
   const { rows } = settled;
   if (rows.length === 2) return duelHtml(m, settled);
   if (rows.length === 1) {

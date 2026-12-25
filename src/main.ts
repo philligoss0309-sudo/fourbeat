@@ -13,6 +13,7 @@ import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
+import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
 import {
   calloutAction,
   calloutDelaySec,
@@ -101,6 +102,7 @@ import {
   type YtVideoMeta,
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
+import { createStoryDialogue } from './story-dialogue';
 import { clampDancerOpacity } from './settings';
 import { DUO_PAIRS, activeDuoPair, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
 import { duoBarColors, duoPickerHtml } from './duo-picker';
@@ -371,17 +373,8 @@ const storyToggle = must<HTMLButtonElement>('story-toggle');
 const storyNewDot = must<HTMLElement>('story-new-dot');
 const idolStoryPanel = must<HTMLElement>('idol-story-panel');
 const idolStoryList = must<HTMLElement>('idol-story-list');
-const storyReader = must<HTMLElement>('story-reader');
-const storyReaderTag = must<HTMLElement>('story-reader-tag');
-const storyReaderTitle = must<HTMLElement>('story-reader-title');
-const storyReaderLines = must<HTMLElement>('story-reader-lines');
-const storyReaderClose = must<HTMLButtonElement>('story-reader-close');
+const storyDialogueRoot = must<HTMLElement>('story-dialogue');
 const cosmeticsStories = must<HTMLElement>('cosmetics-stories');
-const galleryStoryReader = must<HTMLElement>('gallery-story-reader');
-const galleryStoryTag = must<HTMLElement>('gallery-story-tag');
-const galleryStoryTitle = must<HTMLElement>('gallery-story-title');
-const galleryStoryLines = must<HTMLElement>('gallery-story-lines');
-const galleryStoryClose = must<HTMLButtonElement>('gallery-story-close');
 const nowPlaying = must<HTMLElement>('now-playing');
 const ytUrl = must<HTMLInputElement>('yt-url');
 const ytLoad = must<HTMLButtonElement>('yt-load');
@@ -462,15 +455,16 @@ const vocalChartCache = new Map<TrackId, VocalChartFileRaw>();
 let comboCheerTimer = 0;
 let storyProgress: StoryProgressState = loadStoryProgress();
 let peakVocalPlayedThisRun = false;
-const gradeCallouts = new GradeCalloutShuffle(
-  (() => {
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  })(),
-);
+const calloutStore = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+const gradeCallouts = new GradeCalloutShuffle(calloutStore);
+const versusCallouts = new VersusCalloutShuffle(calloutStore);
+let versusCalloutTimer = 0;
 let runReachedPeak = false;
 let difficulty: Difficulty = 'normal';
 let bpm = 120;
@@ -3279,7 +3273,26 @@ let onlineHeld: {
   abLoop: AbLoop;
 } | null = null;
 
+/** Versus result line for the local player's dancer. A take is only dealt when it can be heard. */
+function playVersusCallout(id: CharacterId, result: VersusResult, delayMs: number): void {
+  window.clearTimeout(versusCalloutTimer);
+  versusCalloutTimer = window.setTimeout(() => {
+    versusCalloutTimer = 0;
+    if (!barks.enabled || visuals.voiceVolume <= 0 || visuals.focusMode) return;
+    barks.play(versusCallouts.next(id, result));
+  }, delayMs);
+}
+
+/** Leaving the versus results cancels a waiting line and cuts off a playing one. */
+function stopVersusCallout(): void {
+  window.clearTimeout(versusCalloutTimer);
+  versusCalloutTimer = 0;
+  barks.stopLine();
+}
+
 const onlineHost: OnlineGameHost = {
+  callout: playVersusCallout,
+  stopCallout: stopVersusCallout,
   selection: () => ({ trackId, difficulty }),
   character: () => characterId,
   setCharacter: (id) => selectCharacter(id, true),
@@ -3361,6 +3374,7 @@ if (relay && window.matchMedia('(min-width: 1024px) and (hover: hover) and (poin
   onlineBtn.addEventListener('click', () => {
     onlineBtn.blur();
     stopTrackPreview();
+    barks.unlockCallouts();
     online?.open();
   });
 }
@@ -3390,6 +3404,8 @@ const localSplitHost: SplitHost = {
   sound: (name, lane, empty) => engine.accent(name, lane, empty),
   visuals: () => renderer.getSettings(),
   restore: () => onlineHost.restore(),
+  callout: playVersusCallout,
+  stopCallout: stopVersusCallout,
   toast,
 };
 let localSplit: LocalSplit | null = null;
@@ -3401,6 +3417,7 @@ if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine
   localBtn.addEventListener('click', () => {
     localBtn.blur();
     stopTrackPreview();
+    barks.unlockCallouts();
     localSplit?.open();
   });
 }
@@ -3770,41 +3787,23 @@ function startResultsVictoryLoop(id: CharacterId, outfit: 'default' | 'alt'): vo
 }
 
 // Opt-In Story Beats UI (Character Profile + Unlock Gallery)
-function openStoryReader(beat: StoryBeat, inGallery: boolean): void {
+const storyDialogue = createStoryDialogue(storyDialogueRoot, (beat) => {
+  // Back to the beat list the player came from, on the same card.
+  const list = cosmeticsModal.hidden ? idolStoryList : cosmeticsStories;
+  list.querySelector<HTMLButtonElement>(`[data-story-beat="${beat.id}"]`)?.focus({ preventScroll: true });
+});
+
+function openStoryBeat(beat: StoryBeat): void {
   storyProgress = markStoryBeatRead(storyProgress, beat.id);
   saveStoryProgress(storyProgress);
-  const tagEl = inGallery ? galleryStoryTag : storyReaderTag;
-  const titleEl = inGallery ? galleryStoryTitle : storyReaderTitle;
-  const linesEl = inGallery ? galleryStoryLines : storyReaderLines;
-  const wrapEl = inGallery ? galleryStoryReader : storyReader;
-  tagEl.textContent = `${characterMeta(beat.character).name} · Beat ${beat.index} · ${beat.tag}`;
-  titleEl.textContent = beat.title;
-  linesEl.innerHTML = '';
-  for (const line of beat.lines) {
-    const row = document.createElement('div');
-    row.className = 'story-line';
-    const img = document.createElement('img');
-    img.src = portraitSrc(line.speaker);
-    img.alt = `${characterMeta(line.speaker).name} portrait`;
-    const copy = document.createElement('div');
-    copy.className = 'story-line-copy';
-    const who = document.createElement('strong');
-    who.textContent = characterMeta(line.speaker).name;
-    const p = document.createElement('p');
-    p.textContent = line.text;
-    copy.append(who, p);
-    row.append(img, copy);
-    linesEl.appendChild(row);
-  }
-  wrapEl.hidden = false;
-  renderCharacterStoryBeats(characterId, !inGallery);
+  renderCharacterStoryBeats(characterId);
   renderStoryGallery();
+  storyDialogue.open(beat);
 }
 
-function renderCharacterStoryBeats(id: CharacterId, keepReaderOpen = false): void {
+function renderCharacterStoryBeats(id: CharacterId): void {
   storyNewDot.hidden = !hasUnseenStoryBeats(storyProgress, id);
   idolStoryList.innerHTML = '';
-  if (!keepReaderOpen) storyReader.hidden = true;
   const beats = storyBeatsForCharacter(id);
   for (const beat of beats) {
     const state = storyBeatBadgeState(storyProgress, beat.id);
@@ -3818,7 +3817,7 @@ function renderCharacterStoryBeats(id: CharacterId, keepReaderOpen = false): voi
     btn.innerHTML = `<span class="story-beat-head"><strong>Beat ${beat.index}: ${beat.title}</strong><span class="story-badge" data-badge="${state}">${label}</span></span><small>${state === 'locked' ? beat.unlockHint : beat.tag}</small>`;
     btn.addEventListener('click', () => {
       if (state === 'locked') return;
-      openStoryReader(beat, false);
+      openStoryBeat(beat);
     });
     idolStoryList.appendChild(btn);
   }
@@ -3839,7 +3838,7 @@ function renderStoryGallery(): void {
     btn.innerHTML = `<span class="story-beat-head"><strong>${who} #${beat.index} · ${beat.title}</strong><span class="story-badge" data-badge="${state}">${label}</span></span><small>${state === 'locked' ? beat.unlockHint : beat.tag}</small>`;
     btn.addEventListener('click', () => {
       if (state === 'locked') return;
-      openStoryReader(beat, true);
+      openStoryBeat(beat);
     });
     cosmeticsStories.appendChild(btn);
   }
@@ -3855,14 +3854,7 @@ storyToggle.addEventListener('click', () => {
     renderCharacterStoryBeats(characterId);
   }
 });
-storyReaderClose.addEventListener('click', () => {
-  storyReader.hidden = true;
-});
-galleryStoryClose.addEventListener('click', () => {
-  galleryStoryReader.hidden = true;
-});
 cosmeticsBtn.addEventListener('click', () => {
-  galleryStoryReader.hidden = true;
   renderStoryGallery();
 });
 renderCharacterStoryBeats(characterId);

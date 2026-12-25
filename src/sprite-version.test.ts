@@ -11,6 +11,7 @@ import {
   portraitSrc,
   tierFrameCount,
 } from './characters';
+import { NEON_DIALOGUE_BUST } from './story-dialogue';
 import { DANCER_SRCS } from './dancer';
 
 const worker = readFileSync('public/sw.js').toString('utf8');
@@ -19,7 +20,7 @@ const art = (src: string) => /^\.\/(dancers|portraits|jackets)\//.test(src);
 
 describe('sprite cache-busting versions', () => {
   it('pins each character to its art version', () => {
-    expect(CHARACTERS.neon.spriteVersion).toBe(6);
+    expect(CHARACTERS.neon.spriteVersion).toBe(7);
     expect(CHARACTERS.ginger.spriteVersion).toBe(7);
     expect(CHARACTERS.cherry.spriteVersion).toBe(4);
     expect(CHARACTERS.sage.spriteVersion).toBe(4);
@@ -53,6 +54,7 @@ describe('sprite cache-busting versions', () => {
       ...FULL_CHARACTER_LIST.map((id) => jacketSrc(id)),
       portraitSrc('cadence'),
       jacketSrc('cadence'),
+      NEON_DIALOGUE_BUST,
     ]);
     const cached = new Set(shell.filter(art));
     expect([...cached].sort()).toEqual([...expected].sort());
@@ -70,7 +72,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v42'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v43'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');

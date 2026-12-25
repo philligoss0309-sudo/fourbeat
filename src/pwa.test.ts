@@ -61,17 +61,17 @@ describe('installable app shell', () => {
     expect(worker).toContain('skipWaiting');
     expect(worker).toContain('clients.claim');
     expect(worker).toContain('url.origin !== self.location.origin');
-    expect(worker).toContain('fourbeat-shell-v42');
+    expect(worker).toContain('fourbeat-shell-v43');
     expect(worker).toContain('./dancers/ginger-neutral-1.png?v=7');
     expect(worker).toContain('./dancers/cherry-neutral-1.png?v=4');
     expect(worker).toContain('./audio/vocals/countdown-3.mp3');
     expect(worker).toContain('./audio/vocals/countdown-go.mp3');
     expect(worker).toContain('./dancers/sage-neutral-1.png?v=4');
     expect(worker).toContain('./audio/vocals/sage-hype-1.mp3');
-    expect(worker).toContain('./dancers/dancer-dismal-1.png?v=6');
-    expect(worker).toContain('./dancers/dancer-neutral-1.png?v=6');
-    expect(worker).toContain('./dancers/dancer-high-1.png?v=6');
-    expect(worker).toContain('./dancers/dancer-peak-1.png?v=6');
+    expect(worker).toContain('./dancers/dancer-dismal-1.png?v=7');
+    expect(worker).toContain('./dancers/dancer-neutral-1.png?v=7');
+    expect(worker).toContain('./dancers/dancer-high-1.png?v=7');
+    expect(worker).toContain('./dancers/dancer-peak-1.png?v=7');
     expect(worker).toContain('./manifest.webmanifest');
   });
 

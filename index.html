@@ -98,7 +98,7 @@
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Creator OST tracks">
             <button class="track has-jacket" id="track-neon-01" type="button" data-track="neon-01" data-jacket="neon" aria-pressed="true">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=6" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">156</span>
               <span>
                 <strong>Hyperdrive Neon</strong>
@@ -110,7 +110,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-neon-02" type="button" data-track="neon-02" data-jacket="neon" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=6" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">164</span>
               <span>
                 <strong>Overclocked Rush</strong>
@@ -122,7 +122,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-neon-03" type="button" data-track="neon-03" data-jacket="neon" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=6" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">152</span>
               <span>
                 <strong>Electric Encore <span class="vocal-pill">VOCAL</span></strong>
@@ -400,7 +400,7 @@
                 style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a"
               >
                 <span class="char-badge">EQUIPPED</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/dancer-neutral-1.png?v=6" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img src="./dancers/dancer-neutral-1.png?v=7" alt="" /></span>
                 <strong class="char-name">Neon</strong>
                 <span class="char-acc">Purple twin tails</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -467,7 +467,7 @@
               </button>
             </div>
             <div id="idol-spotlight" class="idol-spotlight" style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a">
-              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=6" alt="Neon bust portrait" /></div>
+              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=7" alt="Neon bust portrait" /></div>
               <div class="idol-copy">
                 <p class="idol-role"><span id="idol-name">Neon</span> &middot; <span id="idol-role">Lead Dancer</span></p>
                 <p id="idol-quote" class="idol-quote">&ldquo;Opening night starts now. Let&rsquo;s hit a full combo!&rdquo;</p>
@@ -496,16 +496,6 @@
             <div id="idol-story-panel" class="idol-story-panel" hidden>
               <p class="story-optin-note">Opt-in backstage story beats &middot; 100% cosmetic, zero interruptions between songs.</p>
               <div id="idol-story-list" class="story-beat-list"></div>
-              <div id="story-reader" class="story-reader" hidden>
-                <div class="story-reader-head">
-                  <div>
-                    <span id="story-reader-tag" class="story-reader-tag">Backstage Intro</span>
-                    <h4 id="story-reader-title">Coins Up, Lights On</h4>
-                  </div>
-                  <button id="story-reader-close" type="button" class="ghost">Close</button>
-                </div>
-                <div id="story-reader-lines" class="story-reader-lines"></div>
-              </div>
             </div>
             <section id="duo-section" class="duo-sec" aria-label="Duo pairing"></section>
           </section>
@@ -641,7 +631,7 @@
           <p class="results-kicker">Track complete</p>
           <div id="results-victory-wrap" class="results-victory-wrap">
             <div class="results-victory-stage" aria-hidden="true">
-              <img id="results-victory-img" class="results-victory-img" src="./portraits/neon-bust.png?v=6" alt="" />
+              <img id="results-victory-img" class="results-victory-img" src="./portraits/neon-bust.png?v=7" alt="" />
             </div>
             <div class="results-victory-copy">
               <div id="grade" class="grade" data-grade="S">S</div>
@@ -983,20 +973,34 @@
             <div class="vis-divider"><span>Opt-In Story Beats Gallery (12 Beats)</span></div>
             <p class="vis-subnote">Click any unlocked beat to read. Strictly opt-in — never interrupts gameplay.</p>
             <div id="cosmetics-stories" class="cosmetics-grid story-gallery-grid"></div>
-            <div id="gallery-story-reader" class="story-reader" hidden>
-              <div class="story-reader-head">
-                <div>
-                  <span id="gallery-story-tag" class="story-reader-tag">Backstage Intro</span>
-                  <h4 id="gallery-story-title">Coins Up, Lights On</h4>
-                </div>
-                <button id="gallery-story-close" type="button" class="ghost">Close</button>
-              </div>
-              <div id="gallery-story-lines" class="story-reader-lines"></div>
-            </div>
           </div>
           <div class="visuals-foot">
             <span>Saved locally · Zero server</span>
             <button id="cosmetics-close" type="button">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="story-dialogue" class="story-dialogue" role="dialog" aria-modal="true" aria-labelledby="story-dialogue-title" hidden>
+        <div class="dialogue-top">
+          <div>
+            <div class="dialogue-brand"><span class="dialogue-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>FOURBEAT</b><span>FOUR LANES. ANY SONG.</span></div>
+            <span class="dialogue-tag" data-dialogue="tag"></span>
+            <h2 id="story-dialogue-title" data-dialogue="title"></h2>
+            <p class="dialogue-optin">Opt-in story beat &middot; opened by you &middot; close anytime</p>
+          </div>
+          <button type="button" class="dialogue-close" data-dialogue="close">Close</button>
+        </div>
+        <div class="dialogue-stage" data-dialogue="stage"></div>
+        <div class="dialogue-box" data-dialogue="box">
+          <div class="dialogue-name" data-dialogue="name"></div>
+          <p class="dialogue-line" data-dialogue="line" aria-live="polite"></p>
+          <div class="dialogue-foot">
+            <div>
+              <div class="dialogue-progress" data-dialogue="progress"></div>
+              <div class="dialogue-hint" data-dialogue="hint"></div>
+            </div>
+            <button type="button" class="dialogue-next" data-dialogue="next">Next</button>
           </div>
         </div>
       </div>
