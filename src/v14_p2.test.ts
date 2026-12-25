@@ -57,7 +57,7 @@ describe('Fourbeat v14 Phase 2 — Stage Backdrops & 4 Unlockable Alternate Outf
       }
 
       const sw = String(readFileSync('public/sw.js'));
-      expect(sw).toContain("const CACHE = 'fourbeat-shell-v51';");
+      expect(sw).toContain("const CACHE = 'fourbeat-shell-v52';");
       expect(sw).not.toContain('backdrops/');
       expect(sw).not.toContain('stage-neon.webp');
     });

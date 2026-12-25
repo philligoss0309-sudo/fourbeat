@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v51';
+const CACHE = 'fourbeat-shell-v52';
 const SHELL = [
   './',
   './index.html',

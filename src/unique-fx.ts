@@ -152,23 +152,72 @@ function cherry(sc: Scene, t: number): void {
   });
 }
 
+/** Cubic segment used by the curling Sage ribbons. */
+function sageBez(p0: Pt, p1: Pt, p2: Pt, p3: Pt, n: number, skipFirst: boolean): Pt[] {
+  const pts: Pt[] = [];
+  for (let i = skipFirst ? 1 : 0; i < n; i++) {
+    const u = i / (n - 1);
+    const v = 1 - u;
+    pts.push([
+      v * v * v * p0[0] + 3 * v * v * u * p1[0] + 3 * v * u * u * p2[0] + u * u * u * p3[0],
+      v * v * v * p0[1] + 3 * v * v * u * p1[1] + 3 * v * u * u * p2[1] + u * u * u * p3[1],
+    ]);
+  }
+  return pts;
+}
+
+/** Tapered flame stroke: pointed tail, fuller curl at the head. */
+function sageStroke(sc: Scene, pts: Pt[], width: number, hex: string, alpha: number, z: number): void {
+  const top: Pt[] = [];
+  const bot: Pt[] = [];
+  const n = pts.length - 1;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i]!;
+    const [ax, ay] = pts[Math.max(i - 1, 0)]!;
+    const [bx, by] = pts[Math.min(i + 1, n)]!;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const u = i / n;
+    const env = Math.sin(Math.PI * u) ** 0.7 * (0.55 + 0.7 * u);
+    const w = width * env;
+    top.push([x - (dy / len) * w, y + (dx / len) * w]);
+    bot.push([x + (dy / len) * w, y - (dx / len) * w]);
+  }
+  for (let i = 0; i < n; i++) sc.poly([top[i]!, top[i + 1]!, bot[i + 1]!, bot[i]!], hex, alpha, z);
+}
+
+/** One curling ribbon, same brush-curl language as Sage's painted pink and mint ribbons. */
+function sageCurlPath(cx: number, cy: number, length: number, rot: number, flip: number): Pt[] {
+  const L = length;
+  const body = sageBez([0, 0.22 * L], [0.02 * L, -0.04 * L], [0.36 * L, -0.26 * L], [0.24 * L, -0.46 * L], 36, false);
+  const tip = sageBez([0.24 * L, -0.46 * L], [0.12 * L, -0.68 * L], [-0.30 * L, -0.60 * L], [-0.16 * L, -0.32 * L], 26, true);
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [...body, ...tip].map(([x, y]) => {
+    const xf = x * flip;
+    return [cx + xf * c - y * s, cy + xf * s + y * c] as Pt;
+  });
+}
+
 function sage(sc: Scene, t: number): void {
-  const ribbons: Array<[number, number, number, number]> = [[150, 36, 0.0, 1], [330, 48, 0.37, 1], [520, 30, 0.71, 1], [245, 40, 0.55, 2]];
-  ribbons.forEach(([y0, amp, ph, sp], j) => {
-    const head = pmod(t * sp + ph, 1) * (W + 620) - 80;
-    const path = (x: number) => y0 + amp * Math.sin(x / 190 + j * 1.7) - x * 0.04;
-    const pts: Pt[] = [];
-    for (let i = 0; i < 35; i++) {
-      const x = head - 460 + (460 * i) / 34;
-      pts.push([x, path(x)]);
-    }
-    sc.ribbon(pts, 9, '7fe0c4', 0.34, 1);
-    sc.ribbon(pts.slice(6), 3.2, 'e2fff4', 0.75, 2);
-    const cx = head + 6;
-    const cy = path(head + 6) - 20;
-    const curl: Pt[] = [];
-    for (let i = 0; i < 23; i++) curl.push([cx + (26 - i) * Math.cos(1.57 - i * 0.24), cy + (26 - i) * Math.sin(1.57 - i * 0.24)]);
-    sc.ribbon(curl, 3.0, 'e2fff4', 0.6, 2);
+  // Curling pink and mint ribbons replace the thin pale breeze streaks. Drifting leaves below are unchanged.
+  // [baseY, phase, speed, length, tilt, flip, kind]  kind 0 = pink, 1 = mint
+  const curls: Array<[number, number, number, number, number, number, 0 | 1]> = [
+    [230, 0.0, 1, 280, 0.12, 1, 0],
+    [340, 0.37, 1, 250, -0.16, -1, 1],
+    [430, 0.71, 1, 270, 0.18, 1, 0],
+    [290, 0.55, 1, 240, -0.08, -1, 1],
+  ];
+  curls.forEach(([y0, ph, sp, length, tilt, flip, kind]) => {
+    const x = pmod(t * sp + ph, 1) * (W + 560) - 280;
+    const y = y0 + 16 * Math.sin(TAU * (t + ph));
+    const rot = tilt + 0.08 * Math.sin(TAU * (t * 0.5 + ph));
+    const pts = sageCurlPath(x, y, length, rot, flip);
+    const body = kind === 0 ? 'f02a84' : '62b288';
+    const hi = kind === 0 ? 'ffb0d8' : 'b4e4c2';
+    sageStroke(sc, pts, 34, body, 0.7, 1);
+    sageStroke(sc, pts.slice(5, -3), 11, hi, 0.86, 2);
   });
   const palette: Array<[string, string]> = [['5fbf6a', 'b7ee9a'], ['2f9c8c', '86dcc8'], ['93c94f', 'def29a']];
   SAGE_LEAVES.forEach(([x0, ph, y0, s, a0, spin], i) => {
