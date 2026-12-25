@@ -12,6 +12,7 @@ import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
+import { GradeCalloutShuffle } from './grade-callouts';
 import {
   calloutAction,
   calloutDelaySec,
@@ -461,6 +462,15 @@ const vocalChartCache = new Map<TrackId, VocalChartFileRaw>();
 let comboCheerTimer = 0;
 let storyProgress: StoryProgressState = loadStoryProgress();
 let peakVocalPlayedThisRun = false;
+const gradeCallouts = new GradeCalloutShuffle(
+  (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })(),
+);
 let runReachedPeak = false;
 let difficulty: Difficulty = 'normal';
 let bpm = 120;
@@ -1253,6 +1263,8 @@ function setScreen(next: Screen): void {
   } else if (screen === 'results' && next === 'play') {
     stopResultsVictoryLoop(false);
   }
+  // Leaving Results cuts off its spoken lines so they never run into the next countdown.
+  if (screen === 'results' && next !== 'results') barks.stopLine();
   screen = next;
   app.dataset.screen = next;
   if (next === 'menu') stopLoop();
@@ -1921,18 +1933,21 @@ function showResults(): void {
   const quip = resultsVictoryQuip(characterId, letter, clearForVictory);
   resultsVictoryQuipEl.textContent = quip.text;
   startResultsVictoryLoop(characterId, equippedOutfitFor(cosmetics, characterId));
-  if (
-    shouldFireResultsPeakVocal({
-      legit,
-      grade: letter,
-      clear: clearForVictory,
-      focusMode: visuals.focusMode,
-      voicesVolume: visuals.voiceVolume / 100,
-      muted: !barks.enabled,
-    })
-  ) {
-    barks.play(characterPeakVocal(characterId));
-  }
+  const peakLine = shouldFireResultsPeakVocal({
+    legit,
+    grade: letter,
+    clear: clearForVictory,
+    focusMode: visuals.focusMode,
+    voicesVolume: visuals.voiceVolume / 100,
+    muted: !barks.enabled,
+  })
+    ? characterPeakVocal(characterId)
+    : null;
+  // Grade callout for the selected (lead) dancer. It queues after the peak vocal so the two never
+  // overlap. A take is only dealt when it can be heard, so muted runs do not use up the rotation.
+  const voicesAudible = barks.enabled && visuals.voiceVolume > 0 && !visuals.focusMode;
+  const gradeLine = letter && voicesAudible ? gradeCallouts.next(characterId, letter) : null;
+  barks.playSequence([peakLine, gradeLine]);
   if (!legit) {
     const reasons: string[] = [];
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
