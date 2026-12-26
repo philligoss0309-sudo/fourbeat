@@ -54,6 +54,7 @@ import {
   type OutfitId,
 } from './characters';
 import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
+import { FanCrowd, fanCrowdSize, fanCrowdWantsMix } from './fan-crowd';
 import { drawStageEdgeFigures } from './venue-sides';
 
 const venueAssetResolver = (src: string): string =>
@@ -360,6 +361,7 @@ export class Renderer {
   private bakedBackdrop: { char: CharacterId; canvas: HTMLCanvasElement; w: number; h: number } | null = null;
   onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
   private crowd: readonly CrowdFigure[] = buildCrowd();
+  private fanCrowd = new FanCrowd((src) => venueAssetResolver(src));
   /** Unique per-character effect clock (seconds), advanced by frame dt. */
   private uniqueFxClock = 0;
   /** Neon burst clock (seconds), advanced by frame dt while the peak band is active. */
@@ -1096,10 +1098,19 @@ export class Renderer {
       }
     }
 
+    // The lead's fan-item loop replaces the procedural figures, solo and duo; they stand in until
+    // its atlases load. A duo in play swaps to the pair's mix on a 50 streak.
+    const fanSize = fanCrowdSize(w, h);
+    const fanCrowdOn = !calm && this.fanCrowd.prepare(this.character, fanSize);
+    const duoNow = this.lastDuoSample;
+    if (!duoNow) this.fanCrowd.prepareDuo(null, fanSize);
+    else if (this.settings.duoMode === 'always' || look.tier === 'high' || look.tier === 'peak') {
+      this.fanCrowd.prepareDuo(this.duoPairFor(this.character), fanSize);
+    }
     if (!calm) {
       this.crowdDensityShown = drawCrowdLayer(
         ctx,
-        this.crowd,
+        fanCrowdOn ? [] : this.crowd,
         w,
         h,
         beatPos,
@@ -1109,6 +1120,11 @@ export class Renderer {
         this.zonePulse,
         this.crowdJumpCssPx * (this.w / Math.max(1, this.canvas.clientWidth || this.w)),
       );
+      if (fanCrowdOn) {
+        const fanTier = this.crowdDensityShown > 0.01 && look.tier !== 'dismal' ? look.tier : null;
+        const mix = fanCrowdWantsMix(frame.combo ?? 0, Boolean(duoNow && duoNow.phase !== null), fanTier);
+        this.fanCrowd.draw(ctx, w, h, beatPos, fanTier, fanSize, performance.now(), mix);
+      }
       // Review build: small character venue figures at the backdrop edges, in the crowd band (behind notes).
       drawStageEdgeFigures({
         ctx,
