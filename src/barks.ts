@@ -1,6 +1,7 @@
 import type { CharacterId } from './characters';
 import { gradeCalloutSrc, type GradeBark } from './grade-callouts';
 import { versusCalloutSrc, type VersusBark } from './versus-callouts';
+import { vocalSetSrc, type VocalSetBark } from './vocal-set';
 
 /**
  * Creator-tier ElevenLabs vocal pack (12 mastered -14 LUFS clips in public/audio/vocals/).
@@ -28,7 +29,7 @@ export type VocalName =
   | 'drifa-hype'
   | 'drifa-peak';
 
-export type BarkName = VocalName | NameBark | GradeBark | VersusBark;
+export type BarkName = VocalName | NameBark | GradeBark | VersusBark | VocalSetBark;
 
 export const BARK_LIST: readonly VocalName[] = [
   'countdown-3',
@@ -106,10 +107,23 @@ export function characterNameVocal(id: CharacterId): NameBark | null {
 
 function clipSrc(name: BarkName): string {
   if (name.endsWith('-name')) return NAME_CALLOUT_SRCS[name.slice(0, -5) as CharacterId] ?? '';
-  return gradeCalloutSrc(name) ?? versusCalloutSrc(name) ?? BARK_SRCS[name as VocalName];
+  return gradeCalloutSrc(name) ?? versusCalloutSrc(name) ?? vocalSetSrc(name) ?? BARK_SRCS[name as VocalName];
 }
 
 export function characterBark(id: CharacterId): BarkName | null {
+  return characterHypeVocal(id);
+}
+
+/**
+ * Line that follows the name callout when a dancer card is tapped.
+ * Tapping the dancer already selected plays that dancer's peak line.
+ * Tapping a different dancer selects them and plays their hype line, except Ginger:
+ * selecting Ginger plays only her name line "Ginger! Shake what your mama gave ya!".
+ * Ginger's hype clip stays in use when the character picker opens with Ginger selected.
+ */
+export function characterSelectionFollowUp(id: CharacterId, same: boolean): BarkName | null {
+  if (same) return characterPeakVocal(id);
+  if (id === 'ginger') return null;
   return characterHypeVocal(id);
 }
 

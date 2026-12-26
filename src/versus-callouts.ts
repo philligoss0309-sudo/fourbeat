@@ -5,6 +5,7 @@
  */
 import type { CharacterId } from './characters';
 import { TakeBags, type BagStore, type Take } from './shuffle-bag';
+import { drifaVersusCalloutsReady } from './vocal-set';
 
 export type VersusResult = 'win' | 'loss';
 export type VersusBark = `${CharacterId}-versus-${VersusResult}-${Take}`;
@@ -30,7 +31,7 @@ export class VersusCalloutShuffle {
   }
 
   next(id: CharacterId, result: VersusResult): VersusBark | null {
-    if (!VERSUS_CALLOUT_CHARACTERS.includes(id)) return null;
+    if (!VERSUS_CALLOUT_CHARACTERS.includes(id) && !(id === 'drifa' && drifaVersusCalloutsReady())) return null;
     return `${id}-versus-${result}-${this.bags.next(`${id}-${result}`)}`;
   }
 }

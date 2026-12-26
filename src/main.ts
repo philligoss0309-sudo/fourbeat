@@ -13,7 +13,7 @@ import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
-import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, countdownVocal, voicePercentToGain } from './barks';
+import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
 import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
 import {
@@ -105,6 +105,7 @@ import {
 } from './v11';
 import { IDOL_PROFILES } from './profiles';
 import { createStoryDialogue } from './story-dialogue';
+import { menuLineVocal, storyLineVocal } from './vocal-set';
 import { clampDancerOpacity } from './settings';
 import { DUO_PAIRS, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
 import { duoBarColors, duoPickerHtml } from './duo-picker';
@@ -908,6 +909,46 @@ charToggle.addEventListener('click', () => {
   charToggle.setAttribute('aria-expanded', String(open));
   if (open) barks.play(characterHypeVocal(characterId));
 });
+
+// "Welcome to Fourbeat." on the first tap anywhere, once per page load (browsers block sound before a tap).
+// Skipped when that tap starts a run, or lands during one, so it never talks over the countdown or a song.
+let menuWelcomePlayed = false;
+let menuWelcomeAt = -Infinity;
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (menuWelcomePlayed) return;
+    menuWelcomePlayed = true;
+    if (playBtn.contains(event.target as Node) || game.status === 'playing' || game.status === 'paused') return;
+    const welcome = menuLineVocal('menu-welcome');
+    if (!welcome) return;
+    menuWelcomeAt = performance.now();
+    barks.play(welcome);
+  },
+  { capture: true },
+);
+
+// "That's still locked." when a locked story beat, outfit, or cosmetic is tapped.
+// Locked buttons are disabled, so listen on their containers and hit-test the tap.
+function lockedTapTarget(container: HTMLElement, event: PointerEvent): boolean {
+  const direct = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
+  if (direct && container.contains(direct)) return direct.disabled || direct.dataset.state === 'locked';
+  const hit = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+  const btn = hit?.closest<HTMLButtonElement>('button');
+  return Boolean(btn && container.contains(btn) && (btn.disabled || btn.dataset.state === 'locked'));
+}
+for (const container of [idolStoryList, cosmeticsStories, cosmeticsOutfits, cosmeticsSkins, cosmeticsFrames, cosmeticsTitles, outfitAltBtn.parentElement]) {
+  container?.addEventListener('pointerdown', (event) => {
+    if (!lockedTapTarget(container, event)) return;
+    const locked = menuLineVocal('menu-locked');
+    if (locked) barks.play(locked);
+  });
+}
+
+function playEquippedLine(): void {
+  const equipped = menuLineVocal('menu-equipped');
+  if (equipped) barks.play(equipped);
+}
 for (const id of CHARACTER_LIST) {
   must<HTMLButtonElement>(`char-${id}`).addEventListener('click', () => {
     barks.unlock();
@@ -915,7 +956,7 @@ for (const id of CHARACTER_LIST) {
     // selectCharacter stays silent here; the line below is the only voice for this tap.
     selectCharacter(id);
     // Name callout first (off until cleared files are listed), then the line this tap already played.
-    barks.playSequence([characterNameVocal(id), same ? characterPeakVocal(id) : characterHypeVocal(id)]);
+    barks.playSequence([characterNameVocal(id), characterSelectionFollowUp(id, same)]);
   });
 }
 installZoomGuard();
@@ -936,7 +977,12 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-playBtn.addEventListener('pointerdown', () => engine.unlock());
+playBtn.addEventListener('pointerdown', () => {
+  engine.unlock();
+  // The countdown starts on this tap, so cut a welcome still being spoken. "Ready to start?" is recorded and
+  // cached but has no trigger: on this tap it would talk over 3, 2, 1, which the approved draft rules out.
+  if (performance.now() - menuWelcomeAt < 2000) barks.stopLine();
+});
 playBtn.addEventListener('click', () => void onPlay());
 pauseBtn.addEventListener('click', () => {
   if (online?.inMatch) {
@@ -3046,6 +3092,7 @@ outfitDefaultBtn.addEventListener('click', () => {
   saveCosmetics(cosmetics);
   renderStreakAndCosmeticsUi();
   toast(`${characterMeta(characterId).name}: Default outfit equipped`);
+  playEquippedLine();
 });
 
 outfitAltBtn.addEventListener('click', () => {
@@ -3055,6 +3102,7 @@ outfitAltBtn.addEventListener('click', () => {
   saveCosmetics(cosmetics);
   renderStreakAndCosmeticsUi();
   toast(`Equipped ${alt.name}`);
+  playEquippedLine();
 });
 
 function renderStreakAndCosmeticsUi(): void {
@@ -3096,6 +3144,7 @@ function renderStreakAndCosmeticsUi(): void {
         saveCosmetics(cosmetics);
         renderStreakAndCosmeticsUi();
         toast(`Equipped ${item.name}`);
+        playEquippedLine();
       });
       container.appendChild(btn);
     }
@@ -3803,11 +3852,23 @@ function startResultsVictoryLoop(id: CharacterId, outfit: 'default' | 'alt'): vo
 }
 
 // Opt-In Story Beats UI (Character Profile + Unlock Gallery)
-const storyDialogue = createStoryDialogue(storyDialogueRoot, (beat) => {
-  // Back to the beat list the player came from, on the same card.
-  const list = cosmeticsModal.hidden ? idolStoryList : cosmeticsStories;
-  list.querySelector<HTMLButtonElement>(`[data-story-beat="${beat.id}"]`)?.focus({ preventScroll: true });
-});
+const storyDialogue = createStoryDialogue(
+  storyDialogueRoot,
+  (beat) => {
+    // Back to the beat list the player came from, on the same card.
+    const list = cosmeticsModal.hidden ? idolStoryList : cosmeticsStories;
+    list.querySelector<HTMLButtonElement>(`[data-story-beat="${beat.id}"]`)?.focus({ preventScroll: true });
+  },
+  // Spoken story line for the line on screen, only once that recording is delivered. Closing stops it.
+  (beat, index) => {
+    if (index === null) barks.stopLine();
+    else {
+      const spoken = storyLineVocal(beat.id, index);
+      if (spoken) barks.play(spoken);
+      else barks.stopLine();
+    }
+  },
+);
 
 function openStoryBeat(beat: StoryBeat): void {
   storyProgress = markStoryBeatRead(storyProgress, beat.id);

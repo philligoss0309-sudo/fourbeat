@@ -30,7 +30,12 @@ export interface StoryDialogue {
   close(): void;
 }
 
-export function createStoryDialogue(root: HTMLElement, onClose: (beat: StoryBeat) => void): StoryDialogue {
+export function createStoryDialogue(
+  root: HTMLElement,
+  onClose: (beat: StoryBeat) => void,
+  /** Called with the line now shown, and with null when the screen closes. */
+  onLine?: (beat: StoryBeat, index: number | null) => void,
+): StoryDialogue {
   const part = <T extends HTMLElement>(name: string): T => {
     const el = root.querySelector<T>(`[data-dialogue="${name}"]`);
     if (!el) throw new Error(`Missing story dialogue part: ${name}`);
@@ -61,6 +66,7 @@ export function createStoryDialogue(root: HTMLElement, onClose: (beat: StoryBeat
     line.scrollTop = 0;
     progress.textContent = `Line ${index + 1} / ${beat.lines.length}`;
     hint.textContent = last ? 'Tap Close to return to the beat list' : 'Tap Next, or tap the dialogue window';
+    if (beat) onLine?.(beat, index);
     next.textContent = last ? 'Close' : 'Next';
     next.dataset.last = String(last);
     for (const sprite of stage.children) {
@@ -71,6 +77,7 @@ export function createStoryDialogue(root: HTMLElement, onClose: (beat: StoryBeat
   const close = (): void => {
     const closed = beat;
     if (!closed) return;
+    onLine?.(closed, null);
     beat = null;
     root.hidden = true;
     onClose(closed);

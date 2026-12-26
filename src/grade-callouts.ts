@@ -6,6 +6,7 @@
 import type { CharacterId } from './characters';
 import { TAKES, TakeBags, type BagStore, type Take } from './shuffle-bag';
 import type { GradeLetter } from './types';
+import { drifaGradeCalloutsReady } from './vocal-set';
 
 export type GradeTake = Take;
 export type GradeBark = `${CharacterId}-grade-${GradeLetter}-${GradeTake}`;
@@ -32,7 +33,7 @@ export class GradeCalloutShuffle {
   }
 
   next(id: CharacterId, grade: GradeLetter): GradeBark | null {
-    if (!GRADE_CALLOUT_CHARACTERS.includes(id)) return null;
+    if (!GRADE_CALLOUT_CHARACTERS.includes(id) && !(id === 'drifa' && drifaGradeCalloutsReady())) return null;
     return `${id}-grade-${grade}-${this.bags.next(`${id}-${grade}`)}`;
   }
 }
