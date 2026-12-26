@@ -246,6 +246,8 @@ export interface DuoUpdateInput {
   syncTriggered?: boolean;
   /** Current run combo streak (v14.1: Auto Duo requires a sustained combo >= 50). */
   combo?: number;
+  /** True only on the frame the streak reaches DUO_AUTO_MIN_COMBO. */
+  milestoneLinkUp?: boolean;
 }
 
 export interface DuoSample {
@@ -333,6 +335,13 @@ export class DuoController {
     // v14.1: Auto Mode arms only with a sustained 50+ combo at High/Peak groove.
     const autoWant = comboSustained && !input.comboBroken && grooveReady;
     const wantDuo = !input.focusMode && input.assetsReady && (input.duoShowcase || autoWant);
+
+    // Combo-50 milestone: Auto links up at once so the pair is on stage for the flourish.
+    if (input.milestoneLinkUp && autoWant && wantDuo && !input.duoShowcase && (this.state === 'SOLO' || this.state === 'ARMED')) {
+      this.state = 'ARMED';
+      this.armStartBeat = beatPos;
+      this.targetBeat = beatPos;
+    }
 
     const shouldExit =
       input.focusMode ||

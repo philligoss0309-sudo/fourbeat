@@ -92,6 +92,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
+import { DuoFlourishTrigger, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
 
 const POOL = SHARD_POOL_CAP;
 const SPARK = 0;
@@ -1860,6 +1861,7 @@ export class Renderer {
         assetsReady: readyCount >= 16,
         syncTriggered: Boolean(syncState?.celebrating),
         combo,
+        milestoneLinkUp: this.duoFlourish.reaches(combo),
       });
       this.lastDuoState = duoSample.state;
       if (prevState !== 'LOAD_IN' && duoSample.state === 'LOAD_IN') {
@@ -1990,6 +1992,9 @@ export class Renderer {
     }
 
     // Z3: Matched-Entity 768x512 Duo Choreography Sheet (smooth HD behind Z4 glass; skipped at 0% opacity)
+    // Tracked every frame so the streak is known even while the duo is not drawn.
+    const duoOnStage = Boolean(duoSample && duoSample.duoMix >= 0.99) && idolOpacity > 0.001 && !calm && !focusMode;
+    const flourish = this.duoFlourish.update(combo, now, duoOnStage);
     if (idolOpacity > 0.001 && duoPair && duoSample && duoSample.phase && duoSample.duoMix > 0.005) {
       const set = this.duoFrameSets.get(duoPair);
       if (set) {
@@ -2007,6 +2012,13 @@ export class Renderer {
           ctx.rotate(lean);
           ctx.scale(scaleX * (1 + bounceQ), duoScaleY);
           ctx.imageSmoothingEnabled = true;
+          // Combo-50 flourish: under the dancers, in the same transform so the clearance holds through hops and lean.
+          if (flourish !== null) {
+            const frames: HTMLImageElement[] = [];
+            if (duoSample.frameAlphaA > 0.004) frames.push(dImgA);
+            if (duoSample.frameAlphaB > 0.004 && dImgB && dImgB.complete && dImgB.naturalWidth >= 2) frames.push(dImgB);
+            if (frames.length) drawDuoHalo(ctx, this.duoHalo(frames, duoW, duoH, duoFoot, w), flourish, !reducedMotion);
+          }
           // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
           if (!calm && duoSample.smearAlpha > 0.01) {
             ctx.globalAlpha = presence * duoSample.smearAlpha * idolOpacity;
@@ -2027,6 +2039,25 @@ export class Renderer {
 
     this.drawCheer(footX, footY - box.size * foot + box.size * 0.23, box.size, cheerElapsed);
     ctx.globalAlpha = 1;
+  }
+
+  private readonly duoFlourish = new DuoFlourishTrigger();
+  private readonly duoHalos = new Map<string, Halo>();
+
+  /** Ring fit for the frames on screen, cached per pose and stage size. */
+  private duoHalo(frames: HTMLImageElement[], width: number, height: number, foot: number, stageW: number): Halo {
+    const key = `${frames.map((f) => f.src).join('|')}@${Math.round(width)}x${Math.round(stageW)}`;
+    let halo = this.duoHalos.get(key);
+    if (!halo) {
+      const points: Point[] = [];
+      for (const f of frames) {
+        for (const [u, v] of imageHull(f)) points.push([(u - 0.5) * width, (v - foot) * height]);
+      }
+      halo = fitHalo(points, 4 - stageW / 2, stageW / 2 - 4);
+      if (this.duoHalos.size >= 64) this.duoHalos.clear();
+      this.duoHalos.set(key, halo);
+    }
+    return halo;
   }
 
   private drawDuoTransitionVfx(
