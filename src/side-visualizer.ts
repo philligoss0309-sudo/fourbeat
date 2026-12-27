@@ -161,6 +161,7 @@ class SideVisualizer {
     const alpha = Math.min(1, this.vib / LAYER_MAX_ALPHA) * (still ? 0.8 : 1);
     const sat = 0.55 + 0.45 * Math.min(1, this.vib / TIER_VIBRANCY.peak);
 
+    let barCounter = 0;
     for (const rg of regions) {
       const avail = rg.x1 - rg.x0;
       if (avail < 40) continue;
@@ -189,7 +190,11 @@ class SideVisualizer {
         if (!still && sat < 0.999) ctx.filter = 'saturate(' + sat.toFixed(3) + ')';
         if (ready) {
           // Cap (unscaled vertically), then shaft stretched from below the cap to below the bottom edge.
-          ctx.drawImage(img, bl - GLOW_PAD, top - GLOW_PAD, br - bl + GLOW_PAD * 2, CAP_SRC_PX + GLOW_PAD, dx0, h - rise - GLOW_PAD * sy, dx1 - dx0, capH + GLOW_PAD * sy);
+          const capDy = h - rise - GLOW_PAD * sy;
+          const capDw = dx1 - dx0;
+          ctx.drawImage(img, bl - GLOW_PAD, top - GLOW_PAD, br - bl + GLOW_PAD * 2, CAP_SRC_PX + GLOW_PAD, dx0, capDy, capDw, capH + GLOW_PAD * sy);
+          barCounter++;
+          input.onBarCapTick?.({ ctx, barIndex: barCounter, dx: dx0, dy: capDy, dw: capDw });
           const shaftSrcY = top + CAP_SRC_PX;
           const shaftDstY = h - rise + capH;
           ctx.drawImage(img, bl - GLOW_PAD, shaftSrcY, br - bl + GLOW_PAD * 2, SRC_H - shaftSrcY, dx0, shaftDstY, dx1 - dx0, h + 30 - shaftDstY);

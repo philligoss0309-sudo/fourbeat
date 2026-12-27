@@ -31,6 +31,7 @@ import { drawCometBurst, layoutComets, type CometSpec, type Rect } from './fever
 import { makeVisualizerHook, type VisualizerDrawReport } from './side-visualizer';
 import { VenueSides, venueMotion, type VenueSideReport } from './venue-sides';
 import { SidebarStrobe, type SidebarStrobeReport } from './sidebar-strobe';
+import { CloudySidebars, cloudyClock, type CloudySidebarReport } from './cloudy-sidebars';
 
 
 export interface VisualFeedbackDeps {
@@ -72,6 +73,10 @@ export class VisualFeedback {
   private lastCombo = 0;
   private venue: VenueSides;
   private strobe: SidebarStrobe;
+  private cloudy = new CloudySidebars();
+  get cloudyReport(): CloudySidebarReport | null {
+    return this.cloudy.report;
+  }
   get strobeReport(): SidebarStrobeReport | null {
     return this.strobe.report;
   }
@@ -192,7 +197,7 @@ export class VisualFeedback {
     });
     this.applyCabinet(off);
     this.crowdJump = crowdJumpPx(this.crowdJumpAt >= 0 ? f.now - this.crowdJumpAt : -1, prefs);
-    this.drawLayer(f.now, active, prefs, groovePhase, f.tier);
+    this.drawLayer(f.now, active, prefs, groovePhase, f.tier, f.chartTime, f.bpm);
   }
 
   crowdJump = 0;
@@ -226,7 +231,7 @@ export class VisualFeedback {
     return { w, h, dpr };
   }
 
-  private drawLayer(now: number, active: boolean, prefs: MotionPrefs, groovePhase: number, tier: VfTier): void {
+  private drawLayer(now: number, active: boolean, prefs: MotionPrefs, groovePhase: number, tier: VfTier, chartTime: number, bpm: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const { w, h, dpr } = this.sizeCanvas();
@@ -242,6 +247,27 @@ export class VisualFeedback {
     const stageRect = rectOf(this.deps.stage, this.lastOffset.y);
     const padsRect = rectOf(this.deps.pads, this.lastOffset.y);
     const words = this.layoutWords(mode, w, h, stageRect, padsRect);
+
+    const character = this.deps.character();
+    const cClock = cloudyClock(chartTime, bpm);
+    const cStill = Boolean(prefs.calmBackground || prefs.reducedMotion);
+    const cloudyOn = w > 960 && !prefs.focusMode;
+
+    // Cloudy gameplay sidebar splashes (existing 3 + added 2 gap splashes per side, motifs, fan/prop spectra).
+    if (cloudyOn) {
+      this.cloudy.drawBackdrop({
+        ctx,
+        viewport: { w, h },
+        stage: stageRect,
+        character,
+        tier,
+        prefs,
+        clock: cClock,
+        anchors: this.venue.anchors,
+      });
+    } else {
+      this.cloudy.report = null;
+    }
 
     // Review build: character side props + gutter venue figures (upper gutters), under the visualizer and FEVER.
     this.venue.draw({
@@ -263,12 +289,55 @@ export class VisualFeedback {
         milestoneElapsedMs: this.milestoneKickAt >= 0 ? now - this.milestoneKickAt : -1,
         crowdJumpPx: this.crowdJump,
       }),
+      onDrawRim: cloudyOn
+        ? (ev) =>
+            this.cloudy.drawVenueRimFlash({
+              ctx: ev.ctx,
+              img: ev.img,
+              x: ev.x,
+              y: ev.y,
+              w: ev.w,
+              h: ev.h,
+              character,
+              kind: ev.kind,
+              side: ev.side,
+              idx: ev.idx,
+              tier,
+              clock: cClock,
+              still: cStill,
+              dpr,
+            })
+        : undefined,
     });
 
     // Lower-side visualizer: plumbing only (hook). Desktop/Steam Deck only, hidden in Focus.
     if (this.visualizerHook && mode === 'desktop' && !prefs.focusMode) {
       const bands = this.readBands(prefs, groovePhase, tier);
-      this.visualizerHook({ ctx, viewport: { w, h }, stage: stageRect, character: this.deps.character(), bands, prefs, tier, words });
+      this.visualizerHook({
+        ctx,
+        viewport: { w, h },
+        stage: stageRect,
+        character,
+        bands,
+        prefs,
+        tier,
+        words,
+        onBarCapTick: cloudyOn
+          ? (ev) =>
+              this.cloudy.drawBarCapTick({
+                ctx: ev.ctx,
+                character,
+                barIndex: ev.barIndex,
+                dx: ev.dx,
+                dy: ev.dy,
+                dw: ev.dw,
+                tier,
+                clock: cClock,
+                still: cStill,
+                dpr,
+              })
+          : undefined,
+      });
     }
 
     const elapsed = this.feverStart >= 0 ? now - this.feverStart : -1;
@@ -286,6 +355,7 @@ export class VisualFeedback {
       now,
       words,
       feverAlpha: feverForStrobe.visible ? feverForStrobe.alpha : 0,
+      tier: cloudyOn ? tier : undefined,
     });
 
     if (!env.visible || prefs.focusMode) {
@@ -425,6 +495,7 @@ export interface VisualizerHookInput {
   prefs: MotionPrefs;
   tier: VfTier;
   words: ReadonlyArray<{ side: string; pill: Rect }>;
+  onBarCapTick?: (ev: { ctx: CanvasRenderingContext2D; barIndex: number; dx: number; dy: number; dw: number }) => void;
 }
 export type VisualizerHook = (input: VisualizerHookInput) => void;
 

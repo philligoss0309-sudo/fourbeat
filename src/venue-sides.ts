@@ -1,3 +1,4 @@
+import type { VenueAnchorRect } from './cloudy-sidebars';
 /**
  * Review build (FOU-30): character side props + background venue figures.
  * New art: public/venue/props-<char>.png and public/venue/figure-<char>.png
@@ -182,6 +183,7 @@ export class VenueSides {
   private props = new Map<CharacterId, HTMLImageElement>();
   private figures = new Map<CharacterId, HTMLImageElement>();
   report: VenueSideReport | null = null;
+  anchors: VenueAnchorRect[] = [];
 
   constructor(private resolveAsset: (src: string) => string) {}
 
@@ -207,6 +209,7 @@ export class VenueSides {
     tier: VfTier;
     desktop: boolean;
     motion: VenueMotion;
+    onDrawRim?: (ev: { ctx: CanvasRenderingContext2D; img: HTMLImageElement; x: number; y: number; w: number; h: number; kind: 'prop' | 'figure'; side: 0 | 1; idx: number }) => void;
   }): void {
     const { ctx } = input;
     const base: VenueSideReport = { drawn: false, character: input.character, props: 0, figures: 0, still: input.motion.still, hidden: null, artReady: false, layout: [], motion: input.motion };
@@ -220,7 +223,9 @@ export class VenueSides {
     const propReady = prop.complete && prop.naturalWidth > 2;
     const figReady = fig.complete && fig.naturalWidth > 2;
     const alpha = venueAlpha(input.tier, input.motion.still, input.motion.glow);
+    const anchors: VenueAnchorRect[] = [];
     for (const g of layout) {
+      const sideN: 0 | 1 = g.side === 'left' ? 0 : 1;
       ctx.save();
       ctx.beginPath();
       ctx.rect(g.clip.left, g.clip.top, g.clip.right - g.clip.left, g.clip.bottom - g.clip.top);
@@ -233,15 +238,21 @@ export class VenueSides {
           ctx.translate(g.prop.x + g.prop.w, g.prop.y + bob);
           ctx.scale(-1, 1);
           ctx.drawImage(prop, 0, 0, g.prop.w, g.prop.h);
+          input.onDrawRim?.({ ctx, img: prop, x: 0, y: 0, w: g.prop.w, h: g.prop.h, kind: 'prop', side: sideN, idx: 0 });
         } else {
           ctx.drawImage(prop, g.prop.x, g.prop.y + bob, g.prop.w, g.prop.h);
+          input.onDrawRim?.({ ctx, img: prop, x: g.prop.x, y: g.prop.y + bob, w: g.prop.w, h: g.prop.h, kind: 'prop', side: sideN, idx: 0 });
         }
         ctx.restore();
+        anchors.push({ x: g.prop.x + g.prop.w / 2, y: g.prop.y + bob + g.prop.h / 2, w: g.prop.w, h: g.prop.h, kind: 'prop', side: sideN, idx: 0 });
         base.props++;
       }
       if (figReady) {
         g.figures.forEach((f, i) => {
-          drawFigure(ctx, fig, f.x, f.footY, f.h, f.flip, input.motion, Math.min(0.9, alpha + 0.12), i);
+          const fw = f.h * (FIGURE_ART.w / FIGURE_ART.h);
+          const figBob = input.motion.figureBob * (i % 2 === 0 ? 1 : 0.85);
+          drawFigure(ctx, fig, f.x, f.footY, f.h, f.flip, input.motion, Math.min(0.9, alpha + 0.12), i, input.onDrawRim ? (c, im, x, y, w, h) => input.onDrawRim!({ ctx: c, img: im, x, y, w, h, kind: 'figure', side: sideN, idx: i }) : undefined);
+          anchors.push({ x: f.x, y: f.footY + figBob - f.h / 2, w: fw, h: f.h, kind: 'figure', side: sideN, idx: i });
           base.figures++;
         });
       }
@@ -250,6 +261,7 @@ export class VenueSides {
     }
     base.drawn = base.props + base.figures > 0;
     base.artReady = propReady && figReady;
+    this.anchors = anchors;
     this.report = base;
   }
 }
@@ -272,6 +284,7 @@ function drawFigure(
   motion: VenueMotion,
   alpha: number,
   index: number,
+  onRim?: (ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) => void,
 ): void {
   const w = h * (FIGURE_ART.w / FIGURE_ART.h);
   const dir = index % 2 === 0 ? 1 : -1;
@@ -281,6 +294,7 @@ function drawFigure(
   ctx.rotate(motion.figureSway * dir);
   if (flip) ctx.scale(-1, 1);
   ctx.drawImage(img, -w / 2, -h, w, h);
+  onRim?.(ctx, img, -w / 2, -h, w, h);
   ctx.restore();
 }
 

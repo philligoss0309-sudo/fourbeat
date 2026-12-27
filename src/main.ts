@@ -113,6 +113,7 @@ import { CutinCanvasRenderer } from './cutin-canvas';
 import { settleWithin } from './fan-crowd';
 import { judgeDisplayText } from './judge-label';
 import { VisualFeedback } from './visual-feedback-view';
+import { MenuEqualizers, menuTickerCopy } from './menu-equalizers';
 import {
   duoLinkUpBannerFor,
   parseVocalChartNotes,
@@ -335,6 +336,43 @@ const countEl = must<HTMLElement>('count');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
 // Staged visual-feedback pass: side layer (FEVER + comets + visualizer hook), cabinet jostle, crowd jump.
+const tickerTopEl = must<HTMLElement>('menu-ticker-top');
+const tickerBotEl = must<HTMLElement>('menu-ticker-bot');
+const tickerTopTrack = must<HTMLElement>('ticker-top-track');
+const tickerBotTrack = must<HTMLElement>('ticker-bot-track');
+const tickerTopMeter = must<HTMLCanvasElement>('ticker-top-meter');
+const tickerBotMeter = must<HTMLCanvasElement>('ticker-bot-meter');
+const shellEl = app.querySelector<HTMLElement>('.shell')!;
+const menuEq = new MenuEqualizers({
+  app,
+  shell: shellEl,
+  topTicker: tickerTopEl,
+  botTicker: tickerBotEl,
+  topMeter: tickerTopMeter,
+  botMeter: tickerBotMeter,
+  isReducedMotion: () =>
+    Boolean(visuals.calmBackground) ||
+    (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true),
+  isChorusActive: () => previewingTrack !== null,
+  chorusBpm: () => (previewingTrack ? trackMeta(previewingTrack).bpm : trackMeta(trackId).bpm),
+});
+function syncMenuTicker(): void {
+  const meta = trackMeta(trackId);
+  const trackBtn = document.getElementById(`track-${trackId}`);
+  const emText = trackBtn?.querySelector('em')?.textContent?.split('·')[0]?.trim() || 'Arcade Electro Rush';
+  const ytLabel = ytFavLabel.value.trim() || yt.title || 'DONOHARM';
+  const copy = menuTickerCopy({
+    mode,
+    trackTitle: meta.title,
+    trackSubtitle: emText,
+    characterName: characterMeta(characterId).name,
+    difficulty,
+    youtubeLabel: ytLabel,
+  });
+  for (const seg of tickerTopTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.top;
+  for (const seg of tickerBotTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.bottom;
+  menuEq.sync();
+}
 const visualFeedback = new VisualFeedback({
   app,
   stage,
@@ -1159,6 +1197,7 @@ function applyVisualSettings(persist: boolean): void {
   app.dataset.compact = visuals.compactPlayUi ? '1' : '0';
   app.dataset.calm = visuals.calmBackground ? '1' : '0';
   app.dataset.focus = visuals.focusMode ? '1' : '0';
+  menuEq.sync();
   game.noFail = visuals.noFail;
   assistBadge.hidden = !visuals.noFail;
   engine.setBluetoothMute(visuals.bluetoothMute);
@@ -1320,6 +1359,7 @@ function setScreen(next: Screen): void {
   app.dataset.screen = next;
   if (next === 'menu') stopLoop();
   else startLoop();
+  syncMenuTicker();
   requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
 }
 
@@ -1332,6 +1372,7 @@ function setMode(next: Mode): void {
   modeYt.setAttribute('aria-pressed', String(next === 'youtube'));
   modeSc.setAttribute('aria-pressed', String(next === 'soundcloud'));
   updatePlayLabel();
+  syncMenuTicker();
   syncPracticeUi();
   save();
   if (next === 'youtube') {
@@ -1364,6 +1405,7 @@ function selectTrack(id: TrackId): void {
     must<HTMLButtonElement>(`track-${track}`).setAttribute('aria-pressed', String(track === id));
   }
   updatePlayLabel();
+  syncMenuTicker();
   save();
 }
 
@@ -1374,6 +1416,7 @@ function setDifficulty(next: Difficulty): void {
     must<HTMLButtonElement>(`diff-${name}`).setAttribute('aria-checked', String(name === next));
   }
   diffBlurb.textContent = DIFF_COPY[next];
+  syncMenuTicker();
   save();
 }
 
@@ -1453,6 +1496,7 @@ function paintIdolSpotlight(id: CharacterId): void {
   must<HTMLElement>('idol-summary').textContent = profile.summary;
   renderOutfitSwitcher(id);
   renderCharacterStoryBeats(id);
+  syncMenuTicker();
 }
 
 function updatePlayLabel(): void {
@@ -2630,12 +2674,14 @@ function startTrackPreview(id: TrackId): void {
   previewingTrack = id;
   engine.startChorusPreview(resolveAsset(meta.audioSrc), win);
   syncPreviewButtons();
+  menuEq.sync();
 }
 
 function stopTrackPreview(): void {
   previewingTrack = null;
   engine.stopChorusPreview();
   syncPreviewButtons();
+  menuEq.sync();
 }
 
 function syncPreviewButtons(): void {
@@ -4067,7 +4113,8 @@ renderStoryGallery();
 
 // v15.1.5: Keep combo cut-in canvas sized to viewport and stage right-edge on resize
 comboCutinCanvas.resize(stage);
-window.addEventListener('resize', () => comboCutinCanvas.resize(stage));
+window.addEventListener('resize', () => { comboCutinCanvas.resize(stage); menuEq.resize(); });
+syncMenuTicker();
 
 // Read-only runtime telemetry for live WebKit & automated QA verification
 (window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {

@@ -10,7 +10,8 @@
  * (note highway, receptors, dancer). Remove it with SIDEBAR_STROBE_ENABLED = false.
  */
 import type { CharacterId } from './characters';
-import type { MotionPrefs } from './visual-feedback';
+import type { MotionPrefs, VfTier } from './visual-feedback';
+import { emblemTierAlpha } from './cloudy-sidebars';
 import type { Rect } from './fever-comets';
 
 export const SIDEBAR_STROBE_ENABLED = true;
@@ -356,6 +357,7 @@ export interface SidebarStrobeInput {
   now: number;
   words?: Array<{ side: string; pill: Rect }>;
   feverAlpha?: number;
+  tier?: VfTier;
 }
 
 export interface SidebarStrobeReport {
@@ -419,6 +421,8 @@ export class SidebarStrobe {
     this.lastNow = input.now;
     const still = Boolean(prefs.calmBackground || prefs.reducedMotion);
     const tt = still ? 0.21 : t;
+    const tierAlpha = input.tier ? emblemTierAlpha(input.tier) : 1;
+    const peakBoost = input.tier === 'peak';
 
     // Fade a side out while its FEVER word is showing there, then fade it back.
     const fever = input.feverAlpha ?? 0;
@@ -497,13 +501,25 @@ export class SidebarStrobe {
         ctx.beginPath();
         ctx.rect(g.left, 0, g.right - g.left, viewport.h);
         ctx.clip();
-        ctx.globalAlpha = 0.34 * this.sideFade[side];
+        const baseAmbAlpha = 0.34 * this.sideFade[side] * tierAlpha;
+        ctx.globalAlpha = baseAmbAlpha;
         for (let y = 0; y < ph; y += slice) {
           const yy = y / dpr;
           const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s * dpr;
           const dy = 2.0 * Math.cos(yy / 33 + phase) * s * dpr;
           const hh = Math.min(slice, ph - y);
           ctx.drawImage(soft[0], 0, y, pw, hh, dx / dpr, (y + dy) / dpr, viewport.w, hh / dpr);
+        }
+        if (peakBoost) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = baseAmbAlpha * 0.6;
+          for (let y = 0; y < ph; y += slice) {
+            const yy = y / dpr;
+            const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s * dpr;
+            const dy = 2.0 * Math.cos(yy / 33 + phase) * s * dpr;
+            const hh = Math.min(slice, ph - y);
+            ctx.drawImage(soft[0], 0, y, pw, hh, dx / dpr, (y + dy) / dpr, viewport.w, hh / dpr);
+          }
         }
         ctx.restore();
       }
@@ -567,7 +583,13 @@ export class SidebarStrobe {
       hg.fillRect(gutters.right.right * dpr, 0, pw - gutters.right.right * dpr, ph);
       hg.restore();
       ctx.save();
+      ctx.globalAlpha *= tierAlpha;
       ctx.drawImage(sharp[0], 0, 0, viewport.w, viewport.h);
+      if (peakBoost) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= 0.6;
+        ctx.drawImage(sharp[0], 0, 0, viewport.w, viewport.h);
+      }
       ctx.restore();
     }
 

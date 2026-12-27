@@ -45,6 +45,17 @@
 
       <div class="cab-bg menu-only" aria-hidden="true"><i class="cab-glow"></i><i class="cab-grid"></i><i class="cab-scan"></i></div>
 
+      <div id="menu-ticker-top" class="menu-ticker menu-ticker-top menu-only" aria-hidden="true">
+        <span class="ticker-bug"><i class="ticker-dot"></i>NOW</span>
+        <div class="ticker-viewport"><div class="ticker-track" id="ticker-top-track"><span class="ticker-seg"></span><span class="ticker-seg"></span></div></div>
+        <canvas id="ticker-top-meter" class="ticker-meter" width="110" height="40"></canvas>
+      </div>
+      <div id="menu-ticker-bot" class="menu-ticker menu-ticker-bot menu-only" aria-hidden="true">
+        <span class="ticker-bug"><i class="ticker-dot"></i>FEED</span>
+        <div class="ticker-viewport"><div class="ticker-track" id="ticker-bot-track"><span class="ticker-seg"></span><span class="ticker-seg"></span></div></div>
+        <canvas id="ticker-bot-meter" class="ticker-meter" width="110" height="40"></canvas>
+      </div>
+
       <div class="shell">
         <header class="topbar">
           <div class="brand">
