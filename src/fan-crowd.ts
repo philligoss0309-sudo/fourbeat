@@ -108,7 +108,13 @@ export interface FanCrowdFx {
 }
 
 interface Atlas {
-  img: HTMLImageElement;
+  /**
+   * An ImageBitmap (decoded off the main thread) where the browser supports it, else an image
+   * element. Null until loaded, and again once released.
+   */
+  img: ImageBitmap | HTMLImageElement | null;
+  /** Released: a load still in flight must discard what it gets. */
+  released: boolean;
   ready: boolean;
   /** Load or decode failed: the atlas never becomes ready and waiters stop waiting for it. */
   failed: boolean;
@@ -126,6 +132,8 @@ export class FanCrowd {
   private current: Layer = null;
   private previous: Layer = null;
   private fadeStart = -Infinity;
+  /** Released atlases that may still be fading out on screen; closed once they are not. */
+  private retired: Atlas[] = [];
   private rimShape: HTMLCanvasElement | null = null;
   private rimMask: HTMLCanvasElement | null = null;
 
@@ -136,21 +144,13 @@ export class FanCrowd {
   preload(character: CharacterId, size: FanCrowdSize, duoPair: DuoPairId | null): void {
     this.prepare(character, size);
     if (duoPair) this.prepareDuo(duoPair, size);
-    else {
-      this.duoKey = '';
-      this.duoAtlases = new Map();
-    }
+    else this.prepareDuo(null, size);
   }
 
   /** Resolves once every preloaded atlas is decoded or failed, or after timeoutMs. Never rejects. */
   whenSettled(timeoutMs: number): Promise<void> {
     const all = [...this.atlases.values(), ...this.duoAtlases.values()].map((a) => a.settled);
     return settleWithin(all, timeoutMs);
-  }
-
-  /** Decoded atlases held right now (lead tiers plus duo mix). */
-  residentAtlases(): HTMLImageElement[] {
-    return [...this.atlases.values(), ...this.duoAtlases.values()].filter((a) => a.ready).map((a) => a.img);
   }
 
   /**
@@ -167,10 +167,10 @@ export class FanCrowd {
     let warmed = 0;
     for (const set of [this.atlases, this.duoAtlases]) {
       for (const [tier, atlas] of set) {
-        if (!atlas.ready || atlas.warmed) continue;
+        if (!atlas.ready || !atlas.img || atlas.warmed) continue;
         try {
           ctx.globalAlpha = 0.01;
-          ctx.drawImage(atlas.img, 0, 0, atlas.img.naturalWidth, atlas.img.naturalHeight, 0, 0, 4, 4);
+          ctx.drawImage(atlas.img, 0, 0, atlas.img.width, atlas.img.height, 0, 0, 4, 4);
           // Rim pass: builds the rim scratch canvases and uploads through the same path the flash uses.
           const layout = FAN_CROWD_LAYOUT[size];
           this.rim(ctx, layout.w, layout.h, 0, size, { atlas, tier }, 0.5, {
@@ -203,6 +203,7 @@ export class FanCrowd {
       this.key = key;
       this.current = this.previous = null;
       this.fadeStart = -Infinity;
+      this.retire(this.atlases);
       this.atlases = this.load(FAN_CROWD_TIERS, (tier) => fanCrowdAsset(character, size, tier));
     }
     return this.atlases.size === FAN_CROWD_TIERS.length && [...this.atlases.values()].every((a) => a.ready);
@@ -213,6 +214,7 @@ export class FanCrowd {
     const key = pair ? `${pair}-${size}` : '';
     if (key === this.duoKey) return;
     this.duoKey = key;
+    this.retire(this.duoAtlases);
     this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
   }
 
@@ -255,23 +257,47 @@ export class FanCrowd {
       this.rim(ctx, w, h, frame, size, this.current, a * fx.rimAlpha, fx);
     }
     if (jumping) ctx.restore();
+    if (a >= 1) {
+      this.previous = null;
+      if (this.retired.length) this.sweep();
+    }
+  }
+
+  private retire(set: Map<FanCrowdTier, Atlas>): void {
+    this.retired.push(...set.values());
+    this.sweep();
+  }
+
+  /** Frees released atlases that are no longer part of the crossfade. */
+  private sweep(): void {
+    this.retired = this.retired.filter((atlas) => {
+      if (this.current?.atlas === atlas || this.previous?.atlas === atlas) return true;
+      atlas.released = true;
+      atlas.ready = false;
+      if (atlas.img && 'close' in atlas.img) atlas.img.close();
+      atlas.img = null;
+      return false;
+    });
   }
 
   private load(tiers: readonly FanCrowdTier[], asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
     const set = new Map<FanCrowdTier, Atlas>();
     if (typeof Image === 'undefined') return set;
     for (const tier of tiers) {
-      const atlas: Atlas = { img: new Image(), ready: false, failed: false, warmed: false, settled: Promise.resolve() };
-      atlas.img.decoding = 'async';
-      atlas.settled = new Promise<void>((resolve) => {
-        atlas.img.onload = () => {
-          const done = () => { atlas.ready = true; resolve(); };
-          if (atlas.img.decode) atlas.img.decode().then(done, done);
-          else done();
-        };
-        atlas.img.onerror = () => { atlas.failed = true; resolve(); };
-      });
-      atlas.img.src = this.resolve(asset(tier));
+      const atlas: Atlas = { img: null, released: false, ready: false, failed: false, warmed: false, settled: Promise.resolve() };
+      const src = this.resolve(asset(tier));
+      // An image element's decode() does not cover canvas draws: the first drawImage decoded these
+      // large atlases again on the main thread (a visible pause at song start). A bitmap made from
+      // the file's bytes is decoded once, off the main thread.
+      atlas.settled = loadBitmap(src)
+        .then((bitmap) => {
+          if (atlas.released) bitmap.close();
+          else {
+            atlas.img = bitmap;
+            atlas.ready = true;
+          }
+        })
+        .catch(() => loadElement(atlas, src));
       set.set(tier, atlas);
     }
     return set;
@@ -286,8 +312,8 @@ export class FanCrowd {
     layer: Layer,
     alpha: number,
   ): void {
-    if (!layer?.atlas.ready || alpha <= 0) return;
-    const { atlas } = layer;
+    if (!layer?.atlas.ready || !layer.atlas.img || alpha <= 0) return;
+    const img = layer.atlas.img;
     const layout = FAN_CROWD_LAYOUT[size];
     const c = layout.crop[layer.tier];
     const sx = w / layout.w;
@@ -295,7 +321,7 @@ export class FanCrowd {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.drawImage(
-      atlas.img,
+      img,
       (frame % FAN_CROWD_COLS) * c.w,
       Math.floor(frame / FAN_CROWD_COLS) * c.h,
       c.w,
@@ -323,7 +349,8 @@ export class FanCrowd {
     alpha: number,
     fx: FanCrowdFx,
   ): void {
-    if (!layer?.atlas.ready || alpha <= 0.002 || typeof document === 'undefined') return;
+    const img = layer?.atlas.ready ? layer.atlas.img : null;
+    if (!layer || !img || alpha <= 0.002 || typeof document === 'undefined') return;
     const layout = FAN_CROWD_LAYOUT[size];
     const c = layout.crop[layer.tier];
     const t = ctx.getTransform();
@@ -347,7 +374,7 @@ export class FanCrowd {
     sctx.globalCompositeOperation = 'source-over';
     sctx.globalAlpha = 1;
     sctx.clearRect(0, 0, dw, dh);
-    sctx.drawImage(layer.atlas.img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
+    sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
     sctx.globalCompositeOperation = 'source-in';
     sctx.fillStyle = fx.rimColor;
     sctx.fillRect(0, 0, dw, dh);
@@ -357,7 +384,7 @@ export class FanCrowd {
     mctx.globalCompositeOperation = 'source-over';
     mctx.globalAlpha = 1;
     mctx.clearRect(0, 0, dw, dh);
-    mctx.drawImage(layer.atlas.img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
+    mctx.drawImage(img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
     sctx.globalCompositeOperation = 'destination-out';
     sctx.drawImage(mask, 0, 0);
     sctx.globalCompositeOperation = 'source-over';
@@ -373,6 +400,39 @@ export class FanCrowd {
     ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
   }
+}
+
+/** Fetches and decodes off the main thread. Rejects where unsupported or on any failure. */
+function loadBitmap(src: string): Promise<ImageBitmap> {
+  if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return Promise.reject(new Error('no bitmap decode'));
+  return fetch(src)
+    .then((response) => {
+      if (!response.ok) throw new Error(`atlas ${response.status}`);
+      return response.blob();
+    })
+    .then((blob) => createImageBitmap(blob));
+}
+
+/** Fallback load through an image element. Resolves once ready or failed; never rejects. */
+function loadElement(atlas: Atlas, src: string): Promise<void> {
+  if (atlas.released) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    const done = () => {
+      if (!atlas.released) {
+        atlas.img = img;
+        atlas.ready = true;
+      }
+      resolve();
+    };
+    img.onload = () => {
+      if (img.decode) img.decode().then(done, done);
+      else done();
+    };
+    img.onerror = () => { atlas.failed = true; resolve(); };
+    img.src = src;
+  });
 }
 
 /** Resolves when all settle, or after timeoutMs, whichever is first. */
