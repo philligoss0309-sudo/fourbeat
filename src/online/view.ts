@@ -189,6 +189,10 @@ export function roomHtml(m: RoomModel): string {
   return h;
 }
 
+/** The lobby can start: two or more players, nobody reconnecting and every guest READY ("Everyone is ready."). */
+export const roomStartable = (room: RoomState): boolean =>
+  room.phase === 'lobby' && room.players.length >= 2 && room.players.every((p) => !p.away && (p.ready || p.id === room.hostId));
+
 /** What this game can show online: everything it ships, so new roster entries need no edit here. */
 export const ownContent = (): ContentList => ({ characters: [...CHARACTER_LIST], tracks: [...TRACK_LIST] });
 export const isOnlineTrack = (id: string): boolean => (TRACK_LIST as string[]).includes(id);

@@ -7,7 +7,7 @@ import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml } from './view';
+import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 
 /** What the game itself has to provide. */
@@ -25,6 +25,10 @@ export interface OnlineGameHost {
   /** Speak the result line for a dancer, after delayMs. */
   callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
   stopCallout(): void;
+  /** Speak "Ready to start?" as the lobby becomes startable. */
+  readyLine(): void;
+  /** Cut it off if it is still speaking. */
+  stopReadyLine(): void;
   toast(message: string): void;
 }
 
@@ -101,6 +105,8 @@ export class OnlineVersus {
   /** Match whose result line has been spoken, so a resent result stays quiet. */
   private calledOut = '';
   private finished = false;
+  /** "Ready to start?" was spoken for the current startable spell of the lobby. */
+  private readyHeard = false;
   private popup: 'picker' | 'dancer' | null = null;
   private ticker = 0;
   private animations: number[] = [];
@@ -193,7 +199,17 @@ export class OnlineVersus {
     this.render();
   }
 
+  /** Once on this device each time the lobby it is showing becomes startable. */
+  private checkReady(): void {
+    if (!this.room || !roomStartable(this.room)) this.readyHeard = false;
+    else if (this.view === 'room' && !this.readyHeard && !this.reconnecting) {
+      this.readyHeard = true;
+      this.host.readyLine();
+    }
+  }
+
   private render(): void {
+    this.checkReady();
     if (this.view === 'entry') {
       const hadFocus = document.activeElement?.getAttribute('data-ref') === 'code';
       this.canvas.innerHTML = entryHtml({ name: this.name, code: this.code, settings: this.settings, busy: this.busy, error: this.error });
@@ -269,6 +285,8 @@ export class OnlineVersus {
   /** The relay holds the seat for a while. The song keeps playing while we try to take it back. */
   private reconnect(): void {
     this.transport = null;
+    // A dropped player leaves the lobby not ready to start, so returning to it speaks again.
+    this.readyHeard = false;
     if (!this.reconnecting) {
       this.reconnecting = true;
       this.offline.hidden = false;
@@ -514,6 +532,8 @@ export class OnlineVersus {
         this.notice = '';
         this.watchPhase();
         this.markAway();
+        // The results screen does not redraw for this, but the lobby can still stop being startable.
+        this.checkReady();
         if (this.view === 'room' || (this.view === 'results' && hostChanged)) this.render();
         break;
       }
@@ -593,6 +613,7 @@ export class OnlineVersus {
   private beginLoad(match: MatchInfo): void {
     this.match = match;
     this.finished = false;
+    this.host.stopReadyLine();
     this.clearLate();
     this.loadTimer = window.setTimeout(() => {
       if (this.songReady || this.startedWithoutMe) return;

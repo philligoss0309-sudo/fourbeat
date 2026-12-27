@@ -979,8 +979,8 @@ document.addEventListener('visibilitychange', () => {
 
 playBtn.addEventListener('pointerdown', () => {
   engine.unlock();
-  // The countdown starts on this tap, so cut a welcome still being spoken. "Ready to start?" is recorded and
-  // cached but has no trigger: on this tap it would talk over 3, 2, 1, which the approved draft rules out.
+  // The countdown starts on this tap, so cut a welcome still being spoken. "Ready to start?" belongs to the
+  // online versus lobby, never this tap, where it would talk over 3, 2, 1.
   if (performance.now() - menuWelcomeAt < 2000) barks.stopLine();
 });
 playBtn.addEventListener('click', () => void onPlay());
@@ -3355,9 +3355,20 @@ function stopVersusCallout(): void {
   barks.stopLine();
 }
 
+let readyLineAt = -Infinity;
+
 const onlineHost: OnlineGameHost = {
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
+  readyLine() {
+    const ready = menuLineVocal('menu-ready');
+    if (!ready) return;
+    readyLineAt = performance.now();
+    barks.play(ready);
+  },
+  stopReadyLine() {
+    if (performance.now() - readyLineAt < 2000) barks.stopLine();
+  },
   selection: () => ({ trackId, difficulty }),
   character: () => characterId,
   setCharacter: (id) => selectCharacter(id, true),
