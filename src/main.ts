@@ -2203,17 +2203,16 @@ function paintJudge(event: JudgeEvent): void {
   const callout = event.broken > 0 ? 'break' : event.empty ? 'offbeat' : event.name;
   judgeEl.textContent = judgeDisplayText(callout, characterId);
   judgeEl.className = `judge ${callout}`;
-  void judgeEl.offsetWidth;
   judgeEl.classList.add('show');
+  for (const anim of judgeEl.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
   comboEl.classList.remove('shatter');
 
   // Optional Early / Late (FAST / SLOW) indicator
   if (visuals.earlyLate && event.name !== 'miss' && Math.abs(event.timingDelta) >= 0.015) {
     const fast = event.timingDelta < 0;
     timingTag.textContent = fast ? 'FAST' : 'SLOW';
-    timingTag.className = fast ? 'fast' : 'slow';
-    void timingTag.offsetWidth;
-    timingTag.classList.add('show');
+    timingTag.className = fast ? 'fast show' : 'slow show';
+    for (const anim of timingTag.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
   } else {
     timingTag.textContent = '';
     timingTag.className = '';
@@ -2225,8 +2224,8 @@ function paintJudge(event: JudgeEvent): void {
     if (event.broken > 0) {
       floatCombo.textContent = String(event.broken);
       floatCombo.className = `break ${comboStyleClass}`;
-      void comboEl.offsetWidth;
       comboEl.classList.add('shatter');
+      for (const anim of comboEl.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
     } else {
       floatCombo.textContent = '';
       floatCombo.className = comboStyleClass;
@@ -2236,8 +2235,8 @@ function paintJudge(event: JudgeEvent): void {
   if (event.combo >= 2 || event.milestone > 0) {
     floatCombo.className = comboStyleClass;
     floatCombo.textContent = event.milestone > 0 ? String(event.milestone) : String(event.combo);
-    void floatCombo.offsetWidth;
     floatCombo.className = `${comboStyleClass} ${event.milestone > 0 ? 'mile pop' : 'pop'}`;
+    for (const anim of floatCombo.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
   } else {
     floatCombo.textContent = '';
     floatCombo.className = comboStyleClass;

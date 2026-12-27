@@ -57,22 +57,21 @@ input, textarea {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  opacity: 0.55;
-  transition: opacity 480ms linear, filter 480ms linear;
+  --backdrop-op: 0.55;
 }
-#app[data-tier="dismal"] .backdrop { opacity: 0.16; filter: saturate(0.15) brightness(0.55); }
-#app[data-tier="neutral"] .backdrop { opacity: 0.55; filter: none; }
-#app[data-tier="high"] .backdrop { opacity: 0.86; filter: saturate(1.25); }
-#app[data-tier="peak"] .backdrop { opacity: 1; filter: saturate(1.45) brightness(1.08); }
+#app[data-tier="dismal"] .backdrop { --backdrop-op: 0.16; }
+#app[data-tier="neutral"] .backdrop { --backdrop-op: 0.55; }
+#app[data-tier="high"] .backdrop { --backdrop-op: 0.86; }
+#app[data-tier="peak"] .backdrop { --backdrop-op: 1; }
 .orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(46px);
-  opacity: 0.5;
+  opacity: calc(var(--orb-op, 0.5) * var(--backdrop-op, 0.55));
+  transition: opacity 480ms linear;
 }
-.orb-a { width: 280px; height: 280px; background: #ff3d8a; top: -90px; left: -70px; }
-.orb-b { width: 360px; height: 360px; background: #2ee9ff; right: -120px; bottom: -140px; opacity: 0.28; }
-.orb-c { width: 220px; height: 220px; background: #b07cff; top: 38%; left: 58%; opacity: 0.22; }
+.orb-a { width: 420px; height: 420px; background: radial-gradient(circle, rgba(255,61,138,0.85) 0%, rgba(255,61,138,0.35) 38%, rgba(255,61,138,0) 72%); top: -160px; left: -140px; --orb-op: 0.5; }
+.orb-b { width: 500px; height: 500px; background: radial-gradient(circle, rgba(46,233,255,0.85) 0%, rgba(46,233,255,0.35) 38%, rgba(46,233,255,0) 72%); right: -190px; bottom: -210px; --orb-op: 0.28; }
+.orb-c { width: 360px; height: 360px; background: radial-gradient(circle, rgba(176,124,255,0.85) 0%, rgba(176,124,255,0.35) 38%, rgba(176,124,255,0) 72%); top: calc(38% - 70px); left: calc(58% - 70px); --orb-op: 0.22; }
 
 .shell {
   position: relative;

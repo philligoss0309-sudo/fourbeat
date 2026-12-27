@@ -1,3 +1,4 @@
+import PRECOMPUTED_HULLS from './duo-hulls.generated.json';
 /**
  * Combo-50 duo flourish: twin rings drawn behind the pair as a wide halo that clears both dancers.
  * Rings are fitted to the opaque outline of the duo art on screen, so they suit any pairing.
@@ -75,9 +76,17 @@ export function convexHull(points: readonly Point[]): Point[] {
 const hulls = new WeakMap<HTMLImageElement, Point[]>();
 
 /** Outline of the opaque pixels as a hull in 0..1 image coordinates. Read once per frame image. */
+const precomputedHulls = PRECOMPUTED_HULLS as unknown as Record<string, Point[]>;
+
 export function imageHull(img: HTMLImageElement): Point[] {
   const cached = hulls.get(img);
   if (cached) return cached;
+  const m = img.src && img.src.match(/dancers\/duo\/[^?#]+/);
+  if (m && precomputedHulls[m[0]]) {
+    const h = precomputedHulls[m[0]]!;
+    hulls.set(img, h);
+    return h;
+  }
   const w = 192;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -142,37 +151,62 @@ export function fitHalo(points: readonly Point[], minX: number, maxX: number): H
     let bestCost = Infinity;
     let wide: HaloRing | null = null;
     let wideCost = Infinity;
-    for (let dx = -20; dx <= 20; dx += 4) {
-      for (let dy = -24; dy <= 24; dy += 4) {
-        const cx = bx + dx;
-        const cy = by + dy;
-        let um = 0;
+    const evalCenter = (dx: number, dy: number) => {
+      const cx = bx + dx;
+      const cy = by + dy;
+      let um = 0;
+      for (let i = 0; i < n; i++) {
+        const px = points[i]![0] - cx;
+        const py = points[i]![1] - cy;
+        u[i] = px * c + py * s;
+        v[i] = py * c - px * s;
+        um = Math.max(um, Math.abs(u[i]!));
+      }
+      const from = um + 2;
+      const to = Math.max(from, hw * 1.75);
+      const evalA = (a: number) => {
+        let b = 0;
         for (let i = 0; i < n; i++) {
-          const px = points[i]![0] - cx;
-          const py = points[i]![1] - cy;
-          u[i] = px * c + py * s;
-          v[i] = py * c - px * s;
-          um = Math.max(um, Math.abs(u[i]!));
+          const q = u[i]! / a;
+          b = Math.max(b, Math.abs(v[i]!) / Math.sqrt(1 - q * q));
         }
-        const from = um + 2;
-        const to = Math.max(from, hw * 1.75);
-        for (let k = 0; k < 40; k++) {
-          const a = from + ((to - from) * k) / 39;
-          let b = 0;
-          for (let i = 0; i < n; i++) {
-            const q = u[i]! / a;
-            b = Math.max(b, Math.abs(v[i]!) / Math.sqrt(1 - q * q));
-          }
-          const rx = a + DUO_HALO_PAD;
-          const ry = b + DUO_HALO_PAD;
-          const cost = rx * ry * (1 + 0.15 * Math.abs(rx / ry - hw / hh));
-          if (cost < wideCost) { wideCost = cost; wide = { cx, cy, rx, ry, rot }; }
-          if (cost >= bestCost) continue;
+        const rx = a + DUO_HALO_PAD;
+        const ry = b + DUO_HALO_PAD;
+        const cost = rx * ry * (1 + 0.15 * Math.abs(rx / ry - hw / hh));
+        if (cost < wideCost) { wideCost = cost; wide = { cx, cy, rx, ry, rot }; }
+        if (cost < bestCost) {
           const ex = Math.hypot(rx * c, ry * s);
-          if (cx - ex < minX || cx + ex > maxX) continue;
-          bestCost = cost;
-          best = { cx, cy, rx, ry, rot };
+          if (cx - ex >= minX && cx + ex <= maxX) {
+            bestCost = cost;
+            best = { cx, cy, rx, ry, rot };
+          }
         }
+        return cost;
+      };
+      let lo = from, hi = to;
+      if (hi <= lo + 0.5) { evalA(lo); return; }
+      const invPhi = 0.6180339887498949;
+      let x1 = hi - (hi - lo) * invPhi, x2 = lo + (hi - lo) * invPhi;
+      let f1 = evalA(x1), f2 = evalA(x2);
+      for (let k = 0; k < 12; k++) {
+        if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - (hi - lo) * invPhi; f1 = evalA(x1); }
+        else { lo = x1; x1 = x2; f1 = f2; x2 = lo + (hi - lo) * invPhi; f2 = evalA(x2); }
+      }
+      evalA(from); evalA((lo + hi) * 0.5);
+    };
+    let bestDx = 0, bestDy = 0, coarseCost = Infinity;
+    for (let dx = -20; dx <= 20; dx += 8) {
+      for (let dy = -24; dy <= 24; dy += 8) {
+        const prev = Math.min(bestCost, wideCost);
+        evalCenter(dx, dy);
+        const cur = Math.min(bestCost, wideCost);
+        if (cur < coarseCost || cur < prev) { coarseCost = cur; bestDx = dx; bestDy = dy; }
+      }
+    }
+    for (let dx = Math.max(-20, bestDx - 4); dx <= Math.min(20, bestDx + 4); dx += 4) {
+      for (let dy = Math.max(-24, bestDy - 4); dy <= Math.min(24, bestDy + 4); dy += 4) {
+        if ((dx + 20) % 8 === 0 && (dy + 24) % 8 === 0) continue;
+        evalCenter(dx, dy);
       }
     }
     return (best ?? wide)!;

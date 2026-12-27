@@ -93,7 +93,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
-import { DuoFlourishTrigger, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
+import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
 
 const POOL = SHARD_POOL_CAP;
 const SPARK = 0;
@@ -2118,10 +2118,9 @@ export class Renderer {
           ctx.imageSmoothingEnabled = true;
           // Combo-50 flourish: under the dancers, in the same transform so the clearance holds through hops and lean.
           if (flourish !== null) {
-            const frames: HTMLImageElement[] = [];
-            if (duoSample.frameAlphaA > 0.004) frames.push(dImgA);
-            if (duoSample.frameAlphaB > 0.004 && dImgB && dImgB.complete && dImgB.naturalWidth >= 2) frames.push(dImgB);
-            if (frames.length) drawDuoHalo(ctx, this.duoHalo(frames, duoW, duoH, duoFoot, w), flourish, !reducedMotion);
+            const readyList = list.filter((f) => f.complete && f.naturalWidth >= 2);
+            const frames = readyList.length ? readyList : [dImgA];
+            drawDuoHalo(ctx, this.duoHalo(frames, duoW, duoH, duoFoot, w, `${duoPair}:${duoSample.phase}`), flourish, !reducedMotion);
           }
           // Subtle 1-tap directional chromatic smear during non-calm LOAD_IN crossfade
           if (!calm && duoSample.smearAlpha > 0.01) {
@@ -2149,14 +2148,15 @@ export class Renderer {
   private readonly duoHalos = new Map<string, Halo>();
 
   /** Ring fit for the frames on screen, cached per pose and stage size. */
-  private duoHalo(frames: HTMLImageElement[], width: number, height: number, foot: number, stageW: number): Halo {
-    const key = `${frames.map((f) => f.src).join('|')}@${Math.round(width)}x${Math.round(stageW)}`;
+  private duoHalo(frames: HTMLImageElement[], width: number, height: number, foot: number, stageW: number, unionTag?: string): Halo {
+    const key = `${unionTag ?? frames.map((f) => f.src).join('|')}@${Math.round(width)}x${Math.round(stageW)}`;
     let halo = this.duoHalos.get(key);
     if (!halo) {
-      const points: Point[] = [];
+      const raw: Point[] = [];
       for (const f of frames) {
-        for (const [u, v] of imageHull(f)) points.push([(u - 0.5) * width, (v - foot) * height]);
+        for (const [u, v] of imageHull(f)) raw.push([(u - 0.5) * width, (v - foot) * height]);
       }
+      const points = convexHull(raw);
       halo = fitHalo(points, 4 - stageW / 2, stageW / 2 - 4);
       if (this.duoHalos.size >= 64) this.duoHalos.clear();
       this.duoHalos.set(key, halo);

@@ -433,9 +433,7 @@ export class SidebarStrobe {
       this.sideFade[side] += (target - this.sideFade[side]) * k;
     }
 
-    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    const pw = Math.round(viewport.w * dpr);
-    const ph = Math.round(viewport.h * dpr);
+
     const s = Math.max(0.6, Math.min(1.6, viewport.h / 800));
 
     let scatter = this.scatterCache.get(character);
@@ -457,13 +455,16 @@ export class SidebarStrobe {
       return g.left + inset + u * Math.max(0, gw - inset * 2);
     };
 
-    // ---- faint underwater copies
+    // ---- faint underwater copies at 0.25x scale (~16x fewer pixels for blur)
     let ambientDrawn = 0;
-    const amb = this.layer('ambient', pw, ph);
-    const soft = this.layer('soft', pw, ph);
+    const ambScale = 0.25;
+    const aw = Math.max(1, Math.round(viewport.w * ambScale));
+    const ah = Math.max(1, Math.round(viewport.h * ambScale));
+    const amb = this.layer('ambient', aw, ah);
+    const soft = this.layer('soft', aw, ah);
     if (amb && soft) {
       const [ac, ag] = amb;
-      ag.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ag.setTransform(ambScale, 0, 0, ambScale, 0, 0);
       ag.clearRect(0, 0, viewport.w, viewport.h);
       for (const c of ambient) {
         const drift = still ? 0 : Math.sin((t / c.driftPeriod) * Math.PI * 2 + c.driftPhase);
@@ -475,123 +476,108 @@ export class SidebarStrobe {
         drawEmblem(ag, character, cx, cy, w, h, style.colors[c.colorIndex % style.colors.length]!, c.strength * breathe, c.rot, false);
         ambientDrawn++;
       }
-      // Blur + wider bloom.
       const [, sg] = soft;
       sg.setTransform(1, 0, 0, 1, 0, 0);
-      sg.clearRect(0, 0, pw, ph);
-      sg.filter = 'blur(' + (3.4 * s * dpr).toFixed(2) + 'px)';
+      sg.clearRect(0, 0, aw, ah);
+      sg.filter = 'blur(' + (3.4 * s * ambScale).toFixed(2) + 'px)';
       sg.drawImage(ac, 0, 0);
       sg.globalAlpha = 0.45;
-      sg.filter = 'blur(' + (7.5 * s * dpr).toFixed(2) + 'px)';
+      sg.filter = 'blur(' + (7.5 * s * ambScale).toFixed(2) + 'px)';
       sg.drawImage(ac, 0, 0);
       sg.globalAlpha = 1;
       sg.filter = 'none';
 
-      // Gentle sine ripple, drawn in thin horizontal slices, then masked to the gutters.
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(gutters.left.left, 0, gutters.left.right - gutters.left.left, viewport.h);
-      ctx.rect(gutters.right.left, 0, gutters.right.right - gutters.right.left, viewport.h);
-      ctx.clip();
-      const slice = Math.max(2, Math.round(3 * dpr));
+      const sliceCss = 12;
       const phase = still ? 0.6 : t * 0.9;
       for (const side of ['left', 'right'] as const) {
         const g = gutters[side];
+        const gw = g.right - g.left;
+        const sx0 = Math.max(0, Math.floor(g.left * ambScale));
+        const sx1 = Math.min(aw, Math.ceil(g.right * ambScale));
+        const sw = Math.max(1, sx1 - sx0);
         ctx.save();
         ctx.beginPath();
-        ctx.rect(g.left, 0, g.right - g.left, viewport.h);
+        ctx.rect(g.left, 0, gw, viewport.h);
         ctx.clip();
         const baseAmbAlpha = 0.34 * this.sideFade[side] * tierAlpha;
+        const drawAmbientSlices = () => {
+          for (let yy = 0; yy < viewport.h; yy += sliceCss) {
+            const hhCss = Math.min(sliceCss, viewport.h - yy);
+            const sy = yy * ambScale;
+            const sh = Math.max(0.5, hhCss * ambScale);
+            const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s;
+            const dy = 2.0 * Math.cos(yy / 33 + phase) * s;
+            ctx.drawImage(soft[0], sx0, sy, sw, sh, sx0 / ambScale + dx, yy + dy, sw / ambScale, hhCss);
+          }
+        };
         ctx.globalAlpha = baseAmbAlpha;
-        for (let y = 0; y < ph; y += slice) {
-          const yy = y / dpr;
-          const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s * dpr;
-          const dy = 2.0 * Math.cos(yy / 33 + phase) * s * dpr;
-          const hh = Math.min(slice, ph - y);
-          ctx.drawImage(soft[0], 0, y, pw, hh, dx / dpr, (y + dy) / dpr, viewport.w, hh / dpr);
-        }
+        drawAmbientSlices();
         if (peakBoost) {
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = baseAmbAlpha * 0.6;
-          for (let y = 0; y < ph; y += slice) {
-            const yy = y / dpr;
-            const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s * dpr;
-            const dy = 2.0 * Math.cos(yy / 33 + phase) * s * dpr;
-            const hh = Math.min(slice, ph - y);
-            ctx.drawImage(soft[0], 0, y, pw, hh, dx / dpr, (y + dy) / dpr, viewport.w, hh / dpr);
-          }
+          drawAmbientSlices();
         }
         ctx.restore();
       }
-      ctx.restore();
     }
 
-    // ---- sharp strobing emblems
+    // ---- sharp strobing emblems directly on ctx clipped to gutters
     let sharpDrawn = 0;
-    const sharp = this.layer('sharp', pw, ph);
-    if (sharp) {
-      const [, hg] = sharp;
-      hg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      hg.clearRect(0, 0, viewport.w, viewport.h);
-      for (const e of scatter) {
-        const lvl = still ? 0.55 + 0.35 * ((e.offset % 1)) : strobeLevel(e, tt);
-        const alpha = 0.2 + 0.8 * lvl;
-        const pulse = 0.86 + 0.26 * lvl;
-        const w = style.base.w * e.scale * pulse * s;
-        const h = style.base.h * e.scale * pulse * s;
-        const cx = place(e.side, e.u, w / 2);
-        const cy = e.v * viewport.h;
-        const color = style.colors[e.colorIndex % style.colors.length]!;
-        hg.save();
-        hg.globalAlpha = this.sideFade[e.side];
-        drawEmblem(hg, character, cx, cy, w, h, color, alpha, e.band === 'cluster' ? 0 : e.rot * 0.4, true);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gutters.left.left, 0, gutters.left.right - gutters.left.left, viewport.h);
+    ctx.rect(gutters.right.left, 0, gutters.right.right - gutters.right.left, viewport.h);
+    ctx.clip();
+    for (const e of scatter) {
+      const lvl = still ? 0.55 + 0.35 * ((e.offset % 1)) : strobeLevel(e, tt);
+      const alpha = 0.2 + 0.8 * lvl;
+      const pulse = 0.86 + 0.26 * lvl;
+      const w = style.base.w * e.scale * pulse * s;
+      const h = style.base.h * e.scale * pulse * s;
+      const cx = place(e.side, e.u, w / 2);
+      const cy = e.v * viewport.h;
+      const color = style.colors[e.colorIndex % style.colors.length]!;
+      ctx.save();
+      const baseSharpAlpha = this.sideFade[e.side] * tierAlpha;
+      const drawOne = () => {
+        drawEmblem(ctx, character, cx, cy, w, h, color, alpha, e.band === 'cluster' ? 0 : e.rot * 0.4, true);
         if (style.flare && lvl > 0.7) {
           const size = w * 0.38;
-          hg.strokeStyle = rgba(hexRgb(color), 0.78 * alpha);
-          hg.lineWidth = 1;
-          hg.beginPath();
-          hg.moveTo(cx - size, cy);
-          hg.lineTo(cx + size, cy);
-          hg.stroke();
-          hg.strokeStyle = rgba([255, 255, 255], 0.78 * alpha);
-          hg.beginPath();
-          hg.moveTo(cx, cy - size * 0.7);
-          hg.lineTo(cx, cy + size * 0.7);
-          hg.stroke();
+          ctx.strokeStyle = rgba(hexRgb(color), 0.78 * alpha);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx - size, cy);
+          ctx.lineTo(cx + size, cy);
+          ctx.stroke();
+          ctx.strokeStyle = rgba([255, 255, 255], 0.78 * alpha);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - size * 0.7);
+          ctx.lineTo(cx, cy + size * 0.7);
+          ctx.stroke();
         }
         if (style.impact && lvl > 0.6) {
           const dir = e.u < 0.5 ? -1 : 1;
           const x = cx + dir * (w * 0.52 + 5);
-          hg.strokeStyle = rgba([255, 255, 255], 0.75 * alpha);
-          hg.lineWidth = 2;
-          hg.beginPath();
-          hg.moveTo(x, cy - 7);
-          hg.lineTo(x + dir * 8, cy);
-          hg.lineTo(x, cy + 7);
-          hg.stroke();
+          ctx.strokeStyle = rgba([255, 255, 255], 0.75 * alpha);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, cy - 7);
+          ctx.lineTo(x + dir * 8, cy);
+          ctx.lineTo(x, cy + 7);
+          ctx.stroke();
         }
-        hg.restore();
-        sharpDrawn++;
-      }
-      // Keep the sharp glow inside the gutters: erase everything outside them.
-      hg.save();
-      hg.setTransform(1, 0, 0, 1, 0, 0);
-      hg.globalCompositeOperation = 'destination-out';
-      hg.fillStyle = '#000';
-      hg.fillRect(gutters.left.right * dpr, 0, (gutters.right.left - gutters.left.right) * dpr, ph);
-      hg.fillRect(0, 0, gutters.left.left * dpr, ph);
-      hg.fillRect(gutters.right.right * dpr, 0, pw - gutters.right.right * dpr, ph);
-      hg.restore();
-      ctx.save();
-      ctx.globalAlpha *= tierAlpha;
-      ctx.drawImage(sharp[0], 0, 0, viewport.w, viewport.h);
+      };
+      ctx.globalAlpha = baseSharpAlpha;
+      drawOne();
       if (peakBoost) {
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha *= 0.6;
-        ctx.drawImage(sharp[0], 0, 0, viewport.w, viewport.h);
+        ctx.globalAlpha = baseSharpAlpha * 0.6;
+        drawOne();
       }
       ctx.restore();
+      sharpDrawn++;
     }
+    ctx.restore();
 
     this.report = { drawn: true, character, sharp: sharpDrawn, ambient: ambientDrawn, still, gutters };
   }

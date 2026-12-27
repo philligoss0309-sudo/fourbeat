@@ -84,6 +84,9 @@ export class VisualFeedback {
     return this.venue.report;
   }
   private lastOffset = { x: 0, y: 0 };
+  private cachedStageRect: Rect | null = null;
+  private cachedPadsRect: Rect | null = null;
+  private cachedLayoutKey = '';
   get jostleOffset(): { x: number; y: number } {
     return { ...this.lastOffset };
   }
@@ -104,8 +107,8 @@ export class VisualFeedback {
     this.wordImg.src = deps.resolveAsset(FEVER_WORD_ASSET);
     this.visualizerHook = makeVisualizerHook(
       () => {
-        const st = this.deps.stage.getBoundingClientRect();
-        return cutinRect({ left: st.left, top: st.top, right: st.right, bottom: st.bottom });
+        const st = this.cachedStageRect ?? rectOf(this.deps.stage, this.lastOffset.y);
+        return cutinRect(st);
       },
       deps.resolveAsset,
       (r) => {
@@ -208,7 +211,6 @@ export class VisualFeedback {
     const t = off.x === 0 && off.y === 0 ? '' : 'translate(' + off.x.toFixed(2) + 'px,' + off.y.toFixed(2) + 'px)';
     this.deps.stage.style.transform = t;
     this.deps.pads.style.transform = t;
-    this.deps.app.dataset.vfJostle = off.y.toFixed(2);
   }
 
   private clearCabinet(): void {
@@ -243,9 +245,14 @@ export class VisualFeedback {
       return;
     }
     const mode = feverLayoutMode(w);
-    // Layout from the untransformed cabinet box so the side layer never follows the jostle.
-    const stageRect = rectOf(this.deps.stage, this.lastOffset.y);
-    const padsRect = rectOf(this.deps.pads, this.lastOffset.y);
+    const layoutKey = `${w}x${h}|${screen}`;
+    if (this.cachedLayoutKey !== layoutKey || !this.cachedStageRect || !this.cachedPadsRect) {
+      this.cachedStageRect = rectOf(this.deps.stage, this.lastOffset.y);
+      this.cachedPadsRect = rectOf(this.deps.pads, this.lastOffset.y);
+      this.cachedLayoutKey = layoutKey;
+    }
+    const stageRect = this.cachedStageRect;
+    const padsRect = this.cachedPadsRect;
     const words = this.layoutWords(mode, w, h, stageRect, padsRect);
 
     const character = this.deps.character();
