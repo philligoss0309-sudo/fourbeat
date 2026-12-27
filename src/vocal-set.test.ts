@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { characterHypeVocal, characterPeakVocal, characterSelectionFollowUp, characterNameVocal } from './barks';
+import { characterHypeVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, characterNameVocal } from './barks';
 import { CHARACTER_LIST } from './characters';
 import { GradeCalloutShuffle, gradeCalloutSrc } from './grade-callouts';
 import { VersusCalloutShuffle, versusCalloutSrc } from './versus-callouts';
@@ -22,11 +22,19 @@ describe('Ginger selection quote', () => {
       expect(characterSelectionFollowUp(id, true)).toBe(characterPeakVocal(id));
     }
   });
-  it('keeps Ginger hype for opening the picker and keeps the file', () => {
+  it('opening the picker does not play Ginger hype, and keeps the file', () => {
     const main = readFileSync('src/main.ts', 'utf8');
-    expect(main).toContain('if (open) barks.play(characterHypeVocal(characterId));');
+    expect(characterPickerHypeVocal('ginger')).toBeNull();
+    expect(main).toContain('if (open) barks.play(characterPickerHypeVocal(characterId));');
+    expect(main).not.toContain('if (open) barks.play(characterHypeVocal(characterId));');
     expect(main).toContain('characterSelectionFollowUp(id, same)');
     expect(readFileSync('public/audio/vocals/ginger-hype-1.mp3').length).toBeGreaterThan(1000);
+  });
+  it('opening the picker still plays the other dancers hype lines', () => {
+    for (const id of CHARACTER_LIST) {
+      if (id === 'ginger') continue;
+      expect(characterPickerHypeVocal(id)).toBe(characterHypeVocal(id));
+    }
   });
 });
 

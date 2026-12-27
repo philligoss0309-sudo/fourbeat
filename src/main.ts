@@ -13,7 +13,7 @@ import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
-import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
+import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
 import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
 import {
@@ -907,7 +907,7 @@ charToggle.addEventListener('click', () => {
   const open = charGrid.hidden;
   charGrid.hidden = !open;
   charToggle.setAttribute('aria-expanded', String(open));
-  if (open) barks.play(characterHypeVocal(characterId));
+  if (open) barks.play(characterPickerHypeVocal(characterId));
 });
 
 // "Welcome to Fourbeat." on the first tap anywhere, once per page load (browsers block sound before a tap).

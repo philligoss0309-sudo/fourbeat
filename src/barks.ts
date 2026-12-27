@@ -119,10 +119,19 @@ export function characterBark(id: CharacterId): BarkName | null {
  * Tapping the dancer already selected plays that dancer's peak line.
  * Tapping a different dancer selects them and plays their hype line, except Ginger:
  * selecting Ginger plays only her name line "Ginger! Shake what your mama gave ya!".
- * Ginger's hype clip stays in use when the character picker opens with Ginger selected.
+ * Ginger's hype line "Yeah! Bounce it, y'all! Let's go!" is not played from selection or from opening the picker.
  */
 export function characterSelectionFollowUp(id: CharacterId, same: boolean): BarkName | null {
   if (same) return characterPeakVocal(id);
+  if (id === 'ginger') return null;
+  return characterHypeVocal(id);
+}
+
+/**
+ * Line played when the character picker opens.
+ * Other dancers play their hype line. Ginger's hype line stays silent.
+ */
+export function characterPickerHypeVocal(id: CharacterId): BarkName | null {
   if (id === 'ginger') return null;
   return characterHypeVocal(id);
 }
