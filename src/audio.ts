@@ -281,6 +281,82 @@ export class SynthEngine {
     return { analyser: this.visualTap, sampleRate: ctx.sampleRate, path: this.fileState === 'buffer' ? 'buffer' : 'synth' };
   }
 
+  // Clip recording (review build): taps exist only while a clip is recording.
+  private clipDest: AudioNode | null = null;
+  private clipFallbackSource: MediaElementAudioSourceNode | null = null;
+  private clipFallbackRouted = false;
+
+  /** The engine AudioContext, or null before the first unlock. Does not create one. */
+  clipContext(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /**
+   * Send a copy of the master bus (song buffer, synth music, hitsounds, metronome) to a clip tap.
+   * The speakers keep playing because master stays connected to ctx.destination.
+   * Also routes the HTMLAudioElement song fallback into the graph, which is only done while recording.
+   */
+  attachClipTap(dest: AudioNode): void {
+    this.clipDest = dest;
+    try {
+      this.master?.connect(dest);
+    } catch {
+      /* already connected */
+    }
+    this.refreshClipTap();
+  }
+
+  /** Pick up a fallback <audio> song element that started after recording began. No-op otherwise. */
+  refreshClipTap(): void {
+    const dest = this.clipDest;
+    const ctx = this.ctx;
+    if (!dest || !ctx || !this.fallback) return;
+    if (!this.clipFallbackSource) {
+      if (this.fileState !== 'element') return;
+      try {
+        // Reroutes the element through Web Audio; it must be connected onward or the song goes silent.
+        this.clipFallbackSource = ctx.createMediaElementSource(this.fallback);
+        this.clipFallbackSource.connect(ctx.destination);
+      } catch {
+        this.clipFallbackSource = null;
+        return;
+      }
+    }
+    if (!this.clipFallbackRouted) {
+      try {
+        this.clipFallbackSource.connect(dest);
+        this.clipFallbackRouted = true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  /** True when the fallback song element is routed into the recording tap. */
+  clipFallbackTapped(): boolean {
+    return this.clipFallbackRouted;
+  }
+
+  detachClipTap(): void {
+    const dest = this.clipDest;
+    this.clipDest = null;
+    if (!dest) return;
+    try {
+      this.master?.disconnect(dest);
+    } catch {
+      /* ignore */
+    }
+    if (this.clipFallbackSource && this.clipFallbackRouted) {
+      try {
+        this.clipFallbackSource.disconnect(dest);
+      } catch {
+        /* ignore */
+      }
+      // Stays connected to ctx.destination so the fallback song keeps playing through the speakers.
+    }
+    this.clipFallbackRouted = false;
+  }
+
   /** How the current file-backed song is playing (debug/tests). */
   filePlayback(): string {
     return this.fileState;

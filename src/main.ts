@@ -186,6 +186,7 @@ import {
   type VisualSettings,
 } from './settings';
 
+import { ClipRecorder } from './clip-recorder';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
 
@@ -1758,11 +1759,14 @@ function pauseRun(): void {
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
+  stopReadyLineIfPlaying();
   // Calls already scheduled for later in the intro must not pop in after the resume countdown.
   startCalloutsSuppressed = true;
   if (introHoldActive) {
     introHoldActive = false;
     pausedDuringIntroHold = true;
+    pausedDuringReadyHold = introReadyActive;
+    introReadyActive = false;
     holdMediaAtStart();
   }
   game.status = 'paused';
@@ -1780,13 +1784,21 @@ function resumeRun(): void {
   visualsModal.hidden = true;
   pauseLayer.hidden = true;
   pauseBtn.textContent = '❚❚ Pause';
-  // 3-2-1-GO resume countdown over the frozen highway. Steps are 800 ms apart so each
-  // ~0.76 s call finishes before the next one starts (the old 400 ms steps cut every call off).
+  // Unpausing during play speaks "Ready to start?" instead of 3, 2, 1, GO.
+  // Unpausing a pause that happened during the opening lead-in is still the beginning of the track, so it keeps 3, 2, 1.
   barks.cancelCallouts();
   resumeCountdownStartedAt = performance.now();
-  resumeCountdownUntil = resumeCountdownStartedAt + resumeCountdownTotalMs();
-  for (const call of planResumeCallouts()) {
-    barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+  if (!(pausedDuringIntroHold && !pausedDuringReadyHold) && playReadyLine()) {
+    resumeReadyActive = true;
+    resumeCountdownUntil = resumeCountdownStartedAt + READY_LINE_HOLD_MS;
+  } else {
+    // 3-2-1-GO resume countdown over the frozen highway. Steps are 800 ms apart so each
+    // ~0.76 s call finishes before the next one starts (the old 400 ms steps cut every call off).
+    resumeReadyActive = false;
+    resumeCountdownUntil = resumeCountdownStartedAt + resumeCountdownTotalMs();
+    for (const call of planResumeCallouts()) {
+      barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+    }
   }
   paintCountdown();
   blurFocus();
@@ -1794,6 +1806,8 @@ function resumeRun(): void {
 
 function finishResumeCountdown(): void {
   resumeCountdownUntil = 0;
+  resumeReadyActive = false;
+  readyLinePlaying = false;
   if (game.status !== 'paused') return;
   game.status = 'playing';
   if (pausedDuringIntroHold) {
@@ -1818,8 +1832,13 @@ function finishResumeCountdown(): void {
 function restartTrack(): void {
   if (online?.active || localSplit?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
+  // Still the beginning of the track while the opening lead-in (or its pause) holds the song at 0:00.
+  const atBeginning =
+    (introHoldActive && !introReadyActive) || (pausedDuringIntroHold && !pausedDuringReadyHold);
   resumeCountdownUntil = 0;
+  resumeReadyActive = false;
   barks.cancelCallouts();
+  stopReadyLineIfPlaying();
   resetStartCallouts();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -1851,14 +1870,14 @@ function restartTrack(): void {
     engine.playFile(resolveAsset(track.audioSrc));
     if (game.notes.length > 0) game.reset();
     else startSynth();
-    beginIntroHold();
+    beginIntroHold(!atBeginning);
   } else if (mode === 'soundcloud') {
     engine.resume();
     sc.seekZero();
     sc.play();
     if (game.notes.length > 0) game.reset();
     else if (sc.trackKey) beginSoundCloudChart(sc.trackKey, sc.duration() || 120);
-    beginIntroHold();
+    beginIntroHold(!atBeginning);
   } else {
     engine.resume();
     yt.unlatch();
@@ -1867,7 +1886,7 @@ function restartTrack(): void {
     if (game.notes.length > 0) game.reset();
     else if (chartVideoId || playedVideoId) beginChart(chartVideoId || playedVideoId);
     else waitingForId = true;
-    beginIntroHold();
+    beginIntroHold(!atBeginning);
   }
   setScreen('play');
   paintHud();
@@ -1877,7 +1896,10 @@ function restartTrack(): void {
 function quitToMenu(): void {
   introHoldActive = false;
   resumeCountdownUntil = 0;
+  resumeReadyActive = false;
+  introReadyActive = false;
   barks.cancelCallouts();
+  stopReadyLineIfPlaying();
   resetStartCallouts();
   game.status = 'idle';
   game.notes = [];
@@ -2244,6 +2266,8 @@ let introHoldUntil = 0;
 let introHoldStepMs = 800;
 /** Paused while the lead-in countdown was still playing: resume starts the song from 0:00. */
 let pausedDuringIntroHold = false;
+/** The interrupted lead-in was a restart's "Ready to start?" hold, not the opening 3, 2, 1. */
+let pausedDuringReadyHold = false;
 
 function holdMediaAtStart(): void {
   // Latch (not pause): any later pointerdown unlocks/resumes the engine AudioContext, which would
@@ -2269,21 +2293,49 @@ function releaseMediaFromStart(): void {
   yt.play();
 }
 
-function beginIntroHold(): void {
+/** "Ready to start?" (audio/menu/menu-ready.mp3) replaces 3, 2, 1 when unpausing or restarting during play. */
+const READY_LINE_HOLD_MS = 1050;
+let resumeReadyActive = false;
+let introReadyActive = false;
+let readyLinePlaying = false;
+
+function playReadyLine(): boolean {
+  const ready = menuLineVocal('menu-ready');
+  if (!ready) return false;
+  barks.play(ready);
+  readyLinePlaying = true;
+  return true;
+}
+
+function stopReadyLineIfPlaying(): void {
+  if (!readyLinePlaying) return;
+  readyLinePlaying = false;
+  barks.stopLine();
+}
+
+function beginIntroHold(useReadyLine = false): void {
   // Results releases the duo frames, so reload and warm the session assets again at every run start,
   // and once more on the next frame, when the play screen (and its stage shape) is laid out.
   preloadSessionBeforePlay();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => preloadSessionBeforePlay());
   barks.cancelCallouts();
   pausedDuringIntroHold = false;
+  pausedDuringReadyHold = false;
   const rate = effectivePracticeRate(mode, visuals.practiceRate);
   const bpm = game.bpm > 0 ? game.bpm : 120;
   introHoldStepMs = introStepMs(bpm, rate);
   introHoldStartedAt = performance.now();
-  introHoldUntil = introHoldStartedAt + introHoldTotalMs(bpm, rate);
   introHoldActive = true;
-  for (const call of planIntroCallouts(bpm, rate)) {
-    barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+  introReadyActive = false;
+  if (useReadyLine && playReadyLine()) {
+    // Restart during play: one "Ready to start?" instead of the 3, 2, 1, GO lead-in.
+    introReadyActive = true;
+    introHoldUntil = introHoldStartedAt + READY_LINE_HOLD_MS;
+  } else {
+    introHoldUntil = introHoldStartedAt + introHoldTotalMs(bpm, rate);
+    for (const call of planIntroCallouts(bpm, rate)) {
+      barks.scheduleCallout(countdownVocal(call.step), call.playMs / 1000);
+    }
   }
   // The lead-in replaces the in-song start countdown for this run.
   startCalloutsSuppressed = true;
@@ -2294,6 +2346,8 @@ function beginIntroHold(): void {
 function finishIntroHold(): void {
   if (!introHoldActive) return;
   introHoldActive = false;
+  introReadyActive = false;
+  readyLinePlaying = false;
   if (game.status !== 'playing') return;
   releaseMediaFromStart();
   countEl.textContent = '';
@@ -2372,11 +2426,11 @@ function paintCountdown(): void {
   let text = '';
   if (resumeCountdownUntil > 0 && game.status === 'paused') {
     const remaining = resumeCountdownUntil - performance.now();
-    if (remaining > 0) {
+    if (remaining > 0 && !resumeReadyActive) {
       text = resumeCountdownLabel(performance.now() - resumeCountdownStartedAt);
     }
   } else if (introHoldActive && game.status === 'playing') {
-    text = countdownLabelFor(performance.now() - introHoldStartedAt, introHoldStepMs);
+    text = introReadyActive ? '' : countdownLabelFor(performance.now() - introHoldStartedAt, introHoldStepMs);
   } else if (game.status === 'playing') {
     const chartTime = currentChartTime();
     if (mode === 'youtube' && yt.error && !yt.isPlaying()) text = '';
@@ -4293,3 +4347,16 @@ document.addEventListener(
   { capture: true },
 );
 requestAnimationFrame(gpFrame);
+
+// Clip recording (review build): optional, off by default. Installs only the toggle listener and a hidden button.
+const clipRecorder = new ClipRecorder({
+  engine,
+  barks,
+  status: () => game.status,
+  mode: () => mode,
+});
+(window as unknown as { __fourbeatClip?: unknown }).__fourbeatClip = {
+  report: () => clipRecorder.report(),
+  support: () => clipRecorder.support(),
+  lastClip: () => clipRecorder.lastClip(),
+};

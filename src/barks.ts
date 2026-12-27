@@ -249,6 +249,51 @@ export class VoiceBarks {
     };
   }
 
+  // Clip recording (review build): voice tap exists only while a clip is recording.
+  private clipTap: { dest: MediaStreamAudioDestinationNode; engineCtx: AudioContext; bridge: MediaStreamAudioSourceNode } | null = null;
+
+  /**
+   * Send a copy of every voice that plays through calloutGain (countdown, name callouts, character lines,
+   * routed <audio> fallbacks) to the engine context's clip mix. Voices are on their own AudioContext,
+   * so the copy crosses over through a MediaStream. Speakers keep playing. Returns false if voices
+   * have no Web Audio context yet.
+   */
+  attachClipTap(engineCtx: AudioContext, mix: AudioNode): boolean {
+    if (this.clipTap) return true;
+    const ctx = this.calloutCtx;
+    if (!ctx || !this.calloutGain) return false;
+    try {
+      const dest = ctx.createMediaStreamDestination();
+      this.calloutGain.connect(dest);
+      const bridge = engineCtx.createMediaStreamSource(dest.stream);
+      bridge.connect(mix);
+      this.clipTap = { dest, engineCtx, bridge };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  clipTapActive(): boolean {
+    return this.clipTap !== null;
+  }
+
+  detachClipTap(): void {
+    const tap = this.clipTap;
+    this.clipTap = null;
+    if (!tap) return;
+    try {
+      this.calloutGain?.disconnect(tap.dest);
+    } catch {
+      /* ignore */
+    }
+    try {
+      tap.bridge.disconnect();
+    } catch {
+      /* ignore */
+    }
+  }
+
   private getAudio(name: BarkName): HTMLAudioElement {
     let audio = this.pool.get(name);
     if (audio) return audio;

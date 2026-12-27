@@ -3539,3 +3539,51 @@ html.gp-nav :focus:not(.gp-focus) {
 @media (min-width: 900px) {
   #app[data-screen="menu"].roster-six .shell { width: min(680px, calc(100% - 48px)); }
 }
+
+
+/* Clip recording (review build): controls exist only when the player turns recording on. */
+.clip-record-btn {
+  position: fixed;
+  left: 10px;
+  bottom: calc(var(--pad-h, 64px) + 18px);
+  z-index: 45;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(12, 8, 22, 0.82);
+  color: #fff;
+  font: 700 13px var(--display, system-ui);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.clip-record-btn[hidden] { display: none !important; }
+.clip-record-btn.is-recording {
+  border-color: #ff5c8a;
+  box-shadow: 0 0 14px rgba(255, 92, 138, 0.55);
+}
+.clip-record-status {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 70;
+  max-width: min(92vw, 520px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(12, 8, 22, 0.9);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+}
+.clip-record-status[hidden] { display: none !important; }
+/* Phone-sized screens: keep the Record button off the receptors and pads. */
+@media (max-width: 700px) {
+  .clip-record-btn {
+    left: auto;
+    right: 8px;
+    bottom: auto;
+    top: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+}
