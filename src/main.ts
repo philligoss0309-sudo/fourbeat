@@ -110,6 +110,7 @@ import { clampDancerOpacity } from './settings';
 import { DUO_PAIRS, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
 import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
+import { settleWithin } from './fan-crowd';
 import { judgeDisplayText } from './judge-label';
 import { VisualFeedback } from './visual-feedback-view';
 import {
@@ -447,6 +448,7 @@ duoSection.addEventListener('click', (event) => {
     duoPick = chosen;
     saveDuoPick(duoPick);
     renderStreakAndCosmeticsUi();
+    preloadSessionBeforePlay();
   } else {
     duoPickerOpen = !duoPickerOpen;
     renderDuoPicker();
@@ -457,6 +459,7 @@ let runTriggeredDuoPairs: DuoPairId[] = [];
 let residentCutinKey = '';
 let residentCutinImg: HTMLImageElement | null = null;
 let residentCutinUrl = '';
+let residentCutinDecoded: Promise<void> = Promise.resolve();
 let victoryLoopTimer = 0;
 let residentVictoryImgs: HTMLImageElement[] = [];
 const vocalChartCache = new Map<TrackId, VocalChartFileRaw>();
@@ -1416,6 +1419,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
   scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+  preloadSessionBeforePlay();
   warmCutinFallbackPortrait(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
@@ -2266,6 +2270,10 @@ function releaseMediaFromStart(): void {
 }
 
 function beginIntroHold(): void {
+  // Results releases the duo frames, so reload and warm the session assets again at every run start,
+  // and once more on the next frame, when the play screen (and its stage shape) is laid out.
+  preloadSessionBeforePlay();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => preloadSessionBeforePlay());
   barks.cancelCallouts();
   pausedDuringIntroHold = false;
   const rate = effectivePracticeRate(mode, visuals.practiceRate);
@@ -3726,6 +3734,60 @@ function releaseResidentCutinStrip(): void {
   }
   residentCutinKey = '';
   residentCutinUrl = '';
+  residentCutinDecoded = Promise.resolve();
+}
+
+
+/** Decodes the strip fully, then draws it once offscreen so its first visible draw uploads nothing. */
+function decodeThenWarm(img: HTMLImageElement, key: string | null): Promise<void> {
+  const warm = () => {
+    if (key !== null && residentCutinKey !== key) return;
+    comboCutinCanvas.warmTexture(img);
+    warmImageOffscreen(img);
+  };
+  if (typeof img.decode !== 'function') {
+    warm();
+    return Promise.resolve();
+  }
+  return img.decode().then(warm, warm);
+}
+
+let cutinWarmCanvas: HTMLCanvasElement | null = null;
+function warmImageOffscreen(img: HTMLImageElement): void {
+  if (!img.complete || img.naturalWidth < 2) return;
+  try {
+    const canvas = (cutinWarmCanvas ||= document.createElement('canvas'));
+    canvas.width = 4;
+    canvas.height = 4;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.globalAlpha = 0.01;
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, 4, 4);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Before play: make sure the selected character's cut-in strip is fetched, decoded and warmed.
+ * Resolves when ready or after timeoutMs. Never rejects and never blocks the start.
+ */
+function ensureCutinReadyBeforePlay(timeoutMs = 6000): Promise<void> {
+  scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
+  warmCutinFallbackPortrait(characterId);
+  const fallback = residentCutinFallbackImg;
+  const waits: Promise<unknown>[] = [residentCutinDecoded];
+  if (fallback && typeof fallback.decode === 'function') waits.push(fallback.decode().then(() => warmImageOffscreen(fallback), () => undefined));
+  return settleWithin(waits, timeoutMs);
+}
+
+/** Selected characters' crowd, duo and cut-in assets, decoded and warmed before the song starts. */
+function preloadSessionBeforePlay(): void {
+  // Deferred a microtask: the boot-time character selection runs before the cut-in state below is initialised.
+  queueMicrotask(() => {
+    void renderer.preloadSessionAssets();
+    void ensureCutinReadyBeforePlay();
+  });
 }
 
 function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): void {
@@ -3750,7 +3812,7 @@ function scheduleCutinStripPreload(id: CharacterId, outfit: 'default' | 'alt'): 
         if (img.naturalWidth >= 1000 && img.naturalHeight >= 256) {
           residentCutinImg = img;
           residentCutinUrl = url;
-          comboCutinCanvas.warmTexture(img);
+          residentCutinDecoded = decodeThenWarm(img, key);
         } else {
           discardImage(img);
           tryNext();
@@ -3777,7 +3839,7 @@ function warmCutinFallbackPortrait(id: CharacterId): void {
   img.decoding = 'async';
   img.onload = () => {
     residentCutinFallbackImg = img;
-    comboCutinCanvas.warmTexture(img);
+    void decodeThenWarm(img, null);
   };
   img.src = src;
   if (typeof img.decode === 'function') img.decode().catch(() => {});

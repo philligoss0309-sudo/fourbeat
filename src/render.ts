@@ -54,7 +54,7 @@ import {
   type OutfitId,
 } from './characters';
 import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
-import { FanCrowd, FAN_CROWD_RIM_CSS_PX, fanCrowdRimAlpha, fanCrowdRimAlphaForTier, fanCrowdSize, fanCrowdWantsMix } from './fan-crowd';
+import { FanCrowd, FAN_CROWD_RIM_CSS_PX, fanCrowdRimAlpha, fanCrowdRimAlphaForTier, fanCrowdSize, fanCrowdWantsMix, settleWithin, type FanCrowdSize } from './fan-crowd';
 import { drawStageEdgeFigures } from './venue-sides';
 
 const venueAssetResolver = (src: string): string =>
@@ -523,6 +523,7 @@ export class Renderer {
     } else if (!canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       this.releaseDuoFrames();
     }
+    void this.preloadSessionAssets();
   }
 
   setOutfit(outfit: OutfitId): void {
@@ -570,6 +571,83 @@ export class Renderer {
     this.duo.reset();
     this.lastDuoSample = null;
     this.lastDuoState = 'SOLO';
+    void this.preloadSessionAssets();
+  }
+
+  /** Same condition the duo controller uses to allow a partner on stage. */
+  private duoCanAppear(): boolean {
+    const pair = this.duoPairFor(this.character);
+    return Boolean(pair) && !this.duoDisabled && this.settings.duoMode !== 'solo'
+      && canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit);
+  }
+
+  private warmedImages = new WeakSet<HTMLImageElement>();
+  private preloadWarmTimer = 0;
+
+  /** Stage shape the fan crowd uses: the canvas box when laid out, else the window. */
+  private sessionFanSize(): FanCrowdSize {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width > 1 && rect.height > 1) return fanCrowdSize(rect.width, rect.height);
+    if (this.w > 1 && this.h > 1) return fanCrowdSize(this.w, this.h);
+    return fanCrowdSize(window.innerWidth || 1280, window.innerHeight || 800);
+  }
+
+  /**
+   * Before play: load and decode the selected lead's crowd atlases for this stage shape, the duo
+   * partner's crowd mix and the duo dance frames, then draw each once offscreen so the first
+   * visible draw does not upload a large texture mid-song. Only the selected lead and the duo
+   * partner that can appear are loaded. Resolves when done or after timeoutMs; never rejects,
+   * and never blocks the start: callers do not await it before playing.
+   */
+  preloadSessionAssets(timeoutMs = 6000): Promise<void> {
+    if (typeof document === 'undefined') return Promise.resolve();
+    const calm = this.settings.calmBackground || this.settings.focusMode;
+    const size = this.sessionFanSize();
+    const duoPair = this.duoCanAppear() ? this.duoPairFor(this.character) : null;
+    if (!calm) this.fanCrowd.preload(this.character, size, duoPair);
+    let duoSet: { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] } | null = null;
+    if (duoPair && !this.settings.focusMode) duoSet = this.ensureDuoFrameSet(duoPair);
+    const duoImgs = duoSet ? [...duoSet.in, ...duoSet.loop, ...duoSet.out] : [];
+    const duoSettled = duoImgs.map((img) => imageSettled(img));
+    const crowdSettled = calm ? Promise.resolve() : this.fanCrowd.whenSettled(timeoutMs);
+    return settleWithin([crowdSettled, ...duoSettled], timeoutMs).then(() => {
+      this.warmSessionAssets(size);
+      // Duo frames decode one per animation frame; warm any that finish after the timeout window.
+      this.scheduleLateWarm(size, 0);
+    }).catch(() => undefined);
+  }
+
+  private scheduleLateWarm(size: FanCrowdSize, tries: number): void {
+    if (tries > 40 || typeof window === 'undefined') return;
+    if (this.preloadWarmTimer) window.clearTimeout(this.preloadWarmTimer);
+    this.preloadWarmTimer = window.setTimeout(() => {
+      this.preloadWarmTimer = 0;
+      this.warmSessionAssets(size);
+      const pending = [...this.duoFrameSets.values()].some((set) =>
+        [...set.in, ...set.loop, ...set.out].some((img) => img.src && !(img.complete && img.naturalWidth >= 2)));
+      if (pending) this.scheduleLateWarm(size, tries + 1);
+    }, 250);
+  }
+
+  private warmSessionAssets(size: FanCrowdSize): void {
+    this.fanCrowd.warm(size);
+    const canvas = document.createElement('canvas');
+    canvas.width = 4;
+    canvas.height = 4;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.globalAlpha = 0.01;
+    for (const set of this.duoFrameSets.values()) {
+      for (const img of [...set.in, ...set.loop, ...set.out]) {
+        if (!img.complete || img.naturalWidth < 2 || this.warmedImages.has(img)) continue;
+        try {
+          ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, 4, 4);
+          this.warmedImages.add(img);
+        } catch {
+          /* first draw uploads as before */
+        }
+      }
+    }
   }
 
   releaseDuoFrames(): void {
@@ -1103,7 +1181,10 @@ export class Renderer {
     const fanSize = fanCrowdSize(w, h);
     const fanCrowdOn = !calm && this.fanCrowd.prepare(this.character, fanSize);
     const duoNow = this.lastDuoSample;
-    if (!duoNow) this.fanCrowd.prepareDuo(null, fanSize);
+    // Keep the pair's mix resident for the whole session whenever a duo can appear, so it is not
+    // loaded and decoded at the combo-50 join or dropped when the duo leaves the stage.
+    if (this.duoCanAppear()) this.fanCrowd.prepareDuo(this.duoPairFor(this.character), fanSize);
+    else if (!duoNow) this.fanCrowd.prepareDuo(null, fanSize);
     else if (this.settings.duoMode === 'always' || look.tier === 'high' || look.tier === 'peak') {
       this.fanCrowd.prepareDuo(this.duoPairFor(this.character), fanSize);
     }
@@ -2618,4 +2699,38 @@ function lowerBound(notes: Note[], time: number): number {
 function scheduleDuoDecodeStep(fn: () => void): void {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
   else setTimeout(fn, 16);
+}
+
+/** Resolves when an image has loaded (and decoded) or failed. Never rejects. */
+function imageSettled(img: HTMLImageElement): Promise<void> {
+  // Duo frames get their src one per animation frame, so an image with no src yet is still pending.
+  if (!img.getAttribute('src')) {
+    return new Promise<void>((resolve) => {
+      let polls = 0;
+      const poll = () => {
+        if (!img.getAttribute('src') && ++polls > 240) {
+          resolve();
+          return;
+        }
+        if (!img.getAttribute('src')) {
+          setTimeout(poll, 50);
+          return;
+        }
+        imageSettled(img).then(resolve, resolve);
+      };
+      setTimeout(poll, 50);
+    });
+  }
+  if (img.complete) {
+    if (img.naturalWidth >= 2 && typeof img.decode === 'function') return img.decode().then(() => undefined, () => undefined);
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const done = () => resolve();
+    img.addEventListener('load', () => {
+      if (typeof img.decode === 'function') img.decode().then(done, done);
+      else done();
+    }, { once: true });
+    img.addEventListener('error', done, { once: true });
+  });
 }

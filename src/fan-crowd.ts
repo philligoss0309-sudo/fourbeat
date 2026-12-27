@@ -107,7 +107,15 @@ export interface FanCrowdFx {
   rimOffsetPx: number;
 }
 
-interface Atlas { img: HTMLImageElement; ready: boolean }
+interface Atlas {
+  img: HTMLImageElement;
+  ready: boolean;
+  /** Load or decode failed: the atlas never becomes ready and waiters stop waiting for it. */
+  failed: boolean;
+  /** Drawn once offscreen, so its GPU texture upload happened before play. */
+  warmed: boolean;
+  settled: Promise<void>;
+}
 type Layer = { atlas: Atlas; tier: FanCrowdTier } | null;
 
 export class FanCrowd {
@@ -120,6 +128,68 @@ export class FanCrowd {
   private fadeStart = -Infinity;
   private rimShape: HTMLCanvasElement | null = null;
   private rimMask: HTMLCanvasElement | null = null;
+
+  /**
+   * Session preload: loads (and decodes) the lead's three tier atlases for this stage shape and,
+   * when a duo can appear, that pair's high and peak mix. The renderer keeps that mix resident.
+   */
+  preload(character: CharacterId, size: FanCrowdSize, duoPair: DuoPairId | null): void {
+    this.prepare(character, size);
+    if (duoPair) this.prepareDuo(duoPair, size);
+    else {
+      this.duoKey = '';
+      this.duoAtlases = new Map();
+    }
+  }
+
+  /** Resolves once every preloaded atlas is decoded or failed, or after timeoutMs. Never rejects. */
+  whenSettled(timeoutMs: number): Promise<void> {
+    const all = [...this.atlases.values(), ...this.duoAtlases.values()].map((a) => a.settled);
+    return settleWithin(all, timeoutMs);
+  }
+
+  /** Decoded atlases held right now (lead tiers plus duo mix). */
+  residentAtlases(): HTMLImageElement[] {
+    return [...this.atlases.values(), ...this.duoAtlases.values()].filter((a) => a.ready).map((a) => a.img);
+  }
+
+  /**
+   * Draws every decoded atlas once into a tiny offscreen canvas, and runs the flash-rim pass once,
+   * so the first visible crowd draw or rim does not upload a large texture mid-song.
+   */
+  warm(size: FanCrowdSize): number {
+    if (typeof document === 'undefined') return 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 4;
+    canvas.height = 4;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return 0;
+    let warmed = 0;
+    for (const set of [this.atlases, this.duoAtlases]) {
+      for (const [tier, atlas] of set) {
+        if (!atlas.ready || atlas.warmed) continue;
+        try {
+          ctx.globalAlpha = 0.01;
+          ctx.drawImage(atlas.img, 0, 0, atlas.img.naturalWidth, atlas.img.naturalHeight, 0, 0, 4, 4);
+          // Rim pass: builds the rim scratch canvases and uploads through the same path the flash uses.
+          const layout = FAN_CROWD_LAYOUT[size];
+          this.rim(ctx, layout.w, layout.h, 0, size, { atlas, tier }, 0.5, {
+            jumpY: 0,
+            rimAlpha: 0.5,
+            rimColor: '#ffffff',
+            rimOffsetPx: FAN_CROWD_RIM_CSS_PX,
+          });
+          atlas.warmed = true;
+          warmed += 1;
+        } catch {
+          /* a failed warm only means the first draw uploads as before */
+        }
+      }
+    }
+    canvas.width = 1;
+    canvas.height = 1;
+    return warmed;
+  }
 
   constructor(private readonly resolve: (src: string) => string) {}
 
@@ -191,13 +261,16 @@ export class FanCrowd {
     const set = new Map<FanCrowdTier, Atlas>();
     if (typeof Image === 'undefined') return set;
     for (const tier of tiers) {
-      const atlas: Atlas = { img: new Image(), ready: false };
+      const atlas: Atlas = { img: new Image(), ready: false, failed: false, warmed: false, settled: Promise.resolve() };
       atlas.img.decoding = 'async';
-      atlas.img.onload = () => {
-        const done = () => { atlas.ready = true; };
-        if (atlas.img.decode) atlas.img.decode().then(done, done);
-        else done();
-      };
+      atlas.settled = new Promise<void>((resolve) => {
+        atlas.img.onload = () => {
+          const done = () => { atlas.ready = true; resolve(); };
+          if (atlas.img.decode) atlas.img.decode().then(done, done);
+          else done();
+        };
+        atlas.img.onerror = () => { atlas.failed = true; resolve(); };
+      });
       atlas.img.src = this.resolve(asset(tier));
       set.set(tier, atlas);
     }
@@ -300,4 +373,17 @@ export class FanCrowd {
     ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
   }
+}
+
+/** Resolves when all settle, or after timeoutMs, whichever is first. */
+export function settleWithin(all: Promise<unknown>[], timeoutMs: number): Promise<void> {
+  const joined = Promise.all(all.map((p) => p.catch(() => undefined))).then(() => undefined);
+  if (!(timeoutMs > 0) || typeof setTimeout === 'undefined') return joined;
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    void joined.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }

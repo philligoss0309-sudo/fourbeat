@@ -55,3 +55,20 @@ describe('fan-item crowd', () => {
     expect(render).toContain('fanCrowdOn ? [] : this.crowd');
   });
 });
+
+describe('session preload of crowd and duo mix', () => {
+  it('keeps the duo mix resident while a duo can appear, and still releases it otherwise', () => {
+    const render = readFileSync('src/render.ts').toString('utf8');
+    expect(render).toContain('if (this.duoCanAppear()) this.fanCrowd.prepareDuo(this.duoPairFor(this.character), fanSize);');
+    expect(render).toContain('else if (!duoNow) this.fanCrowd.prepareDuo(null, fanSize);');
+    expect(render).toContain('void this.preloadSessionAssets();');
+  });
+  it('preloads only the selected lead and its duo pair, warms offscreen, and never blocks the start', () => {
+    const render = readFileSync('src/render.ts').toString('utf8');
+    expect(render).toContain('this.fanCrowd.preload(this.character, size, duoPair);');
+    expect(render).toContain('this.fanCrowd.warm(size);');
+    const main = readFileSync('src/main.ts').toString('utf8');
+    expect(main).toContain('void renderer.preloadSessionAssets();');
+    expect(main).not.toContain('await renderer.preloadSessionAssets()');
+  });
+});
