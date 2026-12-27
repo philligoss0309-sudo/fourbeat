@@ -18,6 +18,8 @@ export const FAN_CROWD_COLS = 6;
 export const FAN_CROWD_FADE_MS = 500;
 /** Duo mix overlays exist at these levels only. */
 export const FAN_CROWD_DUO_TIERS: readonly FanCrowdTier[] = ['high', 'peak'];
+/** Flash rim: thin upward offset of the frame's alpha, in CSS px. */
+export const FAN_CROWD_RIM_CSS_PX = 2;
 
 interface Rect { x: number; y: number; w: number; h: number }
 
@@ -69,6 +71,42 @@ export function fanCrowdWantsMix(combo: number, duoInPlay: boolean, tier: FanCro
   return duoInPlay && combo >= DUO_AUTO_MIN_COMBO && tier !== null && FAN_CROWD_DUO_TIERS.includes(tier);
 }
 
+/**
+ * Flash rim strength on the fan-item crowd: the old silhouette rim formula and cap (0.72),
+ * including its density scaling, so neutral stays weaker than high and peak.
+ */
+export function fanCrowdRimAlpha(pulse: number, lookPulse: number, fireworks: number, flashBoost: number, density: number): number {
+  if (!(density > 0.01)) return 0;
+  const a = Math.min(
+    0.72,
+    (0.025 + pulse * lookPulse * 0.065 + fireworks * 0.045 + flashBoost * 0.055) * (0.45 + density * 0.55),
+  );
+  return a > 0.015 ? a : 0;
+}
+
+/**
+ * Local-review rim strength (UI & VFX RIM_STRENGTH.md): multiply the old-formula rim alpha by the
+ * tier that is showing, then cap at 0.72. Same for solo and duo, desktop and phone.
+ */
+export const FAN_CROWD_RIM_GAIN: Record<FanCrowdTier, number> = { neutral: 8, high: 5, peak: 3.5 };
+
+export function fanCrowdRimAlphaForTier(alpha: number, tier: FanCrowdTier | null): number {
+  if (!tier || !(alpha > 0)) return 0;
+  return Math.min(0.72, alpha * FAN_CROWD_RIM_GAIN[tier]);
+}
+
+/** Runtime motion and flash for the fan-item crowd (UI & VFX spec, crowd milestone jump and flash). */
+export interface FanCrowdFx {
+  /** Milestone crowd jump, canvas px (negative = up). Shared by both crossfade layers and the rim. */
+  jumpY: number;
+  /** Flash rim alpha, from fanCrowdRimAlpha. 0 draws no rim. */
+  rimAlpha: number;
+  /** Current flash accent color (#rrggbb). */
+  rimColor: string;
+  /** Thin upward rim offset, canvas px. */
+  rimOffsetPx: number;
+}
+
 interface Atlas { img: HTMLImageElement; ready: boolean }
 type Layer = { atlas: Atlas; tier: FanCrowdTier } | null;
 
@@ -80,6 +118,8 @@ export class FanCrowd {
   private current: Layer = null;
   private previous: Layer = null;
   private fadeStart = -Infinity;
+  private rimShape: HTMLCanvasElement | null = null;
+  private rimMask: HTMLCanvasElement | null = null;
 
   constructor(private readonly resolve: (src: string) => string) {}
 
@@ -109,6 +149,7 @@ export class FanCrowd {
   /**
    * Draws the loop for `tier` (null = empty venue), crossfading over tier and mix changes.
    * `mix` asks for the pair's mix; the lead's own loop holds until that atlas is ready.
+   * `fx` applies the milestone jump to every fan-item layer and lays the flash rim on them.
    */
   draw(
     ctx: CanvasRenderingContext2D,
@@ -119,6 +160,7 @@ export class FanCrowd {
     size: FanCrowdSize,
     now: number,
     mix = false,
+    fx?: FanCrowdFx,
   ): void {
     const duo = mix && tier ? this.duoAtlases.get(tier) : undefined;
     const atlas = duo?.ready ? duo : tier ? this.atlases.get(tier) : undefined;
@@ -130,8 +172,19 @@ export class FanCrowd {
     }
     const a = Math.max(0, Math.min(1, (now - this.fadeStart) / FAN_CROWD_FADE_MS));
     const frame = fanCrowdFrame(beatPos);
+    const jumpY = fx && Number.isFinite(fx.jumpY) ? fx.jumpY : 0;
+    const jumping = jumpY !== 0;
+    if (jumping) {
+      ctx.save();
+      ctx.translate(0, jumpY);
+    }
     this.put(ctx, w, h, frame, size, this.previous, 1 - a);
     this.put(ctx, w, h, frame, size, this.current, a);
+    if (fx && fx.rimAlpha > 0) {
+      this.rim(ctx, w, h, frame, size, this.previous, (1 - a) * fx.rimAlpha, fx);
+      this.rim(ctx, w, h, frame, size, this.current, a * fx.rimAlpha, fx);
+    }
+    if (jumping) ctx.restore();
   }
 
   private load(tiers: readonly FanCrowdTier[], asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
@@ -179,6 +232,72 @@ export class FanCrowd {
       c.w * sx,
       c.h * sy,
     );
+    ctx.restore();
+  }
+
+  /**
+   * Flash rim: the frame's own alpha, tinted in the flash color, shifted up by a thin offset,
+   * with the unshifted alpha cut out, so only the upper edges of heads, shoulders, raised arms,
+   * glow sticks and held items light up. Clipped to the crowd band and drawn additively.
+   */
+  private rim(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    frame: number,
+    size: FanCrowdSize,
+    layer: Layer,
+    alpha: number,
+    fx: FanCrowdFx,
+  ): void {
+    if (!layer?.atlas.ready || alpha <= 0.002 || typeof document === 'undefined') return;
+    const layout = FAN_CROWD_LAYOUT[size];
+    const c = layout.crop[layer.tier];
+    const t = ctx.getTransform();
+    const px = Math.max(1, Math.hypot(t.a, t.b));
+    const py = Math.max(1, Math.hypot(t.c, t.d));
+    const dw = Math.max(1, Math.ceil((c.w * w / layout.w) * px));
+    const dh = Math.max(1, Math.ceil((c.h * h / layout.h) * py));
+    const shape = (this.rimShape ||= document.createElement('canvas'));
+    const mask = (this.rimMask ||= document.createElement('canvas'));
+    if (shape.width !== dw || shape.height !== dh) { shape.width = dw; shape.height = dh; }
+    if (mask.width !== dw || mask.height !== dh) { mask.width = dw; mask.height = dh; }
+    const sctx = shape.getContext('2d');
+    const mctx = mask.getContext('2d');
+    if (!sctx || !mctx) return;
+    const cellX = (frame % FAN_CROWD_COLS) * c.w;
+    const cellY = Math.floor(frame / FAN_CROWD_COLS) * c.h;
+    const off = Math.max(1, fx.rimOffsetPx * py);
+
+    // Tinted copy of this frame, shifted up.
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.globalAlpha = 1;
+    sctx.clearRect(0, 0, dw, dh);
+    sctx.drawImage(layer.atlas.img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
+    sctx.globalCompositeOperation = 'source-in';
+    sctx.fillStyle = fx.rimColor;
+    sctx.fillRect(0, 0, dw, dh);
+
+    // The same frame, unshifted, used to cut the interior away.
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.globalCompositeOperation = 'source-over';
+    mctx.globalAlpha = 1;
+    mctx.clearRect(0, 0, dw, dh);
+    mctx.drawImage(layer.atlas.img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
+    sctx.globalCompositeOperation = 'destination-out';
+    sctx.drawImage(mask, 0, 0);
+    sctx.globalCompositeOperation = 'source-over';
+
+    const sx = w / layout.w;
+    const sy = h / layout.h;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(c.x * sx, c.y * sy, c.w * sx, c.h * sy);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
   }
 }

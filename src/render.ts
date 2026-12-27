@@ -54,7 +54,7 @@ import {
   type OutfitId,
 } from './characters';
 import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
-import { FanCrowd, fanCrowdSize, fanCrowdWantsMix } from './fan-crowd';
+import { FanCrowd, FAN_CROWD_RIM_CSS_PX, fanCrowdRimAlpha, fanCrowdRimAlphaForTier, fanCrowdSize, fanCrowdWantsMix } from './fan-crowd';
 import { drawStageEdgeFigures } from './venue-sides';
 
 const venueAssetResolver = (src: string): string =>
@@ -1123,7 +1123,14 @@ export class Renderer {
       if (fanCrowdOn) {
         const fanTier = this.crowdDensityShown > 0.01 && look.tier !== 'dismal' ? look.tier : null;
         const mix = fanCrowdWantsMix(frame.combo ?? 0, Boolean(duoNow && duoNow.phase !== null), fanTier);
-        this.fanCrowd.draw(ctx, w, h, beatPos, fanTier, fanSize, performance.now(), mix);
+        // Milestone jump and flash rim on the fan-item crowd, same offset and strength as the old figures.
+        const fanScale = this.w / Math.max(1, this.canvas.clientWidth || this.w);
+        this.fanCrowd.draw(ctx, w, h, beatPos, fanTier, fanSize, performance.now(), mix, {
+          jumpY: this.crowdJumpCssPx * fanScale,
+          rimAlpha: fanCrowdRimAlphaForTier(fanTier ? fanCrowdRimAlpha(pulse, look.pulse, look.fireworks, this.zonePulse, this.crowdDensityShown) : 0, fanTier),
+          rimColor: hitZoneAccent(look.tier),
+          rimOffsetPx: FAN_CROWD_RIM_CSS_PX * fanScale,
+        });
       }
       // Review build: small character venue figures at the backdrop edges, in the crowd band (behind notes).
       drawStageEdgeFigures({
