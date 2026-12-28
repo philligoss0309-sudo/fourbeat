@@ -87,6 +87,8 @@ export class VisualFeedback {
   private cachedStageRect: Rect | null = null;
   private cachedPadsRect: Rect | null = null;
   private cachedLayoutKey = '';
+  private cachedWords: FeverWord[] | null = null;
+  private layerDirty = false;
   get jostleOffset(): { x: number; y: number } {
     return { ...this.lastOffset };
   }
@@ -220,6 +222,7 @@ export class VisualFeedback {
   private clearLayer(): void {
     const ctx = this.ctx;
     if (ctx) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.layerDirty = false;
   }
 
   private sizeCanvas(): { w: number; h: number; dpr: number } {
@@ -236,24 +239,33 @@ export class VisualFeedback {
   private drawLayer(now: number, active: boolean, prefs: MotionPrefs, groovePhase: number, tier: VfTier, chartTime: number, bpm: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    const { w, h, dpr } = this.sizeCanvas();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     const screen = this.deps.app.dataset.screen;
     if (screen !== 'play' || !active) {
+      if (this.layerDirty) this.clearLayer();
       this.telemetry = { fever: null, words: [], comets: 0 };
       return;
     }
+    const { w, h, dpr } = this.sizeCanvas();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const mode = feverLayoutMode(w);
-    const layoutKey = `${w}x${h}|${screen}`;
-    if (this.cachedLayoutKey !== layoutKey || !this.cachedStageRect || !this.cachedPadsRect) {
+    const layoutKey = `${w}x${h}|${screen}|${mode}`;
+    if (this.cachedLayoutKey !== layoutKey || !this.cachedStageRect || !this.cachedPadsRect || !this.cachedWords) {
       this.cachedStageRect = rectOf(this.deps.stage, this.lastOffset.y);
       this.cachedPadsRect = rectOf(this.deps.pads, this.lastOffset.y);
       this.cachedLayoutKey = layoutKey;
+      this.cachedWords = this.layoutWords(mode, w, h, this.cachedStageRect, this.cachedPadsRect);
+      ctx.clearRect(0, 0, w, h);
+    } else if (mode === 'desktop') {
+      // Clear only the two side gutters (skip the center cabinet strip)
+      ctx.clearRect(0, 0, Math.ceil(this.cachedStageRect.left), h);
+      const rx = Math.floor(this.cachedStageRect.right);
+      ctx.clearRect(rx, 0, Math.max(0, w - rx), h);
+    } else {
+      ctx.clearRect(0, 0, w, h);
     }
+    this.layerDirty = true;
     const stageRect = this.cachedStageRect;
-    const padsRect = this.cachedPadsRect;
-    const words = this.layoutWords(mode, w, h, stageRect, padsRect);
+    const words = this.cachedWords;
 
     const character = this.deps.character();
     const cClock = cloudyClock(chartTime, bpm);

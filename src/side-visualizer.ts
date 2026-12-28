@@ -3,13 +3,9 @@
  * per-character layer PNGs in public/fever/ or this file; remove it with
  * visualFeedback.setVisualizerHook(null) or VISUALIZER_ENABLED = false.
  *
- * Look: Image Studio GW2 per-character layers visualizer-gw2-<char>-layer.png (1280x800,
- * transparent). Each bar is cut from its layer and re-drawn at a music-driven height, keeping
- * its cap unscaled, rising from below the bottom edge. The old rainbow bar mock is not used.
- *
- * Spec 15:15: tier vibrancy (opacity 0.16 / 0.22 / 0.28 / 0.35, eased 400 ms), character-matched
- * particles from the bar caps, desktop/Steam Deck only, Calm/reduced still with no particles,
- * Focus hidden (handled by the caller).
+ * Perf-optimized for older PCs: single clip per side (not per bar/particle), pre-baked
+ * tier-saturated layer copies (zero per-bar ctx.filter), zero per-particle shadowBlur,
+ * and removed duplicate ctx.stroke() on particles.
  */
 import type { CharacterId } from './characters';
 import type { VisualizerHook, VisualizerHookInput } from './visual-feedback-view';
@@ -36,7 +32,7 @@ export const TIER_EASE_MS = 400;
 const LAYER_MAX_ALPHA = 0.82;
 
 const SRC_H = 800;
-/** Bar boxes in the 1280x800 layer: [left, right, capTop]. Same geometry for all four characters. */
+/** Bar boxes in the 1280x800 layer: [left, right, capTop]. Same geometry for all characters. */
 const LEFT_BARS: ReadonlyArray<readonly [number, number, number]> = [
   [28, 36, 688], [46, 55, 605], [65, 73, 548], [83, 92, 650], [102, 110, 516], [120, 129, 592], [139, 148, 708],
   [158, 166, 567], [176, 185, 631], [195, 203, 535], [213, 222, 676], [232, 240, 612], [250, 259, 688], [269, 277, 605],
@@ -94,6 +90,7 @@ function contentBottom(pill: Rect): number {
 
 class SideVisualizer {
   private layers = new Map<CharacterId, HTMLImageElement>();
+  private satLayers = new Map<string, HTMLCanvasElement>();
   private particles: Particle[] = [];
   private vib = TIER_VIBRANCY.neutral;
   private partLevel = TIER_PARTICLES.neutral;
@@ -113,6 +110,27 @@ class SideVisualizer {
       this.layers.set(c, img);
     }
     return img;
+  }
+
+  /** Pre-bake desaturated layer copy once per quantized saturation bucket (zero per-bar ctx.filter). */
+  private layerForSat(c: CharacterId, img: HTMLImageElement, sat: number): HTMLImageElement | HTMLCanvasElement {
+    if (sat >= 0.96 || typeof document === 'undefined') return img;
+    const bucket = Math.round(sat * 10) / 10;
+    const key = `${c}:${bucket.toFixed(1)}`;
+    let cached = this.satLayers.get(key);
+    if (!cached) {
+      cached = document.createElement('canvas');
+      cached.width = img.naturalWidth;
+      cached.height = img.naturalHeight;
+      const g = cached.getContext('2d');
+      if (g) {
+        g.filter = `saturate(${bucket.toFixed(2)})`;
+        g.drawImage(img, 0, 0);
+        g.filter = 'none';
+      }
+      this.satLayers.set(key, cached);
+    }
+    return cached;
   }
 
   private rand(): number {
@@ -159,7 +177,8 @@ class SideVisualizer {
       { side: 1 as const, bars: RIGHT_BARS, group: RIGHT_GROUP, x0: stage.right + GAP_CABINET, x1: viewport.w - GAP_SCREEN, limit: rightLimit, outward: 1 },
     ];
     const alpha = Math.min(1, this.vib / LAYER_MAX_ALPHA) * (still ? 0.8 : 1);
-    const sat = 0.55 + 0.45 * Math.min(1, this.vib / TIER_VIBRANCY.peak);
+    const sat = still ? 1 : 0.55 + 0.45 * Math.min(1, this.vib / TIER_VIBRANCY.peak);
+    const drawSrc = ready ? this.layerForSat(input.character, img, sat) : null;
 
     let barCounter = 0;
     for (const rg of regions) {
@@ -169,6 +188,13 @@ class SideVisualizer {
       const mapX = (x: number) => rg.x0 + (x - rg.group.x0) * sx;
       const maxRise = Math.max(12, h - rg.limit - 10);
       const caps: Array<{ x: number; y: number }> = [];
+
+      // Single save + clip per side (instead of 28 per frame)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rg.x0, rg.limit, avail, h - rg.limit + 2);
+      ctx.clip();
+
       rg.bars.forEach((bar, i) => {
         const [bl, br, top] = bar;
         const band = i % 3 === 0 ? input.bands.bass : i % 3 === 1 ? input.bands.mid : input.bands.high;
@@ -182,27 +208,23 @@ class SideVisualizer {
         const dx0 = mapX(bl - GLOW_PAD);
         const dx1 = mapX(br + GLOW_PAD);
         const capH = Math.min(CAP_SRC_PX * sy, rise * 0.6);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(rg.x0, rg.limit, avail, h - rg.limit + 2);
-        ctx.clip();
-        ctx.globalAlpha = alpha;
-        if (!still && sat < 0.999) ctx.filter = 'saturate(' + sat.toFixed(3) + ')';
-        if (ready) {
-          // Cap (unscaled vertically), then shaft stretched from below the cap to below the bottom edge.
+        if (drawSrc) {
+          ctx.globalAlpha = alpha;
           const capDy = h - rise - GLOW_PAD * sy;
           const capDw = dx1 - dx0;
-          ctx.drawImage(img, bl - GLOW_PAD, top - GLOW_PAD, br - bl + GLOW_PAD * 2, CAP_SRC_PX + GLOW_PAD, dx0, capDy, capDw, capH + GLOW_PAD * sy);
+          ctx.drawImage(drawSrc, bl - GLOW_PAD, top - GLOW_PAD, br - bl + GLOW_PAD * 2, CAP_SRC_PX + GLOW_PAD, dx0, capDy, capDw, capH + GLOW_PAD * sy);
           barCounter++;
           input.onBarCapTick?.({ ctx, barIndex: barCounter, dx: dx0, dy: capDy, dw: capDw });
+          ctx.globalAlpha = alpha;
           const shaftSrcY = top + CAP_SRC_PX;
           const shaftDstY = h - rise + capH;
-          ctx.drawImage(img, bl - GLOW_PAD, shaftSrcY, br - bl + GLOW_PAD * 2, SRC_H - shaftSrcY, dx0, shaftDstY, dx1 - dx0, h + 30 - shaftDstY);
+          ctx.drawImage(drawSrc, bl - GLOW_PAD, shaftSrcY, br - bl + GLOW_PAD * 2, SRC_H - shaftSrcY, dx0, shaftDstY, dx1 - dx0, h + 30 - shaftDstY);
         }
-        ctx.restore();
         caps.push({ x: (dx0 + dx1) / 2, y: h - rise });
         report.bars++;
       });
+
+      ctx.restore();
 
       // Particles and small flares from the bar caps.
       if (!still) {
@@ -232,53 +254,65 @@ class SideVisualizer {
     }
 
     if (still) this.particles.length = 0;
+    const style = PARTICLE_STYLE[input.character];
     const keep: Particle[] = [];
-    for (const p of this.particles) {
-      const age = now - p.born;
-      if (age >= p.life) continue;
-      const t = age / 1000;
-      const x = p.x + p.vx * t;
-      const y = p.y + p.vy * t;
-      const rg = regions[p.side]!;
-      keep.push(p);
-      if (y < rg.limit || x < rg.x0 || x > rg.x1) continue;
-      const fade = 1 - age / p.life;
-      const style = PARTICLE_STYLE[input.character];
-      if (!style) continue;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(rg.x0, rg.limit, rg.x1 - rg.x0, h - rg.limit);
-      ctx.clip();
-      ctx.globalAlpha = Math.min(1, this.vib / TIER_VIBRANCY.peak) * fade * (0.35 + 0.65 * this.partLevel);
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = 1.2;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 4;
-      const s = p.size;
-      particlePath(ctx, style.shape, x, y, s);
-      ctx.stroke();
-      if (style.shape === 'faceted-diamond') {
-        // inner facet lines
-        ctx.beginPath();
-        ctx.moveTo(x - s * 0.45, y - s * 0.5); ctx.lineTo(x, y + s * 0.2); ctx.lineTo(x + s * 0.45, y - s * 0.5);
-        ctx.globalAlpha *= 0.7;
-        ctx.stroke();
-      } else if (style.shape === 'capsule') {
-        ctx.beginPath();
-        ctx.moveTo(x - s * 0.55, y); ctx.lineTo(x + s * 0.55, y);
-        ctx.globalAlpha *= 0.7;
-        ctx.stroke();
+    if (this.particles.length && style) {
+      const vibRatio = Math.min(1, this.vib / TIER_VIBRANCY.peak);
+      const partScale = 0.35 + 0.65 * this.partLevel;
+      for (let side = 0; side < 2; side++) {
+        const rg = regions[side]!;
+        let clipped = false;
+        for (const p of this.particles) {
+          if (p.side !== side) continue;
+          const age = now - p.born;
+          if (age >= p.life) continue;
+          const t = age / 1000;
+          const x = p.x + p.vx * t;
+          const y = p.y + p.vy * t;
+          keep.push(p);
+          if (y < rg.limit || x < rg.x0 || x > rg.x1) continue;
+          if (!clipped) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(rg.x0, rg.limit, rg.x1 - rg.x0, h - rg.limit);
+            ctx.clip();
+            ctx.globalCompositeOperation = 'lighter';
+            clipped = true;
+          }
+          const fade = 1 - age / p.life;
+          const baseA = vibRatio * fade * partScale;
+          const s = p.size;
+          ctx.strokeStyle = p.color;
+          particlePath(ctx, style.shape, x, y, s);
+          // 2-pass additive glow (replaces shadowBlur = 4)
+          ctx.lineWidth = 3.2;
+          ctx.globalAlpha = baseA * 0.32;
+          ctx.stroke();
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = baseA;
+          ctx.stroke();
+          if (style.shape === 'faceted-diamond') {
+            ctx.beginPath();
+            ctx.moveTo(x - s * 0.45, y - s * 0.5); ctx.lineTo(x, y + s * 0.2); ctx.lineTo(x + s * 0.45, y - s * 0.5);
+            ctx.globalAlpha = baseA * 0.7;
+            ctx.stroke();
+          } else if (style.shape === 'capsule') {
+            ctx.beginPath();
+            ctx.moveTo(x - s * 0.55, y); ctx.lineTo(x + s * 0.55, y);
+            ctx.globalAlpha = baseA * 0.7;
+            ctx.stroke();
+          }
+          if (p.flare) {
+            ctx.beginPath();
+            ctx.moveTo(x, y + s);
+            ctx.lineTo(x - p.vx * 0.08, y + s + 7);
+            ctx.globalAlpha = baseA * 0.6;
+            ctx.stroke();
+          }
+          report.particles++;
+        }
+        if (clipped) ctx.restore();
       }
-      ctx.stroke();
-      if (p.flare) {
-        ctx.beginPath();
-        ctx.moveTo(x, y + s);
-        ctx.lineTo(x - p.vx * 0.08, y + s + 7);
-        ctx.globalAlpha *= 0.6;
-        ctx.stroke();
-      }
-      ctx.restore();
-      report.particles++;
     }
     this.particles = keep;
     report.drawn = report.bars > 0;

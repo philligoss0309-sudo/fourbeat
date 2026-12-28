@@ -6,8 +6,9 @@
  * very low-opacity, blurred, rippled "underwater" copies of the same emblems that drift
  * through the top of the sidebars and down through the bar visualizer.
  *
- * Everything is clipped to the two side gutters, so nothing reaches the cabinet
- * (note highway, receptors, dancer). Remove it with SIDEBAR_STROBE_ENABLED = false.
+ * Perf-optimized for older PCs: sharp emblems and blurred underwater emblems are pre-rendered
+ * once to offscreen sprites (zero per-frame shadowBlur, zero per-frame ctx.filter blur, zero
+ * per-frame path tessellation), ambient buffer refreshes at ~30 Hz, and ripple slice count is trimmed.
  */
 import type { CharacterId } from './characters';
 import type { MotionPrefs, VfTier } from './visual-feedback';
@@ -197,7 +198,6 @@ export function strobeScatter(character: string): StrobeEmblem[] {
       const n = COUNTS[band];
       const [v0, v1] = STROBE_BANDS[band];
       for (let i = 0; i < n; i++) {
-        // Stratified placement keeps the scatter spread out without lining up in a grid.
         const col = (i + 0.15 + rnd() * 0.7) / n;
         const u = band === 'cluster' ? 0.08 + col * 0.84 : 0.06 + rnd() * 0.88;
         const rowT = band === 'cluster' ? ((i % 2) + 0.2 + rnd() * 0.6) / 2 : rnd();
@@ -237,7 +237,6 @@ function ambientCopies(character: string): AmbientCopy[] {
   const out: AmbientCopy[] = [];
   for (const side of ['left', 'right'] as const) {
     const rnd = mulberry32(hashStr(character + ':' + side + ':ambient-v4'));
-    // Top of the sidebar, the middle band, and down through the bar visualizer.
     const zones: Array<readonly [number, number, number]> = [
       [0.03, 0.27, 3],
       [0.28, 0.66, 3],
@@ -267,11 +266,10 @@ export function strobeLevel(e: Pick<StrobeEmblem, 'period' | 'offset' | 'duty'>,
   const p = (((t + e.offset) / e.period) % 1 + 1) % 1;
   if (p >= e.duty) return 0;
   const q = p / e.duty;
-  // Quick rise, slower fall.
   return q < 0.25 ? q / 0.25 : 1 - (q - 0.25) / 0.75;
 }
 
-// ---------------------------------------------------------------- drawing
+// ---------------------------------------------------------------- cached sprite baking
 
 function tracePath(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
   ctx.beginPath();
@@ -280,65 +278,116 @@ function tracePath(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
   ctx.closePath();
 }
 
-function drawEmblem(
-  ctx: CanvasRenderingContext2D,
-  character: CharacterId,
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  color: string,
-  alpha: number,
-  rot: number,
-  glow: boolean,
-): void {
+interface EmblemSprite {
+  canvas: HTMLCanvasElement;
+  /** Sprite total width/height expressed as multiples of logical emblem (w, h). */
+  padRatioX: number;
+  padRatioY: number;
+}
+
+function bakeEmblemSprite(character: CharacterId, color: string, glow: boolean, peak = false): EmblemSprite | null {
   const path = PATHS[character];
   const style = STROBE_STYLE[character];
-  if (!path || !style || alpha <= 0.02 || w < 2 || h < 2) return;
-  const pts = path(w, h);
+  if (!path || !style) return null;
+  const bakeScale = glow ? 2.4 : 1.0;
+  const bw = style.base.w * bakeScale;
+  const bh = style.base.h * bakeScale;
+  const pts = path(bw, bh);
   const miny = Math.min(...pts.map((p) => p[1]));
   const yoff = Math.max(0, -miny);
+  const blurR = glow ? 9 * Math.max(0.6, bw / 44) : 0;
+  const pad = glow ? Math.ceil(blurR * 2.2 + 8) : 22;
+
+  const raw = document.createElement('canvas');
+  raw.width = Math.ceil(bw + pad * 2);
+  raw.height = Math.ceil(bh + yoff + pad * 2);
+  const ctx = raw.getContext('2d');
+  if (!ctx) return null;
+
   const col = hexRgb(color);
   ctx.save();
-  ctx.translate(cx, cy);
-  if (rot) ctx.rotate((rot * Math.PI) / 180);
-  ctx.translate(-w / 2, -h / 2 - yoff / 2);
+  ctx.translate(pad, pad + yoff * 0.5);
   tracePath(ctx, pts);
-  ctx.fillStyle = rgba(lerp(col, [7, 6, 15], 0.62), 0.35 * alpha);
+  ctx.fillStyle = rgba(lerp(col, [7, 6, 15], 0.62), 0.35);
   ctx.fill();
   if (glow) {
-    ctx.shadowColor = rgba(col, 0.9 * alpha);
-    ctx.shadowBlur = 9 * Math.max(0.6, w / 44);
+    ctx.shadowColor = rgba(col, 0.9);
+    ctx.shadowBlur = blurR;
   }
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = rgba(col, alpha);
-  ctx.lineWidth = 2.3;
+  ctx.strokeStyle = rgba(col, 1);
+  ctx.lineWidth = 2.3 * bakeScale;
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = rgba([255, 255, 255], 0.55 * alpha);
-  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = rgba([255, 255, 255], 0.55);
+  ctx.lineWidth = 0.8 * bakeScale;
   ctx.stroke();
   if (style.tape) {
-    ctx.strokeStyle = rgba([255, 255, 255], 0.62 * alpha);
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = rgba([255, 255, 255], 0.62);
+    ctx.lineWidth = 1.2 * bakeScale;
     for (const f of [0.4, 0.6]) {
       ctx.beginPath();
-      ctx.moveTo(f * w - h * 0.22, h);
-      ctx.lineTo(f * w + h * 0.22, 0);
+      ctx.moveTo(f * bw - bh * 0.22, bh);
+      ctx.lineTo(f * bw + bh * 0.22, 0);
       ctx.stroke();
     }
   }
-  // The break in the crown: the second colour's emblems only, never the faint copies.
   if (style.crack && glow && color === style.colors[1]) {
-    ctx.strokeStyle = rgba([244, 251, 255], 0.82 * alpha);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba([244, 251, 255], 0.82);
+    ctx.lineWidth = 1 * bakeScale;
     ctx.beginPath();
-    ctx.moveTo(w / 2 - w * 0.07, h * 0.18);
-    ctx.lineTo(w / 2 + w * 0.07, h * 0.5);
-    ctx.lineTo(w / 2 - w * 0.045, h * 0.84);
+    ctx.moveTo(bw / 2 - bw * 0.07, bh * 0.18);
+    ctx.lineTo(bw / 2 + bw * 0.07, bh * 0.5);
+    ctx.lineTo(bw / 2 - bw * 0.045, bh * 0.84);
     ctx.stroke();
   }
   ctx.restore();
+
+  if (glow) {
+    if (peak) {
+      // Pre-bake peak additive boost directly into sprite so peak draws ONCE instead of TWICE!
+      const boosted = document.createElement('canvas');
+      boosted.width = raw.width;
+      boosted.height = raw.height;
+      const bg = boosted.getContext('2d');
+      if (bg) {
+        bg.drawImage(raw, 0, 0);
+        bg.globalCompositeOperation = 'lighter';
+        bg.globalAlpha = 0.6;
+        bg.drawImage(raw, 0, 0);
+      }
+      return {
+        canvas: boosted,
+        padRatioX: pad / bw,
+        padRatioY: (pad + yoff * 0.5) / bh,
+      };
+    }
+    return {
+      canvas: raw,
+      padRatioX: pad / bw,
+      padRatioY: (pad + yoff * 0.5) / bh,
+    };
+  }
+
+  // Ambient underwater sprite: pre-bake the two blur passes ONCE (zero per-frame ctx.filter blur!)
+  const soft = document.createElement('canvas');
+  soft.width = raw.width;
+  soft.height = raw.height;
+  const sg = soft.getContext('2d');
+  if (sg) {
+    sg.filter = 'blur(3.4px)';
+    sg.drawImage(raw, 0, 0);
+    sg.globalAlpha = 0.45;
+    sg.filter = 'blur(7.5px)';
+    sg.drawImage(raw, 0, 0);
+    sg.globalAlpha = 1;
+    sg.filter = 'none';
+  }
+  return {
+    canvas: soft,
+    padRatioX: pad / bw,
+    padRatioY: (pad + yoff * 0.5) / bh,
+  };
 }
 
 export interface GutterBox {
@@ -377,23 +426,36 @@ export class SidebarStrobe {
   report: SidebarStrobeReport | null = null;
   private scatterCache = new Map<string, StrobeEmblem[]>();
   private ambientCache = new Map<string, AmbientCopy[]>();
-  private sharpLayer: HTMLCanvasElement | null = null;
-  private ambientLayer: HTMLCanvasElement | null = null;
+  private sharpSprites = new Map<string, EmblemSprite | null>();
+  private ambientSprites = new Map<string, EmblemSprite | null>();
   private ambientSoft: HTMLCanvasElement | null = null;
+  private ambientLastKey = '';
+  private ambientFrameToggle = 0;
   private startMs = -1;
   private sideFade = { left: 1, right: 1 };
   private lastNow = 0;
 
-  private layer(which: 'sharp' | 'ambient' | 'soft', w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
-    const key = which === 'sharp' ? 'sharpLayer' : which === 'ambient' ? 'ambientLayer' : 'ambientSoft';
-    let c = this[key];
+  private getSprite(character: CharacterId, color: string, glow: boolean, peak = false): EmblemSprite | null {
+    const cache = glow ? this.sharpSprites : this.ambientSprites;
+    const key = `${character}:${color}:${peak ? 'p' : 'n'}`;
+    let s = cache.get(key);
+    if (s === undefined) {
+      s = bakeEmblemSprite(character, color, glow, peak);
+      cache.set(key, s);
+    }
+    return s;
+  }
+
+  private softLayer(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
+    let c = this.ambientSoft;
     if (!c) {
       c = document.createElement('canvas');
-      this[key] = c;
+      this.ambientSoft = c;
     }
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
+      this.ambientLastKey = '';
     }
     const g = c.getContext('2d');
     return g ? [c, g] : null;
@@ -433,7 +495,6 @@ export class SidebarStrobe {
       this.sideFade[side] += (target - this.sideFade[side]) * k;
     }
 
-
     const s = Math.max(0.6, Math.min(1.6, viewport.h / 800));
 
     let scatter = this.scatterCache.get(character);
@@ -455,40 +516,46 @@ export class SidebarStrobe {
       return g.left + inset + u * Math.max(0, gw - inset * 2);
     };
 
-    // ---- faint underwater copies at 0.25x scale (~16x fewer pixels for blur)
-    let ambientDrawn = 0;
+    // ---- faint underwater copies at 0.25x scale using pre-blurred sprites (zero per-frame blur!)
+    let ambientDrawn = ambient.length;
     const ambScale = 0.25;
     const aw = Math.max(1, Math.round(viewport.w * ambScale));
     const ah = Math.max(1, Math.round(viewport.h * ambScale));
-    const amb = this.layer('ambient', aw, ah);
-    const soft = this.layer('soft', aw, ah);
-    if (amb && soft) {
-      const [ac, ag] = amb;
-      ag.setTransform(ambScale, 0, 0, ambScale, 0, 0);
-      ag.clearRect(0, 0, viewport.w, viewport.h);
-      for (const c of ambient) {
-        const drift = still ? 0 : Math.sin((t / c.driftPeriod) * Math.PI * 2 + c.driftPhase);
-        const breathe = still ? 0.8 : 0.55 + 0.45 * (0.5 + 0.5 * Math.sin((t / (c.driftPeriod * 0.8)) * Math.PI * 2 + c.driftPhase * 1.7));
-        const w = style.base.w * c.scale * s * 1.15;
-        const h = style.base.h * c.scale * s * 1.15;
-        const cx = place(c.side, c.u, w / 2) + drift * 6 * s;
-        const cy = c.v * viewport.h + drift * 4 * s;
-        drawEmblem(ag, character, cx, cy, w, h, style.colors[c.colorIndex % style.colors.length]!, c.strength * breathe, c.rot, false);
-        ambientDrawn++;
+    const soft = this.softLayer(aw, ah);
+    if (soft) {
+      const [sc, sg] = soft;
+      const stateKey = `${character}|${aw}x${ah}|${still ? '1' : '0'}`;
+      const mustRedraw = this.ambientLastKey !== stateKey || (!still && (++this.ambientFrameToggle & 1) === 0);
+      if (mustRedraw) {
+        this.ambientLastKey = stateKey;
+        sg.setTransform(ambScale, 0, 0, ambScale, 0, 0);
+        sg.clearRect(0, 0, viewport.w, viewport.h);
+        for (const c of ambient) {
+          const drift = still ? 0 : Math.sin((t / c.driftPeriod) * Math.PI * 2 + c.driftPhase);
+          const breathe = still ? 0.8 : 0.55 + 0.45 * (0.5 + 0.5 * Math.sin((t / (c.driftPeriod * 0.8)) * Math.PI * 2 + c.driftPhase * 1.7));
+          const w = style.base.w * c.scale * s * 1.15;
+          const h = style.base.h * c.scale * s * 1.15;
+          const cx = place(c.side, c.u, w / 2) + drift * 6 * s;
+          const cy = c.v * viewport.h + drift * 4 * s;
+          const color = style.colors[c.colorIndex % style.colors.length]!;
+          const sp = this.getSprite(character, color, false);
+          if (!sp) continue;
+          const alpha = c.strength * breathe;
+          if (alpha <= 0.02) continue;
+          const px = sp.padRatioX * w;
+          const py = sp.padRatioY * h;
+          sg.save();
+          sg.globalAlpha = alpha;
+          sg.translate(cx, cy);
+          if (c.rot) sg.rotate((c.rot * Math.PI) / 180);
+          sg.drawImage(sp.canvas, -w / 2 - px, -h / 2 - py, w + px * 2, h + py * 2);
+          sg.restore();
+        }
       }
-      const [, sg] = soft;
-      sg.setTransform(1, 0, 0, 1, 0, 0);
-      sg.clearRect(0, 0, aw, ah);
-      sg.filter = 'blur(' + (3.4 * s * ambScale).toFixed(2) + 'px)';
-      sg.drawImage(ac, 0, 0);
-      sg.globalAlpha = 0.45;
-      sg.filter = 'blur(' + (7.5 * s * ambScale).toFixed(2) + 'px)';
-      sg.drawImage(ac, 0, 0);
-      sg.globalAlpha = 1;
-      sg.filter = 'none';
 
-      const sliceCss = 12;
+      const sliceCss = 16;
       const phase = still ? 0.6 : t * 0.9;
+      const baseDx = 2.4 * Math.sin(phase * 0.7);
       for (const side of ['left', 'right'] as const) {
         const g = gutters[side];
         const gw = g.right - g.left;
@@ -499,29 +566,29 @@ export class SidebarStrobe {
         ctx.beginPath();
         ctx.rect(g.left, 0, gw, viewport.h);
         ctx.clip();
+        // Single ripple pass (with peak boost folded into lighter blend + alpha) with 0.5px overlap to eliminate horizontal seams
         const baseAmbAlpha = 0.34 * this.sideFade[side] * tierAlpha;
-        const drawAmbientSlices = () => {
-          for (let yy = 0; yy < viewport.h; yy += sliceCss) {
-            const hhCss = Math.min(sliceCss, viewport.h - yy);
-            const sy = yy * ambScale;
-            const sh = Math.max(0.5, hhCss * ambScale);
-            const dx = (5.5 * Math.sin(yy / 17 + phase) + 2.4 * Math.sin(phase * 0.7)) * s;
-            const dy = 2.0 * Math.cos(yy / 33 + phase) * s;
-            ctx.drawImage(soft[0], sx0, sy, sw, sh, sx0 / ambScale + dx, yy + dy, sw / ambScale, hhCss);
-          }
-        };
-        ctx.globalAlpha = baseAmbAlpha;
-        drawAmbientSlices();
         if (peakBoost) {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = baseAmbAlpha * 0.6;
-          drawAmbientSlices();
+          ctx.globalAlpha = Math.min(1, baseAmbAlpha * 1.48);
+        } else {
+          ctx.globalAlpha = baseAmbAlpha;
+        }
+        const dstXBase = sx0 / ambScale;
+        const dstW = sw / ambScale;
+        for (let yy = 0; yy < viewport.h; yy += sliceCss) {
+          const hhCss = Math.min(sliceCss, viewport.h - yy);
+          const sy = yy * ambScale;
+          const sh = Math.max(0.5, hhCss * ambScale);
+          const dx = (5.5 * Math.sin(yy / 17 + phase) + baseDx) * s;
+          const dy = 2.0 * Math.cos(yy / 33 + phase) * s;
+          ctx.drawImage(sc, sx0, sy, sw, sh, dstXBase + dx, yy + dy, dstW, hhCss + 0.5);
         }
         ctx.restore();
       }
     }
 
-    // ---- sharp strobing emblems directly on ctx clipped to gutters
+    // ---- sharp strobing emblems from pre-rendered sprites (zero shadowBlur per frame!)
     let sharpDrawn = 0;
     ctx.save();
     ctx.beginPath();
@@ -537,44 +604,51 @@ export class SidebarStrobe {
       const cx = place(e.side, e.u, w / 2);
       const cy = e.v * viewport.h;
       const color = style.colors[e.colorIndex % style.colors.length]!;
+      const sp = this.getSprite(character, color, true, peakBoost);
+      if (!sp) continue;
+      const rot = e.band === 'cluster' ? 0 : e.rot * 0.4;
+      const px = sp.padRatioX * w;
+      const py = sp.padRatioY * h;
+      const baseSharpAlpha = this.sideFade[e.side] * tierAlpha * alpha;
+
       ctx.save();
-      const baseSharpAlpha = this.sideFade[e.side] * tierAlpha;
-      const drawOne = () => {
-        drawEmblem(ctx, character, cx, cy, w, h, color, alpha, e.band === 'cluster' ? 0 : e.rot * 0.4, true);
-        if (style.flare && lvl > 0.7) {
-          const size = w * 0.38;
-          ctx.strokeStyle = rgba(hexRgb(color), 0.78 * alpha);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx - size, cy);
-          ctx.lineTo(cx + size, cy);
-          ctx.stroke();
-          ctx.strokeStyle = rgba([255, 255, 255], 0.78 * alpha);
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - size * 0.7);
-          ctx.lineTo(cx, cy + size * 0.7);
-          ctx.stroke();
-        }
-        if (style.impact && lvl > 0.6) {
-          const dir = e.u < 0.5 ? -1 : 1;
-          const x = cx + dir * (w * 0.52 + 5);
-          ctx.strokeStyle = rgba([255, 255, 255], 0.75 * alpha);
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(x, cy - 7);
-          ctx.lineTo(x + dir * 8, cy);
-          ctx.lineTo(x, cy + 7);
-          ctx.stroke();
-        }
-      };
-      ctx.globalAlpha = baseSharpAlpha;
-      drawOne();
-      if (peakBoost) {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = baseSharpAlpha * 0.6;
-        drawOne();
-      }
+      ctx.globalAlpha = Math.min(1, baseSharpAlpha);
+      ctx.translate(cx, cy);
+      if (rot) ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(sp.canvas, -w / 2 - px, -h / 2 - py, w + px * 2, h + py * 2);
       ctx.restore();
+
+      if (style.flare && lvl > 0.7) {
+        const size = w * 0.38;
+        ctx.save();
+        ctx.globalAlpha = this.sideFade[e.side] * tierAlpha;
+        ctx.strokeStyle = rgba(hexRgb(color), 0.78 * alpha);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - size, cy);
+        ctx.lineTo(cx + size, cy);
+        ctx.stroke();
+        ctx.strokeStyle = rgba([255, 255, 255], 0.78 * alpha);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - size * 0.7);
+        ctx.lineTo(cx, cy + size * 0.7);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (style.impact && lvl > 0.6) {
+        const dir = e.u < 0.5 ? -1 : 1;
+        const x = cx + dir * (w * 0.52 + 5);
+        ctx.save();
+        ctx.globalAlpha = this.sideFade[e.side] * tierAlpha;
+        ctx.strokeStyle = rgba([255, 255, 255], 0.75 * alpha);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, cy - 7);
+        ctx.lineTo(x + dir * 8, cy);
+        ctx.lineTo(x, cy + 7);
+        ctx.stroke();
+        ctx.restore();
+      }
       sharpDrawn++;
     }
     ctx.restore();

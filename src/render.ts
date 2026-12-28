@@ -333,6 +333,9 @@ export class Renderer {
   private lastBeat = -1;
   private lineGrad: CanvasGradient | null = null;
   private lineW = 0;
+  private cssW = 0;
+  private centerShadeKey = '';
+  private centerShadeGrad: CanvasGradient | null = null;
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
   private zoneMiss = 0;
@@ -469,6 +472,7 @@ export class Renderer {
     const height = Math.max(1, rect.height);
     this.w = width;
     this.h = height;
+    this.cssW = width;
     this.canvas.width = Math.floor(width * dpr);
     this.canvas.height = Math.floor(height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1079,12 +1083,17 @@ export class Renderer {
         const dy = (h - dh) * backdropVerticalAnchor(w, h);
         ctx.drawImage(backdropImg, dx, dy, dw, dh);
       }
-      // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
-      const centerShade = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
-      centerShade.addColorStop(0, hexFade('#07060f', vis.centerDarken));
-      centerShade.addColorStop(1, 'rgba(7,6,15,0)');
+      // Center-weighted darkening safety pass (enforces <= 12% center luminance cap; cached gradient)
+      const shadeKey = `${w}x${h}|${vis.centerDarken.toFixed(3)}`;
+      if (this.centerShadeKey !== shadeKey || !this.centerShadeGrad) {
+        this.centerShadeKey = shadeKey;
+        const g = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
+        g.addColorStop(0, hexFade('#07060f', vis.centerDarken));
+        g.addColorStop(1, 'rgba(7,6,15,0)');
+        this.centerShadeGrad = g;
+      }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = centerShade;
+      ctx.fillStyle = this.centerShadeGrad;
       ctx.fillRect(0, 0, w, h);
       // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
       // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
@@ -1199,13 +1208,13 @@ export class Renderer {
         pulse,
         hitZoneAccent(look.tier),
         this.zonePulse,
-        this.crowdJumpCssPx * (this.w / Math.max(1, this.canvas.clientWidth || this.w)),
+        this.crowdJumpCssPx * (this.w / Math.max(1, (this.cssW || this.w))),
       );
       if (fanCrowdOn) {
         const fanTier = this.crowdDensityShown > 0.01 && look.tier !== 'dismal' ? look.tier : null;
         const mix = fanCrowdWantsMix(frame.combo ?? 0, Boolean(duoNow && duoNow.phase !== null), fanTier);
         // Milestone jump and flash rim on the fan-item crowd, same offset and strength as the old figures.
-        const fanScale = this.w / Math.max(1, this.canvas.clientWidth || this.w);
+        const fanScale = this.w / Math.max(1, (this.cssW || this.w));
         this.fanCrowd.draw(ctx, w, h, beatPos, fanTier, fanSize, performance.now(), mix, {
           jumpY: this.crowdJumpCssPx * fanScale,
           rimAlpha: fanCrowdRimAlphaForTier(fanTier ? fanCrowdRimAlpha(pulse, look.pulse, look.fireworks, this.zonePulse, this.crowdDensityShown) : 0, fanTier),
@@ -1224,9 +1233,9 @@ export class Renderer {
         groovePhase: grooveBeatPos - Math.floor(grooveBeatPos),
         still: reducedMotion,
         hitPulse: this.zonePulse,
-        crowdJumpCanvasPx: this.crowdJumpCssPx * (this.w / Math.max(1, this.canvas.clientWidth || this.w)),
+        crowdJumpCanvasPx: this.crowdJumpCssPx * (this.w / Math.max(1, (this.cssW || this.w))),
         upscroll: this.settings.scrollDirection === 'upscroll',
-        cssPerCanvasPx: (this.canvas.clientWidth || this.w) / Math.max(1, this.w),
+        cssPerCanvasPx: ((this.cssW || this.w)) / Math.max(1, this.w),
       });
     } else {
       this.crowdDensityShown = 0;

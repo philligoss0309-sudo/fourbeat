@@ -135,7 +135,8 @@ export class FanCrowd {
   /** Released atlases that may still be fading out on screen; closed once they are not. */
   private retired: Atlas[] = [];
   private rimShape: HTMLCanvasElement | null = null;
-  private rimMask: HTMLCanvasElement | null = null;
+  private rimCacheKey = '';
+  private rimLastAtlas: Atlas | null = null;
 
   /**
    * Session preload: loads (and decodes) the lead's three tier atlases for this stage shape and,
@@ -359,35 +360,33 @@ export class FanCrowd {
     const dw = Math.max(1, Math.ceil((c.w * w / layout.w) * px));
     const dh = Math.max(1, Math.ceil((c.h * h / layout.h) * py));
     const shape = (this.rimShape ||= document.createElement('canvas'));
-    const mask = (this.rimMask ||= document.createElement('canvas'));
-    if (shape.width !== dw || shape.height !== dh) { shape.width = dw; shape.height = dh; }
-    if (mask.width !== dw || mask.height !== dh) { mask.width = dw; mask.height = dh; }
-    const sctx = shape.getContext('2d');
-    const mctx = mask.getContext('2d');
-    if (!sctx || !mctx) return;
-    const cellX = (frame % FAN_CROWD_COLS) * c.w;
-    const cellY = Math.floor(frame / FAN_CROWD_COLS) * c.h;
-    const off = Math.max(1, fx.rimOffsetPx * py);
-
-    // Tinted copy of this frame, shifted up.
-    sctx.setTransform(1, 0, 0, 1, 0, 0);
-    sctx.globalCompositeOperation = 'source-over';
-    sctx.globalAlpha = 1;
-    sctx.clearRect(0, 0, dw, dh);
-    sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
-    sctx.globalCompositeOperation = 'source-in';
-    sctx.fillStyle = fx.rimColor;
-    sctx.fillRect(0, 0, dw, dh);
-
-    // The same frame, unshifted, used to cut the interior away.
-    mctx.setTransform(1, 0, 0, 1, 0, 0);
-    mctx.globalCompositeOperation = 'source-over';
-    mctx.globalAlpha = 1;
-    mctx.clearRect(0, 0, dw, dh);
-    mctx.drawImage(img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
-    sctx.globalCompositeOperation = 'destination-out';
-    sctx.drawImage(mask, 0, 0);
-    sctx.globalCompositeOperation = 'source-over';
+    if (shape.width !== dw || shape.height !== dh) {
+      shape.width = dw;
+      shape.height = dh;
+      this.rimCacheKey = '';
+    }
+    const off = Math.max(1, Math.round(fx.rimOffsetPx * py));
+    const cacheKey = `${layer.tier}|${frame}|${fx.rimColor}|${dw}x${dh}|${off}`;
+    if (this.rimCacheKey !== cacheKey || this.rimLastAtlas !== layer.atlas) {
+      const sctx = shape.getContext('2d');
+      if (!sctx) return;
+      const cellX = (frame % FAN_CROWD_COLS) * c.w;
+      const cellY = Math.floor(frame / FAN_CROWD_COLS) * c.h;
+      // Tinted copy of this frame shifted up, then cut interior directly with destination-out (no rimMask canvas!)
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.globalAlpha = 1;
+      sctx.clearRect(0, 0, dw, dh);
+      sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
+      sctx.globalCompositeOperation = 'source-in';
+      sctx.fillStyle = fx.rimColor;
+      sctx.fillRect(0, 0, dw, dh);
+      sctx.globalCompositeOperation = 'destination-out';
+      sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
+      sctx.globalCompositeOperation = 'source-over';
+      this.rimCacheKey = cacheKey;
+      this.rimLastAtlas = layer.atlas;
+    }
 
     const sx = w / layout.w;
     const sy = h / layout.h;
