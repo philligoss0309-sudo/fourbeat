@@ -76,8 +76,8 @@ export function isPracticeActive(rate: PracticeRate, loop: AbLoop): boolean {
   return rate !== 1.0 || isAbLoopActive(loop);
 }
 
-export function canSaveLegitProgress(opts: { rate: PracticeRate; loop: AbLoop; autoPlay: boolean }): boolean {
-  if (opts.autoPlay) return false;
+export function canSaveLegitProgress(opts: { rate: PracticeRate; loop: AbLoop; autoPlay: boolean; noFail?: boolean }): boolean {
+  if (opts.autoPlay || opts.noFail) return false;
   if (isPracticeActive(opts.rate, opts.loop)) return false;
   return true;
 }
@@ -388,9 +388,12 @@ export function loadGhostStore(storage: Pick<Storage, 'getItem'> | null = typeof
     const out: GhostStore = {};
     for (const [k, v] of Object.entries(parsed)) {
       if (v && typeof v === 'object' && (v as GhostReplay).v === 1) {
-        const reEncoded = encodeGhostBlob(v as GhostReplay);
-        const valid = decodeGhostBlob(reEncoded);
-        if (valid) out[k] = valid;
+        try {
+          const valid = decodeGhostBlob(encodeGhostBlob(v as GhostReplay));
+          if (valid) out[k] = valid;
+        } catch {
+          /* skip one damaged ghost and keep the rest */
+        }
       }
     }
     return out;
@@ -443,7 +446,7 @@ export function parseYoutubeChartHash(hash: string): YoutubeChartSeed | null {
   const params = new URLSearchParams(clean);
   const videoId = (params.get('yt') ?? '').trim();
   if (!YT_ID_RE.test(videoId)) return null;
-  const bpmRaw = Number(params.get('bpm'));
+  const bpmRaw = Number(params.get('bpm') || NaN); // Number(null) is 0, which clamped to 60
   const offsetRaw = Number(params.get('offset'));
   const diffRaw = (params.get('diff') ?? 'normal') as Difficulty;
   return {

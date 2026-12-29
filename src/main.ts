@@ -819,6 +819,7 @@ visMirrorBtn.addEventListener('click', () => {
 });
 visNoFailBtn.addEventListener('click', () => {
   visuals.noFail = !visuals.noFail;
+  if (visuals.noFail && game.status !== 'idle' && game.status !== 'results') runUsedNonLegit = true;
   applyVisualSettings(true);
 });
 visBtMuteBtn.addEventListener('click', () => {
@@ -1289,7 +1290,7 @@ function applyVisualSettings(persist: boolean): void {
     if (pair) renderer.ensureDuoFrameSet(pair);
   }
   autoBadge.hidden = !visuals.autoPlay;
-  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay }))) {
+  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail }))) {
     runUsedNonLegit = true;
   }
   syncPracticeUi();
@@ -1634,7 +1635,7 @@ async function onPlay(): Promise<void> {
   roundStartedAt = performance.now();
   ghostSamples = [];
   lastGhostSampleSec = -1;
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
@@ -1697,7 +1698,7 @@ function startSynth(): void {
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
   scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
@@ -1730,7 +1731,7 @@ function beginChart(videoId: string): void {
   lastGhostSampleSec = -1;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   yt.setPlaybackRate(visuals.practiceRate);
   game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
 }
@@ -1753,7 +1754,7 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   game.load(notes, { bpm, duration, difficulty, mode: 'soundcloud' });
 }
 
@@ -2052,7 +2053,7 @@ function showResults(): void {
   resultsCombo.textContent = String(game.score.maxCombo);
   resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
   renderer.releaseDuoFrames();
-  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;
   const quip = resultsVictoryQuip(characterId, letter, clearForVictory);
   resultsVictoryQuipEl.textContent = quip.text;
@@ -2075,6 +2076,7 @@ function showResults(): void {
   if (!legit) {
     const reasons: string[] = [];
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
+    if (visuals.noFail) reasons.push('No-Fail / Assist');
     if (isPracticeActive(visuals.practiceRate, abLoop)) reasons.push('Practice Mode');
     resultsModeNote.textContent = `${reasons.join(' + ') || 'Practice'} run — PB, Streak & Unlocks unchanged.`;
     resultsModeNote.hidden = false;
