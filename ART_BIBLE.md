@@ -6,11 +6,11 @@ tiers plus the portraits. The other frames and alternate outfits haven't been re
 ## Shared rules
 - **Look:** Y2K anime idol sprites. Clean dark outlines, cel shading with soft gradients, saturated colour, glossy highlights.
 - **Full body, facing the player**, transparent background, feet on the same baseline, same canvas size as the file replaced.
-- **Adults only.** Every character is an adult and must read as one in face, build and styling. Patrick to set exact ages (21+ suggested).
+- All six dancers are adults.
 - **Sex appeal is allowed and intentional**, in the manner of a stage performer. No nudity, no see-through clothing,
   no sexual acts or framing that crops to chest or hips.
-- **One body per character.** Proportions are identical in every tier. Groove shows through pose, energy, hair,
-  expression and effects, not a changing figure.
+- **Proportions:** consistent across tiers by default; groove shows through pose, energy, hair, expression and effects.
+  Neon and Sage keep a gentle progression (see their sections).
 - **Green fringe:** generate on a plain mid-grey or true transparent background. Check edges on both black and white.
 - **Don't redesign.** Changes to outfit, hair, palette or accessory need Patrick's approval.
 
@@ -26,6 +26,7 @@ tiers plus the portraits. The other frames and alternate outfits haven't been re
 ### Neon (lead) `#b07cff` `#2ee9ff` `#ff3d8a`
 Purple-to-cyan twin tails, headphones, triangle hair clips, purple eyes. Cropped navy jacket with neon piping, crop top,
 pleated skirt, fingerless gloves, tall platform boots. Bright, welcoming.
+**Progression (approved):** keep the peak design as it is. Make dismal and neutral a little curvier so the step up is gentler.
 
 ### Ginger `#ff8a2b` `#e3c98d` `#2a7bff`
 Orange high ponytail, blue visor goggles, blue eyes. Orange crop top, tan vest and shorts, blue thigh strap,
@@ -38,6 +39,7 @@ red platform boots. The flirtiest of the cast: winks, raised arms, hip lines.
 ### Sage `#6ee7b7` `#9ca3af` `#ff5fa8`
 Mint ponytail, cat ears and tail, pink ribbon, tan skin. Grey tube top, loose grey cargo pants, pink hand and ankle wraps,
 barefoot. Fluid, feline; pink and mint brush-stroke effects.
+**Progression (approved):** bring the peak bust down slightly, so it isn't distracting, and make dismal and neutral a little curvier.
 
 ### Cadence `#ff2d7e` `#f4f4f6` `#c8102e`
 Brown bob, spiral-swirl glasses, cross necklace. Black sports top, sleeveless hoodie, shorts, red hand wraps, striped
@@ -47,10 +49,9 @@ socks, boots. Muscular fighter; guard and strike poses, deadpan.
 Long pale blonde hair, black-and-white corpse paint. Studded black top, spiked belt, ice-blue buckle and trim, black
 leggings, heavy buckled boots. Powerful build; metal, headbanging.
 
-## Drift seen in the current art (check before the art pass)
-- Neon and Sage have visibly larger chests in the peak frame than in neutral.
+## Still to check before the art pass
 - Cadence's muscle definition changes between tiers.
 
 ## Checklist for any new frame
-Same face, hair, palette, accessory and proportions as the neutral frame? Reads as an adult? Edges clean on black
+Same face, hair, palette, accessory as the neutral frame? Proportions right for that tier? Edges clean on black
 and white? Feet on baseline? Recognisable as a silhouette?

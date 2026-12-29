@@ -52,4 +52,4 @@ damaged-ghost and No-Fail fixes, stray presses now count against accuracy and fu
 Changed behaviour: songs, voices and most dancer frames are only available offline after first use.
 Some older tests check that names appear in `sw.js`; they pass but no longer prove offline availability.
 Left: 22 MB still loads before the first tap; gameplay frame cost; online versus; `npm audit`.
-- Drafted `ART_BIBLE.md`. Waiting on Patrick: ages, and whether proportions stay fixed across tiers.
+- Drafted `ART_BIBLE.md`. Patrick approved a gentle progression for Neon and Sage; details in the bible.
