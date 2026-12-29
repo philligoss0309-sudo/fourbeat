@@ -74,6 +74,7 @@ import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
 import { OnlineVersus, type OnlineGameHost } from './online/controller';
 import { relayUrl } from './online/transport';
+import { TourMode, type TourHost } from './tour/controller';
 import {
   CHORUS_PREVIEWS,
   DEFAULT_KEYBINDS,
@@ -107,7 +108,7 @@ import { IDOL_PROFILES } from './profiles';
 import { createStoryDialogue } from './story-dialogue';
 import { menuLineVocal, storyLineVocal } from './vocal-set';
 import { clampDancerOpacity } from './settings';
-import { DUO_PAIRS, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
+import { DUO_PAIRS, DUO_PAIR_LIST, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
 import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { settleWithin } from './fan-crowd';
@@ -190,6 +191,8 @@ import {
 import { ClipRecorder } from './clip-recorder';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
+/** Tour mode plays part of a song. Null everywhere else, which means the whole song. */
+type SongSection = { start: number; end: number };
 
 const DIFF_COPY: Record<Difficulty, string> = {
   chill: 'Quarter-note pulse. One note at a time.',
@@ -581,6 +584,8 @@ let toastTimer = 0;
 let looping = false;
 let raf = 0;
 let lastNow = 0;
+let songSection: SongSection | null = null;
+let tour: TourMode | null = null;
 const taps: number[] = [];
 
 const sc = new SoundCloudPlayer('sc-player', {
@@ -622,6 +627,11 @@ const sc = new SoundCloudPlayer('sc-player', {
 });
 
 game.onFinish = () => {
+  if (tour?.inSong) {
+    engine.latch();
+    tour.songFinished();
+    return;
+  }
   if (online?.inMatch) {
     engine.latch();
     online.localFinished();
@@ -1038,7 +1048,7 @@ pauseBtn.addEventListener('click', () => {
 });
 resumeBtn.addEventListener('click', () => resumeRun());
 restartBtn.addEventListener('click', () => restartTrack());
-pauseQuit.addEventListener('click', () => quitToMenu());
+pauseQuit.addEventListener('click', () => quitSong());
 menuBtn.addEventListener('click', () => quitToMenu());
 retryBtn.addEventListener('click', () => retry());
 resultsNext.addEventListener('click', () => nextFromResults());
@@ -1082,6 +1092,13 @@ offsetSlider.addEventListener('input', () => applyOffset(Number(offsetSlider.val
 
 window.addEventListener('keydown', (event) => {
   if (online?.active || localSplit?.active) return;
+  if (tour?.overlayOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      tour.back();
+    }
+    return;
+  }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
   if (event.key === 'Escape') {
@@ -1117,7 +1134,7 @@ window.addEventListener('keydown', (event) => {
   if (key === 'q' && game.status === 'paused') {
     event.preventDefault();
     if (event.repeat) return;
-    quitToMenu();
+    quitSong();
     return;
   }
   if ((event.key === ' ' || key === 'p') && (game.status === 'playing' || game.status === 'paused')) {
@@ -1164,6 +1181,8 @@ function currentSongTime(): number {
 function currentChartTime(): number {
   // Lead-in countdown: the song is held at 0:00, so the chart clock reads 0:00 (plus offset)
   // even if a streaming player briefly reports a moved position before it pauses.
+  const held = introHoldActive || (pausedDuringIntroHold && game.status === 'paused');
+  if (held && songSection) return songSection.start + offsetMs / 1000;
   if (introHoldActive) return offsetMs / 1000;
   if (pausedDuringIntroHold && game.status === 'paused') return offsetMs / 1000;
   return currentSongTime() + offsetMs / 1000;
@@ -1596,7 +1615,7 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
-  if (online?.active || localSplit?.active) return;
+  if (online?.active || localSplit?.active || tour?.active) return;
   stopTrackPreview();
   engine.resume();
   barks.unlock();
@@ -1693,7 +1712,10 @@ function startSynth(): void {
   const rawNotes = cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
     : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
-  const notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  const section = songSection;
+  let notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  // A section gets a moment of music before its first note, and none in its fade-out.
+  if (section) notes = notes.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
   shownAt = -1;
@@ -1713,8 +1735,8 @@ function startSynth(): void {
   syncTracker.reset();
   syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
-  engine.playFile(resolveAsset(track.audioSrc));
-  game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
+  engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
+  game.load(notes, { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
   beginIntroHold();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -1799,8 +1821,9 @@ function updatePauseCard(): void {
   const accStr = total > 0 ? `${accuracyOf(game.score).toFixed(1)}%` : '—';
   pauseStats.textContent = `${game.score.combo}× COMBO · ${accStr}`;
 
-  const elapsed = Math.max(0, currentSongTime());
-  const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
+  const from = songSection?.start ?? 0;
+  const elapsed = Math.max(0, currentSongTime() - from);
+  const dur = Math.max(1, (game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120)) - from);
   const frac = Math.max(0, Math.min(1, elapsed / dur));
   pauseProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
   pauseElapsed.textContent = formatTimeMMSS(elapsed);
@@ -1826,6 +1849,7 @@ function pauseRun(): void {
   if (mode === 'synth') engine.pause();
   else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
+  tour?.checkpoint();
   updatePauseCard();
   pauseLayer.hidden = false;
   pauseBtn.textContent = '▶ Resume';
@@ -1883,7 +1907,7 @@ function finishResumeCountdown(): void {
  * or forcing playlist import Load.
  */
 function restartTrack(): void {
-  if (online?.active || localSplit?.active) return;
+  if (online?.active || localSplit?.active || tour?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
   // Still the beginning of the track while the opening lead-in (or its pause) holds the song at 0:00.
   const atBeginning =
@@ -1944,6 +1968,12 @@ function restartTrack(): void {
   setScreen('play');
   paintHud();
   blurFocus();
+}
+
+/** Quit from the pause screen. In a tour that means leaving the song, not the tour. */
+function quitSong(): void {
+  if (tour?.inSong) tour.leaveSong();
+  else quitToMenu();
 }
 
 function quitToMenu(): void {
@@ -2333,7 +2363,7 @@ function holdMediaAtStart(): void {
 function releaseMediaFromStart(): void {
   if (mode === 'synth') {
     engine.resume();
-    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc));
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), songSection?.start ?? 0);
     return;
   }
   if (mode === 'soundcloud') {
@@ -2546,6 +2576,7 @@ function frame(now: number): void {
         }
       }
       game.update(chartTime);
+      tour?.frame(chartTime);
       if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
         lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
         ghostSamples.push({
@@ -3622,6 +3653,90 @@ if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine
   });
 }
 
+// ==================== Tour mode (roguelike) ====================
+let duoPickBeforeTour: DuoPairId | null = null;
+let characterBeforeTour: CharacterId | null = null;
+let tourPrepare = 0;
+const tourHost: TourHost = {
+  character: () => characterId,
+  difficulty: () => difficulty,
+  outfit: (id) => equippedOutfitFor(cosmetics, id),
+  async prepare(stop) {
+    if (characterBeforeTour === null) {
+      characterBeforeTour = characterId;
+      duoPickBeforeTour = duoPick;
+    }
+    const ticket = ++tourPrepare;
+    // Same borrowing as versus: assists off, the player's own settings held until restore().
+    await onlineHost.prepare({ trackId: stop.trackId, difficulty: stop.difficulty });
+    if (ticket !== tourPrepare) return; // left the tour while the song was loading
+    const pair = stop.guest ? (DUO_PAIR_LIST.find((id) => duoIncludesCharacter(id, stop.lead) && duoIncludesCharacter(id, stop.guest!)) ?? null) : null;
+    duoPick = pair;
+    renderer.duoDisabled = pair === null;
+    selectCharacter(stop.lead, true);
+  },
+  start(section, rules) {
+    songSection = section;
+    game.rules = rules;
+    engine.resume();
+    startSynth();
+  },
+  outcome: () => ({
+    score: game.score.score,
+    accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,
+    maxCombo: game.score.maxCombo,
+    misses: game.score.miss,
+    strays: game.score.stray ?? 0,
+    perfects: game.score.perfect,
+    combo: game.score.combo,
+    groove: game.score.groove,
+    failed: game.failed,
+  }),
+  stopSong() {
+    quitToMenu();
+    songSection = null;
+    game.rules = null;
+  },
+  restore() {
+    tourPrepare += 1;
+    songSection = null;
+    game.rules = null;
+    const lead = characterBeforeTour;
+    const pair = duoPickBeforeTour;
+    characterBeforeTour = null;
+    duoPick = pair;
+    if (lead) characterId = lead;
+    onlineHost.restore();
+    if (pair) saveDuoPick(pair);
+  },
+  unlockOutfit(id) {
+    const outfit = ALT_OUTFITS[id];
+    if (cosmetics.unlocked.includes(outfit.id)) return null;
+    cosmetics = { ...cosmetics, unlocked: [...cosmetics.unlocked, outfit.id] };
+    saveCosmetics(cosmetics);
+    renderStreakAndCosmeticsUi();
+    return outfit.name;
+  },
+  musicFade: (level) => engine.setMusicVolume(visuals.musicVolume * level),
+  toast,
+  unlockAudio() {
+    engine.unlock();
+    engine.resume();
+    barks.unlock();
+    barks.unlockCallouts();
+  },
+};
+tour = new TourMode(tourHost, app);
+const tourBtn = must<HTMLButtonElement>('tour-btn');
+tourBtn.addEventListener('click', () => {
+  if (online?.active || localSplit?.active) return;
+  tourBtn.blur();
+  stopTrackPreview();
+  engine.unlock();
+  tour?.open();
+});
+window.addEventListener('pagehide', () => tour?.checkpoint());
+
 window.addEventListener('hashchange', applyUrlHashParams);
 loadPrefs();
 renderer.resize();
@@ -4307,6 +4422,7 @@ function gpScope(): NavScope | null {
   if (localSplit?.active) return null; // split-screen handles its own pads
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
+  if (tour?.overlayOpen) return { kind: 'tour', root: tour.root };
   if (!cosmeticsModal.hidden) return { kind: 'cosmetics', root: cosmeticsModal };
   const onlineRoot = document.getElementById('online-root');
   if (online?.active && onlineRoot && !onlineRoot.hidden) return { kind: 'online', root: onlineRoot };
@@ -4320,6 +4436,7 @@ function gpScope(): NavScope | null {
 }
 
 function gpPreferred(scope: NavScope): HTMLElement | null {
+  if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
   const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? 'play-btn' : '';
   return id ? document.getElementById(id) : null;
 }
@@ -4334,6 +4451,9 @@ function gpBack(scope: NavScope): void {
       return;
     case 'cosmetics':
       cosmeticsClose.click();
+      return;
+    case 'tour':
+      tour?.back();
       return;
     case 'online':
       // Online screens are left with their own on-screen buttons; focus the one that leaves.

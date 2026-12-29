@@ -1,0 +1,299 @@
+import './tour.css';
+import type { CharacterId } from '../characters';
+import type { Difficulty, TrackId } from '../types';
+import { hashString } from '../prng';
+import { newlyUnlocked, addToBoard, loadProfile, saveProfile, type TourProfile } from './profile';
+import { TourRules } from './rules';
+import { beginSong, finishSong, leaveSong, newTour, pick, redraw, type Healed, type TourRun } from './run';
+import { TourView, type EndSummary } from './view';
+
+/** What tour mode borrows from the main game. */
+export interface TourHost {
+  character(): CharacterId;
+  difficulty(): Difficulty;
+  /** Load the song and chart and put these dancers on stage. Player settings are held until restore(). */
+  prepare(stop: { trackId: TrackId; difficulty: Difficulty; lead: CharacterId; guest: CharacterId | null }): Promise<void>;
+  /** Start the 3, 2, 1 lead-in for the prepared song. */
+  start(section: { start: number; end: number }, rules: TourRules): void;
+  /** Score state of the song on stage. */
+  outcome(): { score: number; accuracy: number; maxCombo: number; misses: number; strays: number; perfects: number; combo: number; groove: number; failed: boolean };
+  /** Silence the song and clear the stage, staying in tour mode. */
+  stopSong(): void;
+  /** Back to the normal menu with the player's own settings. */
+  restore(): void;
+  /** True when this was news. */
+  unlockOutfit(id: CharacterId): string | null;
+  outfit(id: CharacterId): 'default' | 'alt';
+  musicFade(level: number): void;
+  toast(message: string): void;
+  /** Unlock audio inside a tap. */
+  unlockAudio(): void;
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export class TourMode {
+  /** Tour screens are open or a tour song is on stage. */
+  active = false;
+  inSong = false;
+  private profile: TourProfile;
+  private run: TourRun | null = null;
+  private rules: TourRules | null = null;
+  private view: TourView;
+  private healed: Healed[] = [];
+  private lastEnd: EndSummary | null = null;
+  private loading = 0;
+  private borrowed = false;
+  private faded = 1;
+
+  constructor(
+    private readonly host: TourHost,
+    app: HTMLElement,
+  ) {
+    this.profile = loadProfile(storage());
+    this.view = new TourView(app, {
+      begin: (lead, difficulty) => this.begin(lead, difficulty),
+      resume: () => this.showCurrent(),
+      play: () => void this.play(),
+      pick: (id) => this.choose(id),
+      redraw: () => this.redraw(),
+      exit: () => this.exit(),
+      home: () => this.home(),
+      abandon: () => this.abandon(),
+    });
+  }
+
+  get root(): HTMLElement {
+    return this.view.root;
+  }
+
+  get overlayOpen(): boolean {
+    return this.active && !this.view.root.hidden;
+  }
+
+  open(): void {
+    if (this.active) return;
+    this.active = true;
+    this.profile = loadProfile(storage());
+    this.run = this.profile.run;
+    // The page closed during a song: same price as leaving it.
+    if (this.run?.inSong) this.setRun(leaveSong(this.run, this.run.groove));
+    if (this.run?.phase === 'over') this.finishTour();
+    else this.home();
+  }
+
+  private home(): void {
+    this.view.showHome({
+      profile: this.profile,
+      run: this.run && this.run.phase !== 'over' ? this.run : null,
+      lead: this.run && this.run.phase !== 'over' ? this.run.lead : this.host.character(),
+      difficulty: this.host.difficulty(),
+      outfit: (id) => this.host.outfit(id),
+    });
+  }
+
+  private setRun(run: TourRun): void {
+    this.run = run;
+    this.profile.run = run.phase === 'over' ? null : run;
+    saveProfile(this.profile, storage());
+  }
+
+  private begin(lead: CharacterId, difficulty: Difficulty): void {
+    const seed = hashString(`${Date.now()}|${Math.random()}`) >>> 0;
+    this.healed = [];
+    this.lastEnd = null;
+    this.profile.stats.tours += 1;
+    this.setRun(newTour(seed, lead, difficulty));
+    this.showCurrent();
+  }
+
+  private abandon(): void {
+    if (!this.run) return;
+    this.setRun({ ...this.run, phase: 'over', won: false, offer: null });
+    this.finishTour();
+  }
+
+  private showCurrent(): void {
+    const run = this.run;
+    if (!run) return this.home();
+    if (run.phase === 'pick') this.view.showPick(run, this.healed);
+    else if (run.phase === 'stop') {
+      this.view.showStop(run);
+      void this.load(run);
+    } else this.finishTour();
+  }
+
+  /** Get the next song ready while the player reads the stop screen. */
+  private async load(run: TourRun): Promise<boolean> {
+    const ticket = ++this.loading;
+    this.view.setReady('loading');
+    const stop = run.stops[run.stop]!;
+    try {
+      this.borrowed = true;
+      await this.host.prepare({ trackId: stop.trackId, difficulty: run.difficulty, lead: run.lead, guest: run.guest });
+      if (ticket !== this.loading) return false;
+      this.view.setReady('ready');
+      return true;
+    } catch {
+      if (ticket === this.loading) this.view.setReady('failed');
+      return false;
+    }
+  }
+
+  private async play(): Promise<void> {
+    const run = this.run;
+    if (!run || run.phase !== 'stop' || this.inSong) return;
+    this.host.unlockAudio();
+    if (this.view.ready !== 'ready') {
+      if (this.view.ready === 'failed') await this.load(run);
+      return;
+    }
+    const stop = run.stops[run.stop]!;
+    const last = run.stop === run.stops.length - 1;
+    this.rules = new TourRules({
+      lead: run.lead,
+      guest: run.guest,
+      upgrades: run.upgrades,
+      hotLane: run.hotLane,
+      difficulty: run.difficulty,
+      stop: run.stop,
+      headliner: last ? run.headliner : null,
+      startGroove: run.groove,
+      startCombo: run.combo,
+      secondWindUsed: run.secondWindUsed,
+      start: stop.start,
+      end: stop.end,
+      seed: hashString(`${run.seed}|song|${run.stop}`) >>> 0,
+    });
+    this.rules.onProc = (label) => this.view.proc(label);
+    this.setRun(beginSong(run));
+    this.inSong = true;
+    this.view.hide();
+    this.view.startHud(this.run!);
+    this.host.start({ start: stop.start, end: stop.end }, this.rules);
+  }
+
+  /** Remember the groove when the page may be about to go away. */
+  checkpoint(): void {
+    if (!this.inSong || !this.run) return;
+    const groove = Math.min(this.run.groove, this.host.outcome().groove);
+    this.profile.run = { ...this.run, groove };
+    saveProfile(this.profile, storage());
+  }
+
+  /** Runs once per frame while a tour song is on stage. */
+  frame(songTime: number): void {
+    if (!this.inSong || !this.run || !this.rules) return;
+    const stop = this.run.stops[this.run.stop]!;
+    // The section ends mid-song, so ease the music out instead of cutting it.
+    const left = stop.end + 0.6 - songTime;
+    const level = Math.max(0, Math.min(1, left / 1.8));
+    if (level !== this.faded) this.host.musicFade((this.faded = level));
+    this.view.paintHud(this.host.outcome().groove, this.rules);
+  }
+
+  songFinished(): void {
+    if (!this.inSong || !this.run || !this.rules) return;
+    const out = this.host.outcome();
+    const before = this.run;
+    const stats = this.profile.stats;
+    const statsBefore = { ...stats };
+    stats.perfects += out.perfects;
+    stats.bestStop = Math.max(stats.bestStop, before.stop + 1);
+    if (before.stop === before.stops.length - 1) stats.headliners += 1;
+    if (!out.failed) {
+      stats.stopsCleared += 1;
+      if (out.misses === 0) stats.cleanStops += 1;
+      if (before.stop === before.stops.length - 1) stats.wins += 1;
+    }
+    this.view.addUnlocks(newlyUnlocked(statsBefore, stats));
+    const { run, healed } = finishSong(before, { ...out, secondWindUsed: this.rules.secondWindUsed }, stats);
+    this.healed = healed;
+    this.endSong();
+    this.setRun(run);
+    this.showCurrent();
+  }
+
+  /** The pause screen's Quit during a tour song. */
+  leaveSong(): void {
+    if (!this.inSong || !this.run) return;
+    const groove = this.host.outcome().groove;
+    this.endSong();
+    this.setRun(leaveSong(this.run, groove));
+    this.healed = [];
+    this.showCurrent();
+  }
+
+  private endSong(): void {
+    this.inSong = false;
+    this.rules = null;
+    this.view.endHud();
+    this.host.stopSong();
+    this.host.musicFade((this.faded = 1));
+  }
+
+  private choose(id: string): void {
+    if (!this.run) return;
+    this.setRun(pick(this.run, id));
+    this.showCurrent();
+  }
+
+  private redraw(): void {
+    if (!this.run) return;
+    this.setRun(redraw(this.run, this.profile.stats));
+    this.view.showPick(this.run, this.healed);
+  }
+
+  private finishTour(): void {
+    const run = this.run;
+    if (!run) return this.home();
+    if (!this.lastEnd) {
+      const cleared = run.results.filter((r) => r.cleared).length;
+      const now = new Date();
+      const row = {
+        score: run.score,
+        lead: run.lead,
+        guest: run.guest,
+        stops: cleared,
+        won: run.won,
+        date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+      };
+      let rank = 0;
+      if (run.score > 0) {
+        const placed = addToBoard(this.profile.boards[run.difficulty], row);
+        this.profile.boards[run.difficulty] = placed.rows;
+        rank = placed.rank;
+      }
+      let outfit: string | null = null;
+      if (run.won) {
+        if (!this.profile.wonWith.includes(run.lead)) this.profile.wonWith.push(run.lead);
+        outfit = this.host.unlockOutfit(run.lead);
+      }
+      this.lastEnd = { rank, outfit, unlocks: this.view.takeUnlocks() };
+      saveProfile(this.profile, storage());
+    }
+    this.view.showEnd(run, this.lastEnd, this.host.outfit(run.lead));
+  }
+
+  /** Close tour mode. A tour in progress stays saved. */
+  private exit(): void {
+    this.loading += 1;
+    this.active = false;
+    this.lastEnd = null;
+    this.view.hide();
+    if (this.run?.phase === 'over') this.run = null;
+    if (this.borrowed) this.host.restore();
+    this.borrowed = false;
+  }
+
+  /** Escape or gamepad B on a tour screen. */
+  back(): void {
+    this.view.back();
+  }
+}

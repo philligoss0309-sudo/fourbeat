@@ -177,7 +177,7 @@ export function stepRange(value: number, min: number, max: number, step: number,
 // DOM focus controller
 // ---------------------------------------------------------------------------
 
-export type NavScopeKind = 'dialogue' | 'visuals' | 'cosmetics' | 'online' | 'pause' | 'results' | 'menu';
+export type NavScopeKind = 'dialogue' | 'visuals' | 'cosmetics' | 'online' | 'tour' | 'pause' | 'results' | 'menu';
 
 export interface NavScope {
   kind: NavScopeKind;

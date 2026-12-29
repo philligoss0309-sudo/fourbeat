@@ -35,6 +35,26 @@ export interface JudgeEvent {
   timingDelta: number;
 }
 
+/**
+ * Optional scoring rules for one run (tour mode). They change points, groove and what a miss costs.
+ * They never see or change the timing windows. Without rules a run scores exactly as before.
+ */
+export interface RunRules {
+  startGroove: number;
+  startCombo: number;
+  begin(notes: readonly Note[]): void;
+  /** Points and groove gained for a hit. `combo` already includes this hit. */
+  hit(note: Note, name: Exclude<JudgementName, 'miss'>, combo: number, groove: number): { points: number; groove: number };
+  /** Groove lost (0 or more) and the streak that survives. */
+  miss(note: Note, combo: number, groove: number): { loss: number; combo: number };
+  /** Groove lost to a press that hit nothing, and the streak that survives. */
+  stray(combo: number, broke: boolean): { loss: number; combo: number };
+  /** Groove lost to time passing. */
+  drain(chartTime: number): number;
+  /** Groove just reached 0. Return a groove above 0 to keep playing. */
+  rescue(): number;
+}
+
 const GROOVE_DELTA: Record<JudgementName, number> = {
   perfect: 9,
   great: 5,
@@ -53,7 +73,7 @@ function milestoneOf(combo: number): number {
   return 0;
 }
 
-const BASE_SCORE: Record<Exclude<JudgementName, 'miss'>, number> = {
+export const BASE_SCORE: Record<Exclude<JudgementName, 'miss'>, number> = {
   perfect: 1000,
   great: 700,
   good: 400,
@@ -71,6 +91,10 @@ export class Run {
   onFinish: (() => void) | null = null;
   noFail = false;
   hitSamples: HitSample[] = [];
+  /** Tour mode only. Null everywhere else. */
+  rules: RunRules | null = null;
+  /** The groove ran out under `rules`, which ends the run early. */
+  failed = false;
   private cursor = 0;
 
   load(notes: Note[], opts: { bpm: number; duration: number; difficulty: Difficulty; mode: Mode }): void {
@@ -83,7 +107,37 @@ export class Run {
     this.mode = opts.mode;
     this.lastJudge = null;
     this.hitSamples = [];
+    this.applyRulesStart();
     this.status = 'playing';
+  }
+
+  private applyRulesStart(): void {
+    this.failed = false;
+    if (!this.rules) return;
+    this.rules.begin(this.notes);
+    this.score.groove = this.rules.startGroove;
+    this.score.combo = this.rules.startCombo;
+    this.score.maxCombo = this.rules.startCombo;
+  }
+
+  /** Under rules, an empty groove ends the run unless something rescues it. */
+  private settleGroove(): void {
+    if (!this.rules || this.failed || this.score.groove > 0) return;
+    const saved = this.rules.rescue();
+    if (saved > 0) this.score.groove = Math.min(100, saved);
+    else {
+      this.score.groove = 0;
+      this.failed = true;
+    }
+  }
+
+  private endIfFailed(): boolean {
+    if (!this.failed) return false;
+    if (this.status === 'playing') {
+      this.status = 'results';
+      this.onFinish?.();
+    }
+    return true;
   }
 
   /** Reset the current chart to 0:00 in place without regenerating notes or reloading source media. */
@@ -98,6 +152,7 @@ export class Run {
       note.judgement = undefined;
       note.judgedAt = undefined;
     }
+    this.applyRulesStart();
     this.status = 'playing';
   }
 
@@ -113,7 +168,16 @@ export class Run {
       if (!note || note.time >= chartTime - windows.good) break;
       if (!note.judged && !note.skipped) this.apply(note, 'miss', 0);
       this.cursor += 1;
+      if (this.failed) break;
     }
+    if (this.rules && !this.failed) {
+      const drained = this.rules.drain(chartTime);
+      if (drained > 0) {
+        this.score.groove = Math.max(0, this.score.groove - drained);
+        this.settleGroove();
+      }
+    }
+    if (this.endIfFailed()) return;
     if (!this.notes.length) return;
     const last = this.notes[this.notes.length - 1]?.time ?? 0;
     if (chartTime > Math.max(last, this.duration) + 0.75) this.finish(chartTime);
@@ -138,6 +202,7 @@ export class Run {
     const name = classify(bestDelta, windows);
     if (!name) return null;
     this.apply(best, name, chartTime - best.time);
+    this.endIfFailed();
     return name;
   }
 
@@ -161,13 +226,19 @@ export class Run {
         note.time < chartTime + 0.3,
     );
     if (aimed) return;
-    const broken = this.score.combo >= 8 ? this.score.combo : 0;
-    if (broken > 0) {
+    let broken = this.score.combo >= 8 ? this.score.combo : 0;
+    if (this.rules) {
+      const cost = this.rules.stray(this.score.combo, broken > 0);
+      if (cost.combo > 0) broken = 0;
+      if (broken > 0 || cost.combo > 0) this.score.combo = cost.combo;
+      this.score.groove = Math.max(0, this.score.groove - cost.loss);
+      this.settleGroove();
+    } else if (broken > 0) {
       this.score.combo = 0;
       this.score.score = Math.max(0, this.score.score - Math.min(400, broken * 20));
     }
     const minGroove = this.noFail ? 20 : 0;
-    this.score.groove = Math.max(minGroove, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
+    if (!this.rules) this.score.groove = Math.max(minGroove, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
     this.lastJudge = {
       name: 'miss',
       at: typeof performance !== 'undefined' ? performance.now() : 0,
@@ -179,6 +250,7 @@ export class Run {
       empty: true,
       timingDelta: 0,
     };
+    this.endIfFailed();
   }
 
   /** Auto-Play Showcase exact hit: applies a clean Perfect without altering chart timing. */
@@ -254,7 +326,22 @@ export class Run {
       lane: note.lane,
     });
     const previous = this.score.combo;
-    if (name === 'miss') {
+    if (this.rules) {
+      if (name === 'miss') {
+        const cost = this.rules.miss(note, previous, this.score.groove);
+        this.score.miss += 1;
+        this.score.combo = cost.combo;
+        this.score.groove = Math.max(0, this.score.groove - cost.loss);
+      } else {
+        this.score[name] += 1;
+        this.score.combo += 1;
+        this.score.maxCombo = Math.max(this.score.maxCombo, this.score.combo);
+        const gain = this.rules.hit(note, name, this.score.combo, this.score.groove);
+        this.score.groove = Math.max(0, Math.min(100, this.score.groove + gain.groove));
+        this.score.score += Math.round(gain.points);
+      }
+      this.settleGroove();
+    } else if (name === 'miss') {
       this.score.miss += 1;
       this.score.combo = 0;
       const minGroove = this.noFail ? 20 : 0;
@@ -273,7 +360,7 @@ export class Run {
       at: note.judgedAt,
       combo: this.score.combo,
       lane: note.lane,
-      broken: name === 'miss' && previous >= 8 ? previous : 0,
+      broken: name === 'miss' && previous >= 8 && this.score.combo === 0 ? previous : 0,
       milestone: name === 'miss' ? 0 : milestoneOf(this.score.combo),
       groove: this.score.groove,
       empty: false,
