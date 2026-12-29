@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v65';
+const CACHE = 'fourbeat-shell-v66';
 const SHELL = [
   './',
   './index.html',
@@ -561,14 +561,27 @@ const SHELL = [
   './audio/versus/drifa-win-3.mp3',
 ];
 
+// Only what the menu needs is downloaded at install. Everything else listed in SHELL (songs, voices,
+// dancer frames) is cached by the fetch handler the first time it is used.
+const INSTALL = SHELL.filter((url) => !/^\.\/(audio|dancers)\//.test(url));
+
+// The hashed JS and CSS named by index.html, so a first visit can reopen offline.
+async function cacheBuildFiles(cache) {
+  const page = await cache.match('./index.html');
+  if (!page) return;
+  const files = [...(await page.text()).matchAll(/(?:src|href)="(\.?\/?[^"]*assets\/[^"]+)"/g)].map((m) => m[1]);
+  await cache.addAll(files);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
       // Ginger's selection line was replaced at the same URL, so skip the HTTP cache for it.
-      .then((cache) =>
-        cache.addAll(SHELL.map((url) => (url === './audio/names/char-ginger.mp3' ? new Request(url, { cache: 'reload' }) : url))),
-      )
+      .then(async (cache) => {
+        await cache.addAll(INSTALL);
+        await cacheBuildFiles(cache);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -713,8 +726,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Versioned (?v=) and content-hashed files never change under the same URL: no background refetch.
+  const immutable = url.searchParams.has('v') || /\/assets\/.+-[\w-]{8}\.\w+$/.test(url.pathname);
+
   event.respondWith(
     caches.match(request).then((cached) => {
+      if (cached && immutable) return cached;
       const fetched = fetch(request)
         .then((response) => store(request, response))
         .catch(() => cached);
