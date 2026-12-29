@@ -189,6 +189,7 @@ import {
 } from './settings';
 
 import { ClipRecorder } from './clip-recorder';
+import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
 /** Tour mode plays part of a song. Null everywhere else, which means the whole song. */
@@ -587,6 +588,9 @@ let lastNow = 0;
 let songSection: SongSection | null = null;
 let tour: TourMode | null = null;
 const taps: number[] = [];
+/** Set while the tutorial borrows the stage. The coach arrives once the song has loaded. */
+interface TutorialSession { coach: TutorialCoach | null }
+let tutorial: TutorialSession | null = null;
 
 const sc = new SoundCloudPlayer('sc-player', {
   onTrackChange(trackKey, title, durationSec) {
@@ -632,6 +636,7 @@ game.onFinish = () => {
     tour.songFinished();
     return;
   }
+  if (tutorial) return quitToMenu(); // the coach loops the song, so this is only a fallback
   if (online?.inMatch) {
     engine.latch();
     online.localFinished();
@@ -720,6 +725,7 @@ input.canAcceptStageTouch = () =>
   results.hidden;
 input.onDown = (lane) => {
   if (game.status !== 'playing' || introHoldActive) return;
+  if (tutorial?.coach?.press(lane)) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
 };
@@ -1027,6 +1033,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopTrackPreview();
     if (wizRunning) stopOffsetWizard();
+    if (tutorial?.coach?.done) quitToMenu();
     if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
   }
 });
@@ -1101,6 +1108,11 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
+  if (tutorial?.coach?.done) {
+    // The finish card has its own buttons, so Space must press them instead of pausing.
+    if (event.key === 'Escape') quitToMenu();
+    return;
+  }
   if (event.key === 'Escape') {
     if (!visualsModal.hidden) {
       event.preventDefault();
@@ -1615,7 +1627,7 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
-  if (online?.active || localSplit?.active || tour?.active) return;
+  if (online?.active || localSplit?.active || tutorial || tour?.active) return;
   stopTrackPreview();
   engine.resume();
   barks.unlock();
@@ -1814,7 +1826,7 @@ function updatePauseCard(): void {
   const activeBpm = Math.round(mode === 'synth' ? game.bpm : bpm);
   const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
   const dancerName = characterMeta(characterId).name;
-  pauseTitle.textContent = title;
+  pauseTitle.textContent = tutorial ? 'Tutorial' : title;
   pauseMeta.textContent = `${diffLabel} · ${activeBpm} BPM · ${dancerName}`;
 
   const total = judgedCount(game.score);
@@ -1833,6 +1845,7 @@ function updatePauseCard(): void {
 function pauseRun(): void {
   if (online?.inMatch) return;
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
+  if (tutorial?.coach?.done) return;
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
   stopReadyLineIfPlaying();
@@ -1909,6 +1922,10 @@ function finishResumeCountdown(): void {
 function restartTrack(): void {
   if (online?.active || localSplit?.active || tour?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
+  if (tutorial?.coach) {
+    beginTutorialRun();
+    return;
+  }
   // Still the beginning of the track while the opening lead-in (or its pause) holds the song at 0:00.
   const atBeginning =
     (introHoldActive && !introReadyActive) || (pausedDuringIntroHold && !pausedDuringReadyHold);
@@ -1977,6 +1994,14 @@ function quitSong(): void {
 }
 
 function quitToMenu(): void {
+  if (tutorial) {
+    // Hand back the player's song, difficulty and assists; restore() then runs the normal quit below.
+    tutorial = null;
+    tutorialPanel.close();
+    delete app.dataset.tutorial;
+    onlineHost.restore();
+    return;
+  }
   introHoldActive = false;
   resumeCountdownUntil = 0;
   resumeReadyActive = false;
@@ -2575,7 +2600,11 @@ function frame(now: number): void {
           syncFeedback();
         }
       }
-      game.update(chartTime);
+      if (tutorial?.coach) {
+        tutorial.coach.update(dt);
+        tutorialPanel.paint(tutorial.coach.view());
+      }
+      game.update(currentChartTime()); // read again: the tutorial may have looped the song
       tour?.frame(chartTime);
       if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
         lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
@@ -2740,6 +2769,7 @@ function syncPreviewButtons(): void {
 }
 
 function renderPbBadges(): void {
+  syncTutorialBadge();
   for (const el of pbBadges) {
     const tid = el.dataset.pbTrack as TrackId | undefined;
     if (!tid) continue;
@@ -3327,7 +3357,7 @@ function pollGamepadInput(): void {
   if (!res.connected) return;
   for (const lane of res.laneDown) {
     input.pressed[lane] = true;
-    if (game.status === 'playing' && !visuals.autoPlay) {
+    if (game.status === 'playing' && !visuals.autoPlay && !tutorial?.coach?.press(lane)) {
       const hit = game.tryHit(lane, currentChartTime());
       if (!hit) game.whiff(lane, currentChartTime());
     }
@@ -3653,7 +3683,7 @@ if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine
   });
 }
 
-// ==================== Tour mode (roguelike) ====================
+// ==================== Tour mode (roguelike) =============
 let duoPickBeforeTour: DuoPairId | null = null;
 let characterBeforeTour: CharacterId | null = null;
 let tourPrepare = 0;
@@ -3670,6 +3700,8 @@ const tourHost: TourHost = {
     // Same borrowing as versus: assists off, the player's own settings held until restore().
     await onlineHost.prepare({ trackId: stop.trackId, difficulty: stop.difficulty });
     if (ticket !== tourPrepare) return; // left the tour while the song was loading
+    if (onlineHeld?.visuals.duoMode === 'solo') visuals.duoMode = 'solo'; // a guest still lends her power
+    renderer.setSettings(visuals);
     const pair = stop.guest ? (DUO_PAIR_LIST.find((id) => duoIncludesCharacter(id, stop.lead) && duoIncludesCharacter(id, stop.guest!)) ?? null) : null;
     duoPick = pair;
     renderer.duoDisabled = pair === null;
@@ -3729,13 +3761,96 @@ const tourHost: TourHost = {
 tour = new TourMode(tourHost, app);
 const tourBtn = must<HTMLButtonElement>('tour-btn');
 tourBtn.addEventListener('click', () => {
-  if (online?.active || localSplit?.active) return;
+  if (tutorial || online?.active || localSplit?.active) return;
   tourBtn.blur();
   stopTrackPreview();
   engine.unlock();
   tour?.open();
 });
 window.addEventListener('pagehide', () => tour?.checkpoint());
+
+// ==================== Tutorial ====================
+const tutorialPanel = new TutorialPanel(must<HTMLElement>('tutorial-panel'), pads);
+const tutorialBtn = must<HTMLButtonElement>('tutorial-btn');
+const tutorialPlay = must<HTMLButtonElement>('tutorial-play');
+
+function syncTutorialBadge(): void {
+  must<HTMLElement>('tutorial-new').hidden = tutorialDone() || Object.keys(personalBests).length > 0;
+}
+
+async function openTutorial(): Promise<void> {
+  if (tutorial || tour?.active || online?.active || localSplit?.active || game.status !== 'idle') return;
+  const session: TutorialSession = { coach: null };
+  tutorial = session;
+  tutorialBtn.disabled = true;
+  engine.resume();
+  barks.unlock();
+  try {
+    // Borrowed settings are never saved, and quitToMenu() puts them back.
+    await onlineHost.prepare({ trackId: TUTORIAL_TRACK, difficulty: 'chill' });
+    if (tutorial === session) beginTutorialRun();
+  } catch {
+    if (tutorial === session) quitToMenu();
+    toast('The tutorial song did not load. Check your connection and try again.');
+  } finally {
+    tutorialBtn.disabled = false;
+  }
+}
+
+function beginTutorialRun(): void {
+  if (!tutorial) return;
+  visuals.noFail = true;
+  app.dataset.tutorial = '1';
+  tutorialPanel.open(IDOL_PROFILES[characterId].portrait);
+  startSynth();
+  game.noFail = true;
+  // The first lesson has no notes, so it needs no 3, 2, 1.
+  barks.cancelCallouts();
+  finishIntroHold();
+  const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const meta = trackMeta(trackId);
+  tutorial.coach = new TutorialCoach({
+    time: currentChartTime,
+    bpm: meta.bpm,
+    firstBeat: meta.firstBeatOffset,
+    duration: meta.duration,
+    setNotes: (notes) => game.replaceNotes(notes),
+    samples: () => game.hitSamples,
+    score: () => game.score,
+    setGroove: (value) => {
+      game.score.groove = value;
+    },
+    seek: (time) => engine.seekTo(time),
+    tapFx: (lane) => {
+      engine.accent('perfect', lane, false);
+      renderer.impact(lane, 'perfect', game.score.groove);
+      renderer.strike('perfect', lane, 1, performance.now());
+    },
+    keys: () => (touch ? null : visuals.keybinds.map(formatKeyLabel)),
+    judgeWord: (name) => judgeDisplayText(name, characterId).toUpperCase(),
+    onDone: () => {
+      markTutorialDone();
+      syncTutorialBadge();
+      if (tutorial?.coach) tutorialPanel.paint(tutorial.coach.view());
+      tutorialPlay.focus();
+    },
+  });
+  tutorialPanel.paint(tutorial.coach.view());
+}
+
+tutorialBtn.addEventListener('click', () => void openTutorial());
+must<HTMLButtonElement>('tutorial-skip').addEventListener('click', () => {
+  if (game.status === 'playing') tutorial?.coach?.skip();
+  blurFocus();
+});
+tutorialPlay.addEventListener('click', () => {
+  quitToMenu();
+  setMode('synth');
+  setDifficulty('chill');
+  void onPlay();
+});
+must<HTMLButtonElement>('tutorial-again').addEventListener('click', () => restartTrack());
+must<HTMLButtonElement>('tutorial-exit').addEventListener('click', () => quitToMenu());
 
 window.addEventListener('hashchange', applyUrlHashParams);
 loadPrefs();
@@ -4427,6 +4542,7 @@ function gpScope(): NavScope | null {
   const onlineRoot = document.getElementById('online-root');
   if (online?.active && onlineRoot && !onlineRoot.hidden) return { kind: 'online', root: onlineRoot };
   if (online?.inMatch) return null;
+  if (tutorial?.coach?.done) return { kind: 'results', root: tutorialPanel.root };
   if (screen === 'play' && game.status === 'playing') return null;
   if (screen === 'play' && resumeCountdownUntil > 0) return null;
   if (screen === 'play' && game.status === 'paused' && !pauseLayer.hidden) return { kind: 'pause', root: pauseLayer };
@@ -4437,6 +4553,7 @@ function gpScope(): NavScope | null {
 
 function gpPreferred(scope: NavScope): HTMLElement | null {
   if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
+  if (scope.root === tutorialPanel.root) return tutorialPlay;
   const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? 'play-btn' : '';
   return id ? document.getElementById(id) : null;
 }
@@ -4515,7 +4632,8 @@ function gpFrame(now: number): void {
   if (ev.start) {
     // The same held press must not also pause (or re-pause) the song it starts or resumes.
     gamepadPoller.ignoreHeldStart();
-    if (scope.kind === 'menu') playBtn.click();
+    if (scope.root === tutorialPanel.root) gpFocus.confirm(scope);
+    else if (scope.kind === 'menu') playBtn.click();
     else if (scope.kind === 'pause') resumeRun();
     else if (scope.kind === 'results') retryBtn.click();
     else gpFocus.confirm(scope);

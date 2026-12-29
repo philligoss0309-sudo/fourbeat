@@ -3723,3 +3723,59 @@ html.gp-nav :focus:not(.gp-focus) {
   .ticker-dot { width: 4.5px; height: 4.5px; }
   .ticker-seg { font-size: 11px; }
 }
+
+/* Tutorial: menu button and the coach strip. The strip has its own row, so it never covers a note. */
+#tutorial-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 40px; margin-top: 8px; border-radius: 14px; border: 1px solid rgba(255, 229, 106, 0.5); background: #0e0a1e; color: #fff; font: 700 14px var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
+#tutorial-btn:disabled { opacity: 0.6; }
+.tutorial-new { padding: 3px 8px; border-radius: 999px; background: #ffe56a; color: #1a1030; font: 700 11px var(--body); letter-spacing: 0; text-transform: none; }
+.tutorial-panel {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 12px;
+  height: 116px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 229, 106, 0.38);
+  background: rgba(14, 10, 30, 0.92);
+}
+.tutorial-portrait { width: 72px; height: 88px; object-fit: cover; object-position: top; border-radius: 12px; }
+.tutorial-copy { min-width: 0; }
+.tutorial-copy p { margin: 0; font-size: 0.9rem; line-height: 1.32; }
+.tutorial-copy .tutorial-count { color: var(--muted); font-size: 0.72rem; }
+.tutorial-copy h2 { margin: 1px 0 2px; font: 700 1.08rem/1.15 var(--display); color: #ffe56a; }
+.tutorial-panel[data-phase="praise"] { border-color: #38f2a8; }
+.tutorial-panel[data-phase="praise"] h2 { color: #38f2a8; }
+.tutorial-skip { position: absolute; top: 4px; right: 4px; height: 40px; padding: 0 12px; font-size: 0.8rem; }
+.tutorial-panel[data-phase="done"] { height: auto; }
+.tutorial-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
+.tutorial-actions button { min-height: 44px; padding: 0 6px; border-radius: 12px; font-size: 0.86rem; }
+#tutorial-play { border: 0; background: #ffe56a; color: #1a1030; font-weight: 700; }
+.pad[data-coach="1"] { animation: coach-pad 900ms ease-in-out infinite; }
+@keyframes coach-pad { 50% { box-shadow: 0 0 0 3px var(--lane), 0 0 22px var(--lane); } }
+/* Lessons point at the pads and the groove bar, so compact mode shows them here. */
+#app[data-screen="play"][data-tutorial="1"] .pads { display: grid; }
+#app[data-screen="play"][data-tutorial="1"] .groove { display: block !important; }
+#app[data-tutorial="1"] .pause-practice,
+#app[data-tutorial="1"] .pause-progress,
+#app[data-tutorial="1"] .practice-bar,
+#app[data-tutorial="1"] #practice-badge,
+#app[data-tutorial="1"] #assist-badge { display: none !important; }
+@media (max-width: 480px) {
+  .tutorial-panel { height: 122px; padding: 8px 10px; }
+  .tutorial-copy p { font-size: 0.86rem; }
+}
+/* Phones on their side: the coach moves to the empty space beside the lanes. */
+@media (max-height: 500px) and (min-width: 780px) {
+  .tutorial-panel, .tutorial-panel[data-phase="done"] { position: fixed; left: 8px; top: 8px; bottom: 8px; width: calc((100vw - 520px) / 2 - 16px); height: auto; margin: 0; grid-template-columns: 1fr; align-content: start; overflow: auto; }
+  .tutorial-portrait { width: 48px; height: 60px; }
+  .tutorial-copy p { font-size: 0.8rem; }
+  .tutorial-actions { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pad[data-coach="1"] { animation: none; box-shadow: 0 0 0 3px var(--lane); }
+}
+#app[data-tutorial="1"] .pause-btn-restart small { display: none; }

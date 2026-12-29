@@ -582,11 +582,26 @@
         <div class="menu-actions menu-only">
           <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Hyperdrive Neon</span></button>
           <button id="tour-btn" type="button">Tour</button>
+          <button id="tutorial-btn" type="button"><span>How to Play</span><i id="tutorial-new" class="tutorial-new" hidden>New here?</i></button>
           <button id="online-btn" type="button" hidden>Online Versus</button>
           <button id="local-btn" type="button" hidden>Local Versus</button>
         </div>
 
         <div class="play-col" id="play-col">
+          <section id="tutorial-panel" class="tutorial-panel" aria-label="Tutorial" hidden>
+            <img id="tutorial-portrait" class="tutorial-portrait" alt="" />
+            <div class="tutorial-copy" aria-live="polite">
+              <p id="tutorial-count" class="tutorial-count"></p>
+              <h2 id="tutorial-title"></h2>
+              <p id="tutorial-body"></p>
+            </div>
+            <button id="tutorial-skip" class="ghost tutorial-skip" type="button">Skip</button>
+            <div id="tutorial-actions" class="tutorial-actions" hidden>
+              <button id="tutorial-play" type="button">Play a Chill song</button>
+              <button id="tutorial-again" class="ghost" type="button">Replay</button>
+              <button id="tutorial-exit" class="ghost" type="button">Song select</button>
+            </div>
+          </section>
           <div id="sync-drawer" class="sync-drawer"></div>
           <div id="practice-bar" class="practice-bar play-only" hidden aria-label="Practice Mode controls">
             <span id="practice-bar-rate" class="practice-bar-rate">1.0×</span>

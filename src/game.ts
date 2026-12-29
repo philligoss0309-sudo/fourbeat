@@ -140,6 +140,13 @@ export class Run {
     return true;
   }
 
+  /** Swap in the next set of notes mid-run, keeping score, combo and groove. Used by the tutorial. */
+  replaceNotes(notes: Note[]): void {
+    this.notes = notes;
+    this.cursor = 0;
+    this.hitSamples = [];
+  }
+
   /** Reset the current chart to 0:00 in place without regenerating notes or reloading source media. */
   reset(): void {
     this.score = emptyScore();

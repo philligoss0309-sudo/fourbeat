@@ -61,3 +61,19 @@ Profiled gameplay (headless, software rendering): game logic is a few percent; m
 mainly the full-width crowd layer. Measure on a real phone before changing it.
 Next: dancer frames to WebP (with the art pass), crowd atlas size, gameplay draw cost on real hardware,
 split online versus and clip recording out of the main bundle, re-encode audio, trim web fonts, npm audit.
+
+### 2026-12-29, Claude, branch `claude/tutorial` from `7913d65` (`claude/optimize`)
+Done: tutorial mode, asked for by Patrick. "How to Play" on the menu opens six lessons over Crimson Afterhours (116 BPM):
+lanes, targets, timing, doubles, groove, and a short final run. Lesson logic is in `src/tutorial.ts`.
+It borrows song, difficulty and assists the way local versus does, and saves no scores, streaks or unlocks.
+No assets added or removed. Checked with an automated player at phone and desktop sizes, not on a real phone.
+
+### 2026-12-29, Claude, branch `claude/tour-mode` from `claude/optimize` `7913d65`, with `claude/tutorial` merged in
+Done: Tour, a roguelike single-player mode, opened from the menu. Code is in `src/tour/`.
+Seven stops: six 60-second song sections, then a rival dancer's full song. Groove is health and carries over.
+After each stop, pick one of three upgrades; after stop 3, a guest dancer. Timing windows never change.
+Between tours only new upgrades and outfits are kept, no permanent power. Best tours are separate from song bests.
+`Run.rules` in `game.ts` is null outside a tour, so normal scoring is unchanged.
+Tuning (`HEAL_BUDGET`, `MISS_COST`, `MISS_RAMP` in `src/tour/rules.ts`) came from simulated players, not real ones.
+Not done: hold notes are in the charts but the game does not play them, so no upgrade uses holds.
+Check on a real phone: difficulty, and how the stop screens feel between songs.

@@ -78,7 +78,7 @@
 .tour-where { color: #ffe56b; font-weight: 600; margin-bottom: 4px !important; }
 .tour-song, .tour-continue p { color: #d9d2ee; margin-top: 6px !important; }
 .tour-rival { display: grid; grid-template-columns: minmax(0, 42%) 1fr; align-items: center; gap: 14px; }
-.tour-rival img { width: 100%; max-height: 46vh; object-fit: contain; }
+.tour-rival img { width: 100%; aspect-ratio: 3 / 4; max-height: 46vh; object-fit: cover; object-position: center bottom; }
 .tour-rival p + p { margin-top: 8px !important; line-height: 1.4; }
 
 .tour-groove { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; font: 700 1rem var(--display); }
@@ -110,7 +110,7 @@
 
 /* end */
 .tour-end { display: grid; grid-template-columns: minmax(0, 40%) 1fr; align-items: center; gap: 16px; }
-.tour-end > img { width: 100%; max-height: 44vh; object-fit: contain; }
+.tour-end > img { width: 100%; aspect-ratio: 3 / 4; max-height: 44vh; object-fit: cover; object-position: center bottom; }
 .tour-end[data-won='false'] > img { filter: saturate(0.6) brightness(0.85); }
 .tour-end > div { display: grid; gap: 10px; }
 .tour-total b { font: 800 clamp(1.7rem, 7vw, 2.8rem)/1 var(--display); font-variant-numeric: tabular-nums; }
@@ -156,3 +156,8 @@
 #app[data-tour] #restart-btn, #app[data-tour] .pause-practice, #app[data-tour] #practice-bar,
 #app[data-tour] #vis-nofail, #app[data-tour] .vis-compact-card:has(#vis-autoplay), #app[data-tour] .vis-compact-card:has(#vis-show-ghost) { display: none !important; }
 #app[data-tour] .vis-group:has(#vis-rate-val) { display: none !important; }
+/* Tour and How to Play share a row, so the song list keeps its height. */
+.menu-actions { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.menu-actions > #play-btn { flex: 1 0 100%; }
+.menu-actions > #tour-btn, .menu-actions > #tutorial-btn { flex: 1 1 0; width: auto; min-width: 0; padding: 0 8px; letter-spacing: 0.08em; white-space: nowrap; }
+.menu-actions > #tutorial-btn { flex-grow: 1.6; }
