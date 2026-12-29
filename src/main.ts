@@ -233,6 +233,7 @@ const beatGridBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-bea
 const missFeedbackBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-miss-feedback]')];
 const clearBadge = must<HTMLElement>('clear-badge');
 const assistBadge = must<HTMLElement>('assist-badge');
+var songAssetsWanted = false; // var: read by boot-time calls above its line
 const previewBtns = [...document.querySelectorAll<HTMLElement>('[data-preview-track]')];
 const pbBadges = [...document.querySelectorAll<HTMLElement>('[data-pb-track]')];
 const ytFavLabel = must<HTMLInputElement>('yt-fav-label');
@@ -1400,7 +1401,7 @@ function setMode(next: Mode): void {
 
 function selectTrack(id: TrackId): void {
   trackId = id;
-  engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
+  if (songAssetsWanted) engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
   fetchVocalChart(id);
   for (const track of TRACK_LIST) {
     must<HTMLButtonElement>(`track-${track}`).setAttribute('aria-pressed', String(track === id));
@@ -1668,6 +1669,14 @@ function fetchVocalChart(id: TrackId): void {
       if (data && data.difficulties) vocalChartCache.set(id, data);
     })
     .catch(() => {});
+}
+
+/** The first tap or key press starts the song-sized downloads. */
+function wantSongAssets(): void {
+  if (songAssetsWanted) return;
+  songAssetsWanted = true;
+  renderer.armAssets();
+  preloadSessionBeforePlay();
 }
 
 /** Decode only the selected song. The rest load when picked, to keep memory and data low. */
@@ -2357,6 +2366,7 @@ function stopReadyLineIfPlaying(): void {
 }
 
 function beginIntroHold(useReadyLine = false): void {
+  wantSongAssets(); // gamepad starts arrive without a pointer or key event
   // Results releases the duo frames, so reload and warm the session assets again at every run start,
   // and once more on the next frame, when the play screen (and its stage shape) is laid out.
   preloadSessionBeforePlay();
@@ -3890,6 +3900,7 @@ function ensureCutinReadyBeforePlay(timeoutMs = 6000): Promise<void> {
 function preloadSessionBeforePlay(): void {
   // Deferred a microtask: the boot-time character selection runs before the cut-in state below is initialised.
   queueMicrotask(() => {
+    if (!songAssetsWanted) return;
     void renderer.preloadSessionAssets();
     void ensureCutinReadyBeforePlay();
   });
@@ -4412,3 +4423,7 @@ const clipRecorder = new ClipRecorder({
   support: () => clipRecorder.support(),
   lastClip: () => clipRecorder.lastClip(),
 };
+
+for (const type of ['pointerdown', 'keydown'] as const) {
+  document.addEventListener(type, wantSongAssets, { capture: true, once: true });
+}

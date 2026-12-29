@@ -507,6 +507,19 @@ export class Renderer {
     this.perfectStreak = kind === 'jump' ? 100 : kind === 'wink' ? 10 : 0;
   }
 
+  /** False until the player first interacts: the menu only needs the idle dancer. */
+  private assetsArmed = false;
+  private heldSrcs: Array<[HTMLImageElement, string]> = [];
+
+  /** Start loading everything a song needs. Safe to call repeatedly. */
+  armAssets(): void {
+    if (this.assetsArmed) return;
+    this.assetsArmed = true;
+    for (const [img, src] of this.heldSrcs) img.src = src;
+    this.heldSrcs = [];
+    this.setCharacter(this.character);
+  }
+
   holdDancer(held: boolean): void {
     this.holdImpact = held;
   }
@@ -517,11 +530,11 @@ export class Renderer {
     }
     this.character = id;
     this.ensureSoloFrameSet(id, this.outfit);
-    if (shouldFetchStageBackdrop()) {
+    if (this.assetsArmed && shouldFetchStageBackdrop()) {
       this.ensureStageBackdrop(id);
     }
     const pair = this.duoPairFor(id);
-    if (pair && canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
+    if (this.assetsArmed && pair && canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       // v15.1.4: pre-warm Duo frames (staggered) at character select / song setup, well before combo 50.
       this.ensureDuoFrameSet(pair);
     } else if (!canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
@@ -604,7 +617,7 @@ export class Renderer {
    * and never blocks the start: callers do not await it before playing.
    */
   preloadSessionAssets(timeoutMs = 6000): Promise<void> {
-    if (typeof document === 'undefined') return Promise.resolve();
+    if (typeof document === 'undefined' || !this.assetsArmed) return Promise.resolve();
     const calm = this.settings.calmBackground || this.settings.focusMode;
     const size = this.sessionFanSize();
     const duoPair = this.duoCanAppear() ? this.duoPairFor(this.character) : null;
@@ -774,7 +787,9 @@ export class Renderer {
       (outfit === 'alt' ? characterAltTierFrameSrcs(id, tier) : characterTierFrameSrcs(id, tier)).map((src) => {
         const img = new Image();
         img.decoding = 'async';
-        img.src = new URL(src, root).href;
+        const href = new URL(src, root).href;
+        if (this.assetsArmed || tier === 'neutral') img.src = href;
+        else this.heldSrcs.push([img, href]);
         return img;
       }),
     );
