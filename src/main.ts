@@ -2504,6 +2504,8 @@ function blurFocus(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
+let lastStageDrawAt = 0;
+
 function frame(now: number): void {
   if (!looping) return;
   const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
@@ -2581,7 +2583,11 @@ function frame(now: number): void {
     syncBadge.hidden = true;
   }
   const comboBroken = now - lastRunMissAt < 900;
-  renderer.render({
+  // Paused and results screens barely change, so redraw them a few times a second instead of every frame.
+  const idleScreen = (game.status === 'paused' && resumeCountdownUntil === 0) || game.status === 'results';
+  const drawStage = !idleScreen || now - lastStageDrawAt >= 200;
+  if (drawStage) lastStageDrawAt = now;
+  if (drawStage) renderer.render({
     chartTime,
     bpm: renderBpm,
     firstBeatOffset: renderFirstBeat,
@@ -2597,7 +2603,7 @@ function frame(now: number): void {
     ghost: ghostFrame,
     syncState,
   });
-  comboCutinCanvas.render(now, renderBpm);
+  if (drawStage) comboCutinCanvas.render(now, renderBpm);
   paintHud();
   visualFeedback.frame({
     now,

@@ -109,7 +109,8 @@ input, textarea {
 .brand-mark { display: grid; grid-auto-flow: column; gap: 4px; align-items: end; height: 28px; }
 .brand-mark i {
   width: 6px;
-  height: 40%;
+  height: 100%;
+  transform-origin: bottom;
   border-radius: 99px;
   display: block;
   animation: meter 1.15s ease-in-out infinite;
@@ -119,8 +120,8 @@ input, textarea {
 .brand-mark i:nth-child(3) { background: var(--l2); animation-delay: 0.24s; }
 .brand-mark i:nth-child(4) { background: var(--l3); animation-delay: 0.36s; }
 @keyframes meter {
-  0%, 100% { height: 35%; }
-  50% { height: 100%; }
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
 }
 
 .hud { display: flex; gap: 12px; flex: 1; min-width: 0; }
