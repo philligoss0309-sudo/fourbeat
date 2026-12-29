@@ -53,3 +53,11 @@ Changed behaviour: songs, voices and most dancer frames are only available offli
 Some older tests check that names appear in `sw.js`; they pass but no longer prove offline availability.
 Left: 22 MB still loads before the first tap; gameplay frame cost; online versus; `npm audit`.
 - Drafted `ART_BIBLE.md`. Patrick approved a gentle progression for Neon and Sage; details in the bible.
+
+### 2026-12-29, Claude, second pass
+Done: art for a full song now waits for the first tap or key; 256px jacket thumbnails in the menu.
+Check on a slow phone: tapping Play first may show crowd or dancer art arriving a moment late.
+Profiled gameplay (headless, software rendering): game logic is a few percent; most time is canvas drawing,
+mainly the full-width crowd layer. Measure on a real phone before changing it.
+Next: dancer frames to WebP (with the art pass), crowd atlas size, gameplay draw cost on real hardware,
+split online versus and clip recording out of the main bundle, re-encode audio, trim web fonts, npm audit.

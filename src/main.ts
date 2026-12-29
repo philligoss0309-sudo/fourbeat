@@ -1401,7 +1401,8 @@ function setMode(next: Mode): void {
 
 function selectTrack(id: TrackId): void {
   trackId = id;
-  if (songAssetsWanted) engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
+  // Loaded even before the first tap: if Play is that tap, the notes must not start ahead of the audio.
+  engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
   fetchVocalChart(id);
   for (const track of TRACK_LIST) {
     must<HTMLButtonElement>(`track-${track}`).setAttribute('aria-pressed', String(track === id));

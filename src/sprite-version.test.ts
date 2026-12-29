@@ -8,6 +8,7 @@ import {
   FRAME_TIERS,
   allCharacterAssetSrcs,
   jacketSrc,
+  jacketThumbSrc,
   portraitSrc,
   tierFrameCount,
 } from './characters';
@@ -58,6 +59,7 @@ describe('sprite cache-busting versions', () => {
       NEON_DIALOGUE_BUST,
       portraitSrc('drifa'),
       jacketSrc('drifa'),
+      ...CHARACTER_LIST.map((id) => jacketThumbSrc(id)),
     ]);
     const cached = new Set(shell.filter(art));
     expect([...cached].sort()).toEqual([...expected].sort());

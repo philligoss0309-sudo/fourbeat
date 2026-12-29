@@ -328,3 +328,8 @@ export function allAltOutfitAssetSrcs(): string[] {
   }
   return out;
 }
+
+/** 256px WebP copy of a jacket for the menu's song list; the full PNG loads only where drawn large. */
+export function jacketThumbSrc(id: CharacterId): string {
+  return versionedAsset('./jackets/thumb-' + id + '.webp', CHARACTERS[id].spriteVersion);
+}

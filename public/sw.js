@@ -169,12 +169,16 @@ const SHELL = [
   './portraits/neon-bust.png?v=7',
   './portraits/neon-bust-dialogue.png?v=6',
   './jackets/jacket-neon.png?v=7',
+  './jackets/thumb-neon.webp?v=7',
   './portraits/ginger-bust.png?v=7',
   './jackets/jacket-ginger.png?v=7',
+  './jackets/thumb-ginger.webp?v=7',
   './portraits/cherry-bust.png?v=4',
   './jackets/jacket-cherry.png?v=4',
+  './jackets/thumb-cherry.webp?v=4',
   './portraits/sage-bust.png?v=4',
   './jackets/jacket-sage.png?v=4',
+  './jackets/thumb-sage.webp?v=4',
   './dancers/cadence-dismal-1.png?v=2',
   './dancers/cadence-dismal-2.png?v=2',
   './dancers/cadence-dismal-3.png?v=2',
@@ -217,6 +221,7 @@ const SHELL = [
   './dancers/cadence-peak-16.png?v=2',
   './portraits/cadence-bust.png?v=2',
   './jackets/jacket-cadence.png?v=2',
+  './jackets/thumb-cadence.webp?v=2',
   './dancers/drifa-dismal-1.png?v=1',
   './dancers/drifa-dismal-2.png?v=1',
   './dancers/drifa-dismal-3.png?v=1',
@@ -259,6 +264,7 @@ const SHELL = [
   './dancers/drifa-peak-16.png?v=1',
   './portraits/drifa-bust.png?v=1',
   './jackets/jacket-drifa.png?v=1',
+  './jackets/thumb-drifa.webp?v=1',
   './audio/vocals/countdown-3.mp3',
   './audio/vocals/countdown-2.mp3',
   './audio/vocals/countdown-1.mp3',
@@ -566,7 +572,7 @@ const SHELL = [
 // The default song, the countdown and the idle dancer frames stay in, so a first visit can play offline.
 const INSTALL = SHELL.filter(
   (url) =>
-    !/^\.\/(audio|dancers)\//.test(url) ||
+    !/^\.\/(audio|dancers)\/|\/jacket-/.test(url) ||
     /neon-01-hyperdrive|\/countdown-|neutral-\d\.png/.test(url),
 );
 
