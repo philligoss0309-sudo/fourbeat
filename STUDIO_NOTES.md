@@ -61,3 +61,9 @@ Profiled gameplay (headless, software rendering): game logic is a few percent; m
 mainly the full-width crowd layer. Measure on a real phone before changing it.
 Next: dancer frames to WebP (with the art pass), crowd atlas size, gameplay draw cost on real hardware,
 split online versus and clip recording out of the main bundle, re-encode audio, trim web fonts, npm audit.
+
+### 2026-12-29, Claude, branch `claude/tutorial` from `7913d65` (`claude/optimize`)
+Done: tutorial mode, asked for by Patrick. "How to Play" on the menu opens six lessons over Crimson Afterhours (116 BPM):
+lanes, targets, timing, doubles, groove, and a short final run. Lesson logic is in `src/tutorial.ts`.
+It borrows song, difficulty and assists the way local versus does, and saves no scores, streaks or unlocks.
+No assets added or removed. Checked with an automated player at phone and desktop sizes, not on a real phone.
