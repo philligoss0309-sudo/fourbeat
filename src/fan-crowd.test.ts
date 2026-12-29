@@ -52,7 +52,7 @@ describe('fan-item crowd', () => {
   it('uses the fan crowd for solo and duo and draws nothing for calm or focus', () => {
     const render = readFileSync('src/render.ts').toString('utf8');
     expect(render).toContain('const fanCrowdOn = !calm && this.fanCrowd.prepare(this.character, fanSize);');
-    expect(render).toContain('[], // no drawn stand-in figures');
+    expect(render).toContain('fanCrowdOn ? [] : this.crowd');
   });
 });
 

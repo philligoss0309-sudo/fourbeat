@@ -53,7 +53,7 @@ import {
   type CharacterId,
   type OutfitId,
 } from './characters';
-import { drawCrowdLayer } from './crowd';
+import { buildCrowd, drawCrowdLayer, type CrowdFigure } from './crowd';
 import { FanCrowd, FAN_CROWD_RIM_CSS_PX, fanCrowdRimAlpha, fanCrowdRimAlphaForTier, fanCrowdSize, fanCrowdWantsMix, settleWithin, type FanCrowdSize } from './fan-crowd';
 import { drawStageEdgeFigures } from './venue-sides';
 
@@ -363,6 +363,7 @@ export class Renderer {
   private stageBackdrops = new Map<CharacterId, HTMLImageElement>();
   private bakedBackdrop: { char: CharacterId; canvas: HTMLCanvasElement; w: number; h: number } | null = null;
   onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
+  private crowd: readonly CrowdFigure[] = buildCrowd();
   private fanCrowd = new FanCrowd((src) => venueAssetResolver(src));
   /** Unique per-character effect clock (seconds), advanced by frame dt. */
   private uniqueFxClock = 0;
@@ -1199,8 +1200,8 @@ export class Renderer {
       }
     }
 
-    // The lead's Blender fan-item loop is the only crowd; the stage stays open until its atlases
-    // load. A duo in play swaps to the pair's mix on a 50 streak.
+    // The lead's fan-item loop replaces the procedural figures, solo and duo; they stand in until
+    // its atlases load. A duo in play swaps to the pair's mix on a 50 streak.
     const fanSize = fanCrowdSize(w, h);
     const fanCrowdOn = !calm && this.fanCrowd.prepare(this.character, fanSize);
     const duoNow = this.lastDuoSample;
@@ -1214,7 +1215,7 @@ export class Renderer {
     if (!calm) {
       this.crowdDensityShown = drawCrowdLayer(
         ctx,
-        [], // no drawn stand-in figures: only the haze and beams until the Blender crowd loads
+        fanCrowdOn ? [] : this.crowd,
         w,
         h,
         beatPos,
