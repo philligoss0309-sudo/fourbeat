@@ -150,6 +150,7 @@ export class Run {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
     const first = this.notes.find((note) => !note.skipped);
     if (!first || chartTime < first.time - 0.15) return;
+    this.score.stray = (this.score.stray ?? 0) + 1; // counted even near a note; see grade.ts
     const windows = this.windows();
     const aimed = this.notes.some(
       (note) =>

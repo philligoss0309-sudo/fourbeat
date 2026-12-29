@@ -58,6 +58,8 @@ export interface ScoreState {
   great: number;
   good: number;
   miss: number;
+  /** Presses that hit no note. Absent until the first one. */
+  stray?: number;
   /** 0–100. Hits raise it, misses and empty mashes drop it. */
   groove: number;
 }

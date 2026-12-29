@@ -2051,7 +2051,7 @@ function showResults(): void {
   resultsScore.textContent = game.score.score.toLocaleString('en-US');
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
-  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
+  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}${game.score.stray ? ` · Stray ${game.score.stray}` : ''}`;
   renderer.releaseDuoFrames();
   const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;

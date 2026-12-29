@@ -1,3 +1,4 @@
+import { excessStrays } from './grade';
 import type { Difficulty, GradeLetter, Note, ScoreState, TrackId } from './types';
 export function clampOffsetMs(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -245,9 +246,9 @@ export function applyMirrorToNotes(notes: Note[], enabled: boolean): Note[] {
  * - null once any miss occurs
  */
 export function liveClearStatus(
-  score: Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss'>,
+  score: Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss' | 'stray'>,
 ): ClearStatus {
-  if (score.miss > 0) return null;
+  if (score.miss > 0 || excessStrays(score) > 0) return null;
   if (score.great > 0 || score.good > 0) return 'fc';
   return 'ap';
 }

@@ -1,8 +1,20 @@
 import type { GradeLetter, ScoreState } from './types';
 
 /** Weighted hit quality. Misses are zero. An empty run stays at 100 until the first judgement. */
-export function accuracyOf(score: Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss'>): number {
-  const total = score.perfect + score.great + score.good + score.miss;
+/** Slips forgiven before stray presses count: 5, or 2% of judged notes if that is more. */
+export const STRAY_ALLOWANCE_MIN = 5;
+export const STRAY_ALLOWANCE_RATE = 0.02;
+
+type Judged = Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss' | 'stray'>;
+
+export function excessStrays(score: Judged): number {
+  const judged = score.perfect + score.great + score.good + score.miss;
+  const allowed = Math.max(STRAY_ALLOWANCE_MIN, Math.floor(judged * STRAY_ALLOWANCE_RATE));
+  return Math.max(0, (score.stray ?? 0) - allowed);
+}
+
+export function accuracyOf(score: Judged): number {
+  const total = score.perfect + score.great + score.good + score.miss + excessStrays(score);
   if (total === 0) return 100;
   const weighted = score.perfect * 100 + score.great * 80 + score.good * 50;
   return (weighted / (total * 100)) * 100;
