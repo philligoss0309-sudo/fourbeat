@@ -1,0 +1,53 @@
+# Fourbeat studio notes
+
+**Every model reads this before starting and updates the log before stopping.**
+The project's memory lives here, not in any one chat.
+
+## Who does what
+| Who | Plan | Job |
+|---|---|---|
+| Patrick | | Sets priorities, playtests on real devices, decides design, is the only one who merges to `main` |
+| Grok | Ultra (most usage) | Long build and refactor runs, broad audits, repeated testing |
+| Claude | Pro, $20 | Plans, reviews diffs, compares approaches, focused fixes |
+| ElevenLabs | Creator | Music and voices |
+
+## Rules
+1. `main` is the live game. Never push to it. One branch per model and task, such as `grok/loading` or `claude/optimize`.
+2. Start from an agreed commit and write it in the log.
+3. `npm ci && npm test && npm run build` must pass. Don't weaken a test to make it pass.
+4. One concern per commit. Keep look and feel unchanged unless Patrick approved the change.
+5. Claim nothing unmeasured. Say what you couldn't test.
+6. Stop after each priority stage and report, so Patrick can playtest.
+
+## Saving usage
+- Give a reviewer the diff and this file, not the whole repo.
+- Small stages: running out of usage loses at most one stage.
+
+## Comparing two builds
+Both start from `0f10ce6`. Each finishes before seeing the other's work. Judge on the same phone:
+load before and after the first tap, decoded audio, install cache, mash grade, test count, and how it plays.
+Keep the best parts of each.
+
+## Priorities
+1. Loading and memory
+2. Mashing and save bugs
+3. Frame cost
+4. Online versus hardening
+5. Design (proposals until approved)
+
+## Product direction
+- Main game: an original soundtrack. Side mode: players load their own music files.
+- Marketing: gameplay clips, VTubers, a trailer built on an owned track.
+
+## Open items
+- The code cites `STUDIO_BIBLE.md`, which isn't in the repo. Add it so every model can read it.
+- Check the ElevenLabs music terms for game use and the plan each track was made on.
+- Check YouTube's API terms before charging money for a build with YouTube mode.
+
+## Log
+### 2026-12-29, Claude, branch `claude/optimize` from `0f10ce6`
+Done: one-song audio loading, smaller offline install, lighter menu and paused screens, share-link BPM,
+damaged-ghost and No-Fail fixes, stray presses now count against accuracy and full combo.
+Changed behaviour: songs, voices and most dancer frames are only available offline after first use.
+Some older tests check that names appear in `sw.js`; they pass but no longer prove offline availability.
+Left: 22 MB still loads before the first tap; gameplay frame cost; online versus; `npm audit`.
