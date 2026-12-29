@@ -561,9 +561,14 @@ const SHELL = [
   './audio/versus/drifa-win-3.mp3',
 ];
 
-// Only what the menu needs is downloaded at install. Everything else listed in SHELL (songs, voices,
+// Only the essentials are downloaded at install. Everything else listed in SHELL (songs, voices,
 // dancer frames) is cached by the fetch handler the first time it is used.
-const INSTALL = SHELL.filter((url) => !/^\.\/(audio|dancers)\//.test(url));
+// The default song, the countdown and the idle dancer frames stay in, so a first visit can play offline.
+const INSTALL = SHELL.filter(
+  (url) =>
+    !/^\.\/(audio|dancers)\//.test(url) ||
+    /neon-01-hyperdrive|\/countdown-|neutral-\d\.png/.test(url),
+);
 
 // The hashed JS and CSS named by index.html, so a first visit can reopen offline.
 async function cacheBuildFiles(cache) {
@@ -730,7 +735,8 @@ self.addEventListener('fetch', (event) => {
   const immutable = url.searchParams.has('v') || /\/assets\/.+-[\w-]{8}\.\w+$/.test(url.pathname);
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    // ignoreVary: the precached JS and CSS are asked for with an Origin header they were not stored with.
+    caches.match(request, { ignoreVary: true }).then((cached) => {
       if (cached && immutable) return cached;
       const fetched = fetch(request)
         .then((response) => store(request, response))
