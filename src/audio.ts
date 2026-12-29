@@ -12,6 +12,8 @@ function envGain(gain: AudioParam, time: number, peak: number, attack: number, d
   gain.exponentialRampToValueAtTime(0.0001, end);
 }
 
+export const MAX_DECODED_SONGS = 2;
+
 /**
  * Procedural drum kit, bass, and lead. Playback is scheduled against
  * AudioContext.currentTime so the note highway can read the same clock.
@@ -374,7 +376,13 @@ export class SynthEngine {
 
   /** Fetch + decode a song ahead of time so Play starts instantly. Safe to call repeatedly. */
   preloadFile(url: string): void {
-    if (this.buffers.has(url)) return;
+    const held = this.buffers.get(url);
+    if (held) {
+      // Refresh its place so the least recently used song is the one evicted.
+      this.buffers.delete(url);
+      this.buffers.set(url, held);
+      return;
+    }
     let ctx: AudioContext;
     try {
       ctx = this.ensure();
@@ -400,6 +408,15 @@ export class SynthEngine {
       )
       .catch(() => null);
     this.buffers.set(url, job);
+    // Decoded songs are tens of MB each, so only keep a couple. The playing song is never dropped.
+    for (const key of this.buffers.keys()) {
+      if (this.buffers.size <= MAX_DECODED_SONGS) break;
+      if (key !== url && !(this.running && key === this.currentFileUrl)) this.buffers.delete(key);
+    }
+    // A failed load must not stay cached, or the song could never be retried.
+    void job.then((buffer) => {
+      if (!buffer && this.buffers.get(url) === job) this.buffers.delete(url);
+    });
   }
 
   /**

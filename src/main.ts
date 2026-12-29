@@ -1007,7 +1007,7 @@ document.addEventListener(
   () => {
     engine.unlock();
     barks.unlock();
-    if (mode === 'synth') preloadTracks();
+    if (mode === 'synth') preloadSelectedTrack();
   },
   { capture: true },
 );
@@ -1669,11 +1669,9 @@ function fetchVocalChart(id: TrackId): void {
     .catch(() => {});
 }
 
-function preloadTracks(): void {
-  for (const id of TRACK_LIST) {
-    const meta = trackMeta(id);
-    if (!meta.lazyAudio) engine.preloadFile(resolveAsset(meta.audioSrc));
-  }
+/** Decode only the selected song. The rest load when picked, to keep memory and data low. */
+function preloadSelectedTrack(): void {
+  engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
 function startSynth(): void {
