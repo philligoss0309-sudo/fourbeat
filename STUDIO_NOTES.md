@@ -37,6 +37,7 @@ Keep the best parts of each.
 
 ## Product direction
 - Main game: an original soundtrack. Side mode: players load their own music files.
+- Art: keep the current Y2K sprite style and character designs. Later: one unifying art pass (green fringes) and a reference sheet per character.
 - Marketing: gameplay clips, VTubers, a trailer built on an owned track.
 
 ## Open items
