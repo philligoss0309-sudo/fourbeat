@@ -28,5 +28,5 @@
 
 ## Next step, if someone else picks this up
 
-- `claude/phone-taps` moves some same-thumb notes: it must leave notes with a `flick` alone and not put one beside a swipe.
+- Combined with `claude/phone-taps`: `shareThumbs` leaves swipes where they are and moves no note onto a swipe's thumb. Checked on every song in `src/thumbs.test.ts`.
 - Slide and Sweep come next. Scratch is dropped.

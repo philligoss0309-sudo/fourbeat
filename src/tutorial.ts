@@ -1,5 +1,5 @@
 /**
- * Tutorial mode: eight short lessons played over a real song.
+ * Tutorial mode: eight short lessons (seven on a touch screen, without holds) played over a real song.
  * TutorialCoach holds the lesson logic and knows nothing about the page, so it can be tested alone.
  * TutorialPanel draws the coach strip above the highway.
  */
@@ -73,6 +73,8 @@ export interface TutorialHost {
   keys(): readonly string[] | null;
   /** True while a controller is connected. */
   controller?(): boolean;
+  /** False when this player gets taps in place of holds, so there is no lesson on them. */
+  holds?: boolean;
   /** The words this dancer shows for each judgement. */
   judgeWord(name: JudgementName): string;
   onDone(): void;
@@ -164,8 +166,10 @@ export class TutorialCoach {
   private strayAtStart = 0;
   private heldAtStart = 0;
   private fever = false;
+  private readonly order: readonly StepId[];
 
   constructor(private readonly host: TutorialHost) {
+    this.order = host.holds === false ? STEP_ORDER.filter((id) => id !== 'holds') : STEP_ORDER;
     host.setNotes([]);
   }
 
@@ -174,7 +178,7 @@ export class TutorialCoach {
   }
 
   private get step(): StepId {
-    return STEP_ORDER[this.index];
+    return this.order[this.index];
   }
 
   /** Returns true when the press belonged to the lesson and must not be judged as a note. */
@@ -215,7 +219,7 @@ export class TutorialCoach {
     const { title, body } = this.copy();
     return {
       step: this.index + 1,
-      steps: STEP_ORDER.length,
+      steps: this.order.length,
       phase: this.phase,
       title,
       body,
@@ -269,7 +273,7 @@ export class TutorialCoach {
 
   private advance(): void {
     this.host.setNotes([]);
-    if (this.index >= STEP_ORDER.length - 1) {
+    if (this.index >= this.order.length - 1) {
       this.phase = 'done';
       this.host.onDone();
       return;

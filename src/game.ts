@@ -282,11 +282,7 @@ export class Run {
     let broken = 0;
     if (done) {
       s.held = (s.held ?? 0) + 1;
-      const gain = this.rules
-        ? this.rules.holdDone(hold.note, s.combo, s.groove)
-        : { points: HOLD_BASE * scoreMultiplier(s.combo, s.groove), groove: HOLD_GROOVE };
-      s.groove = Math.max(0, Math.min(100, s.groove + gain.groove));
-      s.score += Math.round(gain.points);
+      this.payHold(hold.note);
     } else {
       s.dropped = (s.dropped ?? 0) + 1;
       const previous = s.combo;
@@ -297,6 +293,15 @@ export class Run {
       this.settleGroove();
     }
     this.lastHold = { lane, done, at: clock(), broken, groove: s.groove };
+  }
+
+  private payHold(note: Note): void {
+    const s = this.score;
+    const gain = this.rules
+      ? this.rules.holdDone(note, s.combo, s.groove)
+      : { points: HOLD_BASE * scoreMultiplier(s.combo, s.groove), groove: HOLD_GROOVE };
+    s.groove = Math.max(0, Math.min(100, s.groove + gain.groove));
+    s.score += Math.round(gain.points);
   }
 
   tryHit(lane: number, chartTime: number): JudgementName | null {
@@ -529,6 +534,7 @@ export class Run {
       this.score.groove = Math.min(100, this.score.groove + GROOVE_DELTA[name]);
       this.score.score += Math.round(BASE_SCORE[name] * (note.worth ?? 1) * scoreMultiplier(this.score.combo, this.score.groove));
     }
+    if (note.tail && name !== 'miss') this.payHold(note);
     this.lastJudge = {
       name,
       at: note.judgedAt,
