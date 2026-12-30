@@ -95,7 +95,7 @@ import {
   type SyncGhostState,
 } from './v14';
 import { FLICK_VECTOR } from './swipes';
-import { SwipeFx, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
+import { SwipeFx, drawMoveCue, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from './looks';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
@@ -147,6 +147,8 @@ export interface Frame {
   hideNotes?: boolean;
   /** Name the key on each Swipe and Slam note. */
   swipeKeys?: boolean;
+  /** Light up where a move will land, from one beat before. */
+  moveCue?: boolean;
   /** Menu only: how far the board (lanes, grid, receptors) has dropped in. 0 is out of view, 1 (default) is in play. */
   board?: number;
   /** Menu only: where the dancer stands, in canvas px, and how much of that to use over her place in play. */
@@ -1593,6 +1595,16 @@ export class Renderer {
         } else traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh);
       },
     };
+    if (frame.moveCue) {
+      const beat = 60 / Math.max(1, frame.bpm);
+      for (let i = first; i < drawnNotes.length; i++) {
+        const note = drawnNotes[i];
+        if (!note || note.time > frame.chartTime + beat) break;
+        if (note.judged || note.skipped || note.time < frame.chartTime || !(note.flick || note.glide?.i === 0)) continue;
+        drawMoveCue(kit, note, 1 - (note.time - frame.chartTime) / beat, this.centers, hitY, laneW - 6, noteH - 2, colors);
+      }
+    }
+
     // Glide bands, under their beads.
     for (let i = first; i < drawnNotes.length; i++) {
       const head = drawnNotes[i];

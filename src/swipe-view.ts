@@ -5,7 +5,7 @@
 import { FLICK_VECTOR, SWIPE_KEY_LABELS } from './swipes';
 import { MISSED } from './looks/sprites';
 import type { LookId } from './looks';
-import type { Flick } from './types';
+import type { Flick, Note } from './types';
 
 type Ctx = CanvasRenderingContext2D;
 type Fill = string | CanvasGradient;
@@ -290,6 +290,32 @@ export function drawGlideBead(kit: NoteKit, lane: number, cx: number, cy: number
   const s = Math.min(bw, bh) * 0.26;
   const line = Math.max(2.2, bh * 0.08);
   for (const at of first ? [-s * 0.7, s * 0.7] : [0]) strokeArrow(kit, arrow(ctx, cx + dir * (at + s * 0.5), cy, dir, 0, s, s), gone ? MISSED : color, line);
+}
+
+/** Where the next move lands, lit up at the hit line. `u` runs from 0, one beat before, to 1 on the note. */
+export function drawMoveCue(kit: NoteKit, note: Pick<Note, 'lane' | 'flick' | 'glide'>, u: number, centers: readonly number[], hitY: number, w: number, h: number, colors: readonly string[]): void {
+  const { ctx } = kit;
+  const [dx, dy] = note.flick ? FLICK_VECTOR[note.flick] : [note.glide?.dir ?? 1, 0];
+  const lanes = note.flick === 'slam' ? [0, 1, 2, 3] : note.glide ? Array.from({ length: note.glide.n }, (_, i) => note.lane + i * (note.glide?.dir ?? 1)) : [note.lane];
+  const grow = kit.still ? 0 : (1 - u) * h * 0.55;
+  ctx.save();
+  if (kit.material !== 'chrome' && kit.material !== 'flip') ctx.globalCompositeOperation = 'lighter';
+  for (const lane of lanes) {
+    const cx = centers[lane] ?? 0;
+    const color = colors[lane] ?? '#ffffff';
+    // A frame closes in on the target, and the way to move shows inside it.
+    kit.outline(lane, cx - w / 2 - grow, hitY - h / 2 - grow, w + grow * 2, h + grow * 2);
+    ctx.globalAlpha = 0.1 + u * 0.22;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 0.35 + u * 0.6;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    const s = Math.min(w, h) * 0.3;
+    strokeArrow(kit, arrow(ctx, cx + dx * s * 0.5, hitY + dy * s * 0.5, dx, dy, s, s), color, Math.max(3, h * 0.1));
+  }
+  ctx.restore();
 }
 
 interface Bolt { x: number; y: number; dx: number; dy: number; color: string; at: number }
