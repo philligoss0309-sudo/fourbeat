@@ -25,3 +25,8 @@
 ## Not done
 - How many moves each level gets is unchanged: Chill is still busy.
 - Not played on a real phone or judged by ear.
+
+## Checks
+- All tests, the type check and the build pass, with the newest `dev` and `claude/melody-lanes` merged in. Cache name v89.
+- Scripted plays of 45 to 60 seconds in the built game, covering all 18 songs across the levels: at most 1 miss each and no errors.
+  Ten of those songs were played before the melody lanes came in, eight after.
