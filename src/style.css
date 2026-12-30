@@ -636,8 +636,9 @@ input[type="range"]::-webkit-slider-thumb {
 
 .pads {
   flex: none;
-  height: var(--pad-h);
+  height: calc(var(--pad-h) * var(--pad-size, 1));
   margin-top: 8px;
+  margin-bottom: var(--pad-raise, 0px);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
@@ -3444,7 +3445,7 @@ html.gp-nav :focus:not(.gp-focus) {
 .clip-record-btn {
   position: fixed;
   left: 10px;
-  bottom: calc(var(--pad-h, 64px) + 18px);
+  bottom: calc(var(--pad-h, 64px) * var(--pad-size, 1) + var(--pad-raise, 0px) + 18px);
   z-index: 45;
   padding: 8px 12px;
   border-radius: 999px;
@@ -3686,3 +3687,23 @@ html.gp-nav :focus:not(.gp-focus) {
 /* With a next track on offer, Retry and Next share a row so Menu stays in view */
 .results-actions:has(#results-next:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .results-actions:has(#results-next:not([hidden])) #menu-btn { grid-column: 1 / -1; }
+
+/* First-song timing setup */
+.timing-setup { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(4, 2, 12, 0.86); touch-action: none; user-select: none; -webkit-user-select: none; }
+.timing-setup[hidden] { display: none; }
+.timing-card { width: min(440px, 100%); padding: 24px; border-radius: 22px; border: 1px solid rgba(46, 233, 255, 0.45); background: #100a20; text-align: center; }
+.timing-card h2 { margin: 0; font: 800 1.5rem/1.1 var(--display); }
+.timing-card p { margin: 12px 0 0; color: #d9d0ee; }
+.timing-dots { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
+.timing-dots[hidden] { display: none; }
+.timing-dots i { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--l0); }
+.timing-dots i:nth-child(4n + 2) { border-color: var(--l1); }
+.timing-dots i:nth-child(4n + 3) { border-color: var(--l2); }
+.timing-dots i:nth-child(4n) { border-color: var(--l3); }
+.timing-dots i[data-on] { background: #fff; }
+.timing-actions { display: flex; gap: 10px; margin-top: 22px; }
+.timing-actions button { flex: 1; min-height: 50px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.25); background: #1d1433; color: #fff; font: 700 1rem var(--display); cursor: pointer; }
+.timing-actions #timing-go { background: var(--l0); color: #04121a; }
+.timing-actions button:focus-visible { outline: 3px solid #ffe56a; outline-offset: 2px; }
+.pad small { min-width: 1em; text-align: center; }
+#app[data-hints="pad"] .pad small { font-size: 1.15rem; line-height: 1; }

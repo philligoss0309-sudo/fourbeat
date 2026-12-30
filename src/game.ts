@@ -227,6 +227,17 @@ export class Run {
   }
 
   /**
+   * A finger slid into this lane. It can hit a note like a press, but never costs groove or the streak.
+   * An empty slide still counts as a stray press, so rubbing across the lanes can't play a song.
+   */
+  slideInto(lane: number, chartTime: number): JudgementName | null {
+    const hit = this.tryHit(lane, chartTime);
+    const first = this.notes.find((note) => !note.skipped);
+    if (!hit && this.status === 'playing' && first && chartTime >= first.time - 0.15) this.score.stray = (this.score.stray ?? 0) + 1;
+    return hit;
+  }
+
+  /**
    * Empty-lane mash. Drops groove and shatters a real streak, without counting
    * as a chart miss. A tap aimed at a nearby note in this lane is left alone,
    * so one early or late attempt is not punished twice.

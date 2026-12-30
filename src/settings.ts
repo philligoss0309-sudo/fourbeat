@@ -62,6 +62,15 @@ export interface VisualSettings {
   neonCrew: boolean;
   /** Alternate look of the playing screen. */
   look: LookId;
+  // Controls
+  /** Short shakes on hits, on phones and controllers that have a motor. */
+  haptics: boolean;
+  /** A finger that slides into another lane plays it. */
+  laneSlide: boolean;
+  /** Height of the touch pads, as a percentage of the usual height. */
+  padSize: number;
+  /** Space under the touch pads in px, to lift them toward the thumbs. */
+  padRaise: number;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -108,7 +117,24 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   dancerOpacity: 1,
   neonCrew: true,
   look: 'stage',
+  haptics: true,
+  laneSlide: true,
+  padSize: 100,
+  padRaise: 0,
 };
+
+export const PAD_SIZE_RANGE = [60, 180] as const;
+export const PAD_RAISE_RANGE = [0, 120] as const;
+
+export function clampPadSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_VISUAL_SETTINGS.padSize;
+  return Math.round(Math.max(PAD_SIZE_RANGE[0], Math.min(PAD_SIZE_RANGE[1], value)));
+}
+
+export function clampPadRaise(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_VISUAL_SETTINGS.padRaise;
+  return Math.round(Math.max(PAD_RAISE_RANGE[0], Math.min(PAD_RAISE_RANGE[1], value)));
+}
 
 export function clampScrollSpeed(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_VISUAL_SETTINGS.scrollSpeed;
@@ -206,6 +232,10 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
     look: normalizeLook(obj.look),
+    haptics: obj.haptics !== false,
+    laneSlide: obj.laneSlide !== false,
+    padSize: clampPadSize(obj.padSize),
+    padRaise: clampPadRaise(obj.padRaise),
   };
 }
 

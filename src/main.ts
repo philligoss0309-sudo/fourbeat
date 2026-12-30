@@ -3,6 +3,8 @@ import { syncRosterLayout } from './drifa';
 import { LocalSplit, type SplitHost } from './local/split';
 import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './flow';
 import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
+import { canVibrate, padButtonNames, shake, type InputDevice } from './haptics';
+import { TimingSetup, timingSetupSeen } from './timing-setup';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
@@ -191,6 +193,8 @@ import {
   DEFAULT_VISUAL_SETTINGS,
   clampLaneDim,
   clampOffsetMs,
+  clampPadRaise,
+  clampPadSize,
   clampScrollSpeed,
   formatTimeMMSS,
   normalizeVisualSettings,
@@ -261,6 +265,12 @@ const ytSaveFav = must<HTMLButtonElement>('yt-save-fav');
 const ytFavList = must<HTMLElement>('yt-fav-list');
 const visLiftSlider = must<HTMLInputElement>('vis-lift');
 const visLiftVal = must<HTMLElement>('vis-lift-val');
+const visHapticsBtn = must<HTMLButtonElement>('vis-haptics');
+const visLaneSlideBtn = must<HTMLButtonElement>('vis-lane-slide');
+const visPadSize = must<HTMLInputElement>('vis-pad-size');
+const visPadSizeVal = must<HTMLElement>('vis-pad-size-val');
+const visPadRaise = must<HTMLInputElement>('vis-pad-raise');
+const visPadRaiseVal = must<HTMLElement>('vis-pad-raise-val');
 const scrollDirBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-scroll-dir]')];
 const visFocusBtn = must<HTMLButtonElement>('vis-focus');
 const visBeatSnapBtn = must<HTMLButtonElement>('vis-beat-snap');
@@ -598,6 +608,15 @@ renderer.onDuoLinkUp = (pairId) => {
 let lastRunMissAt = -1e9;
 const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
+/** What played the last lane. Button hints and shakes follow it. */
+let inputDevice: InputDevice = 'keys';
+let padName = '';
+function noteDevice(device: InputDevice, name = padName): void {
+  if (device === inputDevice && name === padName) return;
+  inputDevice = device;
+  padName = name;
+  syncKeybindLabels();
+}
 let ytVideoMeta: Record<string, YtVideoMeta> = {};
 let savedPlaylists: SavedPlaylist[] = [];
 const ytSkipGuard = new YtSkipGuard(8);
@@ -785,6 +804,24 @@ input.onDown = (lane) => {
   syncFeedback();
 };
 
+input.onDevice = noteDevice;
+// Tutorial lessons judge each press themselves, so there a finger keeps its lane.
+input.canSlide = (lane) =>
+  visuals.laneSlide && screen === 'play' && game.status === 'playing' && !tutorial && !introHoldActive && !rewinding() &&
+  // A finger on a hold note stays on it, however far the thumb drifts.
+  !game.notes.some((note) => note.lane === lane && (note as { held?: string }).held === 'on');
+input.onSlide = (lane) => {
+  game.slideInto(lane, currentChartTime());
+  syncFeedback();
+};
+if (!canVibrate()) must<HTMLElement>('vis-haptics-note').textContent = "This browser can't vibrate the device, but a controller can still shake.";
+const timingSetup = new TimingSetup({
+  beat: (downbeat) => engine.playMetronomeBeat(downbeat),
+  unlock: () => engine.unlock(),
+  apply: (ms) => applyOffset(ms),
+  gamepads: gpPads,
+});
+
 modeSynth.addEventListener('click', () => setMode('synth'));
 modeYt.addEventListener('click', () => setMode('youtube'));
 modeSc.addEventListener('click', () => setMode('soundcloud'));
@@ -857,6 +894,21 @@ visEarlyLateBtn.addEventListener('click', () => {
   applyVisualSettings(true);
 });
 visOffsetSlider.addEventListener('input', () => applyOffset(Number(visOffsetSlider.value)));
+visHapticsBtn.addEventListener('click', () => {
+  visuals.haptics = !visuals.haptics;
+  applyVisualSettings(true);
+  if (visuals.haptics) shake('touch', 'perfect', 0, []);
+});
+visLaneSlideBtn.addEventListener('click', () => {
+  visuals.laneSlide = !visuals.laneSlide;
+  applyVisualSettings(true);
+});
+for (const slider of [visPadSize, visPadRaise]) slider.addEventListener('input', () => {
+  visuals.padSize = clampPadSize(Number(visPadSize.value));
+  visuals.padRaise = clampPadRaise(Number(visPadRaise.value));
+  applyVisualSettings(true);
+  renderer.resize();
+});
 visLiftSlider.addEventListener('input', () => {
   visuals.lift = clampLift(Number(visLiftSlider.value));
   applyVisualSettings(true);
@@ -1360,6 +1412,14 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of missFeedbackBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
   }
+  visHapticsBtn.setAttribute('aria-checked', String(visuals.haptics));
+  visLaneSlideBtn.setAttribute('aria-checked', String(visuals.laneSlide));
+  visPadSize.value = String(visuals.padSize);
+  visPadSizeVal.textContent = `${visuals.padSize}%`;
+  visPadRaise.value = String(visuals.padRaise);
+  visPadRaiseVal.textContent = visuals.padRaise === 0 ? 'At the bottom' : `Raised ${visuals.padRaise} px`;
+  rootStyle.setProperty('--pad-size', String(visuals.padSize / 100));
+  rootStyle.setProperty('--pad-raise', `${visuals.padRaise}px`);
   visLiftSlider.value = String(visuals.lift);
   visLiftVal.textContent = `${visuals.lift}%`;
   for (const btn of scrollDirBtns) {
@@ -1463,6 +1523,10 @@ function save(): void {
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
     neonCrew: visuals.neonCrew,
     look: visuals.look,
+    haptics: visuals.haptics,
+    laneSlide: visuals.laneSlide,
+    padSize: visuals.padSize,
+    padRaise: visuals.padRaise,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -1728,7 +1792,12 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
-  if (online?.active || localSplit?.active || tutorial || tour?.active) return;
+  if (online?.active || localSplit?.active || tutorial || tour?.active || timingSetup.open) return;
+  if (!timingSetupSeen()) {
+    stopTrackPreview(); // the menu's song would drown the beat to tap on
+    timingSetup.ask(() => void onPlay());
+    return;
+  }
   if (mode !== 'synth') stopTrackPreview();
   engine.resume();
   barks.unlock();
@@ -2383,6 +2452,7 @@ function syncFeedback(): void {
     performance.now(),
   );
   paintJudge(event);
+  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : []);
   renderer.impact(event.lane, event.name, event.groove);
   const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   renderer.strike(event.name, event.lane, chords, event.at);
@@ -3138,11 +3208,14 @@ function startLoop(): void {
 
 
 function syncKeybindLabels(): void {
+  app.dataset.hints = inputDevice === 'pad' ? 'pad' : 'keys';
   const arrows = ['Left', 'Down', 'Up', 'Right'];
   pads.forEach((pad, lane) => {
     const label = formatKeyLabel(visuals.keybinds[lane] ?? DEFAULT_KEYBINDS[lane]);
+    const hint = inputDevice === 'pad' ? padButtonNames(padName)[lane] : label;
     const small = pad.querySelector('small');
-    if (small) small.textContent = label;
+    if (small) small.textContent = hint;
+    for (const kbd of document.querySelectorAll(`[data-lane-hint="${lane}"]`)) kbd.textContent = hint;
     pad.setAttribute('aria-label', `Lane ${lane + 1}, ${label} or ${arrows[lane]} arrow`);
   });
   rebindBtns.forEach((btn) => {
@@ -3811,6 +3884,7 @@ function pollGamepadInput(): void {
     if (gamepadConnected) toast('🎮 Gamepad connected');
   }
   if (!res.connected) return;
+  if (res.laneDown.length > 0) noteDevice('pad', res.connectedName);
   for (const lane of res.laneDown) {
     input.pressed[lane] = true;
     if (game.status === 'playing' && !visuals.autoPlay && !tutorial?.coach?.press(lane)) {
@@ -5158,6 +5232,7 @@ function gpPads(): readonly (Gamepad | null)[] {
 }
 
 function gpScope(): NavScope | null {
+  if (timingSetup.open) return null; // it reads the controller itself
   if (localSplit?.active) return null; // split-screen handles its own pads
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
@@ -5243,6 +5318,7 @@ function gpFrame(now: number): void {
     return;
   }
   const acted = ev.dirs.length > 0 || ev.confirm || ev.back || ev.start;
+  if (acted) noteDevice('pad', pads.find((pad) => pad?.connected)?.id ?? '');
   if (!acted) {
     if (gpFocus.active && gpFocus.current && !gpFocus.current.isConnected) gpFocus.ensure(scope, () => gpPreferred(scope));
     return;

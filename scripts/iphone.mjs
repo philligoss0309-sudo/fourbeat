@@ -35,6 +35,7 @@ async function run(engine, browser) {
     hasTouch: true,
     userAgent: iosUserAgent,
   });
+  await context.addInitScript(() => localStorage.setItem('fourbeat-timing-setup-v1', '1')); // past the first-song timing card
   const page = await context.newPage();
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
