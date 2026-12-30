@@ -1,4 +1,5 @@
 /** Online versus flow: lobby, synchronised start, live panels, results. */
+import { reducedMotion } from '../motion';
 import './online.css';
 import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
 import type { CharacterId } from '../characters';
@@ -173,6 +174,17 @@ export class OnlineVersus {
     return this.view === 'match';
   }
 
+  private settledFor: ResultRow[] | null = null;
+  private settledRows: ResultRow[] = [];
+  /** The results in their final order, worked out once per set of rows. */
+  private get ranked(): ResultRow[] {
+    if (this.settledFor !== this.rows && this.room && this.match) {
+      this.settledFor = this.rows;
+      this.settledRows = settleMatch({ rows: this.rows, code: this.room.code, matchNo: this.match.matchNo, settings: this.match.settings }).rows;
+    }
+    return this.settledRows;
+  }
+
   /** Tops of the opponent panels beside the stage. */
   get panelTops(): readonly [number | null, number | null] {
     return this.hud.tops;
@@ -183,7 +195,7 @@ export class OnlineVersus {
     if (this.root.hidden) return null;
     const base = { root: this.root, board: null, wide: true };
     if (this.view === 'results' && this.rows.length && this.room && this.match) {
-      const { rows } = settleMatch({ rows: this.rows, code: this.room.code, matchNo: this.match.matchNo, settings: this.match.settings });
+      const rows = this.ranked;
       return { ...base, who: rows[0]!.character, other: rows[1]?.character, venue: rows[0]!.character };
     }
     const who = this.host.character();
@@ -762,7 +774,7 @@ export class OnlineVersus {
   }
 
   private startAnimations(): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     const run = (el: HTMLImageElement, sources: string[], delays: number[]): void => {
       for (const src of sources) new Image().src = src;
       const slot = this.animations.length;
