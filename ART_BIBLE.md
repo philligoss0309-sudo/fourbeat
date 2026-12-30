@@ -37,7 +37,7 @@ Short red bob, cream bow with twin cherries, red eyes. Red corset top, frilled s
 red platform boots. The flirtiest of the cast: winks, raised arms, hip lines.
 
 ### Sage `#6ee7b7` `#9ca3af` `#ff5fa8`
-Mint ponytail, cat ears and tail, pink ribbon, tan skin. Grey tube top, loose grey cargo pants, pink hand and ankle wraps,
+Mint ponytail, cat ears and tail, pink ribbon, tan skin, gold eyes (confirmed by Patrick). Grey tube top, loose grey cargo pants, pink hand and ankle wraps,
 barefoot. Fluid, feline; pink and mint brush-stroke effects.
 **Progression (approved):** bring the peak bust down slightly, so it isn't distracting, and make dismal and neutral a little curvier.
 

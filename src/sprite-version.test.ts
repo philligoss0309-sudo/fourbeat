@@ -24,7 +24,7 @@ describe('sprite cache-busting versions', () => {
     expect(CHARACTERS.neon.spriteVersion).toBe(7);
     expect(CHARACTERS.ginger.spriteVersion).toBe(7);
     expect(CHARACTERS.cherry.spriteVersion).toBe(4);
-    expect(CHARACTERS.sage.spriteVersion).toBe(4);
+    expect(CHARACTERS.sage.spriteVersion).toBe(5);
   });
 
   it('versions every sprite, portrait, and jacket URL the app requests', () => {
@@ -77,7 +77,7 @@ describe('sprite cache-busting versions', () => {
   });
 
   it('ships cache v17, deletes older caches, and activates immediately', () => {
-    expect(worker).toContain("const CACHE = 'fourbeat-shell-v85'");
+    expect(worker).toContain("const CACHE = 'fourbeat-shell-v86'");
     expect(worker).toContain('key !== CACHE');
     expect(worker).toContain('caches.delete(key)');
     expect(worker).toContain('self.skipWaiting()');
