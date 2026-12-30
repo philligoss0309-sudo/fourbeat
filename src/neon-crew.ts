@@ -106,6 +106,8 @@ export class NeonCrew {
   enabled = true;
   /** The side gutters have room, so the dancers stand there. Set by the side layer each frame. */
   private gutter = false;
+  /** Top edges of panels in the left and right gutters, for the dancers to stand on. Null: the ground. */
+  floors: readonly [number | null, number | null] = [null, null];
   private readonly dancers = [new NeonFigure(), new NeonFigure()] as const;
   private readonly charms = [new Charm(), new Charm(), new Charm(), new Charm()] as const;
   private readonly around = new GlowSheet();
@@ -152,13 +154,14 @@ export class NeonCrew {
   }
 
   /** One of the two dancers is repainted each frame, so each moves at half the frame rate for the price of one. */
-  private pair(x: readonly [number, number], foot: number, tall: number, dpr: number, ctx: CanvasRenderingContext2D, alpha: number): void {
+  private pair(x: readonly [number, number], foot: readonly [number, number], tall: number, dpr: number, ctx: CanvasRenderingContext2D, alpha: number): void {
     const f = this.f!;
     const take = crewTake(f.combo);
     const step = this.slow ? this.tick / 2 : this.tick;
     const turn = Math.floor(step) % 2;
     if (Number.isInteger(step)) this.dancers[turn]!.paint({ who: this.cast[turn]!, take, hold: 0, beat: f.beat, still: f.still }, tall * dpr, f.now);
-    this.dancers.forEach((d, i) => d.draw(ctx, x[i]!, foot, tall, alpha));
+    // A raised floor leaves less height, so she shrinks to fit above it.
+    this.dancers.forEach((d, i) => d.draw(ctx, x[i]!, foot[i]!, Math.min(tall, foot[i]! * 0.8), alpha));
   }
 
   private hang(ctx: CanvasRenderingContext2D, spots: readonly { x: number; strap: number }[], top: number, s: number, dpr: number, alpha: number): void {
@@ -176,7 +179,7 @@ export class NeonCrew {
     const { ctx, w, h } = s;
     if (!this.gutter) {
       const tall = Math.min(s.size * 0.62, s.footY / 1.25);
-      this.pair([w * 0.15, w * 0.85], s.footY - 4, tall, s.dpr, ctx, this.power * s.opacity);
+      this.pair([w * 0.15, w * 0.85], [s.footY - 4, s.footY - 4], tall, s.dpr, ctx, this.power * s.opacity);
       const z = Math.max(0.36, Math.min(0.6, h / 1150));
       this.hang(ctx, [{ x: w * 0.075, strap: h * 0.045 }, { x: w * 0.925, strap: h * 0.07 }], -4, z, s.dpr, Math.min(1, this.power * 1.15) * s.opacity);
     }
@@ -207,18 +210,20 @@ export class NeonCrew {
     this.gutter = room >= MIN_GUTTER;
     if (!this.gutter || !this.enabled || !this.f || this.power < 0.01) return this.gutter;
     const tall = Math.min(view.h * 0.56, room * 1.3);
-    const foot = view.h * 0.95;
+    const floor = view.h * 0.95;
+    const foot = [Math.min(floor, this.floors[0] ?? floor), Math.min(floor, this.floors[1] ?? floor)] as const;
     const x = [stage.left / 2, (view.w + stage.right) / 2] as const;
-    for (const cx of x) {
+    for (const [i, cx] of x.entries()) {
       // A soft shadow, so the lines read clearly in front of the clouds and level bars.
       const r = Math.min(view.h * 0.36, room * 0.55);
-      const shade = ctx.createRadialGradient(cx, foot - tall / 2, 0, cx, foot - tall / 2, r);
+      const cy = foot[i]! - Math.min(tall, foot[i]! * 0.8) / 2;
+      const shade = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       shade.addColorStop(0, 'rgba(7,5,15,.6)');
       shade.addColorStop(0.6, 'rgba(7,5,15,.4)');
       shade.addColorStop(1, 'rgba(7,5,15,0)');
       ctx.fillStyle = shade;
       ctx.globalAlpha = Math.min(1, this.power);
-      ctx.fillRect(cx - r, foot - tall / 2 - r, r * 2, r * 2);
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
     ctx.globalAlpha = 1;
     this.pair(x, foot, tall, dpr, ctx, this.power);

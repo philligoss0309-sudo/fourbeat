@@ -173,6 +173,11 @@ export class OnlineVersus {
     return this.view === 'match';
   }
 
+  /** Tops of the opponent panels beside the stage. */
+  get panelTops(): readonly [number | null, number | null] {
+    return this.hud.tops;
+  }
+
   /** The lights behind the lobby and results: this player's dancer on the left, a rival's on the right. */
   get scene(): Scene | null {
     if (this.root.hidden) return null;

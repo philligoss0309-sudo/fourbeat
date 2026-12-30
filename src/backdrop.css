@@ -72,3 +72,7 @@
   #results[data-lit] #grade { flex: none; }
   #results[data-lit] .results-victory-quip { font-size: 1rem; }
 }
+
+/* Lit once a beat from main.ts. */
+.pad { position: relative; }
+.pad::before { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--lane) 55%, transparent), transparent 72%); }

@@ -100,7 +100,11 @@ export class Hud {
     document.body.append(this.left, this.right);
   }
 
+  /** Where the panels start, left and right, so the side dancers can stand on them. */
+  tops: readonly [number | null, number | null] = [null, null];
+
   hide(): void {
+    this.tops = [null, null];
     this.left.hidden = this.right.hidden = true;
     this.last = '';
   }
@@ -136,6 +140,7 @@ export class Hud {
     this.left.hidden = !left;
     this.right.hidden = false;
     this.place();
+    this.tops = [this.left.hidden ? null : this.left.getBoundingClientRect().top, this.right.getBoundingClientRect().top];
     if (key === this.last) return;
     this.last = key;
     for (const [el, html] of [[this.left, left], [this.right, right]] as const) {

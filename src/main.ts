@@ -2804,6 +2804,18 @@ function paintCountdown(): void {
   }
 }
 
+let padBeat = -1;
+/** The pads breathe with the song: once a beat, strongest on the first beat of a bar. */
+function pulsePads(beat: number): void {
+  const at = Math.floor(beat);
+  if (at === padBeat) return;
+  padBeat = at;
+  if (at < 0 || visuals.calmBackground || visuals.focusMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const strong = at % 4 === 0 ? 0.85 : 0.45;
+  for (const pad of pads) pad.animate?.([{ opacity: strong }, { opacity: 0 }], { duration: 420, easing: 'ease-out', pseudoElement: '::before' });
+}
+
+const NO_FLOORS = [null, null] as const;
 function paintPads(): void {
   pads.forEach((pad, lane) => {
     const hot = input.pressed[lane] ? '1' : '0';
@@ -2935,6 +2947,8 @@ function frame(now: number): void {
   if (drawStage) comboCutinCanvas.render(now, renderBpm);
   stageMenu?.frame(now, dt);
   paintHud();
+  if (game.status === 'playing') pulsePads(((chartTime - renderFirstBeat) * renderBpm) / 60);
+  crew.floors = online?.panelTops ?? NO_FLOORS;
   visualFeedback.frame({
     now,
     chartTime,
