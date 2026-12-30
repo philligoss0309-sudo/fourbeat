@@ -156,12 +156,22 @@ export class SynthEngine {
     }
   }
 
+  /** A metronome click at a moment of the playing song, for checking that its beat is set right. */
+  clickAt(songSec: number, strong: boolean): void {
+    if (!this.ctx || !this.running) return;
+    this.metronomeAt(Math.max(this.ctx.currentTime, this.ctx.currentTime + songSec - this.songTime()), strong);
+  }
+
   /** Crisp metronome beat for the Guided Offset Wizard (audible even if hitsounds are muted). */
   playMetronomeBeat(downbeat: boolean): void {
+    this.metronomeAt(0, downbeat);
+  }
+
+  private metronomeAt(at: number, downbeat: boolean): void {
     try {
       const ctx = this.ensure();
       if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-      const time = ctx.currentTime;
+      const time = Math.max(at, ctx.currentTime);
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const hpf = ctx.createBiquadFilter();

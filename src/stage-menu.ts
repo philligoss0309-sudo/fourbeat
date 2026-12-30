@@ -45,6 +45,10 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut = (t: number): number => 1 - (1 - clamp01(t)) ** 3;
 
 /** The three songs that belong to one dancer. */
+/** Rows of the player's own songs shown at once. The last row of the last page adds more. */
+export const OWN_ROWS = 3;
+export const ownPages = (songs: number): number => Math.floor(songs / OWN_ROWS) + 1;
+
 export function songsOf(owner: CharacterId): TrackId[] {
   return TRACK_LIST.filter((id) => trackMeta(id).jacket === owner);
 }
@@ -78,6 +82,10 @@ export interface StageMenuDeps {
   stage: HTMLElement;
   state: () => StageMenuState;
   best: (track: TrackId) => PersonalBest | undefined;
+  /** Ids of the songs the player added. */
+  ownSongs: () => TrackId[];
+  pickOwn: (track: TrackId) => void;
+  openOwn: () => void;
   /** Beat position and tempo of the preview, or of a silent clock when nothing plays. */
   beat: () => number;
   levels: (count: number) => Float32Array | null;
@@ -125,7 +133,8 @@ export class StageMenu {
   private root = byId('sm');
   private list = byId('sm-list');
   private items: Item[] = [];
-  private owner: CharacterId = 'neon';
+  /** Whose songs are listed: a dancer's, or a page of the player's own. */
+  private owner: CharacterId | number = 'neon';
   private shownTrack: TrackId | null = null;
   private busts = new Map<CharacterId, HTMLImageElement>();
   private W = 0;
@@ -192,9 +201,12 @@ export class StageMenu {
 
   private paint(): void {
     const s = this.deps.state();
+    const own = this.deps.ownSongs();
+    if (typeof this.owner === 'number') this.owner = Math.min(this.owner, ownPages(own.length) - 1);
     if (s.trackId !== this.shownTrack) {
       this.shownTrack = s.trackId;
-      this.owner = trackMeta(s.trackId).jacket;
+      const mine = own.indexOf(s.trackId);
+      this.owner = mine >= 0 ? Math.floor(mine / OWN_ROWS) : trackMeta(s.trackId).jacket;
     }
     this.root.dataset.who = s.character;
     this.root.dataset.mode = s.mode;
@@ -202,10 +214,10 @@ export class StageMenu {
     for (const btn of this.root.querySelectorAll<HTMLElement>('[data-mode-tab]')) btn.setAttribute('aria-pressed', String(btn.dataset.modeTab === s.mode));
     for (const btn of this.root.querySelectorAll<HTMLElement>('[data-diff-pick]')) btn.setAttribute('aria-pressed', String(btn.dataset.diffPick === s.difficulty));
 
-    const ownerName = characterMeta(this.owner).name;
-    byId('sm-set-name').textContent = `${ownerName}’s songs`;
+    byId('sm-set-name').textContent = typeof this.owner === 'number' ? 'Your songs' : `${characterMeta(this.owner).name}’s songs`;
     this.list.innerHTML = '';
-    songsOf(this.owner).forEach((id, i) => {
+    const listed = typeof this.owner === 'number' ? own.slice(this.owner * OWN_ROWS, (this.owner + 1) * OWN_ROWS) : songsOf(this.owner);
+    listed.forEach((id, i) => {
       const meta = trackMeta(id);
       const best = this.deps.best(id);
       const row = document.createElement('button');
@@ -220,6 +232,15 @@ export class StageMenu {
       if (best) row.setAttribute('aria-label', `${meta.title}, best ${best.grade}, ${best.score}`);
       this.list.append(row);
     });
+    if (typeof this.owner === 'number' && listed.length < OWN_ROWS) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'n sm-song';
+      add.dataset.song = 'add';
+      add.dataset.c = '1';
+      add.innerHTML = `<em>+</em><span><strong>${own.length ? 'Add or change songs' : 'Add your music'}</strong><small>Files from this device</small></span>`;
+      this.list.append(add);
+    }
 
     const cycler = byId('sm-diffcycle');
     cycler.innerHTML = `<span>${DIFF_NAME[s.difficulty]}</span><i data-level="${DIFFICULTIES.indexOf(s.difficulty) + 1}" aria-hidden="true"><u></u><u></u><u></u></i>`;
@@ -253,7 +274,8 @@ export class StageMenu {
     if (!btn) return;
     const d = btn.dataset;
     if (d.who) this.pickDancer(d.who as CharacterId);
-    else if (d.song) press(`track-${d.song}`);
+    else if (d.song === 'add') this.act('own');
+    else if (d.song) this.pickSong(d.song as TrackId);
     else if (d.modeTab) this.pickMode(d.modeTab as Mode);
     else if (d.diffPick) press(`diff-${d.diffPick}`);
     else this.act(d.act ?? '');
@@ -272,6 +294,7 @@ export class StageMenu {
         document.querySelector('.visuals-body')?.scrollTo(0, 0);
         document.querySelector('.visuals-card')?.scrollTo(0, 0);
         return;
+      case 'own': this.closeSheet(); this.deps.openOwn(); return;
       case 'share': press('share-btn'); return;
       case 'install': press('install-btn'); return;
       case 'online': this.closeSheet(); press('online-btn'); return;
@@ -286,11 +309,16 @@ export class StageMenu {
     }
   }
 
+  private pickSong(id: TrackId): void {
+    if (this.deps.ownSongs().includes(id)) this.deps.pickOwn(id);
+    else press(`track-${id}`);
+  }
+
   private pickMode(next: Mode): void {
     press(next === 'youtube' ? 'mode-yt' : next === 'soundcloud' ? 'mode-sc' : 'mode-synth');
     if (next === 'synth') {
       this.closeSheet();
-      press(`track-${this.deps.state().trackId}`);
+      this.pickSong(this.deps.state().trackId);
     } else this.openSheet('source');
   }
 
@@ -302,12 +330,13 @@ export class StageMenu {
       return;
     }
     press(`char-${id}`);
-    if (s.mode === 'synth' && trackMeta(this.deps.state().trackId).jacket !== id) press(`track-${songsOf(id)[0]}`);
+    if (s.mode === 'synth' && (this.owner !== id || trackMeta(this.deps.state().trackId).jacket !== id)) press(`track-${songsOf(id)[0]}`);
   }
 
   /** Browse another dancer's songs without changing who is on stage. */
   private showSet(by: number): void {
-    this.owner = cycle(CHARACTER_LIST, this.owner, by);
+    const pages = Array.from({ length: ownPages(this.deps.ownSongs().length) }, (_, i) => i);
+    this.owner = cycle<CharacterId | number>([...CHARACTER_LIST, ...pages], this.owner, by);
     this.sync();
   }
 
@@ -322,7 +351,8 @@ export class StageMenu {
       if (s.mode === 'synth') press(`track-${songsOf(lead)[0]}`);
       this.hitAfterPaint(`[data-who="${lead}"]`);
     } else if (!this.sheet && s.mode === 'synth') {
-      press(`track-${cycle(TRACK_LIST, s.trackId, lane === 1 ? 1 : -1)}`);
+      const own = this.deps.ownSongs();
+      this.pickSong(cycle(own.includes(s.trackId) ? own : TRACK_LIST, s.trackId, lane === 1 ? 1 : -1));
       this.hitAfterPaint('.sm-song[aria-pressed="true"]');
     } else if (!this.sheet) {
       press(`${s.mode === 'youtube' ? 'yt' : 'sc'}-${lane === 1 ? 'next' : 'prev'}`);
