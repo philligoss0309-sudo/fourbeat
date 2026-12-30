@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { builtInNotes } from './charts';
+import { forThumbs, noteEnd, shareThumbs, THUMB_REST } from './holds';
+import { MOVE_CUES } from './move-cues';
+import { BREATHER, hasMoveCues, placeMoves } from './moves';
+import { SWIPE_PLANS } from './swipes';
+import { buildTrack, TRACK_LIST } from './tracks';
+import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from './types';
+import { parseVocalChartNotes } from './v15';
+
+const songs = TRACK_LIST.filter(hasMoveCues);
+function chartOf(id: TrackId, difficulty: Difficulty): Note[] {
+  const track = buildTrack(id);
+  if (!track.chartSrc) return builtInNotes(track, difficulty)!;
+  return parseVocalChartNotes(JSON.parse(readFileSync(`public/${track.chartSrc.replace(/^\.?\//, '').split('?')[0]}`, 'utf8')), difficulty);
+}
+
+describe('moves placed by the sound', () => {
+  it('covers one song of every style', () => {
+    expect(new Set(songs.map((id) => id.split('-')[0])).size).toBe(6);
+  });
+  for (const difficulty of DIFFICULTIES) {
+    it(`${difficulty}: only on real moments, with plain notes between, and playable`, () => {
+      for (const id of songs) {
+        const track = buildTrack(id);
+        const before = chartOf(id, difficulty);
+        const after = placeMoves(before, { id, bpm: track.bpm, firstBeat: track.firstBeatOffset }, difficulty);
+        const beat = 60 / track.bpm;
+        const step = (note: Note): number => Math.round((note.time - track.firstBeatOffset) / (beat / 4));
+        const cues = MOVE_CUES[id]!;
+        const plan = SWIPE_PLANS[difficulty];
+        const times = new Set(before.map((note) => note.time));
+        // Only a drop may borrow a note from the beat next to it.
+        expect(after.every((note) => times.has(note.time) || (note.flick === 'slam' && Number(cues.slam[step(note)]) >= 5) || (step(note) - cues.bar) % 16 === 0), id).toBe(true);
+        expect(after.reduce((sum, note) => sum + (note.worth ?? 1), 0), id).toBe(before.length);
+
+        const heads = after.filter((note) => note.flick || note.glide?.i === 0);
+        expect(heads.length, id).toBeGreaterThan(2);
+        for (const note of heads) {
+          if (note.flick === 'slam') {
+            expect(Number(cues.slam[step(note)]), id).toBeGreaterThanOrEqual(4);
+            expect((step(note) - cues.bar) % 8, id).toBe(0);
+          }
+          else if (note.flick) expect(Number(cues.swipe[step(note)]), id).toBeGreaterThanOrEqual(6);
+        }
+        for (let i = 1; i < heads.length; i += 1) {
+          const from = heads[i - 1]!.glide?.to ?? heads[i - 1]!.time;
+          const to = heads[i]!.time;
+          expect(to - from, id).toBeGreaterThanOrEqual(BREATHER.beats * beat - 0.002);
+          const plain = after.filter((note) => note.time > from + 0.001 && note.time < to - 0.001 && !note.flick && !note.glide);
+          expect(new Set(plain.map((note) => Math.round(note.time * 50))).size, id).toBeGreaterThanOrEqual(BREATHER.notes);
+        }
+        for (const taps of [after, shareThumbs(forThumbs(after))]) {
+          for (const swipe of taps.filter((note) => note.flick)) {
+            for (const other of taps) {
+              if (other === swipe) continue;
+              const gap = other.time - swipe.time;
+              const need = swipe.flick === 'slam' ? plan.board : other.lane < 2 === swipe.lane < 2 ? (gap < 0 ? plan.before : plan.after) : plan.any;
+              expect(Math.abs(gap) + 0.002, id).toBeGreaterThan(need);
+              if (gap < 0 && other.hold) expect(noteEnd(other), id).toBeLessThan(swipe.time - 0.2);
+            }
+          }
+        }
+        // No thumb is asked for more than it was before.
+        const last = [-9, -9];
+        for (const note of shareThumbs(forThumbs(after))) {
+          const side = note.lane < 2 ? 0 : 1;
+          if (!note.glide?.i) expect(note.time - last[side]!, `${id} ${note.time}`).toBeGreaterThan(Math.min(THUMB_REST, 0.15));
+          last[side] = note.time;
+        }
+        if (process.env.SHOW) {
+          const count = (kind: string): number => heads.filter((note) => (note.glide ? 'glide' : note.flick === 'slam' ? 'slam' : 'swipe') === kind).length;
+          const drops = heads.filter((note) => note.flick === 'slam' && Number(cues.slam[step(note)]) >= 5).length;
+          console.log('SHOW', difficulty, id, 'notes', after.length, 'swipe', count('swipe'), 'slam', count('slam'), `(${drops} drops)`, 'glide', count('glide'), 'at bars', heads.map((note) => `${((step(note) - cues.bar) / 16).toFixed(2)}${note.glide ? 'g' : note.flick![0]}`).join(' '));
+        }
+      }
+    });
+  }
+  it('leaves songs without cues alone', () => {
+    const notes = chartOf('neon-02', 'normal');
+    expect(placeMoves(notes, { id: 'neon-02', bpm: 164, firstBeat: 0 }, 'normal')).toEqual(notes);
+  });
+});

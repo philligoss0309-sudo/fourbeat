@@ -213,6 +213,8 @@ import {
 
 import { ClipRecorder } from './clip-recorder';
 import { StickSwipes, placeGlides, placeSwipes } from './swipes';
+import { firstBarStep, hasMoveCues, placeMoves } from './moves';
+import type { MoveDemo, MoveStyle } from './move-demo';
 import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -668,6 +670,9 @@ let toastTimer = 0;
 let looping = false;
 let lastNow = 0;
 let songSection: SongSection | null = null;
+/** The loops for comparing move placement, in a demo build only, and the one being played. */
+let moveDemo: MoveDemo | null = null;
+let moveTrial: { id: TrackId; style: MoveStyle } | null = null;
 let tour: TourMode | null = null;
 const taps: number[] = [];
 /** Set while the tutorial borrows the stage. The coach arrives once the song has loaded. */
@@ -726,6 +731,7 @@ game.onFinish = () => {
     tour.songFinished();
     return;
   }
+  if (moveTrial) return leaveMoveTrial(judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0);
   if (tutorial) return quitToMenu(); // the coach loops the song, so this is only a fallback
   if (online?.inMatch) {
     engine.fadeOutFile(1.4);
@@ -1978,6 +1984,7 @@ function preloadSelectedTrack(): void {
 /** Swipes, slams and glides, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
   if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active) return notes;
+  if (moveTrial?.style === 'new' && hasMoveCues(trackId)) return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
 
@@ -2298,6 +2305,7 @@ function restartTrack(): void {
 /** Quit from the pause screen. In a tour that means leaving the song, not the tour. */
 function quitSong(): void {
   if (tour?.inSong) tour.leaveSong();
+  else if (moveTrial) leaveMoveTrial(null);
   else quitToMenu();
 }
 
@@ -3167,6 +3175,7 @@ function frame(now: number): void {
     notes: game.notes,
     hideNotes: introHoldActive,
     swipeKeys: inputDevice === 'keys' && !TOUCH_FIRST,
+    moveCue: moveTrial?.style === 'new',
     board: stageMenu?.boardDrop(now),
     spot: stageMenu?.dancerSpot(now),
     pressed: input.pressed,
@@ -3211,7 +3220,7 @@ function menuIsFront(): boolean {
 }
 
 function menuCovered(): boolean {
-  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || ownSongs?.isOpen);
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || ownSongs?.isOpen || moveDemo?.open);
 }
 
 /** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
@@ -4500,6 +4509,45 @@ tourBtn.addEventListener('click', () => {
 });
 window.addEventListener('pagehide', () => tour?.checkpoint());
 
+// ==================== Move demo ====================
+function leaveMoveTrial(accuracy: number | null): void {
+  const trial = moveTrial;
+  moveTrial = null;
+  onlineHost.restore();
+  songSection = null;
+  if (trial) moveDemo?.back(trial.id, trial.style, accuracy);
+}
+
+if (import.meta.env.VITE_MOVE_DEMO) {
+  void import('./move-demo').then(({ MoveDemo: Demo }) => {
+    moveDemo = new Demo({
+      title: (id) => trackMeta(id).title,
+      timing: (done) => {
+        stopTrackPreview();
+        timingSetup.ask(done);
+      },
+      async play(loop, level, style) {
+        engine.unlock();
+        engine.resume();
+        barks.unlock();
+        wantSongAssets();
+        characterId = loop.id.split('-')[0] as CharacterId;
+        await onlineHost.prepare({ trackId: loop.id, difficulty: level });
+        const meta = trackMeta(loop.id);
+        const bar = 240 / meta.bpm;
+        moveTrial = { id: loop.id, style };
+        const first = meta.firstBeatOffset + (firstBarStep(loop.id) / 16) * bar;
+        songSection = { start: first + loop.bars[0] * bar, end: first + loop.bars[1] * bar };
+        leaveRoom();
+        engine.resume();
+        startSynth();
+        toast(style === 'new' ? 'New moves' : 'Current moves');
+      },
+    }, app);
+    stopTrackPreview();
+  });
+}
+
 // ==================== Tutorial ====================
 const tutorialPanel = new TutorialPanel(must<HTMLElement>('tutorial-panel'), pads);
 const tutorialBtn = must<HTMLButtonElement>('tutorial-btn');
@@ -5458,7 +5506,7 @@ function gpPads(): readonly (Gamepad | null)[] {
 }
 
 function gpScope(): NavScope | null {
-  if (timingSetup.open) return null; // it reads the controller itself
+  if (timingSetup.open || moveDemo?.open) return null; // it reads the controller itself
   if (localSplit?.active) return null; // split-screen handles its own pads
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
