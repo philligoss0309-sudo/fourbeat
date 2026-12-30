@@ -1069,6 +1069,14 @@ export class SynthEngine {
     this.sweepTone(170, 60, 0.12, 0.28, 'sine');
   }
 
+  /** One bead of a Glide: a soft pluck, climbing along the run. */
+  glide(step: number, lane: number): void {
+    if (!this.tickEnabled || this.bluetoothMute || this.hitsoundVolume <= 0) return;
+    const pitch = 523 * 2 ** ((SWIPE_SCALE[Math.min(step, SWIPE_SCALE.length - 1)] ?? 0) / 12);
+    this.sweepTone(pitch, pitch * 1.02, 0.16, 0.16, 'triangle');
+    this.whoosh(1400 + lane * 500, 2600 + lane * 700, 0.08, 0.1, (lane - 1.5) / 2, (lane - 1) / 2, 2);
+  }
+
   private sweepTone(from: number, to: number, length: number, volume: number, type: OscillatorType): void {
     if (!this.ctx || !this.ticks) return;
     const time = this.ctx.currentTime;

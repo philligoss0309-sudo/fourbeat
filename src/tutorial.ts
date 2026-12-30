@@ -1,8 +1,9 @@
 /**
- * Tutorial mode: eight short lessons (seven on a touch screen, without holds) played over a real song.
+ * Tutorial mode: nine short lessons (eight on a touch screen, without holds) played over a real song.
  * TutorialCoach holds the lesson logic and knows nothing about the page, so it can be tested alone.
  * TutorialPanel draws the coach strip above the highway.
  */
+import { linkGlide } from './swipes';
 import type { Flick, JudgementName, Note, ScoreState, TrackId } from './types';
 
 export const TUTORIAL_DONE_KEY = 'fourbeat-tutorial-v1';
@@ -21,13 +22,17 @@ const INTRO_GUARD_SEC = 0.6;
 const PRAISE_SEC = 1.7;
 const RETRY_SEC = 3;
 
-export type StepId = 'lanes' | 'targets' | 'timing' | 'doubles' | 'holds' | 'swipes' | 'groove' | 'finale';
+export type StepId = 'lanes' | 'targets' | 'timing' | 'doubles' | 'holds' | 'swipes' | 'glides' | 'groove' | 'finale';
 export type Phase = 'intro' | 'play' | 'praise' | 'retry' | 'done';
 
-/** [beat, lane] pairs, counted from the start of the phrase. A third number is how many beats to hold, and a fourth entry makes it a swipe. */
-type Phrase = ReadonlyArray<readonly [beat: number, lane: number, hold?: number, flick?: Flick]>;
+/** [beat, lane] pairs, counted from the start of the phrase. A third number is how many beats to hold, and a fourth entry makes it a swipe or a bead of a glide. */
+type Phrase = ReadonlyArray<readonly [beat: number, lane: number, hold?: number, flick?: Flick | 'glide']>;
 
 const pair = (beat: number, a: number, b: number): Phrase => [[beat, a], [beat, b]];
+
+/** A run of beads, a quarter beat apart. */
+const glide = (beat: number, lane: number, n: number, dir: 1 | -1): Phrase =>
+  Array.from({ length: n }, (_, i) => [beat + i * 0.25, lane + i * dir, 0, 'glide'] as const);
 
 export const PHRASES: Record<Exclude<StepId, 'lanes'>, Phrase> = {
   targets: [0, 1, 2, 3, 3, 2, 1, 0].map((lane, i) => [i * 2, lane] as const),
@@ -35,6 +40,7 @@ export const PHRASES: Record<Exclude<StepId, 'lanes'>, Phrase> = {
   doubles: [...pair(0, 0, 3), ...pair(2, 1, 2), ...pair(4, 0, 2), ...pair(6, 1, 3), ...pair(8, 0, 3), ...pair(10, 1, 2)],
   holds: [[0, 1, 2], [4, 2, 2], [8, 0, 3], [12, 3, 3], [13, 0], [14, 1]],
   swipes: [[0, 0, 0, 'right'], [2, 3, 0, 'left'], [4, 1, 0, 'right'], [6, 2, 0, 'left'], [8, 1, 0, 'up'], [10, 2, 0, 'up'], [14, 1, 0, 'slam']],
+  glides: [...glide(0, 0, 4, 1), ...glide(4, 3, 4, -1), ...glide(8, 0, 3, 1), ...glide(11, 3, 3, -1), ...glide(14, 0, 4, 1)],
   groove: [0, 2, 1, 3, 0, 2, 1, 3, 1, 0, 2, 3, 1, 0, 2, 3].map((lane, i) => [i, lane] as const),
   finale: [
     [0, 0], [1, 1], [2, 2], [3, 3],
@@ -46,7 +52,7 @@ export const PHRASES: Record<Exclude<StepId, 'lanes'>, Phrase> = {
   ],
 };
 
-export const STEP_ORDER: readonly StepId[] = ['lanes', 'targets', 'timing', 'doubles', 'holds', 'swipes', 'groove', 'finale'];
+export const STEP_ORDER: readonly StepId[] = ['lanes', 'targets', 'timing', 'doubles', 'holds', 'swipes', 'glides', 'groove', 'finale'];
 
 /** One hit or miss from the current phrase. */
 export interface CoachSample {
@@ -146,6 +152,9 @@ export function gradePhrase(
     case 'swipes':
       if (hits.length >= 5) return { pass: true, message: `${hits.length} of ${total} swipes. Make them sharp and they hit harder.` };
       return { pass: false, message: 'A tap won’t do it. Make one quick move the way the arrow points as it reaches the target.' };
+    case 'glides':
+      if (share >= 0.7) return { pass: true, message: 'Smooth. Glides forgive your timing, so just flow across.' };
+      return { pass: false, message: 'Start on the first diamond and cross every lane in one move. No need to stop or hold.' };
     case 'groove':
       if (feverReached) return { pass: true, message: 'FEVER! That’s your groove at full power.' };
       if (mashed) return { pass: false, message: 'Extra presses drain your groove. Only hit when a note lands.' };
@@ -243,7 +252,14 @@ export class TutorialCoach {
       this.host.seek(back);
       start = this.barTime(barFor(back));
     }
-    this.host.setNotes(phrase.map(([at, lane, hold, flick]) => ({ time: start + at * beat, lane, judged: false, skipped: false, ...(hold ? { hold: hold * beat } : {}), ...(flick ? { flick } : {}) })));
+    const notes: Note[] = phrase.map(([at, lane, hold, flick]) => ({ time: start + at * beat, lane, judged: false, skipped: false, ...(hold ? { hold: hold * beat } : {}), ...(flick && flick !== 'glide' ? { flick } : {}) }));
+    for (let i = 0; i < notes.length; ) {
+      let n = 0;
+      while (phrase[i + n]?.[3] === 'glide' && (n === 0 || phrase[i + n]![0] - phrase[i + n - 1]![0] < 0.5)) n += 1;
+      if (n) linkGlide(notes.slice(i, i + n));
+      i += Math.max(1, n);
+    }
+    this.host.setNotes(notes);
     if (this.step === 'groove') this.host.setGroove(50);
     this.phraseEnd = start + length + 0.5;
     this.strayAtStart = this.host.score().stray ?? 0;
@@ -323,6 +339,15 @@ export class TutorialCoach {
             : keys
             ? `White arrows want a swipe: A for left, ; for right, Space for up. A full-width bar is a slam: Space.${go}`
             : `White arrows want a quick swipe the way they point. For a full-width bar, swipe up.${go}`,
+        };
+      case 'glides':
+        return {
+          title: 'Glide',
+          body: controller
+            ? `Diamonds on a band are one glide. Push a stick the way it runs, or roll across the buttons.${go}`
+            : keys
+            ? `Diamonds on a band are one glide. Roll across the lane keys, or press A for left and ; for right.${go}`
+            : `Diamonds on a band are one glide. Land on the first and slide across to the last.${go}`,
         };
       case 'groove':
         return { title: 'Fill your groove', body: `Clean hits fill the top bar to reach FEVER. Misses and extra presses drain it.${go}` };

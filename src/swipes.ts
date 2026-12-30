@@ -118,6 +118,73 @@ export function placeSwipes(notes: readonly Note[], bpm: number, difficulty: Dif
   return out.filter((note) => !gone.has(note));
 }
 
+// ---------- glides ----------
+
+/** Seconds from bead to bead. Slower than this reads as separate notes, and faster is a blur. */
+export const GLIDE_GAP = { min: 0.08, max: 0.27 };
+/** Clear seconds before the first bead and after the last, for both thumbs, since the run crosses the board. */
+export const GLIDE_ROOM = { before: 0.24, after: 0.24 };
+/** A finger may reach the first bead this early, and any bead this late. Later beads count as soon as the run may start. */
+export const GLIDE_EARLY = 0.2;
+export const GLIDE_LATE = 0.16;
+
+const GLIDE_EVERY = 12;
+/** How many neighbours may give way, as with swipes. The last bead pays for them. */
+const GLIDE_THIN: Record<Difficulty, number> = { chill: 0, normal: 0, hard: 2, expert: 4 };
+
+/** Links notes in a row into one glide. They must be in time order, on neighbouring lanes. */
+export function linkGlide(run: Note[]): void {
+  const dir = run[1]!.lane > run[0]!.lane ? 1 : -1;
+  run.forEach((note, i) => {
+    note.glide = { from: run[0]!.time, to: run[run.length - 1]!.time, dir, i, n: run.length };
+  });
+}
+
+/**
+ * Turns quick runs of two to four single notes into glides. Their times stay, and their lanes line up side by side.
+ * On a phone that makes one easy move out of the runs two thumbs find hardest.
+ */
+export function placeGlides(notes: readonly Note[], bpm: number, difficulty: Difficulty): Note[] {
+  const out = notes.map((note) => ({ ...note }));
+  if (!out.length || !(bpm > 0)) return out;
+  const beat = 60 / bpm;
+  const gone = new Set<Note>();
+  /** The notes crowding a run, or null when they can't make way. */
+  const inTheWay = (i: number, n: number): Note[] | null => {
+    const found: Note[] = [];
+    for (let j = i - 1; j >= 0 && out[i]!.time - out[j]!.time < GLIDE_ROOM.before - 0.001; j -= 1) if (!gone.has(out[j]!)) found.push(out[j]!);
+    for (let j = i + n; j < out.length && out[j]!.time - out[i + n - 1]!.time < GLIDE_ROOM.after - 0.001; j += 1) found.push(out[j]!);
+    return found.length <= GLIDE_THIN[difficulty] && !found.some((note) => note.hold || note.flick || note.glide) ? found : null;
+  };
+  let next = out[0]!.time + WARMUP_BEATS * beat;
+  let heldUntil = -Infinity;
+  for (let i = 0; i < out.length; i += 1) {
+    const first = out[i]!;
+    heldUntil = Math.max(heldUntil, i ? noteEnd(out[i - 1]!) : -Infinity);
+    if (gone.has(first) || first.time < next || first.time < heldUntil + GLIDE_ROOM.before - 0.001) continue;
+    for (const n of [4, 3, 2]) {
+      const run = out.slice(i, i + n);
+      if (run.length < n || run.some((note) => note.hold || note.flick)) continue;
+      const gap = run[1]!.time - first.time;
+      if (gap < GLIDE_GAP.min || gap > GLIDE_GAP.max || run.some((note, k) => k > 0 && Math.abs(note.time - run[k - 1]!.time - gap) > 0.012)) continue;
+      const clear = inTheWay(i, n);
+      if (!clear) continue;
+      const rises = first.lane < 2;
+      // Two beads only where the chart already steps to the lane next door.
+      if (n === 2 && run[1]!.lane - first.lane !== (rises ? 1 : -1)) continue;
+      const start = rises ? Math.min(first.lane, 4 - n) : Math.max(first.lane, n - 1);
+      run.forEach((note, k) => { note.lane = rises ? start + k : start - k; });
+      linkGlide(run);
+      for (const note of clear) gone.add(note);
+      if (clear.length) run[n - 1]!.worth = (run[n - 1]!.worth ?? 1) + clear.length;
+      next = run[n - 1]!.time + GLIDE_EVERY * beat;
+      i += n - 1;
+      break;
+    }
+  }
+  return out.filter((note) => !gone.has(note));
+}
+
 // ---------- reading the moves ----------
 
 const LOOK_BACK_MS = 90;

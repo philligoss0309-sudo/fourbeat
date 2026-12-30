@@ -85,6 +85,63 @@ export function drawSwipeNote(ctx: Ctx, flick: Flick, cx: number, cy: number, la
   if (keys && !gone) keyLabel(ctx, SWIPE_KEY_LABELS[flick], cx, cy + (dy ? len * 0.62 : half) + 9, 13);
 }
 
+/** The band that ties a glide's beads together, brightest at its core. */
+export function drawGlideBand(ctx: Ctx, beads: ReadonlyArray<{ x: number; y: number; color: string }>, noteH: number, now: number, still: boolean): void {
+  if (beads.length < 2) return;
+  const a = beads[0]!;
+  const b = beads[beads.length - 1]!;
+  ctx.save();
+  const base = ctx.globalAlpha;
+  const fill = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+  beads.forEach((bead, i) => fill.addColorStop(i / (beads.length - 1), bead.color));
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const stroke = (width: number, style: string | CanvasGradient, alpha: number): void => {
+    ctx.globalAlpha = base * alpha;
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    beads.forEach((bead, i) => (i ? ctx.lineTo(bead.x, bead.y) : ctx.moveTo(bead.x, bead.y)));
+    ctx.stroke();
+  };
+  if (!still) stroke(noteH * 0.8, fill, 0.22);
+  stroke(noteH * 0.5, fill, 0.95);
+  stroke(noteH * 0.36, '#0b0716', 0.7);
+  // Dashes run along the band the way the finger goes.
+  ctx.setLineDash([noteH * 0.2, noteH * 0.34]);
+  ctx.lineDashOffset = still ? 0 : -(now / 14) % (noteH * 0.54);
+  stroke(noteH * 0.1, '#ffffff', 0.9);
+  ctx.restore();
+}
+
+/** A white diamond. The first one is larger and points the way. */
+export function drawGlideBead(ctx: Ctx, cx: number, cy: number, laneW: number, noteH: number, color: string, gone: boolean, first: boolean, dir: 1 | -1): void {
+  const r = Math.min(noteH * 0.44, laneW * 0.3) * (first ? 1.3 : 1);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(-r, 0);
+  ctx.lineTo(0, -r);
+  ctx.lineTo(r, 0);
+  ctx.lineTo(0, r);
+  ctx.closePath();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.fillStyle = gone ? '#7a8bb0' : '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = gone ? '#dce4f5' : color;
+  ctx.stroke();
+  if (first && !gone) {
+    ctx.lineWidth = Math.max(3, r * 0.2);
+    ctx.strokeStyle = INK;
+    ctx.beginPath();
+    ctx.moveTo(-dir * r * 0.16, -r * 0.36);
+    ctx.lineTo(dir * r * 0.24, 0);
+    ctx.lineTo(-dir * r * 0.16, r * 0.36);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** A bar across the whole board. */
 export function drawSlamNote(ctx: Ctx, centers: readonly number[], cy: number, laneW: number, noteH: number, colors: readonly string[], now: number, still: boolean, gone: boolean, keys: boolean): void {
   const left = (centers[0] ?? 0) - laneW / 2;

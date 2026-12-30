@@ -7,6 +7,8 @@ export type InputDevice = 'keys' | 'pad' | 'touch';
 export const HIT_PULSE: Readonly<Record<Exclude<JudgementName, 'miss'>, number>> = { perfect: 14, great: 10, good: 7 };
 export const BREAK_PULSE: readonly number[] = [20, 30, 26];
 
+/** One bead of a glide: lighter than a tap, so a run feels like teeth on a comb. */
+export const GLIDE_PULSE = 6;
 /** A swipe builds up and a slam lands twice, so both feel unlike a tap. */
 export const SWIPE_PULSE: readonly number[] = [10, 18, 26];
 export const SLAM_PULSE: readonly number[] = [40, 25, 70];
@@ -17,8 +19,9 @@ interface RumblePad {
 }
 
 /** The pulse for one judgement, or null for none. Only a real broken streak shakes on a miss. */
-export function pulseFor(judgement: JudgementName, broken: number, flick?: Flick): number | readonly number[] | null {
+export function pulseFor(judgement: JudgementName, broken: number, flick?: Flick | 'glide'): number | readonly number[] | null {
   if (judgement === 'miss') return broken > 0 ? BREAK_PULSE : null;
+  if (flick === 'glide') return GLIDE_PULSE;
   if (flick) return flick === 'slam' ? SLAM_PULSE : SWIPE_PULSE;
   return HIT_PULSE[judgement];
 }
@@ -28,7 +31,7 @@ export function canVibrate(nav: Partial<Pick<Navigator, 'vibrate'>> = navigator)
   return typeof nav.vibrate === 'function';
 }
 
-export function shake(device: InputDevice, judgement: JudgementName, broken: number, gamepads: readonly (unknown | null)[], flick?: Flick): void {
+export function shake(device: InputDevice, judgement: JudgementName, broken: number, gamepads: readonly (unknown | null)[], flick?: Flick | 'glide'): void {
   const pulse = pulseFor(judgement, broken, flick);
   if (pulse === null) return;
   if (device === 'touch') {
@@ -41,7 +44,7 @@ export function shake(device: InputDevice, judgement: JudgementName, broken: num
   }
   if (device !== 'pad') return;
   const hit = judgement !== 'miss';
-  const big = hit && flick ? (flick === 'slam' ? { duration: 220, strongMagnitude: 1, weakMagnitude: 1 } : { duration: 90, strongMagnitude: 0.55, weakMagnitude: 0.85 }) : null;
+  const big = hit && flick && flick !== 'glide' ? (flick === 'slam' ? { duration: 220, strongMagnitude: 1, weakMagnitude: 1 } : { duration: 90, strongMagnitude: 0.55, weakMagnitude: 0.85 }) : null;
   const effect = big ?? { duration: hit ? 40 : 150, strongMagnitude: hit ? 0.15 : 0.7, weakMagnitude: judgement === 'perfect' ? 0.55 : hit ? 0.35 : 0.5 };
   for (const pad of gamepads as readonly (RumblePad | null)[]) {
     try {
