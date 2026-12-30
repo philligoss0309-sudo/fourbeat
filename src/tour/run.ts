@@ -16,12 +16,12 @@ const STOP_SECONDS = 60;
 
 /** Notes per second of each Normal chart, measured from the shipped charts. Tours build from calm to busy. */
 export const TRACK_HEAT: Record<TrackId, number> = {
-  'neon-01': 3.83, 'neon-02': 4.02, 'neon-03': 2.08,
-  'ginger-01': 2.66, 'ginger-02': 3.09, 'ginger-03': 1.67,
-  'cherry-01': 2.55, 'cherry-02': 2.33, 'cherry-03': 1.26,
-  'sage-01': 3.31, 'sage-02': 2.91, 'sage-03': 2.19,
-  'cadence-01': 2.23, 'cadence-02': 2.35, 'cadence-03': 2.39,
-  'drifa-01': 2.25, 'drifa-02': 1.86, 'drifa-03': 2.42,
+  'neon-01': 2.71, 'neon-02': 2.65, 'neon-03': 2.59,
+  'ginger-01': 2.28, 'ginger-02': 2.34, 'ginger-03': 2.46,
+  'cherry-01': 2.28, 'cherry-02': 2.45, 'cherry-03': 2.23,
+  'sage-01': 2.83, 'sage-02': 2.49, 'sage-03': 2.19,
+  'cadence-01': 2.28, 'cadence-02': 2.34, 'cadence-03': 2.57,
+  'drifa-01': 2.25, 'drifa-02': 2.34, 'drifa-03': 2.55,
 };
 
 /** The song each dancer closes a tour with. */
