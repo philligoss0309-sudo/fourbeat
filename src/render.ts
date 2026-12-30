@@ -74,6 +74,7 @@ import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdr
 const BACKDROP_VIGNETTE_SCALE = 0.45;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from './v11';
 import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
+import { BEAM_MS, POP_MS, isCenter, popShape, targetDip, type Pop } from './feel';
 import { drawNeonBursts, neonBurstActive } from './neon-burst';
 import { drawSnowdriftSnow, snowdriftSnowActive } from './snowdrift-snow';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from './v13';
@@ -383,6 +384,8 @@ export class Renderer {
   private hitY = 0;
   private laneGlow = [0, 0, 0, 0];
   private missGlow = [0, 0, 0, 0];
+  /** The last note opened in each lane, for the Snappy and Heavy feels. */
+  private readonly pops: Pop[] = [0, 1, 2, 3].map(() => ({ at: -1e9, judgement: 'miss', center: false }));
   private bounce = [0, 0, 0, 0];
   private perfectBounce = [0, 0, 0, 0];
   private energy = 60;
@@ -494,6 +497,7 @@ export class Renderer {
     }
     this.laneGlow = [0, 0, 0, 0];
     this.missGlow = [0, 0, 0, 0];
+    for (const pop of this.pops) pop.at = -1e9;
     this.bounce = [0, 0, 0, 0];
     this.perfectBounce = [0, 0, 0, 0];
     this.energy = 60;
@@ -953,8 +957,9 @@ export class Renderer {
     return count;
   }
 
-  impact(lane: number, judgement: JudgementName, groove: number): void {
+  impact(lane: number, judgement: JudgementName, groove: number, timingDelta = 1): void {
     const safeLane = lane >= 0 && lane < 4 ? lane : 0;
+    Object.assign(this.pops[safeLane]!, { at: performance.now(), judgement, center: isCenter(judgement, timingDelta) });
     this.bounce[safeLane] = 1;
     this.perfectBounce[safeLane] = judgement === 'perfect' ? 1 : 0;
     writeLook(groove, this.look);
@@ -1743,13 +1748,14 @@ export class Renderer {
       const miss = this.missGlow[lane] ?? 0;
       const glow = this.laneGlow[lane] ?? 0;
       const isPressed = Boolean(frame.pressed[lane]);
+      const dip = calm || reducedMotion ? 0 : targetDip(this.settings.feel, this.pops[lane]!, frame.now) * (scrollDir === 'upscroll' ? -1 : 1);
       const rx = x + 3;
       const ry = y + 1;
       const rw = laneW - 6;
       const rh = noteH - 2;
       if (skinned && lf) {
         ctx.save();
-        ctx.translate(center, hitY);
+        ctx.translate(center, hitY + dip);
         ctx.scale(1 + pop, 1 + pop);
         skinned.target(lf, { lane, x: 0, y: 0, w: rw, h: rh, color, gone: false, double: false, accent: null, glow, pressed: isPressed, miss: this.settings.missFeedback === 'off' ? 0 : miss });
         ctx.restore();
@@ -1757,7 +1763,7 @@ export class Renderer {
       }
 
       ctx.save();
-      ctx.translate(center, hitY);
+      ctx.translate(center, hitY + dip);
       ctx.scale(1 + pop, 1 - pop * 0.65);
       ctx.translate(-center, -hitY);
 
@@ -1887,6 +1893,8 @@ export class Renderer {
         trace: (x, y, nw, nh, lane) => (skinned ? skinned.outline(ctx, lane, x, y, nw, nh) : traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh)),
       });
     }
+
+    if (boardShown && this.settings.feel !== 'current') this.drawPops(frame.now, laneW, noteH, hitY, scrollDir === 'upscroll', colors, calm || reducedMotion);
 
     if (lifted > 0) ctx.translate(0, lifted);
     this.drawKind(TRAIL);
@@ -2807,6 +2815,58 @@ export class Renderer {
       spark.x += spark.vx * dt;
       spark.y += spark.vy * dt;
       spark.vy += spark.gravity * dt;
+    }
+  }
+
+  /** Notes opening on the target, and Heavy's beams up the lanes. */
+  private drawPops(now: number, laneW: number, noteH: number, hitY: number, up: boolean, colors: readonly string[], still: boolean): void {
+    const { ctx } = this;
+    const feel = this.settings.feel;
+    const nw = laneW - 6;
+    const nh = noteH - 2;
+    for (let lane = 0; lane < 4; lane += 1) {
+      const pop = this.pops[lane]!;
+      const age = now - pop.at;
+      if (pop.judgement === 'miss' || age < 0 || age >= Math.max(POP_MS[feel], BEAM_MS)) continue;
+      const cx = this.centers[lane] ?? 0;
+      const color = colors[lane] ?? '#ffffff';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (feel === 'heavy' && !still && age < BEAM_MS) {
+        const reach = this.h * (pop.judgement === 'perfect' ? 0.55 : 0.3);
+        const from = up ? hitY : hitY - reach;
+        const beam = ctx.createLinearGradient(0, hitY, 0, up ? hitY + reach : hitY - reach);
+        beam.addColorStop(0, color);
+        beam.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = (pop.judgement === 'perfect' ? 0.42 : 0.24) * (1 - age / BEAM_MS) ** 1.5;
+        ctx.fillStyle = beam;
+        ctx.fillRect(cx - nw / 2, from, nw, reach);
+      }
+      const shape = popShape(feel, pop, now, still);
+      if (shape) {
+        ctx.translate(cx, hitY);
+        ctx.scale(shape.scale, shape.scale);
+        if (this.playLook) this.playLook.outline(ctx, lane, -nw / 2, -nh / 2, nw, nh);
+        else traceNotePath(ctx, this.noteStyle, this.character, -nw / 2, -nh / 2, nw, nh);
+        if (shape.fill > 0.01) {
+          ctx.globalAlpha = shape.fill * (feel === 'heavy' ? 0.75 : 0.5);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+        ctx.globalAlpha = shape.alpha;
+        ctx.lineWidth = pop.center ? 3.4 : 2.2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        if (pop.center) {
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          // A thin flare across the target, only for dead-center hits.
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-nw * 0.75, -0.8, nw * 1.5, 1.6);
+        }
+      }
+      ctx.restore();
     }
   }
 

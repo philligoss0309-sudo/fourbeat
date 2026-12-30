@@ -2,6 +2,7 @@ import { hasFullKit } from './characters';
 import type { CharacterId } from './characters';
 import type { MusicEvent } from './types';
 import { SpectrumReader } from './spectrum';
+import type { FeelId } from './feel';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
 import { CHARACTER_STINGS, clampPracticeRate, type PracticeRate } from './v12';
 
@@ -23,6 +24,10 @@ export class SynthEngine {
   tickEnabled = true;
   bluetoothMute = false;
   hitsoundPreset: HitsoundPreset = 'arcade';
+  /** Adds its own layer to hits and misses. 'current' adds none. */
+  feel: FeelId = 'current';
+  /** Muffles the song for a moment. Flat, so silent in the signal, until Heavy uses it. */
+  private muffler: BiquadFilterNode | null = null;
   private musicVolume = 85;
   private hitsoundVolume = 80;
   private fileGain: GainNode | null = null;
@@ -790,8 +795,14 @@ export class SynthEngine {
     const gain = ctx.createGain();
     gain.gain.value = 0.9 * (this.musicVolume / 100);
     this.fileGain = gain;
+    const muffler = ctx.createBiquadFilter();
+    muffler.type = 'highshelf';
+    muffler.frequency.value = 450;
+    muffler.gain.value = 0; // a flat shelf passes the song untouched
+    this.muffler = muffler;
     source.connect(gain);
-    gain.connect(this.master ?? ctx.destination);
+    gain.connect(muffler);
+    muffler.connect(this.master ?? ctx.destination);
     if (openAt > ctx.currentTime) {
       const { filter } = this.insertTone(source, 700);
       const begin = Math.max(ctx.currentTime, this.startAt);
@@ -885,9 +896,12 @@ export class SynthEngine {
   /** A note crossing the line in the chart editor. Heard even when hit sounds are switched off. */
   editTick(lane: number): void {
     const on = this.tickEnabled;
+    const feel = this.feel;
     this.tickEnabled = true;
+    this.feel = 'current';
     this.accent('good', lane, false);
     this.tickEnabled = on;
+    this.feel = feel;
   }
 
   tick(lane: number): void {
@@ -899,7 +913,7 @@ export class SynthEngine {
    * they stay crisp over YouTube. Miss thuds always play, a bit louder, so a
    * drop still stings when hit ticks are off.
    */
-  accent(kind: 'perfect' | 'great' | 'good' | 'miss', lane: number, empty: boolean): void {
+  accent(kind: 'perfect' | 'great' | 'good' | 'miss', lane: number, empty: boolean, hit: { center?: boolean; chord?: boolean; broken?: boolean } = {}): void {
     if (kind !== 'miss' && (!this.tickEnabled || this.bluetoothMute)) return;
     if (this.hitsoundVolume <= 0) return;
     if (!this.ctx || !this.ticks || !this.noise) return;
@@ -908,9 +922,12 @@ export class SynthEngine {
     const pitch = [740, 880, 1046, 1244][lane] ?? 880;
     if (kind === 'miss') {
       if (this.bluetoothMute) return;
-      this.missThud(time, empty);
+      if (this.feel === 'snappy') this.softMiss(time, empty, Boolean(hit.broken));
+      else this.missThud(time, empty);
+      if (this.feel === 'heavy' && !empty) this.puff(time, 'bandpass', 380, 0.8, hit.broken ? 0.9 : 0.6, hit.broken ? 0.2 : 0.09);
       return;
     }
+    if (this.feel !== 'current') this.feelLayer(this.feel, kind, lane, time, hit);
     const spec = HITSOUND_PRESETS[this.hitsoundPreset] ?? HITSOUND_PRESETS.arcade;
     const hpfHz = Math.max(260, spec.hpfHz);
     const scale = kind === 'perfect' ? 1 : kind === 'great' ? 0.72 : 0.5;
@@ -1044,6 +1061,77 @@ export class SynthEngine {
       osc.start(t0);
       osc.stop(t0 + durSec + 0.02);
     });
+  }
+
+  /** A short filtered noise burst on the hit bus. */
+  private puff(time: number, type: BiquadFilterType, hz: number, q: number, peak: number, seconds: number): void {
+    const { ctx, ticks, noise } = this;
+    if (!ctx || !ticks || !noise) return;
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = hz;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    envGain(gain.gain, time, peak, 0.001, seconds);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ticks);
+    source.start(time, (time * 7.3) % 0.8); // another slice each time, so fast runs don't sound machine-made
+    source.stop(time + seconds + 0.02);
+  }
+
+  /** A falling tone on the hit bus. */
+  private drop(time: number, type: OscillatorType, from: number, to: number, peak: number, seconds: number): void {
+    const { ctx, ticks } = this;
+    if (!ctx || !ticks) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, time);
+    osc.frequency.exponentialRampToValueAtTime(to, time + seconds);
+    envGain(gain.gain, time, peak, 0.001, seconds);
+    osc.connect(gain);
+    gain.connect(ticks);
+    osc.start(time);
+    osc.stop(time + seconds + 0.02);
+  }
+
+  /** Hit layers stay above 250 Hz like the presets, so they never cloud the song's bass. */
+  private feelLayer(feel: FeelId, kind: 'perfect' | 'great' | 'good', lane: number, time: number, hit: { center?: boolean; chord?: boolean }): void {
+    const level = (kind === 'perfect' ? 1 : kind === 'great' ? 0.7 : 0.45) * (hit.chord ? 1.25 : 1);
+    if (feel === 'snappy') {
+      this.puff(time, 'highpass', 4200 + lane * 350, 0.7, 0.2 * level, 0.028);
+      this.drop(time, 'triangle', 2300 + lane * 180, 1500 + lane * 120, 0.1 * level, 0.03);
+      if (hit.center) {
+        this.drop(time, 'sine', 5870, 5860, 0.05, 0.13);
+        this.drop(time, 'sine', 8130, 8120, 0.028, 0.09);
+      }
+      return;
+    }
+    this.drop(time, 'triangle', 780 + lane * 40, 290, 0.42 * level, 0.055);
+    this.puff(time, 'bandpass', 1500, 0.8, 0.34 * level, 0.045);
+    if (hit.center) this.puff(time, 'highpass', 6000, 0.7, 0.14, 0.09);
+  }
+
+  /** Snappy's miss: a dull tap, and a short slide down when a streak goes with it. */
+  private softMiss(time: number, empty: boolean, broken: boolean): void {
+    this.puff(time, 'bandpass', 520, 0.9, empty ? 0.45 : 0.75, 0.07);
+    if (broken) this.drop(time, 'triangle', 880, 300, 0.16, 0.2);
+  }
+
+  /** Heavy's miss: the song goes dull for a moment, as if the speaker was covered. Built-in and own songs only. */
+  dullSong(broken: boolean): void {
+    if (!this.ctx || !this.muffler) return;
+    const now = this.ctx.currentTime;
+    const gain = this.muffler.gain;
+    const hold = broken ? 0.3 : 0.12;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(broken ? -22 : -14, now + 0.02);
+    gain.setValueAtTime(broken ? -22 : -14, now + hold);
+    gain.linearRampToValueAtTime(0, now + hold + 0.25);
   }
 
   private missThud(time: number, empty: boolean): void {

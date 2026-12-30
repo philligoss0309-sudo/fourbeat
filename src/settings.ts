@@ -1,4 +1,5 @@
 import { lookLanes, normalizeLook, type LookId } from './looks';
+import { normalizeFeel, type FeelId } from './feel';
 import type { Note } from './types';
 import { clampPracticeRate, type PracticeRate } from './v12';
 import {
@@ -62,6 +63,10 @@ export interface VisualSettings {
   neonCrew: boolean;
   /** Alternate look of the playing screen. */
   look: LookId;
+  /** How hits and misses look, sound and shake. Never changes scoring. */
+  feel: FeelId;
+  /** Trial: slightly wider timing windows in single songs. These runs save no records. */
+  roomyTiming: boolean;
   // Controls
   /** Short shakes on hits, on phones and controllers that have a motor. */
   haptics: boolean;
@@ -117,6 +122,8 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   dancerOpacity: 1,
   neonCrew: true,
   look: 'stage',
+  feel: 'current',
+  roomyTiming: false,
   haptics: true,
   laneSlide: true,
   padSize: 100,
@@ -232,6 +239,8 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
     look: normalizeLook(obj.look),
+    feel: normalizeFeel(obj.feel),
+    roomyTiming: obj.roomyTiming === true,
     haptics: obj.haptics !== false,
     laneSlide: obj.laneSlide !== false,
     padSize: clampPadSize(obj.padSize),
