@@ -5,7 +5,9 @@ import type { GradeLetter, ScoreState } from './types';
 export const STRAY_ALLOWANCE_MIN = 5;
 export const STRAY_ALLOWANCE_RATE = 0.02;
 
-type Judged = Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss' | 'stray'>;
+type Judged = Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss' | 'stray' | 'dropped'>;
+/** A hold let go early costs accuracy half as much as a missed note. */
+export const DROP_WEIGHT = 0.5;
 
 export function excessStrays(score: Judged): number {
   const judged = score.perfect + score.great + score.good + score.miss;
@@ -14,7 +16,7 @@ export function excessStrays(score: Judged): number {
 }
 
 export function accuracyOf(score: Judged): number {
-  const total = score.perfect + score.great + score.good + score.miss + excessStrays(score);
+  const total = score.perfect + score.great + score.good + score.miss + excessStrays(score) + (score.dropped ?? 0) * DROP_WEIGHT;
   if (total === 0) return 100;
   const weighted = score.perfect * 100 + score.great * 80 + score.good * 50;
   return (weighted / (total * 100)) * 100;

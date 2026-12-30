@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Run, runEnd, TAIL_SECONDS } from './game';
 import { TRACK_LIST, buildTrack } from './tracks';
 import { chartFromAccents, generateYoutubeChart } from './chart';
-import type { Note } from './types';
+import { noteEnd } from './holds';
+import { DIFFICULTIES, type Note } from './types';
 
 const notes = (...times: number[]): Note[] => times.map((time) => ({ time, lane: 0, judged: false, skipped: false }));
 const start = (chart: Note[], duration: number): Run => {
@@ -43,8 +44,8 @@ describe('the end of a song', () => {
     for (const id of TRACK_LIST) {
       const track = buildTrack(id);
       const chart = chartFromAccents(track.accents, 'chill', `synth:${id}`, track.bpm);
-      expect(runEnd(chart, track.duration) - chart[chart.length - 1].time).toBeLessThanOrEqual(TAIL_SECONDS + 1e-6);
+      expect(runEnd(chart, track.duration) - Math.max(...chart.map(noteEnd))).toBeLessThanOrEqual(TAIL_SECONDS + 1e-6);
     }
-    for (const level of ['chill', 'normal', 'hard'] as const) expect(runEnd(generateYoutubeChart('abc', 100, level, 200), 200)).toBe(200);
+    for (const level of DIFFICULTIES) expect(runEnd(generateYoutubeChart('abc', 100, level, 200), 200)).toBe(200);
   });
 });

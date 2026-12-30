@@ -1,7 +1,7 @@
 import { CHARACTER_LIST, isCharacterId, type CharacterId } from '../characters';
 import { hashString, mulberry32 } from '../prng';
 import { TRACK_LIST, isTrackId, trackMeta } from '../tracks';
-import type { Difficulty, TrackId } from '../types';
+import { DIFFICULTIES, type Difficulty, type TrackId } from '../types';
 import { UPGRADES, isUnlocked, isUpgradeId, type TourStats, type UpgradeId } from './catalog';
 import type { Upgrades } from './rules';
 
@@ -241,7 +241,6 @@ export function leaveSong(run: TourRun, grooveNow: number): TourRun {
   return { ...run, inSong: false, groove };
 }
 
-const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 
 /** Saved tours come from storage, so anything unexpected is dropped rather than trusted. */
 export function parseRun(raw: unknown): TourRun | null {

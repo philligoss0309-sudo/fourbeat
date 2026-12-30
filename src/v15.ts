@@ -10,6 +10,7 @@ import { characterMeta } from './characters';
  */
 
 import type { CharacterId, OutfitId } from './characters';
+import { fitHolds } from './holds';
 import type { Difficulty, GradeLetter, Note, TrackId, VocalChartDifficulty } from './types';
 import type { ClearStatus } from './v11';
 import { DUO_PAIRS, DUO_PAIR_LIST, type DuoPairId } from './v14';
@@ -56,7 +57,7 @@ export function showcaseTourProgress(clearedTracks: readonly string[]): {
 }
 
 // ============================================================================
-// 2. 4-Difficulty Vocal Chart JSON Parser (Tap-Only Guardrail)
+// 2. 4-Difficulty Vocal Chart JSON Parser
 // ============================================================================
 
 export interface VocalChartNoteRaw {
@@ -86,13 +87,13 @@ export interface VocalChartFileRaw {
 
 export function mapDifficultyToVocalChart(difficulty: Difficulty): VocalChartDifficulty {
   if (difficulty === 'chill') return 'easy';
-  if (difficulty === 'hard') return 'hard';
+  if (difficulty === 'hard' || difficulty === 'expert') return difficulty;
   return 'normal';
 }
 
 /**
- * Convert a pre-authored vocal chart JSON into Fourbeat's tap-only Note[] format.
- * Honors the tap-only gameplay invariant by converting any hold entries to taps at timeSec.
+ * Convert a pre-authored vocal chart JSON into Fourbeat's Note[] format.
+ * A hold keeps its length unless another note in its lane, or the reader's own limits, cut it short.
  */
 export function parseVocalChartNotes(
   chartFile: VocalChartFileRaw,
@@ -113,10 +114,11 @@ export function parseVocalChartNotes(
       lane,
       judged: false,
       skipped: false,
+      ...(raw.type === 'hold' && Number.isFinite(raw.durationSec) ? { hold: raw.durationSec } : {}),
     });
   }
   out.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  return out;
+  return fitHolds(out);
 }
 
 // ============================================================================

@@ -7,7 +7,7 @@ import { cutFrame, drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, trace
 import { BARS, SideLights } from './side-lights';
 import { laneColors, type VisualSettings } from './settings';
 import { TRACK_LIST, trackMeta } from './tracks';
-import type { Difficulty, Mode, TrackId } from './types';
+import { DIFFICULTIES, DIFFICULTY_NAME, type Difficulty, type Mode, type TrackId } from './types';
 import type { PersonalBest } from './v11';
 
 /**
@@ -35,8 +35,6 @@ const SLOW_FRAME_MS = 20;
 const PACE_FRAMES = 60;
 /** Draw the lights every so many frames, at this share of full resolution. The dancer and stage never slow down. */
 const PACES = [{ every: 1, sharp: 1 }, { every: 2, sharp: 1 }, { every: 2, sharp: 0.75 }] as const;
-const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard'];
-const DIFF_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard' };
 
 export type Sheet = 'more' | 'dancer' | 'source' | 'versus';
 const SHEET_TITLE: Record<Sheet, string> = { more: 'Menu', dancer: 'Dancer', source: 'Song', versus: 'Versus' };
@@ -240,8 +238,8 @@ export class StageMenu {
     }
 
     const cycler = byId('sm-diffcycle');
-    cycler.innerHTML = `<span>${DIFF_NAME[s.difficulty]}</span><i data-level="${DIFFICULTIES.indexOf(s.difficulty) + 1}" aria-hidden="true"><u></u><u></u><u></u></i>`;
-    cycler.setAttribute('aria-label', `Difficulty: ${DIFF_NAME[s.difficulty]}. Tap to change`);
+    cycler.innerHTML = `<span>${DIFFICULTY_NAME[s.difficulty]}</span><i data-level="${DIFFICULTIES.indexOf(s.difficulty) + 1}" aria-hidden="true"><u></u><u></u><u></u><u></u></i>`;
+    cycler.setAttribute('aria-label', `Difficulty: ${DIFFICULTY_NAME[s.difficulty]}. Tap to change`);
     byId('sm-play').setAttribute('aria-label', s.mode === 'synth' ? `Play ${trackMeta(s.trackId).title}` : 'Play');
 
     const versus = this.available('local-btn') || this.available('online-btn');

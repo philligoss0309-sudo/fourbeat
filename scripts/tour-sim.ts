@@ -14,7 +14,7 @@ import { builtInNotes } from '../src/charts';
 import { Run } from '../src/game';
 import { mulberry32 } from '../src/prng';
 import { TRACK_LIST, buildTrack } from '../src/tracks';
-import type { Difficulty, Note, TrackId } from '../src/types';
+import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from '../src/types';
 import { UPGRADES, type TourStats, type UpgradeId } from '../src/tour/catalog';
 import { Fight, bossesFor } from '../src/tour/fight';
 import { TourRules } from '../src/tour/rules';
@@ -28,7 +28,6 @@ const WRONG_LANE = Number(option('--wrong') ?? 0.35);
 /** Above 1: sloppier timing for the same number of misses. */
 const LOOSE = Number(option('--loose') ?? 1);
 
-const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 /** Everything unlocked, or a first-time player. */
 const VETERAN: TourStats = { tours: 20, wins: 5, stopsCleared: 60, bestStop: 7, headliners: 8, perfects: 9999, cleanStops: 5 };
 const NEWCOMER: TourStats = { tours: 1, wins: 0, stopsCleared: 0, bestStop: 0, headliners: 0, perfects: 0, cleanStops: 0 };
@@ -52,7 +51,7 @@ function sectionNotes(run: TourRun): Note[] {
   const { trackId, start, end } = run.stops[run.stop]!;
   return chartOf(trackId, run.difficulty)
     .filter((n) => n.time >= (start > 0 ? start + 1.4 : 0) && n.time <= end - 0.8)
-    .map((n) => ({ time: n.time, lane: n.lane, judged: false, skipped: false }));
+    .map((n) => ({ time: n.time, lane: n.lane, judged: false, skipped: false, ...(n.hold ? { hold: n.hold } : {}) }));
 }
 
 const density = new Map<Difficulty, number>();
@@ -115,7 +114,7 @@ function playSong(run: TourRun, player: Player, rand: () => number) {
   const notes = sectionNotes(run);
   game.load(notes, { bpm: 120, duration: stop.end, difficulty: run.difficulty, mode: 'synth' });
   const usual = usualDensity(run.difficulty);
-  const presses: { at: number; lane: number }[] = [];
+  const presses: { at: number; lane: number; until: number }[] = [];
   let shaken = 0;
   let from = 0;
   for (let i = 0; i < notes.length; i += 1) {
@@ -125,21 +124,25 @@ function playSong(run: TourRun, player: Player, rand: () => number) {
     const chance = Math.min(0.6, player.miss * 0.8 * load ** 1.5 + shaken);
     if (rand() < chance) {
       shaken = Math.min(0.3, shaken + 0.15);
-      if (rand() < WRONG_LANE) presses.push({ at: note.time, lane: (note.lane + 1 + Math.floor(rand() * 3)) % 4 });
+      if (rand() < WRONG_LANE) presses.push({ at: note.time, lane: (note.lane + 1 + Math.floor(rand() * 3)) % 4, until: 0 });
       continue;
     }
     shaken *= 0.4;
-    presses.push({ at: note.time + gauss(rand) * player.spread, lane: note.lane });
+    // Holds are let go early a little more often than notes are missed.
+    const kept = note.hold && rand() < player.miss * 1.5 ? 0.4 : 1;
+    presses.push({ at: note.time + gauss(rand) * player.spread, lane: note.lane, until: note.time + (note.hold ?? 0) * kept });
   }
   presses.sort((a, b) => a.at - b.at);
   let low = run.groove;
   let next = 0;
+  const until = [0, 0, 0, 0];
   for (let t = stop.start; game.status === 'playing' && t < stop.end + 6; t += 1 / 30) {
     while (next < presses.length && presses[next]!.at <= t) {
       const p = presses[next++]!;
       if (game.tryHit(p.lane, p.at) === null) game.whiff(p.lane, p.at);
+      until[p.lane] = p.until;
     }
-    game.update(t);
+    game.update(t, until.map((end) => end >= t));
     low = Math.min(low, game.score.groove);
   }
   const s = game.score;
