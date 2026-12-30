@@ -72,7 +72,7 @@
 .ed :is(.ed-more, .ed-tools) :is(button, select) { min-height: 44px; padding: 0 10px; border: 1px solid #ffffff2e; border-radius: 12px; background: #1b1533; font-weight: 600; font-size: 0.92rem; }
 .ed-more button { text-align: left; }
 .ed button:disabled { opacity: 0.4; cursor: default; }
-.ed-tools { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.5fr 0.8fr 1fr 0.9fr; gap: 6px; }
+.ed-tools { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr 0.8fr 0.9fr; gap: 6px; }
 .ed-tools select { width: 100%; }
 .ed .ed-tools button[aria-pressed='true'] { background: #f6f3ff; color: #120c24; }
 .ed .ed-tools .ed-play { border-color: #2ee9ff; background: #0b2a36; font: 700 1rem var(--display); }

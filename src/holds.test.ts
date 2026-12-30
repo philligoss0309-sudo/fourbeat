@@ -7,6 +7,7 @@ import { decodeChart, encodeChart, readCharts, tidy, TICKS, type DrawnNote } fro
 import { buildTrack, TRACK_LIST } from './tracks';
 import { DIFFICULTIES, type Note } from './types';
 import { liveClearStatus } from './v11';
+import { gradePhrase, PHRASES } from './tutorial';
 import { parseVocalChartNotes, type VocalChartFileRaw } from './v15';
 
 const note = (time: number, lane = 0, hold?: number): Note => ({ time, lane, judged: false, skipped: false, ...(hold ? { hold } : {}) });
@@ -147,5 +148,13 @@ describe('drawn charts with holds', () => {
     expect(tidy([[0, 0, 96], [TICKS * 2, 0]])).toEqual([[0, 0, TICKS * 2 - 6], [TICKS * 2, 0]]);
     expect(readCharts(JSON.parse(JSON.stringify({ hard: chart })))).toEqual({ hard: chart });
     expect(readCharts({ hard: [[0, 0, 'x']] })).toEqual({ hard: [[0, 0]] });
+  });
+});
+
+describe('the holds lesson', () => {
+  it('passes on held notes, not on hits alone', () => {
+    const hits = PHRASES.holds.map(([time]) => ({ time, deltaMs: 0, judgement: 'perfect' as const }));
+    expect(gradePhrase('holds', hits, 0, false, 0).pass).toBe(false);
+    expect(gradePhrase('holds', hits, 0, false, 3).pass).toBe(true);
   });
 });

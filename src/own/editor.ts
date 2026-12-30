@@ -123,9 +123,9 @@ export class ChartEditor {
         <button type="button" class="ed-play" data-ed="play">Play</button>
         <button type="button" data-ed="undo">Undo</button>
         <button type="button" data-ed="redo">Redo</button>
+        <button type="button" data-ed="holds" aria-pressed="false">Holds</button>
         <label><select id="ed-snap" aria-label="Notes snap to">${SNAPS.map(([n, name]) => `<option value="${n}"${n === this.snap ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
         <button type="button" data-ed="speed" aria-label="Playback speed">1×</button>
-        <button type="button" data-ed="holds" aria-pressed="false">Holds</button>
         <button type="button" data-ed="more" aria-expanded="false" aria-controls="ed-more">More</button>
       </div>
       <div class="ed-pads">${['←', '↓', '↑', '→'].map((a, i) => `<button type="button" data-lane="${i}" aria-label="Lane ${i + 1}"><span>${a}</span><small></small></button>`).join('')}</div>
