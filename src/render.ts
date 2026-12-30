@@ -568,6 +568,8 @@ export class Renderer {
   /** False until the player first interacts: the menu only needs the idle dancer. */
   private assetsArmed = false;
   private spot: Frame['spot'] = null;
+  /** Menu only: drawn on the stage just behind the dancer. x is her middle, y her feet, mix fades with the menu. */
+  behindDancer: ((ctx: CanvasRenderingContext2D, x: number, y: number, size: number, mix: number) => void) | null = null;
   menuWash = '#e040fb';
 
   /** Where the receptors sit, in canvas CSS px. The menu drops its buttons onto this line. */
@@ -2138,6 +2140,7 @@ export class Renderer {
       box.size += (spotSize - box.size) * mix;
       box.x = (w - box.size) / 2;
       box.y = footNow + (spotFoot - footNow) * mix - box.size * ground;
+      this.behindDancer?.(this.ctx, box.x + box.size / 2, box.y + box.size * ground, box.size, mix);
     }
     const act = this.stageAct;
     if (act && act.spread > 0) {

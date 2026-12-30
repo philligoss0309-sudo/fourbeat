@@ -3981,6 +3981,7 @@ stageMenu = new StageMenu({
   covered: menuCovered,
   resolveAsset,
 });
+renderer.behindDancer = (ctx, x, y, size, mix) => stageMenu?.drawBehindDancer(ctx, x, y, size, mix);
 startLoop();
 renderer.resize();
 registerShell();
