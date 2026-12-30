@@ -1631,7 +1631,7 @@ function save(): void {
 }
 
 function setScreen(next: Screen): void {
-  if (screen === 'menu' && next === 'play') stageMenu?.leave();
+  if (screen === 'menu' && next === 'play') stageMenu?.leave(performance.now(), tour?.active);
   if (screen === 'results' && next === 'menu') {
     stopResultsVictoryLoop(true);
   } else if (screen === 'results' && next === 'play') {

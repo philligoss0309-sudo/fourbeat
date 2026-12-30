@@ -48,10 +48,11 @@ export class TourEffects {
     for (const id of [lead, boss.id]) for (const kind of ['pose', 'bust', 'win', 'loss'] as const) show.art.load(kind, id);
     const times: SplashTimes = splashTimes([lead, boss.id]);
     show.fx.headliner = boss.headliner;
+    let open = (): void => {};
+    const parted = new Promise<void>((resolve) => (open = resolve));
     const moment = (this.moment = new Moment(mount, {
-      length: () => times.part,
-      fade: 0.2,
-      skip: () => moment.jump(times.part - 0.2),
+      length: () => times.end,
+      skip: () => moment.jump(times.part),
       draw: (g, w, h, t) => {
         show.fx.calm = host.calm() || host.focus();
         show.fx.splash(g, w, h, t, { you: lead, rival: boss.id, tags: plan.tags, tape: plan.tape, times, foot: 0 });
@@ -61,15 +62,15 @@ export class TourEffects {
         [times.first, () => { host.sound('card'); plan.names(); }],
         [times.second, () => { host.sound('static'); host.broken(boss.id); }],
         [times.impact, () => host.sound('impact')],
-        [times.part - 0.2, () => host.sound('part')],
+        [times.part, () => { host.sound('part'); open(); }],
       ],
     }));
-    return moment.done;
+    // Resolves as the picture splits, so the stage is there behind it. Also when it is stopped early.
+    this.skipIntro = () => moment.jump(times.part);
+    return Promise.race([parted, moment.done]);
   }
 
-  skipIntro(): void {
-    this.moment?.stop();
-  }
+  skipIntro = (): void => {};
 
   begin(mount: HTMLElement, board: () => DOMRect, lead: CharacterId, boss: Boss | null): void {
     this.lead = lead;
@@ -78,6 +79,7 @@ export class TourEffects {
     this.counted = 0;
     this.beaten = -1;
     this.show.fx.headliner = boss?.headliner ?? false;
+    this.moment?.moveTo(mount);
     this.show.start(mount, () => [board()]);
   }
 

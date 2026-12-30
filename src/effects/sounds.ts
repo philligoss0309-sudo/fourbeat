@@ -7,7 +7,7 @@ export type EffectSound =
 export const TIMED_SOUNDS: ReadonlySet<EffectSound> = new Set(['tick', 'lastTick', 'beat', 'nick']);
 
 /** Loudest the effects may get before the master volume, whatever plays at once. */
-export const EFFECT_CEILING = 0.92;
+export const EFFECT_CEILING = 0.76;
 
 /** Rounds off big hits instead of letting them crackle. */
 export function softCurve(size = 1025): Float32Array<ArrayBuffer> {

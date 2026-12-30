@@ -609,7 +609,7 @@ export class Fx {
       },
       corner: (tall, a) => {
         const sad = o.loser && this.art.sticker('loss', o.loser);
-        const size = tall ? w * 0.54 : h * 0.4;
+        const size = tall ? w * 0.54 : h * (h < 500 ? 0.26 : 0.4);
         if (!sad) return;
         g.globalAlpha = a;
         g.drawImage(sad, (tall ? w * 1.08 : w * 1.02) - size + (1 - a) * 90, h * 0.985 - size * 0.955, size, size);
@@ -676,10 +676,15 @@ export class Fx {
       g.fillStyle = row.ink;
       g.textBaseline = 'middle';
       g.font = headline(tall ? Math.min(17, rh * 0.56) : 21);
-      g.fillText(row.label, rx + 16, y + rh / 2 + 1, rw * 0.6);
-      g.textAlign = 'right';
+      const labelFont = g.font;
+      const words = (n: number): string => (typeof row.value === 'number' ? Math.floor(row.value * n).toLocaleString('en-US') : row.value);
       g.font = headline(tall ? Math.min(24, rh * 0.7) : Math.min(32, rh * 0.6));
-      g.fillText(typeof row.value === 'number' ? Math.floor(row.value * counted).toLocaleString('en-US') : row.value, rx + rw - 16, y + rh / 2 + 1);
+      const room = rw - 44 - g.measureText(words(1)).width;
+      g.textAlign = 'right';
+      g.fillText(words(counted), rx + rw - 16, y + rh / 2 + 1);
+      g.textAlign = 'left';
+      g.font = labelFont;
+      g.fillText(row.label, rx + 16, y + rh / 2 + 1, room);
       g.restore();
     });
     if (landed > 0) {
