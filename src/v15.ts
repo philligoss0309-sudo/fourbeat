@@ -368,8 +368,6 @@ export function computeBackdropBakeRect(
 
 export const CUTIN_FRAME_COUNT = 4;
 export const CUTIN_FRAME_WIDTH = 384;
-export const CUTIN_STRIP_WIDTH = CUTIN_FRAME_COUNT * CUTIN_FRAME_WIDTH; // 1536
-export const CUTIN_STRIP_HEIGHT = 384;
 export const CUTIN_DURATION_MS = 1200;
 export const CUTIN_PING_PONG_SEQUENCE = [0, 1, 2, 3, 2, 1] as const;
 export const CUTIN_REDUCED_MOTION_FRAME = 1; // Frame 2 (0-indexed: 1) is the hero pose

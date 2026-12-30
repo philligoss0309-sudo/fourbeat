@@ -224,8 +224,6 @@ export function parseSoundCloudOEmbed(data: unknown): ScResolvedTarget | null {
   return out;
 }
 
-export class SoundCloudResolveError extends Error {}
-
 /**
  * Resolve a SoundCloud oEmbed target client-side (CORS: access-control-allow-origin *).
  * Never rejects: returns { target } or { error } with a friendly message.
