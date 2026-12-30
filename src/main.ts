@@ -1984,7 +1984,7 @@ function preloadSelectedTrack(): void {
 /** Swipes, slams and glides, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
   if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active) return notes;
-  if (moveTrial?.style === 'new' && hasMoveCues(trackId)) return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat }, difficulty);
+  if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror: visuals.mirror }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
 
@@ -3175,7 +3175,7 @@ function frame(now: number): void {
     notes: game.notes,
     hideNotes: introHoldActive,
     swipeKeys: inputDevice === 'keys' && !TOUCH_FIRST,
-    moveCue: moveTrial?.style === 'new',
+    moveCue: moveTrial?.style !== 'now',
     board: stageMenu?.boardDrop(now),
     spot: stageMenu?.dancerSpot(now),
     pressed: input.pressed,

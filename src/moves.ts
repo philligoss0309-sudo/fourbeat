@@ -1,7 +1,7 @@
 /**
  * Places Slams, Swipes and Glides where the song calls for them, read from `move-cues.ts`. Each style has its own lean.
  * Three rules: a move needs a real moment in the music, plain notes come before and after it, and moves never crowd a thumb.
- * A trial: the game uses `placeSwipes` and `placeGlides` unless the move demo asks for this.
+ * Songs without cues, such as the player's own, use `placeSwipes` and `placeGlides`.
  */
 import { HOLD_MIN, noteEnd } from './holds';
 import { MOVE_CUES, type MoveCues } from './move-cues';
@@ -38,7 +38,7 @@ const PITCH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const thumb = (lane: number): number => lane >> 1;
 
 interface Move { kind: 'slam' | 'swipe' | 'glide'; score: number; at: number; n: number; dir: 1 | -1 }
-interface Song { id: TrackId; bpm: number; firstBeat: number }
+interface Song { id: TrackId; bpm: number; firstBeat: number; mirror?: boolean }
 
 export const hasMoveCues = (id: TrackId): boolean => MOVE_CUES[id] !== undefined;
 
@@ -55,6 +55,8 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
   const step = (note: Note): number => Math.round((note.time - song.firstBeat) / (beat / 4));
   const cue = (line: string, k: number): number => Number(line[k] ?? 0) || 0;
   const pitch = (k: number): number => PITCH.indexOf(cues.tune[k] ?? '.');
+  // Three songs have their real beat between the grid's beats, and their notes sit on both.
+  const halfBeat = cues.bar % 4 !== 0;
   const start = out[0]!.time + WARMUP_BEATS * beat;
   // A drop with no note on it borrows the nearest one, up to a beat away.
   for (let k = cues.bar; k < cues.slam.length; k += 16) {
@@ -75,7 +77,7 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
     // Slams sit on a bar line for a drop, and on a strong beat otherwise.
     if (inBar % 8 === 0 && slam >= (inBar === 0 ? lean.slamFrom : Math.max(lean.slamFrom, 4))) moves.push({ kind: 'slam', score: slam + (inBar === 0 ? 1 : 0), at: i, n: 1, dir: 1 });
     const crack = cue(cues.swipe, k);
-    if (k % 4 === 0 && crack >= SWIPE_FROM) moves.push({ kind: 'swipe', score: crack + (inBar % 8 === 4 ? 1.5 : 0), at: i, n: 1, dir: 1 });
+    if ((inBar % 4 === 0 || (halfBeat && k % 4 === 0)) && crack >= SWIPE_FROM) moves.push({ kind: 'swipe', score: crack + (inBar % 8 === 4 ? 1.5 : 0), at: i, n: 1, dir: 1 });
     for (const n of [4, 3, 2]) {
       const run = out.slice(i, i + n);
       if (run.length < n || run.some((bead) => bead.hold)) continue;
@@ -86,7 +88,7 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
       const hits = Math.min(...run.map((bead) => cue(cues.swipe, step(bead))));
       // Either the tune runs somewhere, or every bead is struck, as in a drum fill.
       if (!rise && hits < 4) continue;
-      const dir = rise ? (rise > 0 ? 1 : -1) : note.lane < 2 ? 1 : -1;
+      const dir = rise ? (rise > 0 !== (song.mirror ?? false) ? 1 : -1) : note.lane < 2 ? 1 : -1;
       if (n === 2 && run[1]!.lane - note.lane !== dir) continue;
       moves.push({ kind: 'glide', score: n * 1.5 + (rise ? 3 : 0) + hits * 0.3, at: i, n, dir });
       break;

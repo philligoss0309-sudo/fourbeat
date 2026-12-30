@@ -17,8 +17,8 @@ function chartOf(id: TrackId, difficulty: Difficulty): Note[] {
 }
 
 describe('moves placed by the sound', () => {
-  it('covers one song of every style', () => {
-    expect(new Set(songs.map((id) => id.split('-')[0])).size).toBe(6);
+  it('covers every built-in song', () => {
+    expect(songs).toEqual([...TRACK_LIST]);
   });
   for (const difficulty of DIFFICULTIES) {
     it(`${difficulty}: only on real moments, with plain notes between, and playable`, () => {
@@ -62,13 +62,18 @@ describe('moves placed by the sound', () => {
             }
           }
         }
-        // No thumb is asked for more than it was before.
-        const last = [-9, -9];
-        for (const note of shareThumbs(forThumbs(after))) {
-          const side = note.lane < 2 ? 0 : 1;
-          if (!note.glide?.i) expect(note.time - last[side]!, `${id} ${note.time}`).toBeGreaterThan(Math.min(THUMB_REST, 0.15));
-          last[side] = note.time;
-        }
+        // No thumb is asked for a quicker repeat than the chart already had there.
+        const quick = (taps: readonly Note[]): number[] => {
+          const last = [-9, -9];
+          return shareThumbs(forThumbs(taps)).filter((note) => {
+            const side = note.lane < 2 ? 0 : 1;
+            const gap = note.time - last[side]!;
+            last[side] = note.time;
+            return !note.glide?.i && gap <= Math.min(THUMB_REST, 0.15);
+          }).map((note) => note.time);
+        };
+        const had = quick(before);
+        expect(quick(after).filter((time) => !had.includes(time)), id).toEqual([]);
         if (process.env.SHOW) {
           const count = (kind: string): number => heads.filter((note) => (note.glide ? 'glide' : note.flick === 'slam' ? 'slam' : 'swipe') === kind).length;
           const drops = heads.filter((note) => note.flick === 'slam' && Number(cues.slam[step(note)]) >= 5).length;
@@ -79,6 +84,6 @@ describe('moves placed by the sound', () => {
   }
   it('leaves songs without cues alone', () => {
     const notes = chartOf('neon-02', 'normal');
-    expect(placeMoves(notes, { id: 'neon-02', bpm: 164, firstBeat: 0 }, 'normal')).toEqual(notes);
+    expect(placeMoves(notes, { id: 'own-song' as TrackId, bpm: 164, firstBeat: 0 }, 'normal')).toEqual(notes);
   });
 });
