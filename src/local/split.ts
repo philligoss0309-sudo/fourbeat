@@ -10,7 +10,7 @@ import { dieHtml, rollDice, type DiceRoll } from '../dice';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 import './split.css';
 import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, type CharacterId } from '../characters';
-import { dialogueBustSrc } from '../story-dialogue';
+import { faceOffHtml, faceOffMs } from '../face-off';
 import { chordCountForLane } from '../dancer';
 import { Run } from '../game';
 import { accuracyOf } from '../grade';
@@ -81,9 +81,6 @@ export function sideRenderer(canvas: HTMLCanvasElement, visuals: ReturnType<Spli
 
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
-/** The two names on screen before the count. Ginger's recorded line is a whole sentence. */
-const NAME_MS: Partial<Record<CharacterId, number>> = { ginger: 2700 };
-export const faceOffMs = (picks: readonly CharacterId[]): number => picks.reduce((sum, id) => sum + (NAME_MS[id] ?? 1100), 500);
 const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
 /** Neon loss frame 3 was replaced with the glowstick art; bump only that file's query. */
@@ -303,7 +300,7 @@ export class LocalSplit {
       <div class="sp-meter"><i data-ref="share"></i></div><div class="sp-tick"></div><div class="sp-marker" data-ref="marker"></div>
       <div class="sp-wins">SCORE WINS</div>
       <div class="sp-count" data-ref="count"></div>
-      <div class="sp-face" data-act="skip">${([0, 1] as const).map((p) => `<div class="sp-face-side" style="--c:${COLORS[this.picks[p]]}"><img src="${dialogueBustSrc(this.picks[p])}" alt=""><b>${name(this.picks[p])}</b></div>`).join('')}<strong>VS</strong></div>`;
+      ${faceOffHtml(this.picks.map((c) => ({ character: c, color: COLORS[c] })), 'data-act="skip"')}`;
     this.sides = ([0, 1] as const).map((p) => {
       const el = this.canvas.querySelector<HTMLElement>(`.sp-p${p + 1}`)!;
       const renderer = sideRenderer(el.querySelector('canvas')!, this.host.visuals(), this.picks[p]);
@@ -324,7 +321,7 @@ export class LocalSplit {
     if (this.phase !== 'faceoff') return;
     this.phase = 'count';
     this.countStart = performance.now();
-    this.canvas.querySelector('.sp-face')?.remove();
+    this.canvas.querySelector('.face-off')?.remove();
     this.host.stopCallout();
     (['3', '2', '1', 'GO'] as const).forEach((step, i) => this.host.count(step, (i * COUNT_MS) / 1000));
   }

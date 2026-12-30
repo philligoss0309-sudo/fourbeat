@@ -36,6 +36,10 @@ describe('ranking', () => {
     const rows = [['d', s(1, 99, 99)], ['c', s(5, 90, 99)], ['a', s(9, 1, 1)], ['b', s(5, 95, 1)]].map(([id, stats]) => ({ id, stats }) as { id: string; stats: ReturnType<typeof s> });
     expect(rankRows(rows).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd']);
   });
+  it('ranks players who left or ran out of time below those who finished', () => {
+    const rows = [{ id: 'gone', stats: s(900, 99, 99), dnf: 'disconnected' }, { id: 'late', stats: s(950, 99, 99), dnf: 'timeout' }, { id: 'done', stats: s(1, 1, 1), dnf: null }];
+    expect(rankRows(rows).map((r) => r.id)).toEqual(['done', 'late', 'gone']);
+  });
   it('compares accuracy as displayed', () => {
     expect(decidedBy(s(5, 96.41, 10), s(5, 96.44, 20))).toBe('maxCombo');
   });

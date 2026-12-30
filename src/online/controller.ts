@@ -6,12 +6,13 @@ import type { CharacterId } from '../characters';
 import type { Scene } from '../backdrop';
 import type { Room } from '../room-music';
 import type { TrackId } from '../types';
+import { faceOffMs } from '../face-off';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, dancerMenuHtml, entryHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
+import { asset, canShow, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 
 /** What the game itself has to provide. */
@@ -29,6 +30,10 @@ export interface OnlineGameHost {
   /** Speak the result line for a dancer, after delayMs. */
   callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
   stopCallout(): void;
+  /** Say these dancers' names, one after the other. */
+  names(ids: CharacterId[]): void;
+  /** Fade out the lobby music. */
+  leaveRoom(): void;
   /** Speak "Ready to start?" as the lobby becomes startable. */
   readyLine(): void;
   /** Cut it off if it is still speaking. */
@@ -40,6 +45,8 @@ type View = 'closed' | 'entry' | 'room' | 'match' | 'results';
 
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const PROGRESS_MS = 150;
+/** The face-off of three or four players: the same for everyone, and long enough for any one name. */
+const CROWD_FACE_MS = 3300;
 /** Still loading after this long: say that the others will not wait much longer. */
 const SLOW_LOAD_MS = 10_000;
 /** After losing the connection, keep trying to get the seat back for this long. */
@@ -113,6 +120,9 @@ export class OnlineVersus {
   private readyHeard = false;
   private popup: 'picker' | 'dancer' | null = null;
   private ticker = 0;
+  /** The face-off on screen while the song loads, and when every name has been said. */
+  private face: { matchNo: number; until: number } | null = null;
+  private faceTimer = 0;
   private animations: number[] = [];
   private goTimer = 0;
   private hud = new Hud();
@@ -205,7 +215,7 @@ export class OnlineVersus {
 
   /** The room's song, for the screens before and after a match. */
   roomMusic(picked: TrackId): Room | null {
-    if (this.view === 'match' || this.view === 'closed') return null;
+    if (this.view === 'match' || this.view === 'closed' || this.face) return null;
     const id = this.room ? this.room.settings.trackId : this.settings.trackId;
     return { track: isOnlineTrack(id) ? (id as TrackId) : picked, place: 'lobby' };
   }
@@ -226,6 +236,7 @@ export class OnlineVersus {
   private show(view: View): void {
     if (this.view === 'results' && view !== 'results') this.host.stopCallout();
     this.view = view;
+    if (view !== 'room') this.endFace();
     this.popup = null;
     this.stopAnimations();
     this.root.hidden = view === 'closed' || view === 'match';
@@ -250,6 +261,17 @@ export class OnlineVersus {
 
   private render(): void {
     this.checkReady();
+    if (this.room?.phase === 'lobby') this.endFace();
+    if (this.face && this.room && this.match) return this.paintFace();
+    const picking = this.view === 'entry' ? this.settings : this.room?.settings;
+    if (this.popup === 'picker' && picking) {
+      this.canvas.innerHTML = pickerHtml(picking, this.view === 'room' && this.oldRelay);
+      return;
+    }
+    if (this.popup === 'dancer') {
+      this.canvas.innerHTML = dancerMenuHtml(this.oldRelay, this.host.character());
+      return;
+    }
     if (this.view === 'entry') {
       const hadFocus = document.activeElement?.getAttribute('data-ref') === 'code';
       this.canvas.innerHTML = entryHtml({ name: this.name, code: this.code, settings: this.settings, busy: this.busy, error: this.error });
@@ -263,11 +285,22 @@ export class OnlineVersus {
       this.startAnimations();
     } else {
       this.canvas.innerHTML = '';
-      return;
     }
-    const picking = this.view === 'entry' ? this.settings : this.room?.settings;
-    if (this.popup === 'picker' && picking) this.canvas.insertAdjacentHTML('beforeend', pickerHtml(picking, this.view === 'room' && this.oldRelay));
-    if (this.popup === 'dancer') this.canvas.insertAdjacentHTML('beforeend', dancerMenuHtml(this.oldRelay));
+  }
+
+  /** Everyone's dancer and name, up while the song loads. Drawn once, so its entrance plays once. */
+  private paintFace(): void {
+    const { match, face } = this;
+    if (!match || !face) return;
+    if (!this.canvas.querySelector(`[data-face="${face.matchNo}"]`)) this.canvas.innerHTML = faceHtml(match, this.me);
+    const note = this.canvas.querySelector<HTMLElement>('[data-ref="face-note"]')!;
+    const waiting = performance.now() >= face.until;
+    note.textContent = this.loadNote || (!waiting ? '' : this.songReady ? 'Waiting for the others to load…' : 'Loading the track…');
+  }
+
+  private endFace(): void {
+    window.clearTimeout(this.faceTimer);
+    this.face = null;
   }
 
   private codeInput(): HTMLInputElement | null {
@@ -409,7 +442,7 @@ export class OnlineVersus {
     }
     if (this.match?.matchNo !== m.match.matchNo) {
       if (this.view === 'match') this.host.restore();
-      this.beginLoad(m.match);
+      this.beginLoad(m.match, phase === 'playing');
     }
     else if (this.songReady) this.send({ type: 'loaded' });
     // The go was sent while we were away.
@@ -496,6 +529,7 @@ export class OnlineVersus {
         }
         this.notice = '';
         this.host.setCharacter(arg as CharacterId);
+        this.host.names([arg as CharacterId]);
         this.send({ type: 'character', character: arg as CharacterId });
         break;
       case 'ready':
@@ -609,7 +643,9 @@ export class OnlineVersus {
           // Too late: the results are already up, or a newer match replaced this one.
           if (this.match !== match || this.view !== 'room') return;
           window.clearTimeout(this.goTimer);
-          this.goTimer = window.setTimeout(() => this.beginMatch(), m.delayMs);
+          // The face-off starts together everywhere too, so waiting for its end keeps the players in step.
+          const faceLeft = this.face ? this.face.until - performance.now() : 0;
+          this.goTimer = window.setTimeout(() => this.beginMatch(), Math.max(m.delayMs, faceLeft));
         });
         break;
       }
@@ -650,7 +686,7 @@ export class OnlineVersus {
     return `The online server needs an update before it can use that ${dancer ? 'dancer' : 'song'}. Choose another and try again.`;
   }
 
-  private beginLoad(match: MatchInfo): void {
+  private beginLoad(match: MatchInfo, running = false): void {
     this.match = match;
     this.finished = false;
     this.host.stopReadyLine();
@@ -666,15 +702,29 @@ export class OnlineVersus {
     for (const player of match.players) {
       for (const tier of FRAME_TIERS) characterTierFrameSrcs(player.character, tier).forEach((src) => (new Image().src = asset(src)));
     }
-    this.show('room');
     const transport = this.transport;
     const prepared = this.host.prepare(match.settings);
     this.prepared = prepared;
+    this.endFace();
+    // Nobody waits for a player who comes back to a song that is already running.
+    if (!running) {
+      // All the names of three or four dancers would take too long, so each player hears only their own.
+      const crowd = match.players.length > 2;
+      const mine = match.players.find((p) => p.id === this.me)?.character ?? this.host.character();
+      const cast = crowd ? [mine] : [...new Set(match.players.map((p) => p.character))];
+      const time = crowd ? CROWD_FACE_MS : faceOffMs(cast);
+      this.face = { matchNo: match.matchNo, until: performance.now() + time };
+      this.faceTimer = window.setTimeout(() => this.render(), time + 50);
+      this.host.leaveRoom();
+      this.host.names(cast);
+    }
+    this.show('room');
     prepared.then(
       () => {
         if (this.transport !== transport || this.match !== match) return;
         this.songReady = true;
         this.send({ type: 'loaded' });
+        if (this.face) this.paintFace();
       },
       () => {
         if (this.transport !== transport) return;
@@ -686,7 +736,8 @@ export class OnlineVersus {
   }
 
   private beginMatch(): void {
-    if (!this.match || !this.transport) return;
+    // A connection lost just before the start comes back during the song, so start with the others.
+    if (!this.match || (!this.transport && !this.reconnecting)) return;
     window.clearTimeout(this.loadTimer);
     this.show('match');
     this.warnIfLate();
