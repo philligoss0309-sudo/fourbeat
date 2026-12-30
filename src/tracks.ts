@@ -70,8 +70,8 @@ interface FileTrackSpec {
 
 export const TRACK_AUDIO_VERSION = 2;
 export const VOCAL_TRACK_AUDIO_VERSION = 1;
-/** Raise it when a file in public/charts changes. */
-export const CHART_VERSION = 3;
+/** Raise it when any built-in chart changes: browsers fetch the files again, and old bests stay beatable. */
+export const CHART_VERSION = 4;
 
 const SPECS: Record<TrackId, FileTrackSpec> = {
   'neon-01': {
@@ -132,8 +132,8 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [41.199, 53.83],
     chartSrc: `./charts/neon-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 100, holdCount: 8, nps: 1.32 },
-      normal: { noteCount: 169, holdCount: 10, nps: 2.23 },
+      easy: { noteCount: 104, holdCount: 3, nps: 1.37 },
+      normal: { noteCount: 211, holdCount: 7, nps: 2.77 },
       hard: { noteCount: 317, holdCount: 0, nps: 4.18 },
       expert: { noteCount: 405, holdCount: 2, nps: 5.34 },
     },
@@ -194,9 +194,9 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [18.303, 36.08],
     chartSrc: `./charts/ginger-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 72, holdCount: 6, nps: 0.94 },
-      normal: { noteCount: 137, holdCount: 9, nps: 1.77 },
-      hard: { noteCount: 225, holdCount: 5, nps: 2.91 },
+      easy: { noteCount: 113, holdCount: 5, nps: 1.44 },
+      normal: { noteCount: 202, holdCount: 8, nps: 2.58 },
+      hard: { noteCount: 282, holdCount: 3, nps: 3.59 },
       expert: { noteCount: 293, holdCount: 1, nps: 3.79 },
     },
   },
@@ -258,9 +258,9 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [19.734, 35.218],
     chartSrc: `./charts/cherry-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 70, holdCount: 1, nps: 1.06 },
-      normal: { noteCount: 103, holdCount: 3, nps: 1.57 },
-      hard: { noteCount: 191, holdCount: 4, nps: 2.88 },
+      easy: { noteCount: 72, holdCount: 1, nps: 1.09 },
+      normal: { noteCount: 182, holdCount: 3, nps: 2.8 },
+      hard: { noteCount: 267, holdCount: 3, nps: 4.09 },
       expert: { noteCount: 282, holdCount: 3, nps: 4.25 },
     },
   },
@@ -322,7 +322,7 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [19.362, 31.069],
     chartSrc: `./charts/sage-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 106, holdCount: 4, nps: 1.39 },
+      easy: { noteCount: 95, holdCount: 0, nps: 1.23 },
       normal: { noteCount: 180, holdCount: 9, nps: 2.37 },
       hard: { noteCount: 283, holdCount: 5, nps: 3.72 },
       expert: { noteCount: 395, holdCount: 5, nps: 5.19 },
@@ -347,9 +347,9 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [34.459, 45.677],
     chartSrc: `./charts/cadence-01.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 131, holdCount: 10, nps: 1.52 },
-      normal: { noteCount: 223, holdCount: 10, nps: 2.58 },
-      hard: { noteCount: 379, holdCount: 6, nps: 4.38 },
+      easy: { noteCount: 128, holdCount: 9, nps: 1.48 },
+      normal: { noteCount: 228, holdCount: 10, nps: 2.63 },
+      hard: { noteCount: 368, holdCount: 6, nps: 4.25 },
       expert: { noteCount: 502, holdCount: 10, nps: 5.8 },
     },
   },
@@ -370,9 +370,9 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [54.071, 64.857],
     chartSrc: `./charts/cadence-02.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 130, holdCount: 7, nps: 1.54 },
-      normal: { noteCount: 212, holdCount: 13, nps: 2.52 },
-      hard: { noteCount: 388, holdCount: 6, nps: 4.6 },
+      easy: { noteCount: 129, holdCount: 5, nps: 1.53 },
+      normal: { noteCount: 210, holdCount: 10, nps: 2.48 },
+      hard: { noteCount: 402, holdCount: 5, nps: 4.77 },
       expert: { noteCount: 516, holdCount: 7, nps: 6.12 },
     },
   },
@@ -394,8 +394,8 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chartSrc: `./charts/cadence-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
       easy: { noteCount: 131, holdCount: 6, nps: 1.54 },
-      normal: { noteCount: 215, holdCount: 8, nps: 2.53 },
-      hard: { noteCount: 393, holdCount: 8, nps: 4.6 },
+      normal: { noteCount: 230, holdCount: 8, nps: 2.7 },
+      hard: { noteCount: 384, holdCount: 8, nps: 4.49 },
       expert: { noteCount: 506, holdCount: 7, nps: 5.92 },
     },
   },
@@ -420,7 +420,7 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     vocalCharts: {
       easy: { noteCount: 129, holdCount: 0, nps: 1.35 },
       normal: { noteCount: 223, holdCount: 0, nps: 2.31 },
-      hard: { noteCount: 393, holdCount: 0, nps: 4.06 },
+      hard: { noteCount: 432, holdCount: 0, nps: 4.49 },
       expert: { noteCount: 519, holdCount: 0, nps: 5.36 },
     },
   },
@@ -444,8 +444,8 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chartSrc: `./charts/drifa-02.json?v=${CHART_VERSION}`,
     vocalCharts: {
       easy: { noteCount: 105, holdCount: 0, nps: 1.1 },
-      normal: { noteCount: 184, holdCount: 0, nps: 1.91 },
-      hard: { noteCount: 306, holdCount: 0, nps: 3.18 },
+      normal: { noteCount: 232, holdCount: 0, nps: 2.49 },
+      hard: { noteCount: 303, holdCount: 0, nps: 3.15 },
       expert: { noteCount: 405, holdCount: 0, nps: 4.2 },
     },
   },
@@ -468,9 +468,9 @@ const SPECS: Record<TrackId, FileTrackSpec> = {
     chorusPreview: [45.582, 57.582],
     chartSrc: `./charts/drifa-03.json?v=${CHART_VERSION}`,
     vocalCharts: {
-      easy: { noteCount: 115, holdCount: 0, nps: 1.28 },
-      normal: { noteCount: 224, holdCount: 0, nps: 2.49 },
-      hard: { noteCount: 384, holdCount: 0, nps: 4.26 },
+      easy: { noteCount: 149, holdCount: 0, nps: 1.68 },
+      normal: { noteCount: 236, holdCount: 0, nps: 2.63 },
+      hard: { noteCount: 402, holdCount: 0, nps: 4.46 },
       expert: { noteCount: 518, holdCount: 0, nps: 5.75 },
     },
   },

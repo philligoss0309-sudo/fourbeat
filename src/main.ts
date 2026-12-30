@@ -8,12 +8,13 @@ import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from '.
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
 import { fitHolds } from './holds';
 import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
+import { builtInNotes } from './charts';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
 import { Run, type JudgeEvent } from './game';
 import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
-import { TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
+import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
 import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
@@ -1832,7 +1833,7 @@ function startSynth(countIn = false): void {
     ? drawnNotes(drawn, mine, mine.duration)
     : cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
-    : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+    : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
   const section = songSection;
   let notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
   // A section gets a moment of music before its first note, and none in its fade-out.
@@ -2312,6 +2313,7 @@ function showResults(): void {
       grade: letter,
       maxCombo: game.score.maxCombo,
       samples: ghostSamples.slice(0, 240),
+      chart: mode === 'synth' && !isOwnId(trackId) ? CHART_VERSION : undefined,
       createdAt: localDateKey(),
     };
   } else {
@@ -2326,6 +2328,7 @@ function showResults(): void {
         accuracy,
         grade: letter,
         clear,
+        chart: isOwnId(trackId) ? undefined : CHART_VERSION,
       });
       if (improved) {
         personalBests = next;
@@ -4150,7 +4153,7 @@ const localSplitHost: SplitHost = {
     const track = buildTrack(trackId);
     const vocal = vocalChartCache.get(trackId);
     const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
-    const notes = parsed.length > 0 ? parsed : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+    const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
     engine.stop();
     return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).firstBeatOffset };
   },

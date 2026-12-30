@@ -240,6 +240,8 @@ export interface GhostReplay {
   maxCombo: number;
   samples: GhostSample[];
   createdAt: string;
+  /** Which edition of the built-in charts it was set on. */
+  chart?: number;
 }
 
 export type GhostStore = Record<string, GhostReplay>;
@@ -291,6 +293,7 @@ export function encodeGhostBlob(ghost: GhostReplay): string {
       g: Math.max(0, Math.min(100, Math.round(p.g))),
     })),
     createdAt: ghost.createdAt || new Date().toISOString().slice(0, 10),
+    ...(ghost.chart === undefined ? {} : { chart: ghost.chart }),
   };
   return toBase64Url(JSON.stringify(compact));
 }
@@ -337,6 +340,7 @@ export function decodeGhostBlob(rawInput: string): GhostReplay | null {
       maxCombo: Math.round(parsed.maxCombo as number),
       samples,
       createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt.slice(0, 32) : '',
+      ...(typeof parsed.chart === 'number' ? { chart: parsed.chart } : {}),
     };
   } catch {
     return null;
@@ -414,7 +418,8 @@ export function saveGhostStore(store: GhostStore, storage: Pick<Storage, 'setIte
 export function recordGhostReplay(store: GhostStore, replay: GhostReplay): { next: GhostStore; improved: boolean } {
   const key = ghostStoreKey(replay.trackKey, replay.difficulty);
   const prev = store[key];
-  if (prev && prev.score >= replay.score) {
+  // As with bests: a chart with other notes has another top score, so across editions accuracy decides.
+  if (prev && (prev.chart === replay.chart ? prev.score >= replay.score : prev.accuracy > replay.accuracy)) {
     return { next: store, improved: false };
   }
   return { next: { ...store, [key]: replay }, improved: true };
