@@ -67,6 +67,8 @@ export interface VisualSettings {
   haptics: boolean;
   /** A finger that slides into another lane plays it. */
   laneSlide: boolean;
+  /** Swipe and Slam notes in single-player songs. */
+  swipeNotes: boolean;
   /** Height of the touch pads, as a percentage of the usual height. */
   padSize: number;
   /** Space under the touch pads in px, to lift them toward the thumbs. */
@@ -119,6 +121,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   look: 'stage',
   haptics: true,
   laneSlide: true,
+  swipeNotes: true,
   padSize: 100,
   padRaise: 0,
 };
@@ -234,6 +237,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     look: normalizeLook(obj.look),
     haptics: obj.haptics !== false,
     laneSlide: obj.laneSlide !== false,
+    swipeNotes: obj.swipeNotes !== false,
     padSize: clampPadSize(obj.padSize),
     padRaise: clampPadRaise(obj.padRaise),
   };

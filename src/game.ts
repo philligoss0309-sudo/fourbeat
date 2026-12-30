@@ -1,7 +1,8 @@
-import type { Difficulty, JudgementName, Mode, Note, ScoreState, Windows } from './types';
+import type { Difficulty, Flick, JudgementName, Mode, Note, ScoreState, Windows } from './types';
 import type { HitSample } from './v12';
 import { WINDOWS, emptyScore } from './types';
 import { HOLD_BASE, HOLD_GROOVE, DROP_GROOVE, HOLD_SLIP, HOLD_TAIL, noteEnd } from './holds';
+import { flickTakes, flickWindows, type SwipeDir } from './swipes';
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
   const base = WINDOWS[difficulty];
@@ -34,6 +35,8 @@ export interface JudgeEvent {
   empty: boolean;
   /** Signed hit timing delta in seconds (chartTime - note.time). Negative = early/FAST, positive = late/SLOW. */
   timingDelta: number;
+  /** Set when this was a Swipe or Slam note. */
+  flick?: Flick;
 }
 
 /**
@@ -224,13 +227,16 @@ export class Run {
     return windowsFor(this.mode, this.difficulty);
   }
 
+  private windowsOf(note: Note): Windows {
+    return note.flick ? flickWindows(note.flick, this.windows()) : this.windows();
+  }
+
   /** `pressed` is which lanes are down now. Holds need it; leave it out and they are let go. */
   update(chartTime: number, pressed: readonly boolean[] = []): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
-    const windows = this.windows();
     while (this.cursor < this.notes.length) {
       const note = this.notes[this.cursor];
-      if (!note || note.time >= chartTime - windows.good) break;
+      if (!note || note.time >= chartTime - this.windowsOf(note).good) break;
       if (!note.judged && !note.skipped) this.apply(note, 'miss', 0);
       this.cursor += 1;
       if (this.failed) break;
@@ -301,7 +307,7 @@ export class Run {
     for (let i = this.cursor; i < this.notes.length; i++) {
       const note = this.notes[i];
       if (note.time > chartTime + windows.good) break;
-      if (note.judged || note.skipped || note.lane !== lane) continue;
+      if (note.judged || note.skipped || note.flick || note.lane !== lane) continue;
       const delta = Math.abs(note.time - chartTime);
       if (delta < bestDelta) {
         bestDelta = delta;
@@ -317,6 +323,34 @@ export class Run {
     if (best.hold) this.startHold(best, chartTime, false);
     this.endIfFailed();
     return name;
+  }
+
+  /** True when this song has Swipe or Slam notes. */
+  get hasFlicks(): boolean {
+    return this.notes.some((note) => note.flick);
+  }
+
+  /** Plays the nearest Swipe or Slam that takes this direction. A swipe that fits nothing costs nothing. */
+  swipe(dir: SwipeDir, chartTime: number): JudgementName | null {
+    if (this.status !== 'playing' || !Number.isFinite(chartTime)) return null;
+    let best: Note | null = null;
+    for (let i = this.cursor; i < this.notes.length; i++) {
+      const note = this.notes[i]!;
+      if (note.time > chartTime + 0.5) break;
+      if (!note.flick || note.judged || note.skipped || !flickTakes(note.flick, dir)) continue;
+      if (!best || Math.abs(note.time - chartTime) < Math.abs(best.time - chartTime)) best = note;
+    }
+    if (!best) return null;
+    const name = classify(Math.abs(best.time - chartTime), this.windowsOf(best));
+    if (!name) return null;
+    this.apply(best, name, chartTime - best.time);
+    this.endIfFailed();
+    return name;
+  }
+
+  /** Around a Swipe or Slam a finger lands and crosses lanes to make the move, so those presses are not stray. */
+  nearFlick(chartTime: number): boolean {
+    return this.notes.some((note) => note.flick && !note.skipped && note.time > chartTime - 0.3 && note.time < chartTime + 0.35);
   }
 
   private startHold(note: Note, chartTime: number, auto: boolean): void {
@@ -336,6 +370,7 @@ export class Run {
    */
   slideInto(lane: number, chartTime: number): JudgementName | null {
     const hit = this.tryHit(lane, chartTime);
+    if (!hit && this.nearFlick(chartTime)) return null;
     const first = this.notes.find((note) => !note.skipped);
     if (!hit && this.status === 'playing' && first && chartTime >= first.time - 0.15) this.score.stray = (this.score.stray ?? 0) + 1;
     return hit;
@@ -349,6 +384,7 @@ export class Run {
   whiff(lane: number, chartTime: number): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
     if (this.onHold(lane, chartTime)) return; // catching a hold again after a slip
+    if (this.nearFlick(chartTime)) return;
     const first = this.notes.find((note) => !note.skipped);
     if (!first || chartTime < first.time - 0.15) return;
     this.score.stray = (this.score.stray ?? 0) + 1; // counted even near a note; see grade.ts
@@ -491,7 +527,7 @@ export class Run {
       this.score.combo += 1;
       this.score.maxCombo = Math.max(this.score.maxCombo, this.score.combo);
       this.score.groove = Math.min(100, this.score.groove + GROOVE_DELTA[name]);
-      this.score.score += Math.round(BASE_SCORE[name] * scoreMultiplier(this.score.combo, this.score.groove));
+      this.score.score += Math.round(BASE_SCORE[name] * (note.worth ?? 1) * scoreMultiplier(this.score.combo, this.score.groove));
     }
     this.lastJudge = {
       name,
@@ -503,6 +539,7 @@ export class Run {
       groove: this.score.groove,
       empty: false,
       timingDelta,
+      ...(note.flick ? { flick: note.flick } : {}),
     };
   }
 }

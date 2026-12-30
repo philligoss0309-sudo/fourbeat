@@ -1,9 +1,12 @@
 import { hasFullKit } from './characters';
 import type { CharacterId } from './characters';
-import type { MusicEvent } from './types';
+import type { Flick, MusicEvent } from './types';
 import { SpectrumReader } from './spectrum';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
 import { CHARACTER_STINGS, clampPracticeRate, type PracticeRate } from './v12';
+
+/** Semitones a run of swipes climbs through. */
+const SWIPE_SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
 
 function envGain(gain: AudioParam, time: number, peak: number, attack: number, duration: number): void {
   const safePeak = Math.max(0.0002, peak);
@@ -26,6 +29,10 @@ export class SynthEngine {
   private musicVolume = 85;
   private hitsoundVolume = 80;
   private fileGain: GainNode | null = null;
+  private wind: BiquadFilterNode | null = null;
+  /** The song the wind-up filter is wired to. */
+  private windFor: GainNode | null = null;
+  private windAt = 0;
   private previewAudio: HTMLAudioElement | null = null;
   private previewTimer = 0;
   private previewWindow: ChorusPreviewWindow | null = null;
@@ -1044,6 +1051,86 @@ export class SynthEngine {
       osc.start(t0);
       osc.stop(t0 + durSec + 0.02);
     });
+  }
+
+  /** The whoosh of a Swipe, climbing with each one in a row, or the boom of a Slam. */
+  flick(flick: Flick, chain: number): void {
+    if (!this.tickEnabled || this.bluetoothMute || this.hitsoundVolume <= 0) return;
+    if (flick === 'slam') {
+      this.sweepTone(130, 32, 0.55, 0.6, 'sine');
+      this.whoosh(400, 9000, 0.5, 0.4, 0, 0, 0.5);
+      this.sweepTone(698, 1245, 0.3, 0.12, 'triangle');
+      return;
+    }
+    const pan = flick === 'left' ? -1 : flick === 'right' ? 1 : 0;
+    const pitch = 392 * 2 ** ((SWIPE_SCALE[Math.min(Math.max(0, chain - 1), SWIPE_SCALE.length - 1)] ?? 0) / 12);
+    this.whoosh(700, 5200, 0.2, 0.35, -pan * 0.5, pan * 0.9, 1.4);
+    this.sweepTone(pitch, pitch * 1.5, 0.22, 0.14, 'triangle');
+    this.sweepTone(170, 60, 0.12, 0.28, 'sine');
+  }
+
+  private sweepTone(from: number, to: number, length: number, volume: number, type: OscillatorType): void {
+    if (!this.ctx || !this.ticks) return;
+    const time = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, time);
+    osc.frequency.exponentialRampToValueAtTime(to, time + length);
+    envGain(gain.gain, time, volume, 0.003, length);
+    osc.connect(gain);
+    gain.connect(this.ticks);
+    osc.start(time);
+    osc.stop(time + length + 0.03);
+  }
+
+  private whoosh(from: number, to: number, length: number, volume: number, panFrom: number, panTo: number, q: number): void {
+    if (!this.ctx || !this.ticks || !this.noise) return;
+    const time = this.ctx.currentTime;
+    const noise = this.ctx.createBufferSource();
+    const band = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    noise.buffer = this.noise;
+    band.type = 'bandpass';
+    band.Q.value = q;
+    band.frequency.setValueAtTime(from, time);
+    band.frequency.exponentialRampToValueAtTime(to, time + length);
+    envGain(gain.gain, time, volume, 0.004, length);
+    noise.connect(band);
+    band.connect(gain);
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.setValueAtTime(panFrom, time);
+      pan.pan.linearRampToValueAtTime(panTo, time + length);
+      gain.connect(pan);
+      pan.connect(this.ticks);
+    } else gain.connect(this.ticks);
+    noise.start(time, Math.random() * 0.5);
+    noise.stop(time + length + 0.03);
+  }
+
+  /**
+   * Dulls the song as a Slam comes near, from 0 (untouched) to 1, and opens it again at 0.
+   * The filter joins the song only once it is needed. It does nothing to YouTube, SoundCloud or the plain-file fallback.
+   */
+  windUp(amount: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.fileGain || this.fileState !== 'buffer') return;
+    if (this.windFor !== this.fileGain) {
+      if (amount <= 0) return;
+      this.wind = ctx.createBiquadFilter();
+      this.wind.type = 'lowpass';
+      this.wind.frequency.value = 20000;
+      this.fileGain.disconnect();
+      this.fileGain.connect(this.wind);
+      this.wind.connect(this.master ?? ctx.destination);
+      this.windFor = this.fileGain;
+      this.windAt = 0;
+    }
+    if (!this.wind || amount === this.windAt) return;
+    this.windAt = amount;
+    // The glide is quick, so the song snaps back on the hit but never clicks.
+    this.wind.frequency.setTargetAtTime(20000 * (320 / 20000) ** Math.min(1, Math.max(0, amount)), ctx.currentTime, 0.015);
   }
 
   private missThud(time: number, empty: boolean): void {

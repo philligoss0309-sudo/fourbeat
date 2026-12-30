@@ -40,7 +40,11 @@ function rig(startAt = 0) {
     run.update(state.time, [0, 1, 2, 3].map((lane) => player !== null && run.notes.some((n) => n.lane === lane && n.held === 'on')));
   };
   const perfect = () => {
-    for (const n of run.notes) if (!n.judged && n.time <= state.time) press(n.lane);
+    for (const n of run.notes) {
+      if (n.judged || n.time > state.time) continue;
+      if (n.flick) run.swipe(n.flick === 'slam' ? 'up' : n.flick, state.time);
+      else press(n.lane);
+    }
   };
   return { run, state, coach, press, step, perfect };
 }
