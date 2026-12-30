@@ -3,6 +3,7 @@ import { characterTierFrameSrcs } from '../characters';
 import { visualTier } from '../visual';
 import type { PlayerStats, RoomPlayer } from './protocol';
 import { compareStats } from './ranking';
+import { phoneSized, phoneStripHtml } from './phone';
 import { asset, charName, COLORS, num } from './view';
 
 export interface LivePlayer {
@@ -91,13 +92,17 @@ function small(o: Ranked, me: Ranked, beat: number): string {
 export class Hud {
   private left = document.createElement('div');
   private right = document.createElement('div');
+  private strip = document.createElement('div');
   private last = '';
 
   constructor() {
     this.left.className = 'ov-gutter ov-gutter-left';
     this.right.className = 'ov-gutter ov-gutter-right';
     this.left.hidden = this.right.hidden = true;
+    this.strip.className = 'ph-hud';
+    this.strip.hidden = true;
     document.body.append(this.left, this.right);
+    document.getElementById('play-col')?.before(this.strip);
   }
 
   /** Where the panels start, left and right, so the side dancers can stand on them. */
@@ -105,7 +110,7 @@ export class Hud {
 
   hide(): void {
     this.tops = [null, null];
-    this.left.hidden = this.right.hidden = true;
+    this.left.hidden = this.right.hidden = this.strip.hidden = true;
     this.last = '';
   }
 
@@ -121,6 +126,16 @@ export class Hud {
   }
 
   update(players: LivePlayer[], meId: string, code: string, beat: number): void {
+    const phone = phoneSized(window.innerWidth, window.innerHeight);
+    if (this.strip.hidden === phone) {
+      this.hide();
+      this.strip.hidden = !phone;
+    }
+    if (phone) {
+      const html = phoneStripHtml(players, meId);
+      if (html !== this.last) this.strip.innerHTML = this.last = html;
+      return;
+    }
     const ranked: Ranked[] = [...players].sort((a, b) => compareStats(a.stats, b.stats)).map((p, i) => ({ ...p, rank: i + 1 }));
     const me = ranked.find((p) => p.player.id === meId);
     if (!me) return;

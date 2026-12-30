@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientMessage, ServerMessage } from './protocol';
-import { AWAY_HOLD_MS, RoomHub } from './room';
+import { AWAY_HOLD_MS, INVITE_HOLD_MS, RoomHub } from './room';
 
 const settings = { trackId: 'neon-03', difficulty: 'normal' as const };
 const stats = { score: 100, accuracy: 90, combo: 1, maxCombo: 1, groove: 60 };
@@ -61,6 +61,26 @@ describe('held seats', () => {
     hub.lost('h');
     pass(AWAY_HOLD_MS);
     expect(hub.roomState('K7QM')).toBeUndefined();
+  });
+
+  it('keeps a room open while its host is away sending the invite', () => {
+    let now = 1000;
+    const sent: ServerMessage[] = [];
+    const hub = new RoomHub((_, m) => sent.push(structuredClone(m)), () => now, () => 0.5, () => 'K7QM');
+    hub.handle('h', { type: 'create', name: 'DUCK-11', character: 'neon', settings, resume: true });
+    const { token } = sent[0] as Extract<ServerMessage, { type: 'joined' }>;
+    hub.lost('h');
+    now += INVITE_HOLD_MS - 1;
+    hub.tick();
+    hub.handle('g', { type: 'join', code: 'K7QM', name: 'MANGO-22', character: 'neon', resume: true });
+    expect(hub.roomState('K7QM')!.players).toHaveLength(2);
+    expect(hub.seatFor('K7QM', token)).toBe('h');
+    hub.back('h');
+    now += INVITE_HOLD_MS;
+    hub.tick();
+    expect(hub.roomState('K7QM')!.hostId).toBe('h');
+    hub.lost('h');
+    expect(hub.nextDeadline('K7QM')).toBe(now + AWAY_HOLD_MS);
   });
 
   it('will not start a match without an away player', () => {
