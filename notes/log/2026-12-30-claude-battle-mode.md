@@ -3,7 +3,7 @@
 - Model and branch: Claude, `claude/battle-mode`
 - Started from `dev` at commit: c8ef3a3
 - Status: ready for review
-- Files this touches: `src/battle/` (new), `src/main.ts`, `src/swipes.ts`, `src/audio.ts`, `src/stage-menu.ts`, `src/stage-menu.css`, `src/backdrop.css`, `index.html`, `public/sw.js` (cache v90) and the tests that name the cache
+- Files this touches: `src/battle/` (new), `src/main.ts`, `src/swipes.ts`, `src/audio.ts`, `src/stage-menu.ts`, `src/stage-menu.css`, `src/backdrop.css`, `index.html`, `public/sw.js` (cache v91) and the tests that name the cache
 
 ## What changed
 

@@ -21,6 +21,8 @@ export interface FigureLook {
   hold: number;
   beat: number;
   still: boolean;
+  /** Never turns away, for close-ups. */
+  front?: boolean;
 }
 
 function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -115,10 +117,12 @@ export class NeonFigure {
   private k = 0;
   private paintedAt = -1e9;
   private key = '';
+  /** Her head in the drawing's own units. */
+  private head: readonly [number, number] = [LEFT + 296, TOP + 150];
 
   paint(look: FigureLook, heightPx: number, now: number): void {
     const k = Math.max(0.05, Math.min(1.1, heightPx / TALL));
-    const key = `${look.who}|${look.take}|${look.hold}|${Math.round(k * 200)}`;
+    const key = `${look.who}|${look.take}|${look.hold}|${Math.round(k * 200)}|${look.front ? 1 : 0}`;
     const since = now - this.paintedAt;
     if (key === this.key && since >= 0 && since < FRAME_MS) return;
     const c = this.sheet;
@@ -130,7 +134,8 @@ export class NeonFigure {
     this.paintedAt = now;
     const s = this.k;
     const dance = DANCERS[look.who];
-    const { p, sx } = poseAt(dance, dance.half ? look.beat / 2 : look.beat);
+    const { p, sx: turn } = poseAt(dance, dance.half ? look.beat / 2 : look.beat);
+    const sx = look.front ? 1 : turn;
     const frac = look.beat - Math.floor(look.beat);
     live.beat = look.beat;
     live.kick = look.still ? 0 : (1 - frac) ** 3;
@@ -187,6 +192,13 @@ export class NeonFigure {
       }
     }
     c.light();
+    const headP = live.F?.headP ?? [296, 150];
+    this.head = [LEFT + mid + (headP[0] - mid) * spin, TOP + headP[1]];
+  }
+
+  /** Draw the last painted figure with her head at (x, y), `zoom` pixels per drawing unit. */
+  face(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number): void {
+    this.sheet.draw(ctx, x - this.head[0] * zoom, y - this.head[1] * zoom, WIDTH * zoom, HEIGHT * zoom, 1);
   }
 
   /** Draw the last painted figure standing at (cx, foot), `height` tall. */

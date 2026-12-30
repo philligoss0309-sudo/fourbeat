@@ -425,14 +425,15 @@ export class StageMenu {
 
   // ---- scene changes -----------------------------------------------------------------------
 
-  /** Called before the page switches to play, while the buttons still have a place. */
-  leave(now = performance.now()): void {
+  /** Called before the page switches to play, while the buttons still have a place. `atOnce` when another screen was in front. */
+  leave(now = performance.now(), atOnce = false): void {
     if (this.phase === 'drop' || this.phase === 'play') return;
     this.layout();
     this.closeSheet();
     this.phase = 'drop';
     this.phaseAt = now;
     if (this.deps.covered()) this.items = [];
+    if (atOnce) this.phase = 'play';
     for (const item of this.items) item.landed = false;
   }
 
