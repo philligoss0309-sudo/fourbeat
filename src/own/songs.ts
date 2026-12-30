@@ -40,13 +40,25 @@ export const isOwnId = (id: unknown): id is OwnId => typeof id === 'string' && i
 export const MAX_SECONDS = 12 * 60;
 export const MIN_SECONDS = 10;
 
+/**
+ * Songs added before silence was recognised can have a few false hits in it, long after the music. Drops them.
+ * A real part after a break has more than a hit every two seconds.
+ */
+export function dropStrays(hits: OwnSong['hits'], duration: number): OwnSong['hits'] {
+  for (let i = 1; i < hits.length; i++) {
+    const at = hits[i][0];
+    if (at - hits[i - 1][0] > 10 && hits.length - i < (duration - at) / 2) return hits.slice(0, i);
+  }
+  return hits;
+}
+
 /** A stored song, checked before it is trusted. Returns null when it can't be used. */
 export function readStored(raw: unknown): OwnSong | null {
   const s = raw as OwnSong | null;
   if (!s || typeof s !== 'object' || !isOwnId(s.id) || typeof s.title !== 'string') return null;
   const fine = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (![s.duration, s.bpm, s.offset].every(fine) || s.duration <= 0 || s.bpm < OWN_BPM_MIN / 2 || s.bpm > OWN_BPM_MAX * 2 || !Array.isArray(s.hits)) return null;
-  return { ...s, artist: typeof s.artist === 'string' ? s.artist : '', offset: Math.max(0, s.offset), charts: readCharts(s.charts), base: isTrackId(s.base) ? s.base : undefined };
+  return { ...s, artist: typeof s.artist === 'string' ? s.artist : '', offset: Math.max(0, s.offset), hits: dropStrays(s.hits, s.duration), charts: readCharts(s.charts), base: isTrackId(s.base) ? s.base : undefined };
 }
 
 export function asTrack(song: OwnSong, audioSrc: string): Track {

@@ -451,6 +451,11 @@ export class SynthEngine {
 
   /** Let the song that is playing fade away by itself, whatever starts next. */
   fadeOutFile(fade: number): void {
+    if (this.fallback && this.fileState === 'element') {
+      this.fadeElement(this.fallback, fade);
+      this.fallback = null;
+      return;
+    }
     const ctx = this.ctx;
     const source = this.fileSource;
     const gain = this.fileGain;

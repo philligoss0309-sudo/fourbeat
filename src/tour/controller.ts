@@ -251,11 +251,10 @@ export class TourMode {
   }
 
   /** Runs once per frame while a tour song is on stage. */
-  frame(songTime: number): void {
+  frame(songTime: number, end: number): void {
     if (!this.inSong || !this.run || !this.rules) return;
-    const stop = this.run.stops[this.run.stop]!;
-    // The section ends mid-song, so ease the music out instead of cutting it.
-    const left = stop.end + 0.6 - songTime;
+    // The stop ends before the music does, so ease it out instead of cutting it.
+    const left = end + 0.6 - songTime;
     const level = Math.max(0, Math.min(1, left / 1.8));
     if (level !== this.faded) this.host.musicFade((this.faded = level));
     this.view.paintHud(this.host.outcome().groove, this.rules);

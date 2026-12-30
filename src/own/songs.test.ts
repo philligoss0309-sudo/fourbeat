@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asTrack, isOwnId, nameFromFile, packHits, readStored, readTag, unpackHits, type OwnSong } from './songs';
+import { asTrack, dropStrays, isOwnId, nameFromFile, packHits, readStored, readTag, unpackHits, type OwnSong } from './songs';
 import { buildTrack, isTrackId, setOwnTracks, trackMeta } from '../tracks';
 import type { TrackId } from '../types';
 
@@ -14,6 +14,16 @@ describe('own songs', () => {
     expect(nameFromFile('night_drive.wav')).toEqual({ artist: '', title: 'night drive' });
     expect(nameFromFile('07-night-drive.mp3').title).toBe('night drive');
     expect(nameFromFile('.mp3').title).toBe('Untitled song');
+  });
+
+  it('drops false hits far into a silent ending, but keeps a part after a break', () => {
+    const beat = (from: number, to: number): OwnSong['hits'] => Array.from({ length: (to - from) * 2 }, (_, i) => [from + i / 2, 0, 1]);
+    const music = beat(1, 60);
+    expect(dropStrays([...music, [95, 0, 1], [110, 2, 0]], 120)).toEqual(music);
+    const twoParts = [...music, ...beat(75, 110)];
+    expect(dropStrays(twoParts, 120)).toEqual(twoParts);
+    expect(dropStrays([...music, [64, 0, 1]], 70)).toHaveLength(music.length + 1); // one last hit after a pause
+    expect(readStored({ ...song, duration: 120, hits: [...music, [100, 0, 1]] })?.hits).toEqual(music);
   });
 
   it('reads the title and artist tag of an MP3', () => {

@@ -79,12 +79,23 @@ export const BASE_SCORE: Record<Exclude<JudgementName, 'miss'>, number> = {
   good: 400,
 };
 
+/** The song keeps playing this long after the last note, and the results follow 0.75 s later. */
+export const TAIL_SECONDS = 3.25;
+
+/** Where a run ends: with the song, or soon after its last note when the song goes on without any. */
+export function runEnd(notes: readonly Note[], duration: number): number {
+  const last = notes[notes.length - 1]?.time;
+  return last === undefined ? duration : Math.min(duration, last + TAIL_SECONDS);
+}
+
 export class Run {
   notes: Note[] = [];
   score: ScoreState = emptyScore();
   status: 'idle' | 'playing' | 'paused' | 'results' = 'idle';
   bpm = 120;
+  /** Where this run ends, which can be before the end of the music file. */
   duration = 0;
+  private songLength = 0;
   difficulty: Difficulty = 'normal';
   mode: Mode = 'synth';
   lastJudge: JudgeEvent | null = null;
@@ -102,7 +113,8 @@ export class Run {
     this.score = emptyScore();
     this.cursor = 0;
     this.bpm = opts.bpm;
-    this.duration = opts.duration;
+    this.songLength = opts.duration;
+    this.duration = runEnd(notes, opts.duration);
     this.difficulty = opts.difficulty;
     this.mode = opts.mode;
     this.lastJudge = null;
@@ -143,6 +155,7 @@ export class Run {
   /** Swap in the next set of notes mid-run, keeping score, combo and groove. Used by the tutorial. */
   replaceNotes(notes: Note[]): void {
     this.notes = notes;
+    this.duration = this.songLength; // lessons come and go, and the song loops under them
     this.cursor = 0;
     this.hitSamples = [];
   }
