@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartFromAccents } from '../chart';
-import { readSong } from './tempo';
+import { envelopes, findShift, readSong } from './tempo';
 
 const RATE = 11025;
 
@@ -49,6 +49,12 @@ describe('reading a song', () => {
     expect(song.bpm).toBe(64);
     expect(song.offset).toBe(0.9);
     expect(song.accents.every((a) => a.time >= 0.8)).toBe(true);
+  });
+
+  it('lines notes up with a copy that starts later', async () => {
+    const times = (await readSong(beat(128, 0.4, 30), RATE)).accents.filter((a) => a.strong).map((a) => a.time);
+    const later = await envelopes(beat(128, 0.63, 30), RATE);
+    expect(Math.abs(findShift(later, times) - 0.23)).toBeLessThan(0.012);
   });
 
   it('knows when a song wanders off the beat, and copes with silence', async () => {

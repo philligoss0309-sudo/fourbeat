@@ -814,6 +814,14 @@ export class SynthEngine {
     this.haltSound();
   }
 
+  /** A note crossing the line in the chart editor. Heard even when hit sounds are switched off. */
+  editTick(lane: number): void {
+    const on = this.tickEnabled;
+    this.tickEnabled = true;
+    this.accent('good', lane, false);
+    this.tickEnabled = on;
+  }
+
   tick(lane: number): void {
     this.accent('good', lane, false);
   }

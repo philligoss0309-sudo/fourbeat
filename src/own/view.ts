@@ -1,18 +1,31 @@
 /** The "Your songs" screen: add music, check that the beat sits right, play it. */
 import './own.css';
-import type { Track } from '../tracks';
+import { TRACK_LIST, trackMeta, type Track } from '../tracks';
 import { chartFromAccents } from '../chart';
-import type { TrackId } from '../types';
-import { envelopes, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';
+import type { Difficulty, TrackId } from '../types';
+import { decodeChart, encodeChart, fromNotes, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
+import { ChartEditor } from './editor';
+import { envelopes, findShift, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';
 import { asTrack, MAX_SECONDS, MIN_SECONDS, nameFromFile, packHits, readTag, SongShelf, unpackHits, type OwnId, type OwnSong } from './songs';
 
 export interface OwnSongsDeps {
   /** Song sound for checking the beat. */
-  play: (url: string, from: number) => void;
+  play: (url: string, from: number, rate?: number) => void;
   stop: () => void;
   songTime: () => number;
   click: (songSec: number, strong: boolean) => void;
+  tick: (lane: number) => void;
   unlock: () => void;
+  lanes: () => readonly [string, string, string, string];
+  keys: () => readonly [string, string, string, string];
+  late: () => number;
+  level: () => Difficulty;
+  /** Address of one of the game's own songs. */
+  shipped: (id: TrackId) => string;
+  /** Plays the song from a moment, then comes back here. */
+  test: (id: TrackId, level: Difficulty, from: number) => void;
+  /** The notes of this level changed, so an old best no longer counts. */
+  changed: (id: TrackId, level: Difficulty) => void;
   setTracks: (tracks: Track[]) => void;
   /** Makes this the picked song and shows it on the menu. */
   pick: (id: TrackId) => void;
@@ -76,6 +89,10 @@ export class OwnSongs {
   private clicked = -1;
   private redo = 0;
   private picker = document.createElement('input');
+  private editor: ChartEditor | null = null;
+  private saving = 0;
+  /** A chart from a link, waiting for the player to add it. */
+  private offered: SharedChart | null = null;
   isOpen = false;
   ready: Promise<void>;
 
@@ -111,9 +128,9 @@ export class OwnSongs {
     try {
       const songs = await this.shelf.all();
       for (const song of songs) {
-        const file = await this.shelf.file(song.id);
-        if (!file) continue;
-        this.urls.set(song.id, URL.createObjectURL(file));
+        const file = song.base ? null : await this.shelf.file(song.id);
+        if (!file && !song.base) continue;
+        this.urls.set(song.id, file ? URL.createObjectURL(file) : this.deps.shipped(song.base!));
         this.songs.push(song);
       }
     } catch {
@@ -141,6 +158,8 @@ export class OwnSongs {
   close(): void {
     if (!this.isOpen) return;
     this.stopCheck();
+    this.closeEditor();
+    this.offered = null;
     this.isOpen = false;
     this.root.hidden = true;
     this.root.innerHTML = '';
@@ -150,7 +169,9 @@ export class OwnSongs {
   /** Escape or the back button: one step out. Returns false when there was nothing to leave. */
   back(): boolean {
     if (!this.isOpen) return false;
-    if (this.detail && this.songs.length > 1) this.toList();
+    if (this.editor) {
+      if (!this.editor.escape()) this.leaveEditor();
+    } else if (this.detail && this.songs.length > 1) this.toList();
     else this.close();
     return true;
   }
@@ -168,6 +189,11 @@ export class OwnSongs {
     if (!files.length || this.busy) return;
     if (!this.isOpen) this.open();
     this.stopCheck();
+    this.closeEditor();
+    if (this.offered) {
+      await this.takeOffer(files[0]);
+      return;
+    }
     let last: OwnSong | null = null;
     let added = 0;
     for (const [i, file] of files.entries()) {
@@ -202,7 +228,7 @@ export class OwnSongs {
     }
   }
 
-  private async addOne(file: File, count: string): Promise<OwnSong> {
+  private async addOne(file: File, count: string, pinned: (e: Envelopes, duration: number) => Pinned = () => ({})): Promise<OwnSong> {
     const bytes = await file.arrayBuffer();
     const tag = readTag(bytes);
     const named = nameFromFile(file.name);
@@ -212,7 +238,7 @@ export class OwnSongs {
     if (duration < MIN_SECONDS) throw new Error('short');
     const say = async (share: number): Promise<void> => { this.setBusy(`${count}Finding the beat`, share); await rest(); };
     const env = await envelopes(samples, rate, (d) => say(d * 0.7));
-    const reading = await readEnvelopes(env, duration, {}, (d) => say(0.7 + d * 0.3));
+    const reading = await readEnvelopes(env, duration, pinned(env, duration), (d) => say(0.7 + d * 0.3));
     const song: OwnSong = {
       v: 1,
       id: `own:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -230,17 +256,22 @@ export class OwnSongs {
     };
     // A plain copy of the bytes: a file picked on a phone can stop being readable later.
     const copy = new Blob([bytes], { type: file.type || 'audio/mpeg' });
+    await this.keep(song, copy, env);
+    return song;
+  }
+
+  private async keep(song: OwnSong, copy: Blob | null, env: Envelopes): Promise<void> {
     try {
-      await this.shelf.add(song, copy);
+      if (copy) await this.shelf.add(song, copy);
+      else await this.shelf.save(song);
     } catch {
       this.deps.toast('This browser has no room to keep the song. It will be gone when you close the game.');
     }
     void navigator.storage?.persist?.().catch(() => false);
-    this.heard = { id: song.id, envelopes: env, duration };
-    this.urls.set(song.id, URL.createObjectURL(copy));
+    this.heard = { id: song.id, envelopes: env, duration: song.duration };
+    this.urls.set(song.id, copy ? URL.createObjectURL(copy) : this.deps.shipped(song.base!));
     this.songs.push(song);
     this.share();
-    return song;
   }
 
   private setBusy(label: string, share: number): void {
@@ -273,12 +304,14 @@ export class OwnSongs {
   }
 
   /** Works the notes out again around a new tempo or first beat. */
-  private async retime(id: OwnId, pinned: Pinned, tapped?: number): Promise<void> {
+  private async retime(id: OwnId, pinned: Pinned, tapped?: number, hold = false): Promise<void> {
     const song = this.get(id);
     if (!song) return;
     const turn = ++this.redo;
     // Show and sound the new numbers at once. The notes follow a moment later.
     const quick: OwnSong = { ...song, bpm: pinned.bpm ?? song.bpm, offset: pinned.offset ?? song.offset };
+    // Drawn notes ride along with a small nudge, but stay on the music when the beat is only counted differently.
+    if (hold) quick.charts = moveGrid(song.charts, song, quick);
     this.songs = this.songs.map((s) => (s.id === id ? quick : s));
     this.paintBeat();
     try {
@@ -352,10 +385,10 @@ export class OwnSongs {
   // ---- drawing -----------------------------------------------------------------------------
 
   private paint(): void {
-    if (!this.isOpen) return;
+    if (!this.isOpen || this.editor) return;
     const song = this.detail && this.get(this.detail);
     this.root.innerHTML = `<div class="own-page">${
-      this.busy ? this.busyHtml() : song ? this.songHtml(song) : this.listHtml()
+      this.busy ? this.busyHtml() : this.offered ? this.offerHtml(this.offered) : song ? this.songHtml(song) : this.listHtml()
     }</div>`;
     if (song && !this.busy) this.paintBeat();
   }
@@ -376,7 +409,10 @@ export class OwnSongs {
       ${this.head('Your songs', 'Back to menu', 'close')}
       <p class="own-lede">Pick music files from this device. Fourbeat finds the beat and makes the notes. Files stay on this device and work offline.</p>
       <button type="button" class="own-go" data-own="add">Add songs</button>
-      ${rows ? `<ul class="own-list">${rows}</ul>` : ''}`;
+      ${rows ? `<ul class="own-list">${rows}</ul>` : ''}
+      <label class="own-remix">Make your own chart for a Fourbeat song
+        <select id="own-base"><option value="">Choose a song</option>${TRACK_LIST.map((id) => `<option value="${id}">${esc(trackMeta(id).title)}</option>`).join('')}</select>
+      </label>`;
   }
 
   private songHtml(s: OwnSong): string {
@@ -386,7 +422,8 @@ export class OwnSongs {
         <label>Title<input id="own-title" maxlength="80" autocomplete="off" value="${esc(s.title)}"></label>
         <label>Artist<input id="own-artist" maxlength="80" autocomplete="off" value="${esc(s.artist)}"></label>
       </div>
-      <section class="own-beat" aria-label="Beat">
+      <div class="own-draw"><button type="button" data-own="edit">Edit the notes</button><button type="button" data-own="share">Share the chart</button></div>
+      ${s.base ? '' : `<section class="own-beat" aria-label="Beat">
         <div class="own-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <button type="button" class="own-check" data-own="check"></button>
         <p id="own-note"></p>
@@ -409,7 +446,7 @@ export class OwnSongs {
           <button type="button" data-own="beat" data-by="1">One beat</button>
         </div>
         <button type="button" class="own-quiet" data-own="auto">Find the beat again</button>
-      </section>
+      </section>`}
       <div class="own-actions">
         <button type="button" class="own-go" data-own="start" data-id="${s.id}">Play</button>
         <button type="button" class="own-quiet own-remove" data-own="remove">Remove song</button>
@@ -434,12 +471,16 @@ export class OwnSongs {
 
   private setTempo(song: OwnSong, bpm: number): void {
     const fit = Math.round(Math.max(OWN_BPM_MIN / 2, Math.min(OWN_BPM_MAX, bpm)) * 100) / 100;
-    if (Number.isFinite(fit) && fit !== song.bpm) void this.retime(song.id, { bpm: fit, offset: song.offset });
+    if (Number.isFinite(fit) && fit !== song.bpm) void this.retime(song.id, { bpm: fit, offset: song.offset }, undefined, Math.abs(Math.log2(fit / song.bpm)) > 0.4);
     else this.paintBeat();
   }
 
   private onChange = (event: Event): void => {
     const el = event.target as HTMLInputElement;
+    if (el.id === 'own-base' && el.value) {
+      void this.remix(el.value as TrackId);
+      return;
+    }
     const song = this.detail && this.get(this.detail);
     if (!song) return;
     if (el.id === 'own-title') void this.store({ ...song, title: el.value.trim() || song.title });
@@ -460,7 +501,9 @@ export class OwnSongs {
     switch (btn.dataset.own) {
       case 'close': this.close(); return;
       case 'list': this.toList(); return;
-      case 'add': this.deps.unlock(); this.picker.click(); return;
+      case 'add': this.deps.unlock(); this.picker.multiple = !this.offered; this.picker.click(); return;
+      case 'accept': void this.takeOffer(null); return;
+      case 'decline': this.offered = null; this.paint(); return;
       case 'open':
         this.detail = id as OwnId;
         this.deps.pick(id as unknown as TrackId);
@@ -475,6 +518,8 @@ export class OwnSongs {
     if (!song) return;
     const gap = 60 / song.bpm;
     switch (btn.dataset.own) {
+      case 'edit': this.edit(song.id); return;
+      case 'share': void this.shareChart(song); return;
       case 'check':
         if (this.checking) this.stopCheck();
         else this.startCheck(song);
@@ -487,7 +532,7 @@ export class OwnSongs {
         // Any beat can be the first, so moving past the start wraps to the next bar.
         const bar = gap * 4;
         const offset = Math.round((((song.offset + move) % bar) + bar) % bar * 1000) / 1000;
-        void this.retime(song.id, { bpm: song.bpm, offset });
+        void this.retime(song.id, { bpm: song.bpm, offset }, undefined, btn.dataset.own === 'beat' || Math.abs(offset - song.offset - move) > 0.001);
         return;
       }
       case 'auto': void this.retime(song.id, {}); return;
@@ -500,6 +545,174 @@ export class OwnSongs {
         void this.remove(song);
     }
   };
+
+  // ---- charts ------------------------------------------------------------------------------
+
+  edit(id: string, level: Difficulty = this.deps.level(), from = 0): void {
+    const song = this.get(id);
+    if (!song) return;
+    if (!this.isOpen) this.open(id);
+    this.stopCheck();
+    this.closeEditor();
+    this.detail = song.id;
+    const track = song.id as unknown as TrackId;
+    this.editor = new ChartEditor(this.root, song, {
+      play: (at, rate) => this.deps.play(this.urls.get(song.id)!, at, rate),
+      stop: this.deps.stop,
+      songTime: this.deps.songTime,
+      tick: this.deps.tick,
+      unlock: this.deps.unlock,
+      lanes: this.deps.lanes,
+      keys: this.deps.keys,
+      late: this.deps.late,
+      save: (at, chart) => this.draw(song.id, at, chart),
+      test: (at, time) => {
+        this.close();
+        this.deps.test(track, at, time);
+      },
+      share: () => { const now = this.get(song.id); if (now) void this.shareChart(now); },
+      back: () => this.leaveEditor(),
+    }, level, from);
+  }
+
+  private closeEditor(): void {
+    this.editor?.destroy();
+    this.editor = null;
+  }
+
+  private leaveEditor(): void {
+    this.closeEditor();
+    this.paint();
+    this.root.scrollTop = 0;
+  }
+
+  /** Every change is kept at once, and written down a moment after the last one. */
+  private draw(id: OwnId, level: Difficulty, chart: DrawnNote[] | null): void {
+    const song = this.get(id);
+    if (!song) return;
+    const charts = { ...song.charts };
+    if (chart) charts[level] = chart;
+    else delete charts[level];
+    const next = { ...song, charts: Object.keys(charts).length ? charts : undefined };
+    this.songs = this.songs.map((s) => (s.id === id ? next : s));
+    this.deps.changed(id as unknown as TrackId, level);
+    clearTimeout(this.saving);
+    this.saving = window.setTimeout(() => { const now = this.get(id); if (now) void this.store(now); }, 300);
+  }
+
+  /** A new chart for a song that comes with the game. */
+  private async remix(base: TrackId, shared?: SharedChart): Promise<void> {
+    const meta = trackMeta(base);
+    this.detail = null;
+    this.setBusy(`Reading ${meta.title}`, 0);
+    try {
+      const response = await fetch(this.deps.shipped(base));
+      if (!response.ok) throw new Error('offline');
+      const { samples, rate } = await decode(await response.arrayBuffer());
+      const duration = samples.length / rate;
+      const env = await envelopes(samples, rate, async (d) => { this.setBusy(`Reading ${meta.title}`, d); await rest(); });
+      const beat = { bpm: meta.bpm, offset: meta.firstBeatOffset };
+      const reading = await readEnvelopes(env, duration, beat, rest);
+      const song: OwnSong = {
+        v: 1, id: `own:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        title: shared?.title || `${meta.title} (my chart)`, artist: shared?.artist || 'Fourbeat', file: '', size: 0, duration, ...beat,
+        steadiness: 1, preview: reading.preview, hits: packHits(reading.accents), base, added: Date.now(),
+        charts: shared ? moveGrid(shared.charts, shared, beat) : undefined,
+      };
+      await this.keep(song, null, env);
+      this.busy = '';
+      this.deps.pick(song.id as unknown as TrackId);
+      this.detail = song.id;
+      if (shared) this.paint();
+      else this.edit(song.id);
+    } catch {
+      this.busy = '';
+      this.deps.toast('That song could not be loaded. Check your connection and try again.');
+      this.paint();
+    }
+  }
+
+  private async shareChart(song: OwnSong): Promise<void> {
+    const charts = Object.fromEntries(LEVELS.map((level) => [level, song.charts?.[level] ?? fromNotes(chartFromAccents(unpackHits(song.hits), level, `synth:${song.id}`, song.bpm), song)]));
+    const code = encodeChart({ title: song.title, artist: song.artist, bpm: song.bpm, offset: song.offset, duration: song.duration, base: song.base, charts });
+    const url = `${location.origin}${location.pathname}#chart=${code}`;
+    const text = song.base ? `Play my Fourbeat chart: ${song.title}` : `Play my Fourbeat chart for ${song.title}. You need your own copy of the song.`;
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: 'Fourbeat chart', text, url });
+        return;
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.deps.toast(song.base ? 'Chart link copied.' : 'Chart link copied. The music is not in it, so your friend needs the song too.');
+    } catch {
+      window.prompt('Copy this link', url);
+    }
+  }
+
+  /** Opens a chart link. Returns false when the address holds none. */
+  offer(hash: string): boolean {
+    const code = /[#&]chart=([\w-]+)/.exec(hash)?.[1];
+    if (!code) return false;
+    this.offered = decodeChart(code);
+    if (!this.offered) {
+      this.deps.toast('That chart link is broken or was cut short.');
+      return true;
+    }
+    this.closeEditor();
+    this.stopCheck();
+    this.open();
+    return true;
+  }
+
+  private offerHtml(s: SharedChart): string {
+    const shipped = s.base && (TRACK_LIST as string[]).includes(s.base);
+    const levels = LEVELS.filter((l) => s.charts[l]?.length).map((l) => `${s.charts[l]!.length} notes on ${l[0].toUpperCase()}${l.slice(1)}`).join(', ');
+    return `${this.head('Shared chart', 'Not now', 'decline')}
+      <h3 class="own-offer">${esc(s.title)}</h3>
+      <p class="own-lede">${esc(s.artist || 'Unknown artist')}, ${clock(s.duration)}, ${Math.round(s.bpm)} BPM. ${levels}.</p>
+      ${shipped
+        ? '<button type="button" class="own-go" data-own="accept">Add this chart</button>'
+        : '<p class="own-lede">The link holds the notes, not the music. Pick your own copy of this song and the notes are lined up with it.</p><button type="button" class="own-go" data-own="add">Pick the song file</button>'}`;
+  }
+
+  private async takeOffer(file: File | null): Promise<void> {
+    const shared = this.offered;
+    if (!shared) return;
+    this.offered = null;
+    if (!file) {
+      await this.remix(shared.base as TrackId, shared);
+      return;
+    }
+    this.setBusy(`Reading ${file.name}`, 0);
+    try {
+      let off = 0;
+      let charts = shared.charts;
+      const song = await this.addOne(file, '', (env, duration) => {
+        off = Math.abs(duration - shared.duration);
+        // Another copy of the song can start a little earlier or later, so the notes are lined up with the music itself.
+        const fullest = LEVELS.map((l) => shared.charts[l] ?? []).reduce((x, y) => (y.length > x.length ? y : x));
+        const start = { bpm: shared.bpm, offset: shared.offset + findShift(env, fullest.map(([tick]) => tickTime(shared, tick))) };
+        const pinned = { ...start };
+        while (pinned.offset < 0) pinned.offset += 240 / shared.bpm; // cut before bar one: count from the next bar
+        charts = moveGrid(charts, start, pinned) ?? charts;
+        return pinned;
+      });
+      const next = { ...song, title: shared.title, artist: shared.artist, charts };
+      await this.store(next);
+      this.deps.pick(song.id as unknown as TrackId);
+      this.detail = song.id;
+      if (off > 2) this.deps.toast('This file’s length differs from the one the chart was made for. Check that the notes fit.');
+    } catch {
+      this.offered = shared;
+      this.deps.toast(`${file.name} can’t be read here. MP3, M4A and WAV work best.`);
+    }
+    this.busy = '';
+    this.paint();
+  }
 
   private async remove(song: OwnSong): Promise<void> {
     this.stopCheck();
@@ -515,7 +728,7 @@ export class OwnSongs {
     if (this.heard?.id === song.id) this.heard = null;
     this.share();
     this.deps.dropped(song.id as unknown as TrackId);
-    if (url) URL.revokeObjectURL(url);
+    if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
     this.toList();
   }
 }

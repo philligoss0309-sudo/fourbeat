@@ -392,6 +392,26 @@ export async function readEnvelopes(e: Envelopes, duration: number, pinned: Pinn
   return { bpm, offset, steadiness, accents: readAccents(e, bpm, offset, duration), preview: loudestBars(e, bpm, offset, duration) };
 }
 
+/** How far another copy of a song is shifted from the one these note times were made for. Looks up to 3 s each way. */
+export function findShift(e: Envelopes, times: number[]): number {
+  const env = strength(e);
+  let best = 0;
+  let top = -1;
+  for (let k = -600; k <= 600; k++) {
+    const shift = k * 0.005;
+    let sum = 0;
+    for (const t of times) {
+      const x = (t + shift - LEAD_SEC) * e.fps;
+      const i = Math.floor(x);
+      if (i >= 0 && i + 1 < env.length) sum += env[i] + (env[i + 1] - env[i]) * (x - i);
+    }
+    // Loops repeat every bar, so of two equal places the nearer one is right.
+    const v = sum * (1 - Math.abs(shift) * 0.05);
+    if (v > top) { top = v; best = shift; }
+  }
+  return best;
+}
+
 /** Lines a tapped tempo up with the song. */
 export const settleTempo = (e: Envelopes, tapped: number): number => refineTempo(strength(e), e.fps, tapped, 0.04);
 
