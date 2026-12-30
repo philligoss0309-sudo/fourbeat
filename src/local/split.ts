@@ -463,6 +463,19 @@ export class LocalSplit {
     const lead = a === b ? 'EVEN' : a > b ? '◀ P1 LEADS' : 'P2 LEADS ▶';
     const leadHtml = `<small>${lead}</small><b>${a === b ? '0' : '+' + num(Math.abs(a - b))}</b><span>ON SCORE</span>`;
     const leadEl = this.canvas.querySelector<HTMLElement>('[data-ref="lead"]')!;
+    const ahead = a === b ? '' : a > b ? '1' : '2';
+    if (ahead && leadEl.dataset.ahead !== ahead) {
+      // The first score of a match is no steal.
+      const steal = leadEl.dataset.ahead !== undefined;
+      leadEl.dataset.ahead = ahead;
+      leadEl.style.setProperty('--c', COLORS[this.sides[ahead === '1' ? 0 : 1]!.character]);
+      const vs = this.canvas.querySelector<HTMLElement>('.sp-vs-text')!;
+      if (steal) for (const el of [leadEl, vs, this.sides[ahead === '1' ? 0 : 1]!.pane]) {
+        el.classList.remove('sp-steal');
+        void el.offsetWidth;
+        el.classList.add('sp-steal');
+      }
+    }
     if (leadEl.dataset.html !== leadHtml) {
       leadEl.dataset.html = leadHtml;
       leadEl.innerHTML = leadHtml;

@@ -132,3 +132,12 @@
 #split-root[data-lit] .sp-results { background: none; backdrop-filter: none; }
 #split-root[data-lit] .sp-header { color: #fff; text-shadow: 0 1px 5px #000; }
 #split-root[data-lit] .sp-pill { background: #0e0a1ee6; }
+
+/* Taking the lead: the score plate turns the leader's color and jumps, and her stage lights up. */
+.sp-lead { border-color: var(--c, #2ee9ff); box-shadow: 0 0 14px color-mix(in srgb, var(--c, #2ee9ff) 45%, transparent); }
+.sp-lead small { color: var(--c, #2ee9ff); }
+.sp-lead.sp-steal, .sp-vs-text.sp-steal { animation: sp-steal .5s cubic-bezier(.2, 1.7, .4, 1); }
+.sp-side.sp-steal .sp-stage { animation: sp-steal-stage .7s ease-out; }
+@keyframes sp-steal { 0% { transform: scale(1.5); filter: brightness(2.2); } }
+@keyframes sp-steal-stage { 0% { border-color: var(--c); box-shadow: 0 0 0 4px var(--c), 0 0 60px var(--c); } }
+@media (prefers-reduced-motion: reduce) { .sp-steal, .sp-steal .sp-stage { animation: none !important; } }
