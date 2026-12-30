@@ -359,9 +359,6 @@ input, textarea {
     linear-gradient(120deg, var(--l0), var(--l1) 45%, var(--l3)) border-box;
   box-shadow: 0 10px 30px rgba(46, 233, 255, 0.12);
 }
-#track-atrial[aria-pressed="true"] .track-bpm { color: var(--l0); }
-#track-night[aria-pressed="true"] .track-bpm { color: var(--l1); }
-#track-overdrive[aria-pressed="true"] .track-bpm { color: var(--l2); }
 
 .field-label, .slider-label {
   display: flex;
@@ -873,18 +870,6 @@ button:focus-visible, input:focus-visible {
   object-position: center 22%;
   display: block;
 }
-.char-thumb-neon {
-  position: relative;
-}
-.char-thumb-neon img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 600%;
-  height: 200%;
-  max-width: none;
-  object-fit: fill;
-}
 .char-name {
   font-family: var(--display);
   font-size: 0.88rem;
@@ -1024,13 +1009,6 @@ button:focus-visible, input:focus-visible {
   background: linear-gradient(to top, rgba(7,6,15,.9), rgba(7,6,15,0)); padding: 6px 0 2px;
 }
 .track[aria-pressed="true"] .track-jacket { border-color: #2ee9ff; box-shadow: 0 0 14px rgba(46,233,255,.5); }
-.jacket-feature {
-  display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px;
-  border: 1px dashed rgba(110,231,183,.45); background: rgba(10,8,20,.7);
-}
-.jacket-feature img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(230,50,82,.5); }
-.jacket-feature b { display: block; font-family: var(--display); letter-spacing: .08em; color: #ff6b86; }
-.jacket-feature em { font-style: normal; color: var(--muted); font-size: .78rem; }
 
 #app[data-screen="menu"] .char-card {
   border-radius: 12px;
@@ -1049,7 +1027,6 @@ button:focus-visible, input:focus-visible {
 }
 #app[data-screen="menu"] .char-thumb { width: 96px; height: 118px; }
 #app[data-screen="menu"] .char-thumb img { object-fit: contain; object-position: center bottom; }
-#app[data-screen="menu"] .char-thumb-neon img { object-fit: fill; height: 200%; width: 600%; }
 #app[data-screen="menu"] .char-name { text-transform: uppercase; letter-spacing: .1em; }
 
 .idol-spotlight {
@@ -2516,13 +2493,6 @@ button:focus-visible, input:focus-visible {
   overflow: hidden;
   box-shadow: 0 0 22px color-mix(in srgb, var(--cutin-primary, #b07cff) 45%, transparent);
 }
-.combo-cutin.is-calm .combo-cutin-ribbon {
-  background: linear-gradient(
-    95deg,
-    color-mix(in srgb, var(--cutin-primary, #b07cff) 50%, transparent) 0%,
-    color-mix(in srgb, var(--cutin-accent, #ff3d8a) 50%, transparent) 100%
-  );
-}
 .combo-cutin-speedlines {
   position: absolute;
   inset: 0;
@@ -2533,9 +2503,6 @@ button:focus-visible, input:focus-visible {
   );
   opacity: 0.85;
   transform: translateX(0);
-}
-.combo-cutin.is-active:not(.is-calm):not(.is-reduced) .combo-cutin-speedlines {
-  animation: cutin-speedlines 0.9s linear forwards;
 }
 
 .combo-cutin-portrait-wrap {
@@ -2605,35 +2572,6 @@ button:focus-visible, input:focus-visible {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
   white-space: nowrap;
 }
-
-.combo-cutin.is-active {
-  animation: cutin-slide-in-hold-out 1.2s cubic-bezier(0.15, 0.9, 0.25, 1.2) forwards;
-}
-.combo-cutin.is-active.is-reduced {
-  animation: cutin-reduced-fade 1.2s ease forwards;
-}
-.combo-cutin.is-zipout {
-  animation: cutin-zipout 0.12s cubic-bezier(0.6, 0, 0.9, 0.3) forwards;
-}
-
-@keyframes cutin-slide-in-hold-out {
-  0% { opacity: 0; transform: translateY(-50%) translateX(110%); }
-  13% { opacity: 1; transform: translateY(-50%) translateX(-4%); }
-  18% { opacity: 1; transform: translateY(-50%) translateX(0); }
-  85% { opacity: 1; transform: translateY(-50%) translateX(0); }
-  95% { opacity: 1; transform: translateY(-50%) translateX(80%); }
-  100% { opacity: 0; transform: translateY(-50%) translateX(120%); }
-}
-@keyframes cutin-reduced-fade {
-  0% { opacity: 0; transform: translateY(-50%); }
-  15% { opacity: 1; transform: translateY(-50%); }
-  85% { opacity: 1; transform: translateY(-50%); }
-  100% { opacity: 0; transform: translateY(-50%); }
-}
-@keyframes cutin-zipout {
-  0% { opacity: 1; transform: translateY(-50%) translateX(0); }
-  100% { opacity: 0; transform: translateY(-50%) translateX(120%); }
-}
 @keyframes cutin-speedlines {
   0% { transform: translateX(0); }
   100% { transform: translateX(-24px); }
@@ -2676,32 +2614,6 @@ button:focus-visible, input:focus-visible {
   }
   .combo-cutin-badge { font-size: 18px; }
   .combo-cutin-line { font-size: 11px; }
-  .combo-cutin.is-active {
-    animation: cutin-mobile-slide 1.2s cubic-bezier(0.15, 0.9, 0.25, 1.2) forwards;
-  }
-  .combo-cutin.is-active.is-reduced {
-    animation: cutin-mobile-reduced 1.2s ease forwards;
-  }
-  .combo-cutin.is-zipout {
-    animation: cutin-mobile-zipout 0.12s cubic-bezier(0.6, 0, 0.9, 0.3) forwards;
-  }
-}
-@keyframes cutin-mobile-slide {
-  0% { opacity: 0; transform: translateX(110%); }
-  13% { opacity: 1; transform: translateX(-3%); }
-  18% { opacity: 1; transform: translateX(0); }
-  85% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(115%); }
-}
-@keyframes cutin-mobile-reduced {
-  0% { opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes cutin-mobile-zipout {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(115%); }
 }
 
 /* Strictly Silent Duo Link-Up Banner (50+ Combo LOAD_IN) */
@@ -3337,13 +3249,6 @@ button:focus-visible, input:focus-visible {
   animation: none !important;
   transform: translateY(-50%) translateX(120%);
 }
-.combo-cutin-strip-img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  pointer-events: none;
-}
 @media (max-width: 960px) {
   .combo-cutin.is-warm-hidden { transform: translateX(115%); }
 }
@@ -3433,10 +3338,6 @@ button:focus-visible, input:focus-visible {
 .duo-thumb{flex:0 0 auto;width:76px;height:46px;border-radius:9px;overflow:hidden;position:relative;
   border:1px solid rgba(233,201,138,.35);background:radial-gradient(80% 90% at 50% 60%,rgba(233,201,138,.14),rgba(8,6,16,.9))}
 .duo-thumb img{width:100%;height:100%;object-fit:contain;display:block}
-.duo-thumb .duo-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px}
-.duo-thumb .duo-ph i{width:24px;height:24px;border-radius:50%;overflow:hidden;border:1.5px solid var(--c);display:block;background:#0a0816}
-.duo-thumb .duo-ph i img{width:100%;height:100%;object-fit:cover;object-position:50% 15%}
-.duo-thumb .duo-ph b{font:700 10px var(--display);color:var(--gold)}
 .duo-copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
 .duo-kicker{font-family:var(--display);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:6px}
 .duo-kicker .cos{font-size:8.5px;letter-spacing:.12em;color:rgba(246,227,184,.7);border:1px solid rgba(233,201,138,.3);border-radius:999px;padding:1px 6px}
@@ -3463,8 +3364,6 @@ button:focus-visible, input:focus-visible {
 .duo-note{margin:8px 2px 0;font-size:10.5px;color:var(--muted);line-height:1.35}
 .duo-note b{color:var(--gold2);font-weight:600}
 .duo-draftcall{margin:8px 2px 0;padding:6px 9px;border-radius:8px;border:1px dashed rgba(255,210,63,.55);background:rgba(255,210,63,.06);font-size:11px;color:#ffe9a8;line-height:1.35}
-.duo-focus .duo-head{outline:2px solid var(--gold2);outline-offset:-4px;border-radius:12px;box-shadow:inset 0 0 22px rgba(233,201,138,.10)}
-.duo-focuskey{position:absolute;right:12px;top:-0px}
 @media (max-width:480px){
  .duo-grid{grid-template-columns:1fr;gap:6px}
  .duo-head{gap:10px;padding:8px 10px 8px 12px}
@@ -3476,7 +3375,6 @@ button:focus-visible, input:focus-visible {
 }
 .duo-thumb img.duo-pair{object-fit:contain;object-position:50% 0%;transform:scale(1.22);transform-origin:50% 0%}
 .duo-opt .duo-thumb img.duo-pair{transform:scale(1.18)}
-.duo-thumb .duo-ph i img{object-position:50% 0%}
 .duo-scrollhint{display:none}
 @media (max-width:480px){.duo-scrollhint{display:block;position:absolute;left:0;right:0;bottom:0;height:34px;pointer-events:none;background:linear-gradient(180deg,rgba(8,6,16,0),rgba(8,6,16,.95));}}
 .duo-opt .chk{top:5px;right:6px}
