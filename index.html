@@ -63,6 +63,7 @@
             <div>
               <h1>Fourbeat</h1>
               <p class="menu-only">Four lanes. Any song.</p>
+              <div id="sm-ticker" class="sm-ticker menu-only"></div>
             </div>
           </div>
           <div class="hud play-only" id="hud">
@@ -83,6 +84,10 @@
             <button id="install-btn" class="chip" type="button" hidden>Install</button>
             <button id="share-btn" class="chip" type="button">Share</button>
           </div>
+          <div id="sm-top" class="sm-top menu-only">
+            <button id="sm-music" type="button" data-act="music" aria-pressed="true">Music on</button>
+            <button id="sm-menu" type="button" data-act="more">Menu<i id="sm-dot" class="new-dot" hidden aria-hidden="true"></i></button>
+          </div>
           <div class="top-actions play-only">
             <button id="sync-toggle" class="ghost ext-only" type="button" aria-expanded="false">Sync</button>
             <button id="pause-btn" class="ghost" type="button" aria-label="Pause">&#10074;&#10074; Pause</button>
@@ -95,6 +100,21 @@
         <div id="groove" class="groove play-only" aria-hidden="true"><i id="groove-fill"></i></div>
 
         <div class="menu-scroll" id="menu-scroll">
+          <div class="sm-sheet-head menu-only">
+            <h2 id="sm-sheet-title">Menu</h2>
+            <button id="sm-sheet-close" type="button">Done</button>
+          </div>
+          <div id="sm-more" class="sm-more menu-only">
+            <button class="sm-tile" type="button" data-act="tour" data-c="2"><strong>Tour</strong><small>Seven stops, new upgrades each run</small></button>
+            <button class="sm-tile" type="button" data-act="howto" data-c="0"><strong>How to Play</strong><small>Six short lessons</small></button>
+            <button class="sm-tile" type="button" data-act="online" data-c="1" data-needs="online-btn"><strong>Online versus</strong><small>Play against friends</small></button>
+            <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks</strong><small>Skins, frames, titles, streak</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="options" data-c="0"><strong>Options</strong><small>Speed, notes, sound, keys, timing</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong><small>Send Fourbeat to a friend</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="install" data-c="1" data-needs="install-btn"><strong>Install</strong><small>Add it to your home screen</small></button>
+          </div>
           <div class="streak-bar menu-only" id="streak-bar">
             <span id="streak-pill" class="streak-pill" aria-label="Daily play streak">🔥 0d Streak</span>
             <span id="equipped-title-pill" class="title-pill" aria-label="Equipped profile title">Arcade Rookie</span>
@@ -675,11 +695,37 @@
               </div>
             </div>
           </div>
+          <canvas id="sm-cv" class="sm-cv" aria-hidden="true"></canvas>
+          <div id="sm" class="sm menu-only">
+            <div class="sm-me"><button type="button" data-act="unlocks" id="sm-streak"></button><button type="button" data-act="unlocks" id="sm-title"></button></div>
+            <div class="sm-links"><button type="button" data-act="howto">How to Play</button><button type="button" data-act="unlocks">Unlocks</button><button type="button" data-act="share">Share</button></div>
+            <div class="sm-tabs" role="group" aria-label="Song source">
+              <button class="n" type="button" data-mode-tab="synth" data-c="0">Instant Play</button>
+              <button class="n" type="button" data-mode-tab="youtube" data-c="1">YouTube</button>
+              <button class="n" type="button" data-mode-tab="soundcloud" data-c="3">SoundCloud</button>
+            </div>
+            <div id="sm-cast" class="sm-cast" role="group" aria-label="Dancer"></div>
+            <button id="sm-new" class="sm-new" type="button" data-act="howto" hidden>New here? Learn to play</button>
+            <div id="sm-set" class="sm-set"><button type="button" data-act="prev-set" aria-label="Previous dancer’s songs">‹</button><span id="sm-set-name"></span><button type="button" data-act="next-set" aria-label="Next dancer’s songs">›</button></div>
+            <div id="sm-list" class="sm-list" role="group" aria-label="Song"></div>
+            <div id="sm-ext" class="sm-ext"><p id="sm-ext-title"></p><button class="n" type="button" data-act="source" data-c="1">Song, tempo and sync</button></div>
+            <div class="sm-diff" role="group" aria-label="Difficulty">
+              <button class="n" type="button" data-diff-pick="chill" data-c="0">Chill</button>
+              <button class="n" type="button" data-diff-pick="normal" data-c="1">Normal</button>
+              <button class="n" type="button" data-diff-pick="hard" data-c="2">Hard</button>
+            </div>
+            <div class="sm-go">
+              <button id="sm-diffcycle" class="n sm-small" type="button" data-act="cycle-diff" data-c="1"></button>
+              <button id="sm-tour" class="n sm-small" type="button" data-act="tour" data-c="2">Tour</button>
+              <button id="sm-play" class="n" type="button" data-act="play">Play</button>
+              <button id="sm-versus" class="n sm-small" type="button" data-act="versus" data-c="3">Versus</button>
+            </div>
+          </div>
           <div class="pads" id="pads">
-            <button class="pad" type="button" data-lane="0" aria-label="Lane 1, D or Left arrow"><span>←</span><small>D</small></button>
-            <button class="pad" type="button" data-lane="1" aria-label="Lane 2, F or Down arrow"><span>↓</span><small>F</small></button>
-            <button class="pad" type="button" data-lane="2" aria-label="Lane 3, J or Up arrow"><span>↑</span><small>J</small></button>
-            <button class="pad" type="button" data-lane="3" aria-label="Lane 4, K or Right arrow"><span>→</span><small>K</small></button>
+            <button class="pad" type="button" data-lane="0" aria-label="Lane 1, D or Left arrow"><span>←</span><small>D</small><em class="menu-only">Dancer</em></button>
+            <button class="pad" type="button" data-lane="1" aria-label="Lane 2, F or Down arrow"><span>↓</span><small>F</small><em class="menu-only">Next song</em></button>
+            <button class="pad" type="button" data-lane="2" aria-label="Lane 3, J or Up arrow"><span>↑</span><small>J</small><em class="menu-only">Last song</em></button>
+            <button class="pad" type="button" data-lane="3" aria-label="Lane 4, K or Right arrow"><span>→</span><small>K</small><em class="menu-only">Dancer</em></button>
           </div>
         </div>
       </div>

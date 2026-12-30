@@ -140,6 +140,10 @@ export interface Frame {
   syncState?: SyncGhostState | null;
   /** Countdown note hold: skip drawing falling notes / double bridges while the lead-in countdown plays. */
   hideNotes?: boolean;
+  /** Menu only: how far the board (lanes, grid, receptors) has dropped in. 0 is out of view, 1 (default) is in play. */
+  board?: number;
+  /** Menu only: where the dancer stands, in canvas px, and how much of that to use over her place in play. */
+  spot?: { foot: number; size: number; mix: number } | null;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -153,7 +157,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-function traceNotePath(
+export function traceNotePath(
   ctx: CanvasRenderingContext2D,
   style: NoteStyle,
   character: CharacterId | 'drifa',
@@ -397,6 +401,7 @@ export class Renderer {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas is unavailable');
     this.ctx = context;
+    this.fanCrowd.held = true;
     this.aurora = makeAurora();
     this.vignette = makeVignette();
     this.pool = Array.from({ length: POOL }, freshSpark);
@@ -509,12 +514,26 @@ export class Renderer {
 
   /** False until the player first interacts: the menu only needs the idle dancer. */
   private assetsArmed = false;
+  private spot: Frame['spot'] = null;
+  menuWash = '#e040fb';
+
+  /** Where the receptors sit, in canvas CSS px. The menu drops its buttons onto this line. */
+  get hitLine(): number {
+    return this.hitY;
+  }
+
+  /** The menu shows the picked dancer's venue before the first tap; the rest of her art still waits. */
+  showVenue(): void {
+    if (shouldFetchStageBackdrop() && !(this.bakedBackdrop?.char === this.character)) this.ensureStageBackdrop(this.character);
+  }
+
   private heldSrcs: Array<[HTMLImageElement, string]> = [];
 
   /** Start loading everything a song needs. Safe to call repeatedly. */
   armAssets(): void {
     if (this.assetsArmed) return;
     this.assetsArmed = true;
+    this.fanCrowd.held = false;
     for (const [img, src] of this.heldSrcs) img.src = src;
     this.heldSrcs = [];
     this.setCharacter(this.character);
@@ -1200,6 +1219,10 @@ export class Renderer {
       }
     }
 
+    const board = frame.board ?? 1;
+    this.spot = frame.spot ?? null;
+    if (board < 1 && !focus) this.drawMenuLights(w, h, beatPos, pulse, calm || reducedMotion, 1 - board, colors);
+
     // The lead's fan-item loop replaces the procedural figures, solo and duo; they stand in until
     // its atlases load. A duo in play swaps to the pair's mix on a 50 streak.
     const fanSize = fanCrowdSize(w, h);
@@ -1278,6 +1301,10 @@ export class Renderer {
     if (pixelBoard) {
       ctx.imageSmoothingEnabled = false;
     }
+
+    // On the menu the whole board waits above the stage; Play slides it down in front of the dancer.
+    const lifted = (1 - board) * (h + 12);
+    if (lifted > 0) ctx.translate(0, -lifted);
 
     // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly.
     const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
@@ -1368,6 +1395,7 @@ export class Renderer {
       this.drawBeatGrid(w, h, margin, hitY, pxPerSec, frame.chartTime, beat, firstBeat, lookahead);
     }
 
+    if (lifted > 0) ctx.translate(0, lifted);
     // Z3 (v15.1 §6.3): Idol Stage — Solo + Matched-Entity Duo + Holographic Ghost & Sync Dance —
     // IN FRONT of lane glass / lane fills / rails / beat grid, strictly BEHIND Z4 falling notes,
     // double-note bridges, receptors, hit VFX and the DOM touch pads.
@@ -1375,6 +1403,7 @@ export class Renderer {
     // Split-Res Retro Pixel Board safety: the HD idol draws smooth; re-assert crisp pixels for Z4 notes/receptors/sparks.
     ctx.imageSmoothingEnabled = !pixelBoard;
 
+    if (lifted > 0) ctx.translate(0, -lifted);
     // Visible notes & double-note bridges
     const first = lowerBound(frame.notes, frame.chartTime - 0.4);
     const drawnNotes = frame.hideNotes ? [] : frame.notes;
@@ -1705,12 +1734,44 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (lifted > 0) ctx.translate(0, lifted);
     this.drawKind(TRAIL);
     this.drawKind(SPARK);
     this.drawKind(RING);
     ctx.globalAlpha = 1;
     ctx.restore(); // closes Z4–Z7 split-res scope
     ctx.restore(); // closes root render() save
+  }
+
+  /** Four lane-colored beams and a wash in the dancer's color. They fade as the board drops in. */
+  private drawMenuLights(w: number, h: number, beatPos: number, pulse: number, still: boolean, level: number, colors: readonly string[]): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const reach = h * 0.8;
+    for (let i = 0; i < 4; i++) {
+      const x = w * (0.14 + i * 0.24);
+      const tip = x + Math.sin((still ? 0.1 : Math.sin((beatPos * Math.PI) / 8 + i * 1.3)) * 0.34) * reach;
+      const beam = ctx.createLinearGradient(0, 0, 0, reach);
+      beam.addColorStop(0, hexFade(colors[i] ?? '#ffffff', 0.4));
+      beam.addColorStop(1, hexFade(colors[i] ?? '#ffffff', 0));
+      ctx.globalAlpha = level * (0.55 + (still ? 0 : pulse) * 0.45);
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(x - 5, -4);
+      ctx.lineTo(x + 5, -4);
+      ctx.lineTo(tip + 46, reach);
+      ctx.lineTo(tip - 46, reach);
+      ctx.fill();
+    }
+    const wash = ctx.createLinearGradient(0, h * 0.22, 0, h * 0.82);
+    wash.addColorStop(0, hexFade(this.menuWash, 0));
+    wash.addColorStop(0.6, hexFade(this.menuWash, still ? 0.38 : 0.36 + pulse * 0.18));
+    wash.addColorStop(1, hexFade(this.menuWash, 0));
+    ctx.globalAlpha = level;
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, h * 0.22, w, h * 0.6);
+    ctx.restore();
   }
 
   private drawBeatGrid(
@@ -2006,6 +2067,14 @@ export class Renderer {
     }
 
     const box = writeDancerBox(w, h, this.dancerBox);
+    if (this.spot) {
+      const { foot: spotFoot, size: spotSize, mix } = this.spot;
+      const ground = DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE;
+      const footNow = box.y + box.size * ground;
+      box.size += (spotSize - box.size) * mix;
+      box.x = (w - box.size) / 2;
+      box.y = footNow + (spotFoot - footNow) * mix - box.size * ground;
+    }
     const motion = this.motion;
     const ctx = this.ctx;
     const reducedMotion = Boolean(this.reducedMotionQuery?.matches);

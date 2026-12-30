@@ -1,6 +1,7 @@
 import { hasFullKit } from './characters';
 import type { CharacterId } from './characters';
 import type { MusicEvent } from './types';
+import { SpectrumReader } from './spectrum';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
 import { CHARACTER_STINGS, clampPracticeRate, type PracticeRate } from './v12';
 
@@ -28,6 +29,7 @@ export class SynthEngine {
   private previewAudio: HTMLAudioElement | null = null;
   private previewTimer = 0;
   private previewWindow: ChorusPreviewWindow | null = null;
+  private previewBuffer: AudioBuffer | null = null;
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   /** Staged visual-feedback: read-only analyser tap on the master bus (never connected onward). */
@@ -175,6 +177,9 @@ export class SynthEngine {
     if (this.musicVolume <= 0) return;
     try {
       const audio = new Audio();
+      void this.buffers.get(url)?.then((buffer) => {
+        if (this.previewAudio === audio) this.previewBuffer = buffer;
+      });
       audio.preload = 'auto';
       audio.src = url;
       audio.volume = this.musicVolume / 100;
@@ -227,7 +232,26 @@ export class SynthEngine {
     }
   }
 
+  /** Position in the song the chorus preview is playing, or null when nothing is audible yet. */
+  previewTime(): number | null {
+    const audio = this.previewAudio;
+    return audio && !audio.paused && audio.readyState > 2 ? audio.currentTime : null;
+  }
+
+  private spectrum = new SpectrumReader();
+
+  /**
+   * Levels for the menu equalizer, read from the decoded song at the preview's position. Reading
+   * the samples keeps the preview a plain audio element, so nothing in its playback path changes.
+   */
+  previewLevels(bars: number): Float32Array | null {
+    const time = this.previewTime();
+    if (time === null || !this.previewBuffer || !this.previewAudio) return null;
+    return this.spectrum.read(this.previewBuffer, time, bars);
+  }
+
   stopChorusPreview(): void {
+    this.previewBuffer = null;
     if (this.previewTimer) {
       window.clearInterval(this.previewTimer);
       this.previewTimer = 0;

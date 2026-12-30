@@ -125,6 +125,8 @@ interface Atlas {
 type Layer = { atlas: Atlas; tier: FanCrowdTier } | null;
 
 export class FanCrowd {
+  /** Set until the first tap: the menu then uses the drawn figures instead of loading the atlases. */
+  held = false;
   private key = '';
   private atlases = new Map<FanCrowdTier, Atlas>();
   private duoKey = '';
@@ -199,6 +201,7 @@ export class FanCrowd {
    * the previous set. Returns true once all three can be drawn.
    */
   prepare(character: CharacterId, size: FanCrowdSize): boolean {
+    if (this.held) return false;
     const key = `${character}-${size}`;
     if (key !== this.key) {
       this.key = key;

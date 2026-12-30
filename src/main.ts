@@ -11,6 +11,7 @@ import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
+import { MENU_COLORS, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
@@ -237,6 +238,7 @@ const beatGridBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-bea
 const missFeedbackBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-miss-feedback]')];
 const clearBadge = must<HTMLElement>('clear-badge');
 const assistBadge = must<HTMLElement>('assist-badge');
+var stageMenu: StageMenu | undefined; // var: read by boot-time calls above its line
 var songAssetsWanted = false; // var: read by boot-time calls above its line
 const previewBtns = [...document.querySelectorAll<HTMLElement>('[data-preview-track]')];
 const pbBadges = [...document.querySelectorAll<HTMLElement>('[data-pb-track]')];
@@ -360,6 +362,7 @@ const menuEq = new MenuEqualizers({
     (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true),
   isChorusActive: () => previewingTrack !== null,
   chorusBpm: () => (previewingTrack ? trackMeta(previewingTrack).bpm : trackMeta(trackId).bpm),
+  tickerOnly: true,
 });
 function syncMenuTicker(): void {
   const meta = trackMeta(trackId);
@@ -374,9 +377,12 @@ function syncMenuTicker(): void {
     difficulty,
     youtubeLabel: ytLabel,
   });
-  for (const seg of tickerTopTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.top;
+  const best = mode === 'synth' ? personalBests[pbKey(trackId, difficulty)] : undefined;
+  const line = `${copy.top}${best ? `YOUR BEST: ${best.grade} ${best.score.toLocaleString('en-US')}    ◆    ` : ''}${copy.bottom}`;
+  for (const seg of tickerTopTrack.querySelectorAll('.ticker-seg')) seg.textContent = line;
   for (const seg of tickerBotTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.bottom;
   menuEq.sync();
+  stageMenu?.sync();
 }
 const visualFeedback = new VisualFeedback({
   app,
@@ -583,7 +589,6 @@ let resumeCountdownStartedAt = 0;
 let shownAt = -1;
 let toastTimer = 0;
 let looping = false;
-let raf = 0;
 let lastNow = 0;
 let songSection: SongSection | null = null;
 let tour: TourMode | null = null;
@@ -724,6 +729,10 @@ input.canAcceptStageTouch = () =>
   visualsModal.hidden &&
   results.hidden;
 input.onDown = (lane) => {
+  if (screen === 'menu') {
+    if (menuIsFront()) stageMenu?.step(lane);
+    return;
+  }
   if (game.status !== 'playing' || introHoldActive) return;
   if (tutorial?.coach?.press(lane)) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
@@ -736,7 +745,7 @@ modeSc.addEventListener('click', () => setMode('soundcloud'));
 for (const id of TRACK_LIST) {
   must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => {
     selectTrack(id);
-    if (screen === 'menu' && mode === 'synth') startTrackPreview(id);
+    if (screen === 'menu' && mode === 'synth' && menuMusic) startTrackPreview(id);
   });
 }
 for (const btn of previewBtns) {
@@ -1035,8 +1044,10 @@ document.addEventListener('visibilitychange', () => {
     if (wizRunning) stopOffsetWizard();
     if (tutorial?.coach?.done) quitToMenu();
     if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
-  }
+  } else resumeMenuMusic();
 });
+// The first tap on the menu starts its music, unless that tap already started something louder.
+document.addEventListener('click', () => window.setTimeout(resumeMenuMusic, 60));
 
 playBtn.addEventListener('pointerdown', () => {
   engine.unlock();
@@ -1113,7 +1124,16 @@ window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') quitToMenu();
     return;
   }
+  if (menuIsFront()) {
+    if (event.key === 'Escape' && stageMenu?.closeSheet()) event.preventDefault();
+    else if (event.key === 'Enter' && document.activeElement === document.body && !stageMenu?.sheet) playBtn.click();
+    return;
+  }
   if (event.key === 'Escape') {
+    if (screen === 'menu' && !cosmeticsModal.hidden) {
+      cosmeticsClose.click();
+      return;
+    }
     if (!visualsModal.hidden) {
       event.preventDefault();
       closeVisualsModal();
@@ -1381,6 +1401,7 @@ function save(): void {
 }
 
 function setScreen(next: Screen): void {
+  if (screen === 'menu' && next === 'play') stageMenu?.leave();
   if (screen === 'results' && next === 'menu') {
     stopResultsVictoryLoop(true);
   } else if (screen === 'results' && next === 'play') {
@@ -1390,10 +1411,11 @@ function setScreen(next: Screen): void {
   if (screen === 'results' && next !== 'results') barks.stopLine();
   screen = next;
   app.dataset.screen = next;
-  if (next === 'menu') stopLoop();
-  else startLoop();
+  if (next === 'menu') stageMenu?.enter();
+  startLoop();
   syncMenuTicker();
   requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
+  if (next === 'menu') resumeMenuMusic();
 }
 
 function setMode(next: Mode): void {
@@ -1483,6 +1505,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   characterId = id;
   dropDuoPickOutsideCharacter(id);
   app.dataset.character = id;
+  renderer.menuWash = MENU_COLORS[id][1];
   charCurrent.textContent = characterMeta(id).name;
   for (const item of CHARACTER_LIST) {
     const card = must<HTMLButtonElement>(`char-${item}`);
@@ -1496,6 +1519,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   renderer.setPartnerOutfit(duoPartnerOutfit(id));
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
+  renderer.showVenue();
   scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
   preloadSessionBeforePlay();
   warmCutinFallbackPortrait(id);
@@ -2578,6 +2602,11 @@ function frame(now: number): void {
   if (!looping) return;
   const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
   lastNow = now;
+  if (screen === 'menu') {
+    menuFrame(now, dt);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (resumeCountdownUntil > 0 && now >= resumeCountdownUntil) {
     finishResumeCountdown();
   }
@@ -2666,6 +2695,8 @@ function frame(now: number): void {
     firstBeatOffset: renderFirstBeat,
     notes: game.notes,
     hideNotes: introHoldActive,
+    board: stageMenu?.boardDrop(now),
+    spot: stageMenu?.dancerSpot(now),
     pressed: input.pressed,
     difficulty,
     now,
@@ -2677,6 +2708,7 @@ function frame(now: number): void {
     syncState,
   });
   if (drawStage) comboCutinCanvas.render(now, renderBpm);
+  stageMenu?.frame(now, dt);
   paintHud();
   visualFeedback.frame({
     now,
@@ -2695,21 +2727,82 @@ function frame(now: number): void {
   paintPads();
   const videoOn = mode === 'youtube' && yt.isPlaying() ? 'true' : 'false';
   if (app.dataset.playing !== videoOn) app.dataset.playing = videoOn;
-  raf = requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
+}
+
+/** True when the menu itself takes keys and pads: nothing is open over it. */
+function menuIsFront(): boolean {
+  return screen === 'menu' && !menuCovered() && !tutorial && visualsModal.hidden && cosmeticsModal.hidden && storyDialogueRoot.hidden;
+}
+
+function menuCovered(): boolean {
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active);
+}
+
+/** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
+function menuBeat(): number {
+  const meta = trackMeta(trackId);
+  const at = previewingTrack ? engine.previewTime() : null;
+  const bpmNow = mode === 'synth' ? meta.bpm : bpm;
+  return at === null ? (performance.now() / 1000) * (bpmNow / 60) : ((at - meta.firstBeatOffset) * bpmNow) / 60;
+}
+
+/** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
+function menuFrame(now: number, dt: number): void {
+  if (menuCovered()) return;
+  const bpmNow = mode === 'synth' ? trackMeta(trackId).bpm : bpm;
+  renderer.render({
+    chartTime: (menuBeat() * 60) / bpmNow,
+    bpm: bpmNow,
+    firstBeatOffset: 0,
+    notes: [],
+    hideNotes: true,
+    pressed: MENU_PRESSED,
+    difficulty,
+    now,
+    dt,
+    groove: 60,
+    board: stageMenu?.boardDrop(now),
+    spot: stageMenu?.dancerSpot(now),
+  });
+  stageMenu?.frame(now, dt);
+  paintPads();
+}
+const MENU_PRESSED = [false, false, false, false];
+
+let menuMusic = (() => {
+  try {
+    return localStorage.getItem('fourbeat-menu-music') !== '0';
+  } catch {
+    return true;
+  }
+})();
+
+function setMenuMusic(on: boolean): void {
+  menuMusic = on;
+  try {
+    localStorage.setItem('fourbeat-menu-music', on ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+  if (on) resumeMenuMusic();
+  else stopTrackPreview();
+}
+
+/** Plays the picked song's chorus under the menu, once the browser allows sound. */
+function resumeMenuMusic(): void {
+  if (!menuMusic || !menuIsFront() || mode !== 'synth' || previewingTrack || document.hidden) return;
+  if (engine.ctx?.state !== 'running') return;
+  startTrackPreview(trackId);
 }
 
 function startLoop(): void {
   if (looping) return;
   looping = true;
   lastNow = 0;
-  raf = requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 
-function stopLoop(): void {
-  looping = false;
-  if (raf) cancelAnimationFrame(raf);
-  raf = 0;
-}
 
 
 function syncKeybindLabels(): void {
@@ -2744,7 +2837,20 @@ function cancelKeybindCapture(): void {
   syncKeybindLabels();
 }
 
+let previewWaiting: (() => void) | null = null;
 function startTrackPreview(id: TrackId): void {
+  if (previewWaiting) document.removeEventListener('pointerup', previewWaiting);
+  previewWaiting = null;
+  // A touch counts as permission to play sound only when the finger lifts, and the pads act on the way down.
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean; hasBeenActive: boolean } }).userActivation;
+  if (activation && !activation.hasBeenActive) {
+    previewWaiting = () => {
+      previewWaiting = null;
+      if (menuIsFront() && mode === 'synth') startTrackPreview(trackId);
+    };
+    document.addEventListener('pointerup', previewWaiting, { once: true });
+    return;
+  }
   const meta = trackMeta(id);
   const win = CHORUS_PREVIEWS[id];
   previewingTrack = id;
@@ -2770,6 +2876,7 @@ function syncPreviewButtons(): void {
 
 function renderPbBadges(): void {
   syncTutorialBadge();
+  syncMenuTicker();
   for (const el of pbBadges) {
     const tid = el.dataset.pbTrack as TrackId | undefined;
     if (!tid) continue;
@@ -3338,6 +3445,7 @@ function renderStreakAndCosmeticsUi(): void {
   renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');
+  stageMenu?.sync();
 }
 
 function pollGamepadInput(): void {
@@ -3853,7 +3961,24 @@ must<HTMLButtonElement>('tutorial-again').addEventListener('click', () => restar
 must<HTMLButtonElement>('tutorial-exit').addEventListener('click', () => quitToMenu());
 
 window.addEventListener('hashchange', applyUrlHashParams);
+
+// ==================== Stage menu ====================
+must<HTMLElement>('sm-ticker').append(tickerTopEl);
+tickerTopEl.classList.add('in-header');
 loadPrefs();
+stageMenu = new StageMenu({
+  app,
+  stage,
+  state: () => ({ mode, trackId, character: characterId, difficulty, visuals, previewing: previewingTrack !== null, menuMusic }),
+  best: (id) => personalBests[pbKey(id, difficulty)],
+  beat: menuBeat,
+  levels: (count) => engine.previewLevels(count),
+  hitLine: () => renderer.hitLine,
+  setMenuMusic,
+  covered: menuCovered,
+  resolveAsset,
+});
+startLoop();
 renderer.resize();
 registerShell();
 
@@ -4547,14 +4672,14 @@ function gpScope(): NavScope | null {
   if (screen === 'play' && resumeCountdownUntil > 0) return null;
   if (screen === 'play' && game.status === 'paused' && !pauseLayer.hidden) return { kind: 'pause', root: pauseLayer };
   if (screen === 'results' && !results.hidden) return { kind: 'results', root: results };
-  if (screen === 'menu') return { kind: 'menu', root: app };
+  if (screen === 'menu') return { kind: 'menu', root: stageMenu?.sheet ? stageMenu.sheetRoot : app };
   return null;
 }
 
 function gpPreferred(scope: NavScope): HTMLElement | null {
   if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
   if (scope.root === tutorialPanel.root) return tutorialPlay;
-  const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? 'play-btn' : '';
+  const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? (stageMenu?.sheet ? 'sm-sheet-close' : 'sm-play') : '';
   return id ? document.getElementById(id) : null;
 }
 
@@ -4582,6 +4707,7 @@ function gpBack(scope: NavScope): void {
       menuBtn.click();
       return;
     case 'menu':
+      if (stageMenu?.closeSheet()) gpFocus.clear();
       return;
   }
 }

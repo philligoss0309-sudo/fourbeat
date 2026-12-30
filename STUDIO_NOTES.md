@@ -77,3 +77,15 @@ Between tours only new upgrades and outfits are kept, no permanent power. Best t
 Tuning (`HEAL_BUDGET`, `MISS_COST`, `MISS_RAMP` in `src/tour/rules.ts`) came from simulated players, not real ones.
 Not done: hold notes are in the charts but the game does not play them, so no upgrade uses holds.
 Check on a real phone: difficulty, and how the stop screens feel between songs.
+
+### 2026-12-30, Claude, branch `claude/stage-menu` from `claude/tour-mode` `2d6c859`
+Done: the menu is now the stage, asked for by Patrick from the "menu as the stage" mock-up. The real renderer draws the
+venue and dancer with the board lifted; buttons are notes in the dancer's shape; Play drops the lanes in.
+Code: `src/stage-menu.ts` (layout and scene changes), `src/menu-fx.ts` (hit bursts on every button), `src/spectrum.ts`
+(real equalizer levels from the preview song). It holds no game state: every button presses the classic control.
+The classic panels stay in the page and open as sheets. Tour is on the main row on every size.
+Wide screens (1140px and up) put songs and dancer portraits on the side visualizers. Old gutter art code is kept, not drawn.
+Assets added: `public/ui/menu/bust-*.webp`, six portraits cropped from existing art. None removed.
+Changed behaviour: the menu draws continuously and loads the selected dancer's venue before the first tap.
+The live crowd still waits for the first tap. Calm background and reduced motion turn off the bursts and movement.
+Checked in a simulated browser at seven sizes, not on a real phone. Measure menu frame rate and battery there.
