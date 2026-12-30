@@ -1,26 +1,35 @@
 /**
- * Written by scripts/charts/charts.py from the music. Don't edit by hand.
+ * Written by scripts/charts/charts.py and holds.py from the music. Don't edit by hand.
  *
  * Charts for the eight songs that work offline from the first visit, so they live in the code and not in a file.
  * One character per 16th step from the first beat, one group per bar. Each is a hex number whose bits are the lanes:
  * 1, 2, 4 and 8 are lanes 1 to 4, and 5 is lanes 1 and 3 together.
  */
+import { fitHolds } from './holds';
 import type { Difficulty, Note, TrackId } from './types';
 
-const CHARTS: Partial<Record<TrackId, Record<Difficulty, string>>> = {
+const CHARTS: Partial<Record<TrackId, Partial<Record<Difficulty, string>>>> = {
 /*CHARTS*/
+};
+
+/** Which of those notes are holds: the step of the note, and how many steps to hold it. */
+const HOLDS: Partial<Record<TrackId, Partial<Record<Difficulty, string>>>> = {
+/*HOLDS*/
 };
 
 /** The written chart of a built-in song, or null when its notes come from somewhere else. */
 export function builtInNotes(track: { id: TrackId; bpm: number; firstBeatOffset: number }, difficulty: Difficulty): Note[] | null {
-  const steps = CHARTS[track.id]?.[difficulty].replace(/ /g, '');
+  const steps = CHARTS[track.id]?.[difficulty]?.replace(/ /g, '');
   if (!steps) return null;
+  const holds = new Map((HOLDS[track.id]?.[difficulty] ?? '').split(' ').filter(Boolean).map((h) => h.split(':').map(Number) as [number, number]));
   const notes: Note[] = [];
   for (let step = 0; step < steps.length; step++) {
     const lanes = parseInt(steps[step], 16);
     for (let lane = 0; lane < 4; lane++) {
-      if (lanes & (1 << lane)) notes.push({ time: track.firstBeatOffset + (step * 15) / track.bpm, lane, judged: false, skipped: false });
+      if (!(lanes & (1 << lane))) continue;
+      const hold = holds.get(step);
+      notes.push({ time: track.firstBeatOffset + (step * 15) / track.bpm, lane, judged: false, skipped: false, ...(hold ? { hold: (hold * 15) / track.bpm } : {}) });
     }
   }
-  return notes;
+  return fitHolds(notes);
 }

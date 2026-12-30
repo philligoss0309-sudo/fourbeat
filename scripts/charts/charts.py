@@ -7,6 +7,7 @@ Checks the built-in songs' note charts against the music, and writes new ones. R
 
 Needs numpy and librosa. The result is the same every time. `write` starts from the charts in the dump, so to repeat
 the 2026-12-30 rewrite, dump commit c151433 first. A second pass over its own output changes charts again.
+Then run holds.py, which adds Expert and the hold notes.
 """
 import glob,hashlib,json,os,re,sys,zlib
 import numpy as np,librosa
