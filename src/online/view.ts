@@ -5,7 +5,8 @@ import { TRACK_LIST, trackMeta } from '../tracks';
 import type { CharacterId } from '../characters';
 import type { TrackId } from '../types';
 import { BASELINE_CONTENT, MAX_PLAYERS } from './room';
-import type { ContentList, MatchSettings, ResultRow, RoomPlayer, RoomState } from './protocol';
+import { faceOffHtml } from '../face-off';
+import type { ContentList, MatchInfo, MatchSettings, ResultRow, RoomPlayer, RoomState } from './protocol';
 import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled } from './ranking';
 
 export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
@@ -202,35 +203,38 @@ export const canShow = (characters: string[], trackId: string): boolean => chara
 /** True if a relay without open roster support would accept this. */
 export const onOldRelay = (kind: keyof ContentList, id: string): boolean => BASELINE_CONTENT[kind].includes(id);
 
-export function dancerMenuHtml(oldRelay = false): string {
-  const height = Math.min(CHARACTER_LIST.length * 41 + 8, 540);
-  let list = '';
-  CHARACTER_LIST.forEach((id, i) => {
+/** Before the count: this player on the left, as in the lobby lights, then the others. */
+export function faceHtml(match: MatchInfo, me: string): string {
+  const mine = (p: RoomPlayer): number => (p.id === me ? 0 : 1);
+  const players = [...match.players].sort((a, b) => mine(a) - mine(b));
+  const sides = players.map((p) => ({ character: p.character, color: COLORS[p.character], tag: p.name + (p.id === me ? '<i>YOU</i>' : '') }));
+  return (
+    faceOffHtml(sides, `data-face="${match.matchNo}"`) +
+    '<p class="ov-face-note" data-ref="face-note" role="status"></p><button type="button" class="ov-btn ov-face-leave" data-act="leave">Leave room</button>'
+  );
+}
+
+const NEEDS_UPDATE = '<small>NEEDS SERVER UPDATE</small>';
+
+/** The dancers in the menu's own frames, as in local versus. */
+export function dancerMenuHtml(oldRelay = false, picked: CharacterId | null = null): string {
+  const cast = CHARACTER_LIST.map((id) => {
     const off = oldRelay && !onOldRelay('characters', id);
-    list += button(6, 6 + i * 41, 148, 36, `${D}font-size:15px;font-weight:700;color:${COLORS[id]};border-radius:8px;border:1px solid #ffffff1a;${off ? 'opacity:.5' : ''}`, charName(id) + (off ? '<small style="display:block;font-size:9px">NEEDS SERVER UPDATE</small>' : ''), `pick-dancer:${id}`);
-  });
-  return box(874, 666 - height, 160, height, 'background:#140b2b;border:1px solid #b07cff88;border-radius:12px;overflow-y:auto;overflow-x:hidden', list, 'data-ref="dancers"');
+    return `<button type="button" class="ov-btn" data-act="pick-dancer:${id}" data-frame="cast" data-who="${id}" data-bust aria-pressed="${id === picked}"${off ? ' data-off' : ''}><span>${charName(id)}${off ? NEEDS_UPDATE : ''}</span></button>`;
+  }).join('');
+  return `<section class="ov-page ov-dancers" data-ref="dancers"><h2>PICK YOUR DANCER</h2><div class="ov-cast">${cast}</div><button type="button" class="ov-btn ov-done" data-frame="small" data-act="dancer">Back</button></section>`;
 }
 
 export function pickerHtml(s: MatchSettings, oldRelay = false): string {
-  let h = box(0, 0, 1280, 800, 'background:#05030ccc');
-  h += panel(240, 100, 800, 600, '#b07cff88', 'background:#0e0a1e');
-  h += label(240, 122, 800, 'TRACK · BPM · DIFFICULTY', '#b07cff', 14, 'text-align:center');
-  let songs = '';
-  TRACK_LIST.forEach((id, i) => {
+  const songs = TRACK_LIST.map((id) => {
     const t = trackMeta(id);
-    const on = id === s.trackId;
     const off = oldRelay && !onOldRelay('tracks', id);
-    songs += button((i % 3) * 251, Math.floor(i / 3) * 66, 238, 58, `${off ? 'opacity:.5;' : ''}text-align:left;overflow:hidden;white-space:nowrap;padding:0 10px;border-radius:12px;border:1px solid ${on ? '#ffe56b' : '#ffffff22'};background:${on ? '#ffe56b1f' : '#ffffff08'}`, `<span style="display:block;${D}font-size:16px;font-weight:700">${t.title}</span><span style="font-size:12px;color:#8f87ad">${Math.round(t.bpm)} BPM${t.vocal ? ' · VOCAL' : ''}${off ? ' · NEEDS SERVER UPDATE' : ''}</span>`, `track:${id}`, `aria-pressed="${on}"`);
-  });
-  h += box(270, 156, 754, 400, 'overflow-y:auto;overflow-x:hidden', songs, 'data-ref="songs"');
-  (['chill', 'normal', 'hard'] as const).forEach((d, i) => {
-    const on = d === s.difficulty;
-    h += button(270 + i * 251, 570, 238, 44, `${D}font-size:16px;letter-spacing:.1em;border-radius:12px;border:1px solid ${on ? '#ffe56b' : '#ffffff22'};background:${on ? '#ffe56b1f' : '#ffffff08'}`, DIFFICULTY_LABEL[d], `diff:${d}`, `aria-pressed="${on}"`);
-  });
-  h += box(270, 626, 740, 18, 'font-size:12px;color:#8f87ad;text-align:center', 'BPM comes with the track.');
-  h += button(540, 650, 200, 36, `${D}font-size:14px;border-radius:12px;border:1px solid #ffffff33`, 'Done', 'picker-done');
-  return h;
+    return `<button type="button" class="ov-btn" data-act="track:${id}" data-frame="small" data-who="${t.jacket}" aria-pressed="${id === s.trackId}"${off ? ' data-off' : ''}><strong>${t.title}</strong><small>${Math.round(t.bpm)} BPM${t.vocal ? ' · VOCAL' : ''}${off ? ' · NEEDS SERVER UPDATE' : ''}</small></button>`;
+  }).join('');
+  const levels = (['chill', 'normal', 'hard'] as const)
+    .map((d) => `<button type="button" class="ov-btn" data-act="diff:${d}" data-frame="small" data-tint="#ffe56b" aria-pressed="${d === s.difficulty}">${DIFFICULTY_LABEL[d]}</button>`)
+    .join('');
+  return `<section class="ov-page ov-picker"><h2>TRACK · BPM · DIFFICULTY</h2><div class="ov-songs" data-ref="songs">${songs}</div><div class="ov-levels">${levels}</div><p>BPM comes with the track.</p><button type="button" class="ov-btn ov-done" data-frame="play" data-act="picker-done">Done</button></section>`;
 }
 
 export interface ResultsModel {
@@ -271,7 +275,7 @@ const stillImg = (r: ResultRow, x: number): string => img(asset(portraitSrc(r.ch
 function duelHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
   const [a, b] = settled.rows as [ResultRow, ResultRow];
   const { dice, forfeit } = settled;
-  const how: Decider | 'dice' | 'forfeit' = decidedBy(a.stats, b.stats) ?? (forfeit ? 'forfeit' : 'dice');
+  const how: Decider | 'dice' | 'forfeit' = forfeit || (!a.dnf && b.dnf) ? 'forfeit' : (decidedBy(a.stats, b.stats) ?? 'dice');
   const pill = how === 'score' ? 'WINNER DECIDED BY SCORE' : how === 'accuracy' ? 'SCORES TIED · WINNER BY ACCURACY' : how === 'maxCombo' ? 'SCORE AND ACCURACY TIED · WINNER BY MAX COMBO' : how === 'dice' ? 'FULL TIE · DICE ROLL DECIDES' : 'OTHER PLAYER DID NOT FINISH';
   let h = top(m, pill, how === 'maxCombo' ? 540 : 400);
   // With a dice roll, titles appear once the dice have landed.
@@ -325,9 +329,9 @@ function duelHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
 function rankingHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
   const { rows, dice } = settled;
   let h = top(m, `${rows.length} PLAYERS · RANKED BY SCORE → ACCURACY → MAX COMBO`, 500);
-  const same = (a: ResultRow, b?: ResultRow): boolean => Boolean(b) && compareStats(a.stats, b!.stats) === 0;
+  const same = (a: ResultRow, b?: ResultRow): boolean => Boolean(b) && !a.dnf === !b!.dnf && compareStats(a.stats, b!.stats) === 0;
   // Equal rows share a place number; the winner of a tie for first stands alone.
-  const placeOf = (r: ResultRow, i: number): number => (i === 0 ? 1 : 1 + rows.findIndex((o, j) => j > 0 && compareStats(o.stats, r.stats) === 0));
+  const placeOf = (r: ResultRow, i: number): number => (i === 0 ? 1 : 1 + rows.findIndex((o, j) => j > 0 && same(o, r)));
   rows.forEach((r, i) => {
     const y = 76 + i * 128;
     const x = 60;
@@ -336,7 +340,7 @@ function rankingHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
     const win = i === 0;
     const last = i === rows.length - 1 && !fullTie;
     const die = dice?.faces[r.id];
-    const neighbours = [rows[i - 1], rows[i + 1]].filter((o): o is ResultRow => Boolean(o) && o!.stats.score === r.stats.score);
+    const neighbours = [rows[i - 1], rows[i + 1]].filter((o): o is ResultRow => Boolean(o) && !o!.dnf === !r.dnf && o!.stats.score === r.stats.score);
     const scoreTied = neighbours.length > 0;
     const accTied = neighbours.some((o) => tenth(o.stats.accuracy) === tenth(r.stats.accuracy));
     const tie = die ? `FULL TIE · ROLLED ${die}` : fullTie ? 'TIED · SHARED PLACE' : !scoreTied ? '' : accTied ? 'TIED SCORE + ACC. · BY MAX COMBO' : 'TIED SCORE · BY ACCURACY';
@@ -371,10 +375,9 @@ function rankingHtml(m: ResultsModel, settled: Settled<ResultRow>): string {
     h += txt(730, 90, 490, 26, '#c9c3e0', 'LAST PLACE', 'font-weight:900;letter-spacing:.08em');
     h += txt(730, 126, 490, 15, '#fff', `${lastRow.name} · <span style="color:${color};letter-spacing:.16em">${charName(lastRow.character)}</span>`);
     h += loserImg(lastRow, 775, 146);
-    h += box(730, 590, 490, 22, 'font-size:13px;color:#8f87ad;text-align:center', `${characterMeta(lastRow.character).name} plays her loss animation`);
   }
   h += actions(m, 672, 320, 300, 660, 672, 300, 52);
-  h += txt(320, 730, 640, 12, '#8f87ad', 'Tie rule: higher score, then higher accuracy, then higher max combo, then a dice roll.');
+  h += txt(320, 736, 640, 12, '#d9d2ee', 'Tie rule: higher score, then higher accuracy, then higher max combo, then a dice roll.');
   return h;
 }
 

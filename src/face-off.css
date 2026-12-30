@@ -1,0 +1,22 @@
+/* The dancers of a versus match, before the count. Drawn on a 1280x800 canvas and running past its edges, so any window shape is filled. */
+.face-off { position: absolute; inset: -400px -1000px; z-index: 3; overflow: hidden; background: #07050fcc; }
+.face-off[data-act] { cursor: pointer; }
+.face-off-side { position: absolute; left: var(--l); top: 490px; width: var(--w); height: 620px; background: linear-gradient(180deg, transparent 10%, color-mix(in srgb, var(--c) 45%, #0b0816)); border-block: 3px solid var(--c); box-shadow: 0 0 60px color-mix(in srgb, var(--c) 45%, transparent); animation: face-off-left .45s cubic-bezier(.2, .9, .3, 1) both; }
+.face-off-side.right { animation-name: face-off-right; }
+.face-off-side img { position: absolute; bottom: 0; left: var(--x); height: 560px; transform: translateX(-50%); filter: drop-shadow(0 0 24px var(--c)); }
+.face-off-side.right img { transform: translateX(-50%) scaleX(-1); }
+.face-off-side :is(b, small) { position: absolute; bottom: 18px; left: var(--x); width: 640px; margin-left: -320px; text-align: center; font: 900 74px/1 var(--display); letter-spacing: .06em; text-shadow: 0 0 26px var(--c), 0 4px 0 #07050f; }
+.face-off-side small { font: 700 24px/1 var(--display); letter-spacing: .1em; text-shadow: 0 0 10px #07050f, 0 2px 0 #07050f; }
+.face-off-side b:has(+ small) { bottom: 52px; }
+.face-off-side small i { margin-left: 10px; font-style: normal; color: #ffe56b; }
+.face-off strong { position: absolute; left: 1540px; top: 700px; width: 200px; text-align: center; font: 900 120px/1 var(--display); color: #ffe56b; text-shadow: 0 0 34px #e040fb, 0 5px 0 #120a1e; animation: face-off-vs .4s .3s cubic-bezier(.2, 1.6, .4, 1) both; }
+/* Three or four players: narrower columns, and the VS moves above them. */
+.face-off.crowded img { height: 400px; }
+.face-off.crowded b { font-size: 46px; }
+.face-off.crowded small { font-size: 19px; }
+.face-off.crowded b:has(+ small) { bottom: 46px; }
+.face-off.crowded strong { top: 424px; font-size: 72px; }
+@keyframes face-off-left { from { transform: translateX(-100%); } }
+@keyframes face-off-right { from { transform: translateX(100%); } }
+@keyframes face-off-vs { from { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .face-off-side, .face-off strong { animation: none; } }

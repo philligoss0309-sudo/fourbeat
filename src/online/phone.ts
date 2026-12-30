@@ -8,7 +8,8 @@ import { CHARACTER_LIST, jacketSrc, portraitSrc, victoryFrameSrcs, type Characte
 import { TRACK_LIST, trackMeta } from '../tracks';
 import type { TrackId } from '../types';
 import type { LivePlayer } from './hud';
-import type { MatchSettings, ResultRow, RoomPlayer } from './protocol';
+import { dialogueBustSrc } from '../story-dialogue';
+import type { MatchInfo, MatchSettings, ResultRow, RoomPlayer } from './protocol';
 import { compareStats, decidedBy, tenth } from './ranking';
 import { MAX_PLAYERS } from './room';
 import { asset, charName, COLORS, DIFFICULTY_LABEL, lossSrc, num, onOldRelay, settleMatch, type EntryModel, type ResultsModel, type RoomModel } from './view';
@@ -44,6 +45,13 @@ export function phoneEntryHtml(m: EntryModel): string {
 /** Shown while an invite link is connecting. */
 export const phoneJoiningHtml = (code: string): string =>
   page('ph-joining', '<h2>Online versus</h2>', `<p class="ph-big">Joining room</p><p class="ph-code">${code}</p>`, btn('close', 'Cancel', 'ph-small', 'data-frame="small"'));
+
+/** The face-off: stacked when upright, side by side when sideways. Same hooks as faceHtml in view.ts. */
+export function phoneFaceHtml(match: MatchInfo, me: string): string {
+  const players = [...match.players].sort((a, b) => Number(b.id === me) - Number(a.id === me));
+  const sides = players.map((p) => `<div class="ph-face-side" style="--c:${COLORS[p.character]}"><img alt="" src="${dialogueBustSrc(p.character)}"><span><b>${charName(p.character)}</b><small>${p.name}${p.id === me ? ' <i>You</i>' : ''}</small></span></div>`).join('');
+  return `<div class="ph-face-off" data-face="${match.matchNo}" data-n="${players.length}">${sides}<strong>VS</strong><p class="ph-note" data-ref="face-note" role="status"></p>${btn('leave', '‹ Leave', 'ph-link')}</div>`;
+}
 
 function seat(p: RoomPlayer | undefined, m: RoomModel): string {
   if (!p) return '<li class="ph-seat ph-open"><span class="ph-face"></span><span class="ph-who"><b>Open spot</b><small>Send the link to fill it</small></span></li>';
@@ -119,21 +127,25 @@ export function phoneResultsHtml(m: ResultsModel): string {
     `<div class="ph-go">${btn('back', 'Room', 'ph-small', 'data-frame="small"')}${btn('rematch', m.host ? 'Rematch' : 'Host can rematch', 'ph-main', m.host ? 'data-frame="play"' : 'data-frame="small" aria-disabled="true"')}</div>`);
 }
 
+/** Milliseconds since a rival or this player took the lead, and a rival's fresh combo milestone. From hud.ts. */
+type StripPlayer = LivePlayer & { steal?: number; cheer?: number; cheerAt?: number };
+const EFFECT_MS = 900;
+
 /**
  * The rivals during a song, in one slim row above the lanes. One rival gets a tug bar that leans
  * toward whoever leads; two or three share the row.
  */
-export function phoneStripHtml(players: LivePlayer[], meId: string): string {
-  const ranked = [...players].sort((a, b) => compareStats(a.stats, b.stats));
+export function phoneStripHtml(players: StripPlayer[], meId: string): string {
+  const ranked = [...players].sort((a, b) => Number(a.gone) - Number(b.gone) || compareStats(a.stats, b.stats));
   const me = players.find((p) => p.player.id === meId);
   if (!me) return '';
   const rivals = ranked.filter((p) => p !== me);
-  const cell = (p: LivePlayer): string => {
+  const cell = (p: StripPlayer): string => {
     const gap = me.stats.score - p.stats.score;
-    const text = p.gone ? 'Left' : p.player.away ? 'Reconnecting' : gap === 0 ? 'Even' : gap > 0 ? `You +${num(gap)}` : `Ahead ${num(-gap)}`;
+    const text = p.gone ? 'Left' : p.player.away ? 'Reconnecting' : p.cheer && (p.cheerAt ?? Infinity) < EFFECT_MS ? `${p.cheer} combo!` : gap === 0 ? 'Even' : gap > 0 ? `You +${num(gap)}` : `Ahead ${num(-gap)}`;
     const total = me.stats.score + p.stats.score;
     const lean = total ? Math.max(8, Math.min(92, 50 + (gap / total) * 150)) : 50;
-    return `<div class="ph-rival" style="--c:${COLORS[p.player.character]};--lean:${lean.toFixed(0)}%" data-opp="${p.player.name}" data-lead="${gap > 0 ? 'me' : gap < 0 ? 'them' : 'even'}" ${p.gone || p.player.away ? 'data-off' : ''}>${face(p.player.character)}<span class="ph-rival-copy"><b>${p.player.name}</b><strong data-f="score">${num(p.stats.score)}</strong><small data-f="lead">${text}</small></span><i class="ph-tug"></i></div>`;
+    return `<div class="ph-rival" style="--c:${COLORS[p.player.character]};--lean:${lean.toFixed(0)}%" data-opp="${p.player.name}" data-lead="${gap > 0 ? 'me' : gap < 0 ? 'them' : 'even'}" ${p.gone || p.player.away ? 'data-off' : ''} ${(p.steal ?? Infinity) < EFFECT_MS ? 'data-steal' : ''}>${face(p.player.character)}<span class="ph-rival-copy"><b>${p.player.name}</b><strong data-f="score">${num(p.stats.score)}</strong><small data-f="lead">${text}</small></span><i class="ph-tug"></i></div>`;
   };
   return `<div class="ph-strip" data-rivals="${rivals.length}">${rivals.map(cell).join('')}</div>`;
 }

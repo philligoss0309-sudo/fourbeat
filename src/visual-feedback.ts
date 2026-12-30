@@ -1,4 +1,3 @@
-import { type FullCharacterId } from './characters';
 /**
  * Fourbeat visual-feedback pass (staged, FOU-28). Pure logic, no DOM.
  *
@@ -57,10 +56,6 @@ export interface MotionPrefs {
 
 export function motionSuppressed(p: MotionPrefs): boolean {
   return Boolean(p.calmBackground || p.focusMode || p.reducedMotion);
-}
-
-export function isFeverMilestone(combo: number): boolean {
-  return (FEVER_MILESTONES as readonly number[]).includes(combo);
 }
 
 export function feverLayoutMode(viewportWidth: number): 'desktop' | 'mobile' {
@@ -236,8 +231,6 @@ export class FeverMilestoneTracker {
 
 // ---------------------------------------------------------------- visualizer
 
-export type VisualizerSource = 'analyser' | 'groove';
-
 export interface VisualizerBands {
   bass: number;
   mid: number;
@@ -258,15 +251,3 @@ export function grooveFallbackBands(groovePhase: number, tier: VfTier): Visualiz
   return { bass: pulse, mid: pulse * 0.8, high: pulse * 0.6 };
 }
 
-export function visualizerVisible(viewportWidth: number, screen: string, prefs: MotionPrefs): boolean {
-  return feverLayoutMode(viewportWidth) === 'desktop' && screen === 'play' && !prefs.focusMode;
-}
-
-export type VisualizerFlavor = 'eq' | 'speakers' | 'rose' | 'mint';
-
-export const VISUALIZER_FLAVOR: Record<FullCharacterId, VisualizerFlavor> = {
-  neon: 'eq',
-  ginger: 'speakers',
-  cherry: 'rose',
-  sage: 'mint',
-};

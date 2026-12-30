@@ -133,10 +133,6 @@ export function duoPartnerFor(pair: DuoPairId | null, lead: CharacterId): Charac
   return a === lead ? b : b === lead ? a : null;
 }
 
-export function duoPartnerForCharacter(id: CharacterId): CharacterId | null {
-  return duoPartnerFor(duoPairForCharacter(id), id);
-}
-
 const DUO_PICK_KEY = 'fourbeat.duoPair.v1';
 
 export function loadDuoPick(storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): DuoPairId | null {

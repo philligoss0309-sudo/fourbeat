@@ -85,6 +85,3 @@ export interface MusicEvent {
   bright?: boolean;
 }
 
-export const LANE_COLORS = ['#ff3d8a', '#2ee9ff', '#d6ff4a', '#b07cff'] as const;
-export const LANE_KEYS = ['D', 'F', 'J', 'K'] as const;
-export const LANE_ARROWS = ['←', '↓', '↑', '→'] as const;
