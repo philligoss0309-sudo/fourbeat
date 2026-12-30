@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VisualSettings } from '../settings';
-import { SPLIT_KEYS, faceOffMs, resultsView, sideRenderer, splitKey } from './split';
+import { faceOffMs } from '../face-off';
+import { SPLIT_KEYS, resultsView, sideRenderer, splitKey } from './split';
 
 const calls = vi.hoisted(() => [] as string[]);
 vi.mock('../render', () => ({

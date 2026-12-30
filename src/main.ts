@@ -4000,9 +4000,16 @@ function stopVersusCallout(): void {
 
 let readyLineAt = -Infinity;
 
+/** Say these dancers' names, one after the other. */
+function speakNames(ids: CharacterId[]): void {
+  if (barks.enabled && visuals.voiceVolume > 0) barks.playSequence(ids.map(characterNameVocal));
+}
+
 const onlineHost: OnlineGameHost = {
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
+  names: speakNames,
+  leaveRoom,
   readyLine() {
     const ready = menuLineVocal('menu-ready');
     if (!ready) return;
@@ -4115,9 +4122,7 @@ const localSplitHost: SplitHost = {
   leaveRoom,
   count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
   stopCount: () => barks.cancelCallouts(),
-  names: (ids) => {
-    if (barks.enabled && visuals.voiceVolume > 0) barks.playSequence(ids.map(characterNameVocal));
-  },
+  names: speakNames,
   play() {
     engine.resume();
     engine.setPlaybackRate(1);
