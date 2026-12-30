@@ -33,6 +33,17 @@ Share of tours finished, 400 simulated tours per row, everything unlocked, playe
 
 The older note's "missing about 3% won 8% on Hard" came from a player model that was not kept, so it can't be compared with these.
 
+### With the new charts (`claude/chart-quality`), on branch `claude/tour-charts`
+The new charts are more even, so `TRACK_HEAT`, `USUAL_DENSITY` and `MISS_COST` were set again. Same method as the table above.
+Hard: 96 / 66 / 20% for players missing about 3 / 4 / 6%. Normal: 99 / 75 / 14% for 3 / 6 / 9%.
+Chill: 99 / 84 / 26% for 5 / 8 / 13%. The test for running out of groove now counts `missScale`, since a miss costs more in its sparse chart.
+On Hard the headliner now ends more tours than any other stop. `npm run sim:tour -- --density` prints the chart numbers.
+
+### With hold notes and Expert (`claude/holds-expert`), on branch `claude/tour-expert`
+The simulator plays holds and sometimes lets go early. Holds moved win rates by a few points at most, so the other levels keep their numbers.
+Expert misses cost 2.9 (it was 2, set against the old numbers): 91 / 50% finished for players missing about 2.5 / 4%, against 93 / 64% on Hard.
+A dropped hold now follows `missScale` like a miss. 300 tours per row.
+
 ## Not tested
 - No real player's tour. The simulated players' timing and misses are guesses, and win rates move a lot with them:
   trust the comparison, not the exact percentages.
