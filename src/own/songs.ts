@@ -2,13 +2,12 @@
  * The player's own music. The files stay in this browser (IndexedDB) and are never sent anywhere.
  * A song here becomes a normal Track, so counts, rewinds, sections, bests and looks all work on it.
  */
-import type { Track } from '../tracks';
-import type { Accent, Difficulty, Note, TrackId } from '../types';
+import { isTrackId, type Track } from '../tracks';
+import type { Accent, TrackId } from '../types';
+import { readCharts, type DrawnCharts } from './chart';
 import { OWN_BPM_MAX, OWN_BPM_MIN } from './tempo';
 
 export type OwnId = `own:${string}`;
-/** Time in seconds, lane 0 to 3. */
-export type DrawnNote = [number, number];
 
 export interface OwnSong {
   v: 1;
@@ -26,7 +25,9 @@ export interface OwnSong {
   /** Hits found in the music: time, kind, strong. */
   hits: Array<[number, number, 0 | 1]>;
   /** Charts drawn by hand. A level without one uses the hits. */
-  charts?: Partial<Record<Difficulty, DrawnNote[]>>;
+  charts?: DrawnCharts;
+  /** Set when this is a new chart for one of the game's own songs, which needs no file. */
+  base?: TrackId;
   added: number;
 }
 
@@ -35,7 +36,6 @@ export const packHits = (accents: Accent[]): OwnSong['hits'] => accents.map((a) 
 export const unpackHits = (hits: OwnSong['hits']): Accent[] => hits.map(([time, kind, strong]) => ({ time, kind: KINDS[kind] ?? 'kick', strong: strong === 1 }));
 
 export const isOwnId = (id: unknown): id is OwnId => typeof id === 'string' && id.startsWith('own:');
-export const drawnNotes = (chart: DrawnNote[]): Note[] => chart.map(([time, lane]) => ({ time, lane, judged: false, skipped: false }));
 
 export const MAX_SECONDS = 12 * 60;
 export const MIN_SECONDS = 10;
@@ -46,7 +46,7 @@ export function readStored(raw: unknown): OwnSong | null {
   if (!s || typeof s !== 'object' || !isOwnId(s.id) || typeof s.title !== 'string') return null;
   const fine = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (![s.duration, s.bpm, s.offset].every(fine) || s.duration <= 0 || s.bpm < OWN_BPM_MIN / 2 || s.bpm > OWN_BPM_MAX * 2 || !Array.isArray(s.hits)) return null;
-  return { ...s, artist: typeof s.artist === 'string' ? s.artist : '', offset: Math.max(0, s.offset) };
+  return { ...s, artist: typeof s.artist === 'string' ? s.artist : '', offset: Math.max(0, s.offset), charts: readCharts(s.charts), base: isTrackId(s.base) ? s.base : undefined };
 }
 
 export function asTrack(song: OwnSong, audioSrc: string): Track {

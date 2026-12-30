@@ -14,7 +14,8 @@ import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseU
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
 import { OwnSongs } from './own/view';
-import { drawnNotes, isOwnId } from './own/songs';
+import { isOwnId } from './own/songs';
+import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
@@ -1817,9 +1818,10 @@ function startSynth(countIn = false): void {
   const track = buildTrack(trackId);
   fetchVocalChart(trackId);
   const cachedVocal = vocalChartCache.get(trackId);
-  const drawn = ownSongs?.get(trackId)?.charts?.[difficulty];
-  const rawNotes = drawn?.length
-    ? drawnNotes(drawn)
+  const mine = ownSongs?.get(trackId);
+  const drawn = mine?.charts?.[difficulty];
+  const rawNotes = mine && drawn?.length
+    ? drawnNotes(drawn, mine, mine.duration)
     : cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
     : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
@@ -1842,7 +1844,7 @@ function startSynth(countIn = false): void {
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
   scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  runUsedNonLegit = chartTest !== null || !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
@@ -2157,6 +2159,13 @@ function quitToMenu(): void {
   floatCombo.textContent = '';
   setScreen('menu');
   paintHud();
+  if (chartTest) {
+    const back = chartTest;
+    chartTest = null;
+    songSection = null;
+    stopTrackPreview();
+    ownSongs?.edit(back.id, difficulty, back.from);
+  }
 }
 
 function retry(): void {
@@ -2164,7 +2173,7 @@ function retry(): void {
   resumeCountdownUntil = 0;
   shownAt = -1;
   if (mode === 'synth') {
-    startSynth(true);
+    startSynth(!chartTest); // a test starts partway in, where there is nothing to count over
     return;
   }
   if (mode === 'soundcloud') {
@@ -2269,6 +2278,7 @@ function showResults(): void {
   barks.playSequence([peakLine, gradeLine]);
   if (!legit) {
     const reasons: string[] = [];
+    if (chartTest) reasons.push('Chart test');
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
     if (visuals.noFail) reasons.push('No-Fail / Assist');
     if (isPracticeActive(visuals.practiceRate, abLoop)) reasons.push('Practice Mode');
@@ -3216,6 +3226,8 @@ function stopOffsetWizard(): void {
 }
 
 let ownSongs: OwnSongs | null = null;
+/** Playing a chart from the editor. Leaving the song goes back there. */
+let chartTest: { id: TrackId; from: number } | null = null;
 const ownIds = (): TrackId[] => (ownSongs?.list() ?? []).map((s) => s.id as unknown as TrackId);
 function pickOwn(id: TrackId): void {
   selectTrack(id);
@@ -4190,7 +4202,12 @@ tutorialPlay.addEventListener('click', () => {
 must<HTMLButtonElement>('tutorial-again').addEventListener('click', () => restartTrack());
 must<HTMLButtonElement>('tutorial-exit').addEventListener('click', () => quitToMenu());
 
-window.addEventListener('hashchange', applyUrlHashParams);
+window.addEventListener('hashchange', () => {
+  if (screen === 'menu' && ownSongs?.offer(window.location.hash)) {
+    stopTrackPreview();
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  } else applyUrlHashParams();
+});
 
 // ==================== Stage menu ====================
 must<HTMLElement>('sm-ticker').append(tickerTopEl);
@@ -4217,11 +4234,36 @@ stageMenu = new StageMenu({
   resolveAsset,
 });
 ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
-  play: (url, from) => {
-    engine.setPlaybackRate(1);
+  play: (url, from, rate = 1) => {
+    engine.setPlaybackRate(clampPracticeRate(rate));
     engine.playFile(url, from);
   },
-  stop: () => engine.stop(),
+  stop: () => {
+    engine.stop();
+    engine.setPlaybackRate(1);
+  },
+  tick: (lane) => engine.editTick(lane),
+  lanes: () => laneColors(visuals),
+  keys: () => visuals.keybinds,
+  late: () => offsetMs / 1000,
+  level: () => difficulty,
+  shipped: (id) => resolveAsset(trackMeta(id).audioSrc),
+  test: (id, level, from) => {
+    selectTrack(id);
+    setDifficulty(level);
+    stopTrackPreview();
+    chartTest = { id, from };
+    songSection = { start: Math.max(0, from - 2), end: trackMeta(id).duration };
+    engine.resume();
+    startSynth();
+  },
+  changed: (id, level) => {
+    const key = pbKey(id, level);
+    if (!personalBests[key]) return;
+    const { [key]: _old, ...others } = personalBests;
+    personalBests = others;
+    savePersonalBests(personalBests);
+  },
   songTime: () => engine.songTime(),
   click: (at, strong) => engine.clickAt(at, strong),
   unlock: () => {
@@ -4251,6 +4293,10 @@ ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
   toast,
 });
 void ownSongs.ready.then(() => {
+  if (ownSongs?.offer(window.location.hash)) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    return;
+  }
   // The saved pick was one of these, and they only arrive after the menu is up.
   if (ownSongs?.get(wantedTrack) && screen === 'menu' && !tour?.active && !tutorial) {
     selectTrack(wantedTrack as TrackId);
