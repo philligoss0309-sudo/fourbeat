@@ -45,20 +45,20 @@ export interface DuoPairSpec {
 
 export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
   'neon-ginger': { id: 'neon-ginger', members: ['neon', 'ginger'], name: 'Prism × Rodeo', art: 'live', width: 768, height: 512, baselineY: 488, version: 3, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'cherry-sage': { id: 'cherry-sage', members: ['cherry', 'sage'], name: 'Velvet × Moonlit', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'neon-cherry': { id: 'neon-cherry', members: ['neon', 'cherry'], name: 'Spotlight Rivalry', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'ginger-sage': { id: 'ginger-sage', members: ['ginger', 'sage'], name: 'Bounce-Off', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'neon-sage': { id: 'neon-sage', members: ['neon', 'sage'], name: 'Arcade Drift', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'ginger-cherry': { id: 'ginger-cherry', members: ['ginger', 'cherry'], name: 'Block Party Tease', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'cadence-neon': { id: 'cadence-neon', members: ['cadence', 'neon'], name: 'Prism Spar', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'cadence-ginger': { id: 'cadence-ginger', members: ['cadence', 'ginger'], name: 'Rodeo Warm-Up', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'cadence-cherry': { id: 'cadence-cherry', members: ['cadence', 'cherry'], name: 'Velvet Guard', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'cadence-sage': { id: 'cadence-sage', members: ['cadence', 'sage'], name: 'Moonlit Count', art: 'final', width: 768, height: 512, baselineY: 486, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cherry-sage': { id: 'cherry-sage', members: ['cherry', 'sage'], name: 'Velvet × Moonlit', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'neon-cherry': { id: 'neon-cherry', members: ['neon', 'cherry'], name: 'Spotlight Rivalry', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'ginger-sage': { id: 'ginger-sage', members: ['ginger', 'sage'], name: 'Bounce-Off', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'neon-sage': { id: 'neon-sage', members: ['neon', 'sage'], name: 'Arcade Drift', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'ginger-cherry': { id: 'ginger-cherry', members: ['ginger', 'cherry'], name: 'Block Party Tease', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-neon': { id: 'cadence-neon', members: ['cadence', 'neon'], name: 'Prism Spar', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-ginger': { id: 'cadence-ginger', members: ['cadence', 'ginger'], name: 'Rodeo Warm-Up', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-cherry': { id: 'cadence-cherry', members: ['cadence', 'cherry'], name: 'Velvet Guard', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'cadence-sage': { id: 'cadence-sage', members: ['cadence', 'sage'], name: 'Moonlit Count', art: 'final', width: 768, height: 512, baselineY: 486, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-neon': { id: 'drifa-neon', members: ['drifa', 'neon'], name: 'Prism Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-ginger': { id: 'drifa-ginger', members: ['drifa', 'ginger'], name: 'Rodeo Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-cherry': { id: 'drifa-cherry', members: ['drifa', 'cherry'], name: 'Velvet Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-sage': { id: 'drifa-sage', members: ['drifa', 'sage'], name: 'Moonlit Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
 };
 
 /** Clear space kept between a tall duo's hair and the top edge of the playfield, in CSS px. */
