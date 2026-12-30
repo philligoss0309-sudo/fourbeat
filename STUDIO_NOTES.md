@@ -123,3 +123,16 @@ A rewind sound goes in `REWIND_SOUND` in `src/flow.ts`. The rewind lasts `REWIND
 Not changed: YouTube and SoundCloud pause and count as before, because their sound cannot be filtered. How to Play and the
 tour's first count too. At practice speeds the song is silent while paused, then rewinds the same way.
 Checked in a simulated browser from the recorded sound output, not by ear or on a real phone.
+
+### 2026-12-30, Claude, branch `claude/optimize-2`, with `claude/stage-menu` `bf0c8a7` merged in
+Done, asked for by Patrick: several optimization passes over the full build, then a public test site. No assets or features removed.
+Drawing: crowd sheets are cut into single frames at load, the still parts of the stage are painted once, and empty overlays are hidden.
+On a phone size in a simulated browser without a graphics card: game code 13.7 to 2.1 ms per frame, all CPU about 43 to 26 ms.
+Menu: three ideas gave no real gain and were dropped. Its automatic lower resolution is now undone if it does not help.
+Loading: 8.8 to 3.5 MB before the first tap. Crowd, cut-in art and hidden pictures wait until needed.
+Memory: crowd sheets decode one at a time, so decoded crowd frames peak at about 204 MB, not 290.
+Test site: `src/site.ts` keeps saves separate on any other `github.io` path, starting from a copy of the live saves. `public/sw.js` keeps
+its offline files separate too. `scripts/shrink-pictures.py` makes built pictures 26% smaller, pixel for pixel the same; never run it on `public/`.
+The site is published from the repo `philligoss0309-sudo/fourbeat-claude`, which pins one commit of this branch in `GAME_COMMIT`.
+Known limit: when the live game's service worker updates, it clears the test site's offline files. They come back on the next online visit.
+Compared pixel by pixel on a fake clock: gameplay looks the same as before. Not checked: a real phone, YouTube, SoundCloud, online versus.

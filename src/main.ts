@@ -4145,9 +4145,27 @@ function registerShell(): void {
   const base = import.meta.env.BASE_URL || './';
   const url = new URL('sw.js', new URL(base, window.location.href)).href;
   // The offline copy is about 12 MB, so it waits until the game itself has loaded.
+  if (!navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', keepLoadedFiles, { once: true });
+  }
   const register = (): void => void window.setTimeout(() => void navigator.serviceWorker.register(url).catch(() => undefined), 4000);
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });
+}
+
+/**
+ * On a first visit the menu loads before the service worker takes over, so its pictures and fonts
+ * were never stored. Asking again hands them over from the browser's own cache.
+ */
+function keepLoadedFiles(): void {
+  for (const { name } of performance.getEntriesByType('resource')) {
+    const url = new URL(name);
+    const sheet = url.host === 'fonts.googleapis.com';
+    const ours = url.origin === location.origin && /\.(png|webp|json)$/.test(url.pathname);
+    if (ours || sheet || url.host === 'fonts.gstatic.com') {
+      void fetch(name, { cache: 'force-cache', mode: sheet ? 'no-cors' : 'cors' }).catch(() => undefined);
+    }
+  }
 }
 
 // ==================== Fourbeat v13.1 Wiring ====================
