@@ -104,6 +104,10 @@ export class OwnSongs {
   isOpen = false;
   ready: Promise<void>;
 
+  get editing(): boolean {
+    return this.editor !== null;
+  }
+
   constructor(private root: HTMLElement, private deps: OwnSongsDeps) {
     this.picker.type = 'file';
     this.picker.multiple = true;

@@ -168,6 +168,10 @@ export class TourView {
     }
   }
 
+  get place(): TourView['screen'] {
+    return this.screen;
+  }
+
   back(): void {
     if (this.root.hidden) return;
     if (this.scene) {

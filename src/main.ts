@@ -19,6 +19,7 @@ import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
+import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
 import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
@@ -2968,6 +2969,7 @@ function menuBeat(): number {
 
 /** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
 function menuFrame(now: number, dt: number): void {
+  syncRoom(now);
   if (menuCovered()) return;
   const bpmNow = mode === 'synth' ? trackMeta(trackId).bpm : bpm;
   renderer.render({
@@ -3013,6 +3015,58 @@ function resumeMenuMusic(): void {
   if (!menuMusic || !menuIsFront() || mode !== 'synth' || previewingTrack || document.hidden) return;
   if (engine.ctx?.state !== 'running') return;
   startTrackPreview(trackId);
+}
+
+/** The screen that covers the menu, and the song that belongs to it. Null where silence or a song comes next. */
+function roomNow(): Room | null {
+  if (tour?.overlayOpen) return tour.roomMusic(trackId);
+  if (online?.active) return online.roomMusic(trackId);
+  if (localSplit?.active) return localSplit.betweenSongs ? { track: trackId, place: 'lobby' } : null;
+  if (ownSongs?.isOpen) return ownSongs.editing || ownPlaying ? null : { track: trackId, place: 'workshop' };
+  return null;
+}
+
+let roomKey = '';
+let roomAt = 0;
+/** Keeps the music going behind Tour, versus and Your songs, and opens it up again on the menu. */
+function syncRoom(now: number): void {
+  if (now - roomAt < 120) return;
+  roomAt = now;
+  const room = menuMusic && mode === 'synth' && !document.hidden ? roomNow() : null;
+  if (!room) {
+    if (!roomKey) return;
+    roomKey = '';
+    if (menuIsFront() && previewingTrack === trackId) {
+      engine.setPreviewTone(OPEN_TONE);
+      engine.setPreviewLevel(1);
+    } else {
+      leaveRoom();
+      resumeMenuMusic();
+    }
+    return;
+  }
+  if (engine.ctx?.state !== 'running') {
+    void engine.wake();
+    return;
+  }
+  const key = `${room.track}|${room.place}`;
+  if (key === roomKey && previewingTrack === room.track) return;
+  const sound = ROOM_SOUND[room.place];
+  if (previewingTrack !== room.track) startTrackPreview(room.track, sound.level, true);
+  if (previewingTrack !== room.track) return; // the browser is waiting for a tap
+  roomKey = key;
+  engine.setPreviewTone(sound.tone);
+  engine.setPreviewLevel(sound.level);
+}
+
+/** A song is about to start: the room fades under it. */
+function leaveRoom(): void {
+  roomKey = '';
+  if (!previewingTrack) return;
+  previewingTrack = null;
+  engine.fadeOutPreview(0.45);
+  syncPreviewButtons();
+  menuEq.sync();
 }
 
 function startLoop(): void {
@@ -3923,7 +3977,7 @@ const onlineHost: OnlineGameHost = {
     abLoop = { ...EMPTY_AB_LOOP };
     game.noFail = false;
     renderer.duoDisabled = true;
-    stopTrackPreview();
+    if (!roomNow()) stopTrackPreview();
     const id = normalizeTrackId(settings.trackId);
     setMode('synth');
     selectTrack(id);
@@ -3941,6 +3995,7 @@ const onlineHost: OnlineGameHost = {
     if (!(await engine.whenReady(resolveAsset(meta.audioSrc)))) throw new Error('Song unavailable');
   },
   start() {
+    leaveRoom();
     engine.resume();
     startSynth();
     app.dataset.online = '1';
@@ -3981,7 +4036,6 @@ if (relay && window.matchMedia('(min-width: 1024px) and (hover: hover) and (poin
   onlineBtn.hidden = false;
   onlineBtn.addEventListener('click', () => {
     onlineBtn.blur();
-    stopTrackPreview();
     barks.unlockCallouts();
     online?.open();
   });
@@ -4001,6 +4055,12 @@ const localSplitHost: SplitHost = {
     engine.stop();
     return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).firstBeatOffset };
   },
+  leaveRoom,
+  count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
+  stopCount: () => barks.cancelCallouts(),
+  names: (ids) => {
+    if (barks.enabled && visuals.voiceVolume > 0) barks.playSequence(ids.map(characterNameVocal));
+  },
   play() {
     engine.resume();
     engine.setPlaybackRate(1);
@@ -4011,7 +4071,11 @@ const localSplitHost: SplitHost = {
   resume: () => engine.resumePlayback(),
   sound: (name, lane, empty) => engine.accent(name, lane, empty),
   visuals: () => renderer.getSettings(),
-  restore: () => onlineHost.restore(),
+  restore: () => {
+    onlineHost.restore();
+    // Leaving from the pause panel finds the audio clock stopped, and the menu music needs it.
+    void engine.wake().then(resumeMenuMusic);
+  },
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
   toast,
@@ -4024,7 +4088,6 @@ if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine
   localBtn.hidden = false;
   localBtn.addEventListener('click', () => {
     localBtn.blur();
-    stopTrackPreview();
     barks.unlockCallouts();
     localSplit?.open();
   });
@@ -4057,6 +4120,7 @@ const tourHost: TourHost = {
   start(section, rules) {
     songSection = section;
     game.rules = rules;
+    leaveRoom();
     engine.resume();
     startSynth();
   },
@@ -4113,7 +4177,6 @@ const tourBtn = must<HTMLButtonElement>('tour-btn');
 tourBtn.addEventListener('click', () => {
   if (tutorial || online?.active || localSplit?.active) return;
   tourBtn.blur();
-  stopTrackPreview();
   engine.unlock();
   tour?.open();
 });
@@ -4223,7 +4286,6 @@ stageMenu = new StageMenu({
   pickOwn,
   openOwn: () => {
     if (tutorial || online?.active || localSplit?.active) return;
-    stopTrackPreview();
     ownSongs?.open();
   },
   beat: menuBeat,
@@ -4233,12 +4295,17 @@ stageMenu = new StageMenu({
   covered: menuCovered,
   resolveAsset,
 });
+/** One of the player's own files is being heard, so the room keeps quiet. */
+let ownPlaying = false;
 ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
   play: (url, from, rate = 1) => {
+    ownPlaying = true;
+    leaveRoom();
     engine.setPlaybackRate(clampPracticeRate(rate));
     engine.playFile(url, from);
   },
   stop: () => {
+    ownPlaying = false;
     engine.stop();
     engine.setPlaybackRate(1);
   },
@@ -4287,6 +4354,7 @@ ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
     if (trackId === id) selectTrack('neon-01');
   },
   closed: () => {
+    ownPlaying = false;
     stageMenu?.sync();
     resumeMenuMusic();
   },

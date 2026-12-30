@@ -58,6 +58,8 @@ export class SynthEngine {
   /** Menu music that keeps playing into the countdown. */
   private bed: { source: AudioBufferSourceNode; gain: GainNode } | HTMLAudioElement | null = null;
   private bedTimer = 0;
+  /** The filter a preview runs through once a screen asks for one. Element sources can't be undone. */
+  private room: { audio: HTMLAudioElement; filter: BiquadFilterNode } | null = null;
   private previewLevel = 1;
   private previewTarget = 1;
   private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
@@ -265,6 +267,42 @@ export class SynthEngine {
   /** Glide the menu music to a new level, such as from under the results to full on the menu. */
   setPreviewLevel(level: number): void {
     this.previewTarget = level;
+  }
+
+  /**
+   * Hear the preview through a wall: lower Hz, thicker wall. The menu music stays a plain audio
+   * element until the first time a screen asks. Without a running audio clock it stays unfiltered.
+   */
+  setPreviewTone(hz: number): void {
+    const audio = this.previewAudio;
+    const ctx = this.ctx;
+    if (!audio || !ctx || ctx.state !== 'running') return;
+    try {
+      if (this.room?.audio !== audio) {
+        if (hz >= 18000) return;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 0.6;
+        filter.frequency.value = 18000;
+        ctx.createMediaElementSource(audio).connect(filter);
+        filter.connect(ctx.destination);
+        this.room = { audio, filter };
+      }
+      this.room.filter.frequency.setTargetAtTime(hz, ctx.currentTime, 0.18);
+    } catch {
+      /* the plain element keeps playing */
+    }
+  }
+
+  /** Let the preview fade out by itself while the next sound starts. */
+  fadeOutPreview(fade: number): void {
+    const audio = this.previewAudio;
+    window.clearInterval(this.previewTimer);
+    this.previewTimer = 0;
+    this.previewAudio = null;
+    this.previewWindow = null;
+    this.previewBuffer = null;
+    if (audio) this.fadeElement(audio, fade);
   }
 
   /**

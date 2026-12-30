@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VisualSettings } from '../settings';
-import { SPLIT_KEYS, resultsView, sideRenderer, splitKey } from './split';
+import { SPLIT_KEYS, faceOffMs, resultsView, sideRenderer, splitKey } from './split';
 
 const calls = vi.hoisted(() => [] as string[]);
 vi.mock('../render', () => ({
@@ -21,6 +21,13 @@ describe('local stage', () => {
     const renderer = sideRenderer({} as HTMLCanvasElement, {} as VisualSettings, 'ginger');
     expect(calls).toEqual(['dancer ginger', 'load song art']);
     expect(renderer.duoDisabled).toBe(true);
+  });
+});
+
+describe('the face-off before the count', () => {
+  it('lasts until both names have been said, and Ginger has the long line', () => {
+    expect(faceOffMs(['neon', 'sage'])).toBe(2700);
+    expect(faceOffMs(['ginger', 'neon'])).toBeGreaterThan(2900 + 1000);
   });
 });
 

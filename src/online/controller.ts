@@ -2,6 +2,8 @@
 import './online.css';
 import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
 import type { CharacterId } from '../characters';
+import type { Room } from '../room-music';
+import type { TrackId } from '../types';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
@@ -168,6 +170,13 @@ export class OnlineVersus {
   /** True from Start until this player's results are up. */
   get inMatch(): boolean {
     return this.view === 'match';
+  }
+
+  /** The room's song, for the screens before and after a match. */
+  roomMusic(picked: TrackId): Room | null {
+    if (this.view === 'match' || this.view === 'closed') return null;
+    const id = this.room ? this.room.settings.trackId : this.settings.trackId;
+    return { track: isOnlineTrack(id) ? (id as TrackId) : picked, place: 'lobby' };
   }
 
   open(): void {
