@@ -262,9 +262,9 @@ export class BattleMode {
     this.battle = battle;
     battle.onEvent = (event) => this.react(event);
     const labels = this.laneLabels();
-    const head = (seat: Seat): string => `<div class="bt-id" data-side="${seat}" style="--c:${COLORS[this.who[seat]]}"><img alt="" src="${dialogueBustSrc(this.who[seat])}"><span><small>${seat === YOU ? 'You' : 'Computer'}</small><b data-ref="score">0</b></span><em data-ref="chip" hidden></em></div>`;
+    const head = (seat: Seat): string => `<div class="bt-id" data-side="${seat}" style="--c:${COLORS[this.who[seat]]}"><img alt="" src="${dialogueBustSrc(this.who[seat])}"><span><em data-ref="chip" hidden></em><small>${seat === YOU ? 'You' : 'Computer'}</small><b data-ref="score">0</b></span></div>`;
     const board = (seat: Seat): string =>
-      `<section class="bt-board" data-seat="${seat}" style="--c:${COLORS[this.who[seat]]}"><div class="bt-tilt"><canvas></canvas></div><div class="bt-judge"></div><div class="bt-pads">${laneColors(visuals).map((c, i) => `<i style="--l:${c}"><b>${seat === YOU ? labels[i] : ''}</b></i>`).join('')}</div></section>`;
+      `<section class="bt-board" data-seat="${seat}" style="--c:${COLORS[this.who[seat]]}"><div class="bt-tilt"><canvas></canvas></div><div class="bt-judge"></div><div class="bt-pads">${laneColors(visuals).map((c, i) => `<i style="--l:${c}"><b>${seat === YOU ? labels[i] : ''}</b><s>${'←↓↑→'[i]}</s></i>`).join('')}</div></section>`;
     this.root.innerHTML = `<div class="bt-match"><header class="bt-hud">${head(YOU)}<button type="button" data-act="pause" aria-label="Pause">❚❚</button>${head(RIVAL)}
       <div class="bt-tug" aria-hidden="true"><i></i></div><div class="bt-map" aria-hidden="true">${battle.parts.map((p) => `<span data-who="${p.who ?? ''}" style="flex:${p.name === 'turn' ? 1 : 3};--c:${p.who === null ? ACID : COLORS[this.who[p.who]]}">${p.name === 'quiet' ? 'Throw' : p.name === 'drop' ? 'Drop' : ''}</span>`).join('')}</div></header>
       <div class="bt-view">${board(YOU)}${board(RIVAL)}<div class="bt-pick" role="group" aria-label="Pick an attack">${ATTACK_LIST.map((id) => `<button type="button" data-attack="${id}">${arrowSvg(ATTACKS[id].move)}<b>${ATTACKS[id].name}</b><small class="bt-mouse">${MOVE_LABEL[ATTACKS[id].move]}</small></button>`).join('')}</div>

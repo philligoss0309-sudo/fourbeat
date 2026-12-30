@@ -36,12 +36,17 @@ const snow = (): HTMLCanvasElement =>
 let puffTile: HTMLCanvasElement | null = null;
 const puff = (): HTMLCanvasElement =>
   (puffTile ??= tile(192, (g) => {
-    const glow = g.createRadialGradient(96, 84, 6, 96, 96, 94);
-    glow.addColorStop(0, 'rgba(178,170,214,1)');
-    glow.addColorStop(0.55, 'rgba(116,107,158,.85)');
-    glow.addColorStop(1, 'rgba(84,76,124,0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, 192, 192);
+    // Many soft lobes, so a row of puffs never shows as a row of dots.
+    for (let i = 0; i < 9; i += 1) {
+      const x = 96 + Math.cos(i * 2.4) * 40;
+      const y = 96 + Math.sin(i * 2.4) * 34;
+      const glow = g.createRadialGradient(x, y - 8, 0, x, y, 52);
+      const light = i % 3 ? '150,142,190' : '118,109,160';
+      glow.addColorStop(0, `rgba(${light},.42)`);
+      glow.addColorStop(1, `rgba(${light},0)`);
+      g.fillStyle = glow;
+      g.fillRect(0, 0, 192, 192);
+    }
   }));
 
 export class BattleAct implements StageAct {
@@ -125,18 +130,22 @@ export class BattleAct implements StageAct {
       return;
     }
     // A solid bank over the far half, so a note is seen for half the usual time.
-    const edge = this.y(l, to - 0.08, hitY);
-    ctx.fillStyle = '#5b5485';
-    ctx.fillRect(0, Math.min(a, edge), w, Math.abs(edge - a));
-    const size = Math.max(w * 0.46, 150);
-    const drift = still ? 0 : now / 5200;
-    for (let i = 0; i < 15; i += 1) {
+    const solid = this.y(l, to - 0.07, hitY);
+    const bank = ctx.createLinearGradient(0, a, 0, b);
+    bank.addColorStop(0, '#3d3762');
+    bank.addColorStop((to - 0.07) / to, '#5a5383');
+    bank.addColorStop(1, '#5a538300');
+    ctx.fillStyle = bank;
+    ctx.fillRect(0, top, w, tall);
+    const drift = still ? 0 : now / 9000;
+    for (let i = 0; i < 18; i += 1) {
       const row = i % 3;
+      const size = Math.max(w * 0.6, 190) * (0.8 + (i % 5) * 0.12);
       const x = (((i * 0.618 + drift * (row === 1 ? -1 : 1) * (0.7 + row * 0.25)) % 1) + 1) % 1;
-      const y = this.y(l, [0.12, 0.3, to - 0.1][row]!, hitY) + (still ? 0 : Math.sin(now / 900 + i) * 5);
-      ctx.drawImage(puff(), x * (w + size) - size, y - size * 0.3, size, size * 0.6);
+      const y = this.y(l, [0.1, 0.27, to - 0.1][row]!, hitY) + ((i * 7) % 5) * 6 - 12 + (still ? 0 : Math.sin(now / 900 + i) * 5);
+      ctx.drawImage(puff(), x * (w + size) - size, row === 2 ? solid - size * 0.36 : y - size * 0.32, size, size * 0.62);
     }
-    this.foe(l, 'Skip', 0.27, hitY, 1.2, w * 0.16 * Math.sin(beat * 0.5));
+    this.foe(l, 'Skip', 0.27, hitY, 1.2, w * 0.12 * Math.sin(beat * 0.5));
   }
 
   /** An enemy first, then it opens into one huge swipe note that lands on the beat. */
