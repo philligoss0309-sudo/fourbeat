@@ -82,6 +82,26 @@ describe('moves placed by the sound', () => {
       }
     });
   }
+  it('turns glides the way the lanes under them climb', () => {
+    let same = 0;
+    let all = 0;
+    for (const id of songs) {
+      const track = buildTrack(id);
+      const before = chartOf(id, 'hard');
+      const lane = new Map(before.map((note) => [note.time, note.lane]));
+      for (const note of placeMoves(before, { id, bpm: track.bpm, firstBeat: track.firstBeatOffset }, 'hard')) {
+        if (note.glide?.i !== 0) continue;
+        // A double at either end has no single lane to climb from.
+        if ([note.glide.from, note.glide.to].some((time) => before.filter((other) => other.time === time).length !== 1)) continue;
+        const climb = lane.get(note.glide.to)! - lane.get(note.glide.from)!;
+        if (!climb) continue;
+        all += 1;
+        same += Number(climb > 0 === note.glide.dir > 0);
+      }
+    }
+    expect(all).toBeGreaterThan(40);
+    expect(same).toBe(all);
+  });
   it('leaves songs without cues alone', () => {
     const notes = chartOf('neon-02', 'normal');
     expect(placeMoves(notes, { id: 'own-song' as TrackId, bpm: 164, firstBeat: 0 }, 'normal')).toEqual(notes);

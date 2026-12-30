@@ -3,7 +3,7 @@
  * Three rules: a move needs a real moment in the music, plain notes come before and after it, and moves never crowd a thumb.
  * Songs without cues, such as the player's own, use `placeSwipes` and `placeGlides`.
  */
-import { HOLD_MIN, noteEnd } from './holds';
+import { HOLD_MIN, noteEnd, THUMB_REST } from './holds';
 import { MOVE_CUES, type MoveCues } from './move-cues';
 import { GLIDE_GAP, GLIDE_ROOM, SWIPE_PLANS, linkGlide, type SwipeDir } from './swipes';
 import type { Difficulty, Flick, Note, TrackId } from './types';
@@ -88,7 +88,9 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
       const hits = Math.min(...run.map((bead) => cue(cues.swipe, step(bead))));
       // Either the tune runs somewhere, or every bead is struck, as in a drum fill.
       if (!rise && hits < 4) continue;
-      const dir = rise ? (rise > 0 !== (song.mirror ?? false) ? 1 : -1) : note.lane < 2 ? 1 : -1;
+      // The charts' lanes already follow the tune, and know it better than the cues do. The cues settle it when the lanes end where they began.
+      const climb = run[n - 1]!.lane - note.lane || (song.mirror ? -rise : rise);
+      const dir = climb ? (climb > 0 ? 1 : -1) : note.lane < 2 ? 1 : -1;
       if (n === 2 && run[1]!.lane - note.lane !== dir) continue;
       moves.push({ kind: 'glide', score: n * 1.5 + (rise ? 3 : 0) + hits * 0.3, at: i, n, dir });
       break;
@@ -131,7 +133,11 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
       found.push(other);
     }
     const most = move.kind === 'glide' ? GLIDE_THIN[difficulty] : plan.thin + (move.kind === 'slam' && plan.thin ? 1 : 0) + (drop ? DROP_EXTRA : 0);
-    return found.length <= most ? found : null;
+    if (found.length > most) return null;
+    // On a phone, quick pairs on one side are shared between the thumbs, which a move beside them would prevent.
+    const near = out.filter((note) => !gone.has(note) && !found.includes(note) && !run.includes(note) && note.time > first.time - 0.5 && note.time < last.time + 0.5);
+    const rushed = near.some((note, i) => near.slice(0, i).some((other) => thumb(other.lane) === thumb(note.lane) && note.time - other.time > 0.001 && note.time - other.time < THUMB_REST));
+    return rushed && !drop ? null : found;
   };
   const breathes = (from: number, to: number, slam: boolean, without: readonly Note[]): boolean => {
     without.forEach((note) => gone.add(note));
