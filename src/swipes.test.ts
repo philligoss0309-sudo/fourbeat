@@ -4,7 +4,7 @@ import { Run } from './game';
 import { shake, pulseFor, SLAM_PULSE, SWIPE_PULSE } from './haptics';
 import { noteEnd } from './holds';
 import { normalizeVisualSettings } from './settings';
-import { KeyRoll, StickSwipes, SWIPE_PLANS, SwipeTracker, placeSwipes } from './swipes';
+import { KeyRoll, StickSwipes, SWIPE_PLANS, SwipeTracker, linkGlide, placeGlides, placeSwipes } from './swipes';
 import { buildTrack, TRACK_LIST } from './tracks';
 import { DIFFICULTIES, type Flick, type Note } from './types';
 import { applyMirrorToNotes } from './v11';
@@ -157,5 +157,96 @@ describe('reading a swipe', () => {
     expect(() => shake('pad', 'perfect', 0, [null], 'slam')).not.toThrow();
     expect(normalizeVisualSettings({}).swipeNotes).toBe(true);
     expect(normalizeVisualSettings({ swipeNotes: false }).swipeNotes).toBe(false);
+  });
+});
+
+describe('glides', () => {
+  const glideRun = (...extra: Note[]): Run => {
+    const beads = [0, 1, 2, 3].map((lane) => note(2 + lane * 0.15, lane));
+    linkGlide(beads);
+    return start(...beads, ...extra, note(9, 0));
+  };
+  const until = (run: Run, from: number, to: number, each: (t: number) => void = () => {}): void => {
+    for (let t = from; t <= to; t += 1 / 60) {
+      each(t);
+      run.update(t);
+    }
+  };
+
+  it('one loose, early crossing plays every bead on its own beat', () => {
+    const run = glideRun();
+    run.tryHit(0, 1.88);
+    for (const lane of [1, 2, 3]) run.touchGlide(lane, 1.9 + lane * 0.03);
+    run.update(1.99);
+    expect(run.score.perfect).toBe(0);
+    until(run, 2, 2.6);
+    expect(run.score).toMatchObject({ perfect: 4, combo: 4, miss: 0 });
+    expect(run.lastJudge?.glide).toMatchObject({ i: 3, n: 4, dir: 1 });
+  });
+
+  it('needs the lanes in order, and never costs a stray press', () => {
+    const run = glideRun();
+    for (const lane of [3, 2, 1]) {
+      run.touchGlide(lane, 1.95);
+      run.whiff(lane, 1.95);
+    }
+    until(run, 1.95, 3);
+    expect(run.score.miss).toBe(4);
+    expect(run.score.stray ?? 0).toBe(0);
+  });
+
+  it('a finger that stops loses only the beads it never reached, and can pick the run up again', () => {
+    const run = glideRun();
+    run.touchGlide(0, 2);
+    until(run, 2, 2.42);
+    run.touchGlide(2, 2.42);
+    until(run, 2.42, 3);
+    expect(run.score).toMatchObject({ perfect: 2, miss: 2 });
+  });
+
+  it('a stick or a swipe key plays the whole run, only the right way, and a touch flick does not', () => {
+    const count = (dir: 'left' | 'right', whole: boolean): number => {
+      const run = glideRun();
+      run.swipe(dir, 2.05, whole);
+      until(run, 2.05, 3);
+      return run.score.perfect;
+    };
+    expect([count('right', true), count('left', true), count('right', false)]).toEqual([4, 0, 0]);
+  });
+
+  it('starting over forgets a glide under way', () => {
+    const run = glideRun();
+    run.swipe('right', 2, true);
+    run.reset();
+    until(run, 1.9, 3);
+    expect(run.score.perfect).toBe(0);
+  });
+
+  it('come from quick runs in the songs: same beats, side by side, clear of holds and swipes', () => {
+    let glides = 0;
+    for (const track of TRACK_LIST.map(buildTrack)) {
+      for (const difficulty of DIFFICULTIES) {
+        const before = builtInNotes(track, difficulty);
+        if (!before) continue;
+        const swiped = placeSwipes(before, track.bpm, difficulty, track.id, track.firstBeatOffset);
+        const after = placeGlides(swiped, track.bpm, difficulty);
+        const times = new Set(before.map((n) => n.time));
+        expect(after.every((n) => times.has(n.time))).toBe(true);
+        expect(after.reduce((sum, n) => sum + (n.worth ?? 1), 0)).toBe(before.length);
+        expect(after.filter((n) => n.flick).length).toBe(swiped.filter((n) => n.flick).length);
+        after.forEach((n, i) => {
+          if (!n.glide) return;
+          expect(n.hold ?? n.flick).toBeUndefined();
+          if (n.glide.i) return void expect(n.lane - after[i - 1]!.lane).toBe(n.glide.dir);
+          glides += 1;
+          const last = after[i + n.glide.n - 1]!;
+          expect(last.time).toBe(n.glide.to);
+          expect(n.time - (after[i - 1]?.time ?? -9)).toBeGreaterThan(0.238);
+          expect((after[i + n.glide.n]?.time ?? 1e9) - last.time).toBeGreaterThan(0.238);
+          for (const held of after) if (held.hold && held.time < n.time) expect(noteEnd(held)).toBeLessThan(n.time);
+        });
+      }
+    }
+    expect(glides).toBeGreaterThan(60);
   });
 });

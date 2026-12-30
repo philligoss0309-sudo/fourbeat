@@ -212,7 +212,7 @@ import {
 } from './settings';
 
 import { ClipRecorder } from './clip-recorder';
-import { StickSwipes, placeSwipes } from './swipes';
+import { StickSwipes, placeGlides, placeSwipes } from './swipes';
 import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -828,19 +828,23 @@ input.onDown = (lane) => {
 };
 
 input.canSwipe = () => screen === 'play' && game.status === 'playing' && !introHoldActive && !rewinding() && game.hasFlicks;
-input.onSwipe = (dir) => {
-  game.swipe(dir, currentChartTime());
+input.onSwipe = (dir, whole) => {
+  game.swipe(dir, currentChartTime(), whole);
   syncFeedback();
 };
+input.onPass = (lane) => game.touchGlide(lane, currentChartTime());
+/** A Glide is under way, so a finger crosses lanes whatever the Slide Between Lanes setting says. */
+const playingGlide = (): boolean => input.canSwipe() && game.nearGlide(currentChartTime());
 input.onDevice = noteDevice;
 // Tutorial lessons judge each press themselves, so there a finger keeps its lane.
-input.canSlide = (lane) =>
+input.canSlide = (lane) => playingGlide() || (
   visuals.laneSlide && screen === 'play' && game.status === 'playing' && !tutorial && !introHoldActive && !rewinding() &&
   // The finger of a swipe crosses lanes without playing them.
   !game.nearFlick(currentChartTime()) &&
   // A finger on a hold note stays on it, however far the thumb drifts.
-  !game.notes.some((note) => note.lane === lane && (note as { held?: string }).held === 'on');
+  !game.notes.some((note) => note.lane === lane && (note as { held?: string }).held === 'on'));
 input.onSlide = (lane) => {
+  if (playingGlide()) return game.touchGlide(lane, currentChartTime());
   game.slideInto(lane, currentChartTime());
   syncFeedback();
 };
@@ -936,7 +940,7 @@ visLaneSlideBtn.addEventListener('click', () => {
 visSwipeNotesBtn.addEventListener('click', () => {
   visuals.swipeNotes = !visuals.swipeNotes;
   // Off works right away, even mid-song. On waits for the next song, which places them.
-  if (!visuals.swipeNotes) for (const note of game.notes) delete note.flick;
+  if (!visuals.swipeNotes) for (const note of game.notes) { delete note.flick; delete note.glide; }
   applyVisualSettings(true);
 });
 visTouchHoldsBtn.addEventListener('click', () => {
@@ -1971,10 +1975,10 @@ function preloadSelectedTrack(): void {
   engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
-/** Swipes and slams, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
+/** Swipes, slams and glides, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
   if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active) return notes;
-  return placeSwipes(notes, songBpm, difficulty, seed, firstBeat);
+  return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
 
 /** 0 to 1 over the two beats before the next Slam, for the song to dull under it. */
@@ -2592,9 +2596,16 @@ function syncFeedback(): void {
     performance.now(),
   );
   paintJudge(event);
-  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : [], event.flick);
+  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : [], event.glide ? 'glide' : event.flick);
   if (event.name === 'miss') swipeChain = 0;
-  else if (event.flick) {
+  else if (event.glide) {
+    const { i, n, dir } = event.glide;
+    engine.glide(i, event.lane);
+    if (i === n - 1) {
+      renderer.flick(dir > 0 ? 'right' : 'left', event.lane, performance.now());
+      engine.flick(dir > 0 ? 'right' : 'left', 1);
+    }
+  } else if (event.flick) {
     swipeChain += 1;
     renderer.flick(event.flick, event.lane, performance.now());
     engine.flick(event.flick, swipeChain);
@@ -3647,7 +3658,7 @@ const debug = {
     return engine.filePlayback();
   },
   get notes() {
-    return game.notes.map(({ time, lane, hold, held, judged, flick }) => ({ time, lane, hold, held, judged, flick }));
+    return game.notes.map(({ time, lane, hold, held, judged, flick, glide }) => ({ time, lane, hold, held, judged, flick, glide }));
   },
   get ytCode() {
     return yt.errorCode;
@@ -4041,7 +4052,7 @@ function pollGamepadInput(): void {
   for (const dir of stickSwipes.poll(padsList)) {
     if (!input.canSwipe() || visuals.autoPlay) continue;
     noteDevice('pad', res.connectedName);
-    input.onSwipe(dir);
+    input.onSwipe(dir, true);
   }
   if (res.laneDown.length > 0) noteDevice('pad', res.connectedName);
   for (const lane of res.laneDown) {

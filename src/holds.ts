@@ -58,8 +58,13 @@ const SWIPE_ROOM = { before: 0.28, after: 0.34 };
 
 /** Swipes stay where they are, since their lane sets their direction, and so do notes that would crowd one by moving. */
 function pinnedNotes(notes: readonly Note[]): boolean[] {
-  const pinned = notes.map((note) => note.flick !== undefined);
+  const pinned = notes.map((note) => note.flick !== undefined || note.glide !== undefined);
   notes.forEach((swipe, i) => {
+    if (swipe.glide?.i === 0) {
+      // A glide crosses both sides, so its neighbours stay put too.
+      for (let j = i - 1; j >= 0 && swipe.time - notes[j]!.time < SWIPE_ROOM.before; j -= 1) pinned[j] = true;
+      for (let j = i + 1; j < notes.length && notes[j]!.time - swipe.glide.to < SWIPE_ROOM.after; j += 1) pinned[j] = true;
+    }
     if (!swipe.flick || swipe.flick === 'slam') return; // a slam is already clear on every lane
     for (const step of [-1, 1]) {
       for (let j = i + step; j >= 0 && j < notes.length && Math.abs(notes[j]!.time - swipe.time) < (step < 0 ? SWIPE_ROOM.before : SWIPE_ROOM.after); j += step) {

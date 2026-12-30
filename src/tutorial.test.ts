@@ -43,6 +43,7 @@ function rig(startAt = 0) {
     for (const n of run.notes) {
       if (n.judged || n.time > state.time) continue;
       if (n.flick) run.swipe(n.flick === 'slam' ? 'up' : n.flick, state.time);
+      else if (n.glide) run.touchGlide(n.lane, state.time);
       else press(n.lane);
     }
   };

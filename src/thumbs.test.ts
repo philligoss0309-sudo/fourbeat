@@ -6,7 +6,7 @@ import { Run } from './game';
 import { forThumbs, playsByTouch, shareThumbs, thinDoubles, THUMB_REST } from './holds';
 import { normalizeVisualSettings } from './settings';
 import { buildTrack, TRACK_LIST } from './tracks';
-import { placeSwipes, SWIPE_PLANS } from './swipes';
+import { placeGlides, placeSwipes, SWIPE_PLANS } from './swipes';
 import { STEP_ORDER, TutorialCoach } from './tutorial';
 import { DIFFICULTIES, type Difficulty, type Note } from './types';
 import { parseVocalChartNotes } from './v15';
@@ -26,7 +26,8 @@ const rushed = (notes: readonly Note[]): number[] => {
   const gaps: number[] = [];
   for (const note of notes) {
     const side = note.lane < 2 ? 0 : 1;
-    if (note.time - last[side]! < THUMB_REST) gaps.push(note.time - last[side]!);
+    // One finger slides through a glide, so only its first bead is a new press.
+    if (note.time - last[side]! < THUMB_REST && !note.glide?.i) gaps.push(note.time - last[side]!);
     last[side] = note.time;
   }
   return gaps;
@@ -110,13 +111,15 @@ describe('swipes under two thumbs', () => {
       const plan = SWIPE_PLANS[difficulty];
       let flicks = 0;
       const check = (full: Note[], bpm: number, id: string, firstBeat: number, made: boolean): void => {
-        const placed = placeSwipes(full, bpm, difficulty, id, firstBeat);
+        const placed = placeGlides(placeSwipes(full, bpm, difficulty, id, firstBeat), bpm, difficulty);
         const shared = shareThumbs(forThumbs(placed));
         const taps = made ? thinDoubles(shared) : shared;
         const swipes = placed.filter((n) => n.flick);
         flicks += swipes.length;
         if (process.env.SHOW) console.log(difficulty, id, bpm, 'swipes', swipes.length, 'rushed', rushed(taps).map((g) => g.toFixed(3)).join(' '));
         expect(taps.filter((n) => n.flick).map((n) => [n.time, n.lane, n.flick]), id).toEqual(swipes.map((n) => [n.time, n.lane, n.flick]));
+        const beads = (list: Note[]) => list.filter((n) => n.glide).map((n) => [n.time, n.lane]);
+        expect(beads(taps), id).toEqual(beads(placed));
         for (const swipe of swipes) {
           for (const other of taps) {
             const gap = other.time - swipe.time;

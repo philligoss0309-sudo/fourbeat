@@ -94,7 +94,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
-import { SwipeFx, drawSlamNote, drawSwipeNote } from './swipe-view';
+import { SwipeFx, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from './looks';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
@@ -1564,6 +1564,18 @@ export class Renderer {
       this.drawHold(this.centers[note.lane] ?? 0, laneW - 6, top, bottom, y2, lost ? MISS_SLATE : colors[note.lane] ?? '#2EE9FF', on, lost, look.note, pulse, pixelBoard);
     }
 
+    // Glide bands, under their beads.
+    for (let i = first; i < drawnNotes.length; i++) {
+      const head = drawnNotes[i];
+      if (!head || head.time > maxTime) break;
+      // Start from the first bead still to play, so the band runs out as the finger crosses.
+      if (!head.glide || head.judged || head.skipped || (head.glide.i > 0 && !drawnNotes[i - 1]?.judged)) continue;
+      const run = drawnNotes.slice(i, i + head.glide.n - head.glide.i).filter((bead) => bead.glide?.from === head.glide!.from);
+      ctx.globalAlpha = look.note;
+      drawGlideBand(ctx, run.map((bead) => ({ x: this.centers[bead.lane] ?? 0, y: noteYPosition(hitY, bead.time - frame.chartTime, pxPerSec, scrollDir), color: colors[bead.lane] ?? '#2EE9FF' })), noteH, frame.now, calm || reducedMotion);
+      ctx.globalAlpha = 1;
+    }
+
     // Render individual notes tightly inside lane boxes (zero 116% bleed)
     for (let i = first; i < drawnNotes.length; i++) {
       const note = drawnNotes[i];
@@ -1576,6 +1588,11 @@ export class Renderer {
       const y = noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir) - noteH / 2;
       if (y > h + 20 || y < -noteH - 30) continue;
       const color = colors[note.lane] ?? '#2EE9FF';
+      if (note.glide) {
+        ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
+        drawGlideBead(ctx, x + laneW / 2, y + noteH / 2, laneW, noteH, color, note.judged, note.glide.i === 0, note.glide.dir);
+        continue;
+      }
       if (note.flick) {
         const still = calm || reducedMotion;
         ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;

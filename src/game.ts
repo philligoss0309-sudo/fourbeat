@@ -1,8 +1,8 @@
-import type { Difficulty, Flick, JudgementName, Mode, Note, ScoreState, Windows } from './types';
+import type { Difficulty, Flick, GlidePart, JudgementName, Mode, Note, ScoreState, Windows } from './types';
 import type { HitSample } from './v12';
 import { WINDOWS, emptyScore } from './types';
 import { HOLD_BASE, HOLD_GROOVE, DROP_GROOVE, HOLD_SLIP, HOLD_TAIL, noteEnd } from './holds';
-import { flickTakes, flickWindows, type SwipeDir } from './swipes';
+import { flickTakes, flickWindows, GLIDE_EARLY, GLIDE_LATE, type SwipeDir } from './swipes';
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
   const base = WINDOWS[difficulty];
@@ -37,6 +37,8 @@ export interface JudgeEvent {
   timingDelta: number;
   /** Set when this was a Swipe or Slam note. */
   flick?: Flick;
+  /** Set when this was a bead of a Glide. */
+  glide?: GlidePart;
 }
 
 /**
@@ -164,6 +166,7 @@ export class Run {
   }
 
   private clearHolds(): void {
+    this.reached.clear();
     this.holds = [null, null, null, null];
     this.lastHold = null;
   }
@@ -228,16 +231,18 @@ export class Run {
   }
 
   private windowsOf(note: Note): Windows {
+    if (note.glide) return { ...this.windows(), good: Math.max(this.windows().good, GLIDE_LATE) };
     return note.flick ? flickWindows(note.flick, this.windows()) : this.windows();
   }
 
   /** `pressed` is which lanes are down now. Holds need it; leave it out and they are let go. */
   update(chartTime: number, pressed: readonly boolean[] = []): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
+    this.settleGlides(chartTime);
     while (this.cursor < this.notes.length) {
       const note = this.notes[this.cursor];
       if (!note || note.time >= chartTime - this.windowsOf(note).good) break;
-      if (!note.judged && !note.skipped) this.apply(note, 'miss', 0);
+      if (!note.judged && !note.skipped && !this.reached.has(note)) this.apply(note, 'miss', 0);
       this.cursor += 1;
       if (this.failed) break;
     }
@@ -306,13 +311,14 @@ export class Run {
 
   tryHit(lane: number, chartTime: number): JudgementName | null {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return null;
+    this.touchGlide(lane, chartTime);
     const windows = this.windows();
     let best: Note | null = null;
     let bestDelta = Infinity;
     for (let i = this.cursor; i < this.notes.length; i++) {
       const note = this.notes[i];
       if (note.time > chartTime + windows.good) break;
-      if (note.judged || note.skipped || note.flick || note.lane !== lane) continue;
+      if (note.judged || note.skipped || note.flick || note.glide || note.lane !== lane) continue;
       const delta = Math.abs(note.time - chartTime);
       if (delta < bestDelta) {
         bestDelta = delta;
@@ -330,14 +336,55 @@ export class Run {
     return name;
   }
 
+  /** Beads already reached by a finger, waiting for their moment so the run sounds in time. */
+  private reached = new Set<Note>();
+
+  /** A finger, key or button is in this lane now. It reaches the bead there, once the one before it was reached. */
+  touchGlide(lane: number, chartTime: number): void {
+    if (this.status !== 'playing') return;
+    for (let i = this.cursor; i < this.notes.length; i += 1) {
+      const note = this.notes[i]!;
+      if (note.time > chartTime + 1.5) return;
+      const glide = note.glide;
+      if (!glide || note.lane !== lane || note.judged || note.skipped || this.reached.has(note)) continue;
+      if (chartTime < glide.from - GLIDE_EARLY || chartTime > note.time + GLIDE_LATE) continue;
+      const before = glide.i ? this.notes[i - 1] : null;
+      // A bead that was missed doesn't lock the rest of the run.
+      if (before?.glide && !before.judged && !this.reached.has(before)) continue;
+      this.reached.add(note);
+      return;
+    }
+  }
+
+  /** A swipe key or a stick plays the whole run at once, when pushed as it starts. */
+  private carryGlide(dir: SwipeDir, chartTime: number): void {
+    const way = dir === 'right' ? 1 : dir === 'left' ? -1 : 0;
+    const first = this.notes.find((note) => note.glide?.i === 0 && note.glide.dir === way && Math.abs(note.time - chartTime) <= GLIDE_EARLY);
+    if (first) for (const note of this.notes) if (!note.judged && !note.skipped && note.glide?.from === first.time) this.reached.add(note);
+  }
+
+  /** Plays each reached bead when its time comes, one per frame so every one is seen and heard. */
+  private settleGlides(chartTime: number): void {
+    if (!this.reached.size) return;
+    for (const note of this.reached) {
+      if (note.judged || note.skipped || !note.glide) this.reached.delete(note);
+      else if (note.time <= chartTime) {
+        this.reached.delete(note);
+        this.apply(note, 'perfect', 0);
+        return;
+      }
+    }
+  }
+
   /** True when this song has Swipe or Slam notes. */
   get hasFlicks(): boolean {
-    return this.notes.some((note) => note.flick);
+    return this.notes.some((note) => note.flick || note.glide);
   }
 
   /** Plays the nearest Swipe or Slam that takes this direction. A swipe that fits nothing costs nothing. */
-  swipe(dir: SwipeDir, chartTime: number): JudgementName | null {
+  swipe(dir: SwipeDir, chartTime: number, carry = false): JudgementName | null {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return null;
+    if (carry) this.carryGlide(dir, chartTime);
     let best: Note | null = null;
     for (let i = this.cursor; i < this.notes.length; i++) {
       const note = this.notes[i]!;
@@ -353,9 +400,13 @@ export class Run {
     return name;
   }
 
-  /** Around a Swipe or Slam a finger lands and crosses lanes to make the move, so those presses are not stray. */
+  /** Around a Swipe, Slam or Glide a finger lands and crosses lanes to make the move, so those presses are not stray. */
   nearFlick(chartTime: number): boolean {
-    return this.notes.some((note) => note.flick && !note.skipped && note.time > chartTime - 0.3 && note.time < chartTime + 0.35);
+    return this.notes.some((note) => note.flick && !note.skipped && note.time > chartTime - 0.3 && note.time < chartTime + 0.35) || this.nearGlide(chartTime);
+  }
+
+  nearGlide(chartTime: number): boolean {
+    return this.notes.some((note) => note.glide?.i === 0 && !(note.skipped && note.glide.to < chartTime) && chartTime > note.glide.from - 0.3 && chartTime < note.glide.to + 0.22);
   }
 
   private startHold(note: Note, chartTime: number, auto: boolean): void {
@@ -545,6 +596,7 @@ export class Run {
       groove: this.score.groove,
       empty: false,
       timingDelta,
+      ...(note.glide ? { glide: note.glide } : {}),
       ...(note.flick ? { flick: note.flick } : {}),
     };
   }

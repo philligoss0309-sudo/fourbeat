@@ -27,8 +27,10 @@ export class Input {
   onDown: (lane: number) => void = () => {};
   /** A finger already down slid into this lane. */
   onSlide: (lane: number) => void = () => {};
-  /** A quick move of a finger, a swipe key, or a roll across two lane keys. */
-  onSwipe: (dir: SwipeDir) => void = () => {};
+  /** A fast finger jumped over this lane between two readings. */
+  onPass: (lane: number) => void = () => {};
+  /** A quick move of a finger, a swipe key, or a roll across two lane keys. `whole` is true for a swipe key, which can play a Glide by itself. */
+  onSwipe: (dir: SwipeDir, whole: boolean) => void = () => {};
   /** True while a swipe means something. Otherwise A, ; and Space keep their other uses. */
   canSwipe: () => boolean = () => false;
   /** False keeps a finger on its lane, for example while it holds a long note. */
@@ -110,7 +112,7 @@ export class Input {
       event.preventDefault();
       if (event.repeat) return;
       this.onDevice('keys');
-      this.onSwipe(dir);
+      this.onSwipe(dir, true);
       return;
     }
     event.preventDefault();
@@ -121,7 +123,7 @@ export class Input {
     this.sync();
     if (!wasDown) this.onDown(lane);
     const rolled = this.roll.press(lane, event.timeStamp);
-    if (rolled && this.canSwipe()) this.onSwipe(rolled);
+    if (rolled && this.canSwipe()) this.onSwipe(rolled, false);
   };
 
   private onKeyUp = (event: KeyboardEvent): void => {
@@ -170,13 +172,15 @@ export class Input {
     const tracker = this.trackers.get(event.pointerId);
     if (tracker) {
       const dir = tracker.move(event.timeStamp, event.clientX, event.clientY);
-      if (dir && this.canSwipe()) this.onSwipe(dir);
+      if (dir && this.canSwipe()) this.onSwipe(dir, false);
     }
     const lane = this.pointers.get(event.pointerId);
     const span = this.spans.get(event.pointerId);
     if (lane === undefined || !span || span.width <= 0) return;
     const next = slideLane(lane, ((event.clientX - span.left) / span.width) * 4);
     if (next === lane || !this.canSlide(lane)) return;
+    const step = Math.sign(next - lane);
+    for (let over = lane + step; over !== next; over += step) this.onPass(over);
     this.pointers.set(event.pointerId, next);
     this.touchCounts[lane] = Math.max(0, this.touchCounts[lane] - 1);
     this.touchCounts[next] += 1;

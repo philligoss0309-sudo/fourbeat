@@ -29,6 +29,17 @@ export type TrackId =
 /** The move a Swipe or Slam note asks for. A slam is a swipe up across the whole board. */
 export type Flick = 'left' | 'right' | 'up' | 'slam';
 
+/** One bead of a Glide: a quick run across neighbouring lanes, played by sliding over them. */
+export interface GlidePart {
+  /** Time of the first and last bead. */
+  from: number;
+  to: number;
+  dir: 1 | -1;
+  /** Place in the run, from 0, and how many beads it has. */
+  i: number;
+  n: number;
+}
+
 export interface Note {
   time: number;
   lane: number;
@@ -44,6 +55,8 @@ export interface Note {
   held?: 'on' | 'done' | 'dropped';
   /** Only a move this way plays the note. Absent on notes played by a press. */
   flick?: Flick;
+  /** Set on every bead of a Glide. Touching the lane plays it, with loose timing. */
+  glide?: GlidePart;
   /** How many notes' points this one pays, when it took the place of its neighbours. Absent means one. */
   worth?: number;
 }
