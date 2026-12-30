@@ -14,7 +14,7 @@ Scores charts against the music. Higher is better, except `empty`. Research code
 import json,os,sys
 import numpy as np,librosa
 import charts as C,listen as L
-LV=('chill','normal','hard')
+LV=('chill','normal','hard','expert')
 def judge_parts(id,t,st,n):
     """Attacks per instrument from librosa's detector, which the writer never sees."""
     p=f'{L.CACHE}/{id}.judge.npz'
@@ -37,6 +37,7 @@ def judge_parts(id,t,st,n):
             if 0<=j<n and abs(q-j)*st<.04: a[j]=1
         out[k]=a
     return out
+C.GRID['expert']=1
 def score(id,t,lv,bars):
     st=15/t['bpm']; r=C.J(id,t); n=len(r); N=[x for x in C.ks_of(t,t['d'][lv]) if x[0]<n]; ks=sorted({k for k,_ in N}); A=judge_parts(id,t,st,n)
     anyhit=np.any(list(A.values()),0); empty=100*np.mean([not anyhit[k] for k in ks]); s0=bars[id]; on=np.zeros(n,bool); on[ks]=1

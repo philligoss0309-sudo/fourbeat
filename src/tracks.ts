@@ -23,6 +23,8 @@ export interface Track {
   bpm: number;
   /** Seconds from the start of the audio file to the first grid beat. */
   firstBeatOffset: number;
+  /** Seconds to a real beat 1 of a bar, near the start and sometimes just before it. The grid above can start on any beat, or half a beat out: use this for bars and beats. */
+  barOffset: number;
   /** Length of the audio file in seconds. */
   duration: number;
   /** Relative URL of the mastered MP3 (works at / and /fourbeat/). */
@@ -71,7 +73,7 @@ interface FileTrackSpec {
 export const TRACK_AUDIO_VERSION = 2;
 export const VOCAL_TRACK_AUDIO_VERSION = 1;
 /** Raise it when any built-in chart changes: browsers fetch the files again, and old bests stay beatable. */
-export const CHART_VERSION = 5;
+export const CHART_VERSION = 6;
 
 const SPECS: Record<TrackId, FileTrackSpec> = {
   'neon-01': {
@@ -522,6 +524,23 @@ export function setOwnTracks(tracks: Track[]): void {
   OWN.clear();
   for (const track of tracks) OWN.set(track.id, track);
 }
+
+/**
+ * Beats from the chart grid's start to a real beat 1, found from chord changes and a beat tracker
+ * (`scripts/charts/bars.json`, in 16th steps). The charts keep counting from `firstBeatOffset`.
+ */
+export const BAR_BEATS: Readonly<Partial<Record<TrackId, number>>> = {
+  'neon-01': 3, 'neon-02': 3, 'neon-03': 2, 'ginger-01': 3, 'ginger-02': 0, 'ginger-03': 3,
+  'cherry-01': 3, 'cherry-02': 3, 'cherry-03': 2.5, 'sage-01': 3, 'sage-02': 3.5, 'sage-03': 3,
+  'cadence-01': 3, 'cadence-02': 3.5, 'cadence-03': 3, 'drifa-01': 0, 'drifa-02': 1, 'drifa-03': 1,
+};
+
+/** The beat 1 nearest the start of the file. It can lie before it, when a song opens partway through a bar. */
+export function barStart(bpm: number, firstBeatOffset: number, beats: number): number {
+  const beat = 60 / bpm;
+  const at = firstBeatOffset + beats * beat;
+  return at > beat / 2 ? at - 4 * beat : at;
+}
 const specOf = (id: TrackId): FileTrackSpec => SPECS[id] ?? SPECS['neon-01'];
 
 export function gridTime(bpm: number, firstBeatOffset: number, step: number): number {
@@ -604,6 +623,7 @@ export function trackMeta(
   | 'subtitle'
   | 'bpm'
   | 'firstBeatOffset'
+  | 'barOffset'
   | 'duration'
   | 'audioSrc'
   | 'jacket'
@@ -620,6 +640,7 @@ export function trackMeta(
     subtitle: s.subtitle,
     bpm: s.bpm,
     firstBeatOffset: s.firstBeatOffset,
+    barOffset: 'barOffset' in s ? s.barOffset : barStart(s.bpm, s.firstBeatOffset, BAR_BEATS[s.id] ?? 0),
     duration: s.duration,
     audioSrc: s.audioSrc,
     jacket: s.jacket,
@@ -656,6 +677,7 @@ export function buildTrack(id: TrackId): Track {
     subtitle: spec.subtitle,
     bpm: spec.bpm,
     firstBeatOffset: spec.firstBeatOffset,
+    barOffset: barStart(spec.bpm, spec.firstBeatOffset, BAR_BEATS[spec.id] ?? 0),
     duration: spec.duration,
     audioSrc: spec.audioSrc,
     accents,

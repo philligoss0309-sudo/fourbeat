@@ -2592,7 +2592,7 @@ function syncFeedback(): void {
     event,
     currentChartTime(),
     game.bpm,
-    mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0,
+    mode === 'synth' ? trackMeta(trackId).barOffset : 0,
     performance.now(),
   );
   paintJudge(event);
@@ -2860,7 +2860,7 @@ let resumeTicket = 0;
 
 function songGrid(): { bpm: number; offset: number } {
   const meta = trackMeta(trackId);
-  return { bpm: meta.bpm, offset: meta.firstBeatOffset };
+  return { bpm: meta.bpm, offset: meta.barOffset };
 }
 
 function clearFlow(): void {
@@ -2894,7 +2894,7 @@ function beginCountIn(): void {
   previewingTrack = null;
   syncPreviewButtons();
   menuEq.sync();
-  const plan = planKickoff(songGrid(), rate, under && position !== null ? { bpm: under.bpm, offset: under.firstBeatOffset, position } : null);
+  const plan = planKickoff(songGrid(), rate, under && position !== null ? { bpm: under.bpm, offset: under.barOffset, position } : null);
   beginIntroHold(false, plan, zero);
 }
 
@@ -3128,7 +3128,7 @@ function frame(now: number): void {
   }
   syncFeedback();
   const renderBpm = game.status === 'idle' ? bpm : game.bpm;
-  const renderFirstBeat = mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0;
+  const renderFirstBeat = mode === 'synth' ? trackMeta(trackId).barOffset : 0;
   const activeGhost = activeGhostForCurrentTrack();
   let ghostFrame: { characterId: CharacterId; groove: number; ahead: boolean } | null = null;
   let syncState = null;
@@ -3219,7 +3219,7 @@ function menuBeat(): number {
   const meta = trackMeta(trackId);
   const at = previewingTrack ? engine.previewTime() : null;
   const bpmNow = mode === 'synth' ? meta.bpm : bpm;
-  return at === null ? (performance.now() / 1000) * (bpmNow / 60) : ((at - meta.firstBeatOffset) * bpmNow) / 60;
+  return at === null ? (performance.now() / 1000) * (bpmNow / 60) : ((at - meta.barOffset) * bpmNow) / 60;
 }
 
 /** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
@@ -3279,7 +3279,7 @@ const pauseCard = pauseLayer.querySelector<HTMLElement>('.pause-card');
 function roomBeat(): number {
   const meta = trackMeta(previewingTrack ?? trackId);
   const at = previewingTrack ? engine.previewTime() : engine.loopTime();
-  return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.firstBeatOffset) * meta.bpm) / 60;
+  return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.barOffset) * meta.bpm) / 60;
 }
 danceTo(() => Math.max(0, roomBeat()));
 
@@ -4367,7 +4367,7 @@ const localSplitHost: SplitHost = {
     const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
     const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
     engine.stop();
-    return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).firstBeatOffset };
+    return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).barOffset };
   },
   leaveRoom,
   count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
@@ -4543,7 +4543,7 @@ function beginTutorialRun(): void {
   tutorial.coach = new TutorialCoach({
     time: currentChartTime,
     bpm: meta.bpm,
-    firstBeat: meta.firstBeatOffset,
+    firstBeat: meta.barOffset,
     duration: meta.duration,
     setNotes: (notes) => game.replaceNotes(notes),
     samples: () => game.hitSamples,
