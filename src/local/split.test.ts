@@ -1,5 +1,28 @@
-import { describe, expect, it } from 'vitest';
-import { SPLIT_KEYS, resultsView, splitKey } from './split';
+import { describe, expect, it, vi } from 'vitest';
+import type { VisualSettings } from '../settings';
+import { SPLIT_KEYS, resultsView, sideRenderer, splitKey } from './split';
+
+const calls = vi.hoisted(() => [] as string[]);
+vi.mock('../render', () => ({
+  Renderer: class {
+    duoDisabled = false;
+    setSettings(): void {}
+    setCharacter(id: string): void {
+      calls.push(`dancer ${id}`);
+    }
+    armAssets(): void {
+      calls.push('load song art');
+    }
+  },
+}));
+
+describe('local stage', () => {
+  it('loads the dancer, venue and crowd for each side', () => {
+    const renderer = sideRenderer({} as HTMLCanvasElement, {} as VisualSettings, 'ginger');
+    expect(calls).toEqual(['dancer ginger', 'load song art']);
+    expect(renderer.duoDisabled).toBe(true);
+  });
+});
 
 describe('local split-screen keys (as mocked)', () => {
   it('gives each player four distinct keys', () => {

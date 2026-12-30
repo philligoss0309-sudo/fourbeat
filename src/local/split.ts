@@ -56,6 +56,16 @@ export function splitKey(code: string): { player: 0 | 1; lane: number } | null {
   return null;
 }
 
+/** One player's stage. Each side has its own renderer, and a new one holds back its song art until it is armed. */
+export function sideRenderer(canvas: HTMLCanvasElement, visuals: ReturnType<SplitHost['visuals']>, character: CharacterId): Renderer {
+  const renderer = new Renderer(canvas);
+  renderer.setSettings({ ...visuals, showGhost: false, duoMode: 'auto' });
+  renderer.duoDisabled = true;
+  renderer.setCharacter(character);
+  renderer.armAssets();
+  return renderer;
+}
+
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
 const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
@@ -261,10 +271,7 @@ export class LocalSplit {
       <div class="sp-count" data-ref="count"></div>`;
     this.sides = ([0, 1] as const).map((p) => {
       const el = this.canvas.querySelector<HTMLElement>(`.sp-p${p + 1}`)!;
-      const renderer = new Renderer(el.querySelector('canvas')!);
-      renderer.setSettings({ ...this.host.visuals(), showGhost: false, duoMode: 'auto' });
-      renderer.duoDisabled = true;
-      renderer.setCharacter(this.picks[p]);
+      const renderer = sideRenderer(el.querySelector('canvas')!, this.host.visuals(), this.picks[p]);
       renderer.resize();
       const run = new Run();
       run.load(chart.notes.map((n) => ({ ...n, judged: false, skipped: false })), { bpm: chart.bpm, duration: chart.duration, difficulty, mode: 'synth' });
