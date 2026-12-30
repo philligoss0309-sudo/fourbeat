@@ -7,6 +7,8 @@ import { hashString, mulberry32 } from './prng';
 import type { Difficulty, Flick, Note, Windows } from './types';
 
 export type SwipeDir = 'left' | 'right' | 'up';
+/** Battle mode also throws and blocks downward. No note is a downward swipe. */
+export type Move = SwipeDir | 'down';
 
 /** A swipe starts before it can be recognised and has no sharp moment, so it gets a little more room than a press. */
 export const SWIPE_WINDOWS: Readonly<Windows> = { perfect: 0.06, great: 0.11, good: 0.15 };
@@ -195,13 +197,19 @@ const REARM_SPEED = 0.18;
 /** Spots flicks in one finger's path. A finger can swipe again without lifting once it slows down or turns. */
 export class SwipeTracker {
   private log: Array<[ms: number, x: number, y: number]> = [];
-  private fired: SwipeDir | 'down' | null = null;
+  private fired: Move | null = null;
 
   constructor(ms: number, x: number, y: number) {
     this.log.push([ms, x, y]);
   }
 
   move(ms: number, x: number, y: number): SwipeDir | null {
+    const dir = this.read(ms, x, y);
+    return dir === 'down' ? null : dir;
+  }
+
+  /** The same, with downward swipes too. */
+  read(ms: number, x: number, y: number): Move | null {
     this.log.push([ms, x, y]);
     while (this.log.length > 2 && ms - this.log[0]![0] > LOOK_BACK_MS) this.log.shift();
     const [t0, x0, y0] = this.log[0]!;
@@ -215,7 +223,7 @@ export class SwipeTracker {
     if (dir === this.fired) return null;
     this.fired = dir;
     this.log = [[ms, x, y]];
-    return dir === 'down' ? null : dir;
+    return dir;
   }
 }
 
@@ -243,8 +251,13 @@ const STICK_OFF = 0.35;
 export class StickSwipes {
   private out = new Map<string, boolean>();
 
-  poll(pads: readonly ({ connected: boolean; index?: number; axes?: readonly number[] } | null | undefined)[]): SwipeDir[] {
-    const dirs: SwipeDir[] = [];
+  poll(pads: Parameters<StickSwipes['read']>[0]): SwipeDir[] {
+    return this.read(pads).filter((dir): dir is SwipeDir => dir !== 'down');
+  }
+
+  /** The same, with downward pushes too. */
+  read(pads: readonly ({ connected: boolean; index?: number; axes?: readonly number[] } | null | undefined)[]): Move[] {
+    const dirs: Move[] = [];
     pads.forEach((pad, i) => {
       if (!pad?.connected || !pad.axes) return;
       for (const axis of [0, 2]) {
@@ -256,7 +269,7 @@ export class StickSwipes {
         else if (far > STICK_ON && !this.out.get(key)) {
           this.out.set(key, true);
           if (Math.abs(x) > Math.abs(y)) dirs.push(x < 0 ? 'left' : 'right');
-          else if (y < 0) dirs.push('up');
+          else dirs.push(y < 0 ? 'up' : 'down');
         }
       }
     });

@@ -236,7 +236,7 @@ export class StageMenu {
     cycler.setAttribute('aria-label', `Difficulty: ${DIFFICULTY_NAME[s.difficulty]}. Tap to change`);
     byId('sm-play').setAttribute('aria-label', s.mode === 'synth' ? `Play ${trackMeta(s.trackId).title}` : 'Play');
 
-    const versus = this.available('local-btn') || this.available('online-btn');
+    const versus = this.available('battle-btn') || this.available('local-btn') || this.available('online-btn');
     byId('sm-versus').textContent = versus ? 'Versus' : 'How to Play';
     byId('sm-versus').dataset.act = versus ? 'versus' : 'howto';
     const fresh = this.available('tutorial-new');
@@ -287,6 +287,7 @@ export class StageMenu {
       case 'share': press('share-btn'); return;
       case 'install': press('install-btn'); return;
       case 'online': this.closeSheet(); press('online-btn'); return;
+      case 'battle': this.closeSheet(); press('battle-btn'); return;
       case 'local': this.closeSheet(); press('local-btn'); return;
       case 'music': this.deps.setMenuMusic(!state.menuMusic); this.sync(); return;
       case 'prev-set': this.showSet(-1); return;

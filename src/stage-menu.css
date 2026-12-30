@@ -212,7 +212,7 @@
 #app[data-screen="menu"][data-sheet="dancer"] #menu-scroll > :not(.sm-sheet-head, .char-section) { display: none !important; }
 #app[data-screen="menu"][data-sheet="versus"] #menu-scroll > :not(.sm-sheet-head, .sm-more) { display: none !important; }
 #app[data-screen="menu"][data-sheet="more"] #menu-scroll > :not(.sm-sheet-head, .sm-more, .streak-bar, .toggle-row, .hint) { display: none !important; }
-#app[data-sheet="versus"] .sm-tile:not([data-act="online"], [data-act="local"]) { display: none; }
+#app[data-sheet="versus"] .sm-tile:not([data-act="online"], [data-act="local"], [data-act="battle"]) { display: none; }
 #app[data-screen="menu"] :is(.char-head, .char-grid, #cosmetics-btn, #visuals-btn) { display: none; }
 #app[data-screen="menu"] .char-section { border: 0; padding: 0; background: none; box-shadow: none; }
 #app[data-screen="menu"] .menu-scroll > * { flex-shrink: 0; }
