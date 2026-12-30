@@ -103,7 +103,7 @@ export class NeonFigure {
         g.strokeStyle = color;
         g.lineWidth = width * s;
         g.beginPath();
-        edge.forEach(([x, y], i) => { if (i % 5 !== 4) g[i % 5 ? 'lineTo' : 'moveTo'](x, y); });
+        edge.forEach(([x, y], i) => { if (i > 2 && i < 13 && i % 5 !== 4) g[i % 5 && i > 3 ? 'lineTo' : 'moveTo'](x, y); });
         g.stroke();
       }
       g.restore();

@@ -1504,7 +1504,8 @@ button:focus-visible, input:focus-visible {
   font-size: 0.76rem;
   color: var(--muted);
 }
-#visuals-close {
+#visuals-close,
+#cosmetics-close {
   min-height: 36px;
   padding: 0 20px;
   border-radius: 10px;

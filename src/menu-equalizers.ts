@@ -68,6 +68,8 @@ export interface MenuEqualizerDeps {
   isReducedMotion: () => boolean;
   isChorusActive: () => boolean;
   chorusBpm: () => number;
+  /** The stage menu draws its own grid and level bars, so only the ticker is still ours. */
+  tickerOnly?: boolean;
 }
 
 interface PlasmaSlot {
@@ -170,6 +172,7 @@ export class MenuEqualizers {
     const reduced = this.deps.isReducedMotion();
     const stillVal = reduced ? '1' : '0';
     if (this.deps.app.dataset.tickerStill !== stillVal) this.deps.app.dataset.tickerStill = stillVal;
+    if (this.deps.tickerOnly) return;
     if (reduced) {
       this.stop(false);
       this.energy = 0.16;
@@ -198,7 +201,7 @@ export class MenuEqualizers {
   resize(): void {
     this.layout = null;
     this.plasmaFrame = 0;
-    if (this.deps.app.dataset.screen !== 'menu') return;
+    if (this.deps.app.dataset.screen !== 'menu' || this.deps.tickerOnly) return;
     if (this.deps.isReducedMotion()) {
       this.renderFrame(0.16, 0, true);
     }

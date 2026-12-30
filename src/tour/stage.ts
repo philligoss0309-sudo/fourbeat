@@ -107,7 +107,7 @@ export class TourStage implements StageAct {
     if (!fight) return;
     const { ctx, now } = l;
     const cx = (lane: number): number => l.margin + lane * (l.laneW + l.gap) + l.laneW / 2;
-    const radius = Math.min(46, l.laneW * 0.46);
+    const radius = Math.min(36, l.laneW * 0.4);
     const foeY = l.up ? l.h - radius - 26 : radius + 14;
 
     for (const { event, lane } of this.events) {

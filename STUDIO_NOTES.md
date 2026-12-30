@@ -77,3 +77,27 @@ Between tours only new upgrades and outfits are kept, no permanent power. Best t
 Tuning (`HEAL_BUDGET`, `MISS_COST`, `MISS_RAMP` in `src/tour/rules.ts`) came from simulated players, not real ones.
 Not done: hold notes are in the charts but the game does not play them, so no upgrade uses holds.
 Check on a real phone: difficulty, and how the stop screens feel between songs.
+
+### 2026-12-30, Claude, branch `claude/stage-menu` from `claude/tour-mode` `2d6c859`
+Done: the menu is now the stage, asked for by Patrick from the "menu as the stage" mock-up. The real renderer draws the
+venue and dancer with the board lifted; buttons are notes in the dancer's shape; Play drops the lanes in.
+Code: `src/stage-menu.ts` (layout and scene changes), `src/menu-fx.ts` (hit bursts on every button), `src/spectrum.ts`
+(real equalizer levels from the preview song). It holds no game state: every button presses the classic control.
+The classic panels stay in the page and open as sheets. Tour is on the main row on every size.
+Wide screens (1140px and up) put songs and dancer portraits on the side visualizers. Old gutter art code is kept, not drawn.
+Assets added: `public/ui/menu/bust-*.webp`, six portraits cropped from existing art. None removed.
+Changed behaviour: the menu draws continuously and loads the selected dancer's venue before the first tap.
+The live crowd still waits for the first tap. Calm background and reduced motion turn off the bursts and movement.
+Checked in a simulated browser at seven sizes, not on a real phone. Measure menu frame rate and battery there.
+
+### 2026-12-30, Claude, branch `claude/tour-mode`, with `claude/stage-menu` `ee16df6` merged in
+Done: Static fights in Tour, asked for by Patrick from the "Neon cast in gameplay" mock-up. Every stop after the opener has a
+Static copy of a different dancer; the headliner is the rival herself, half static. Enemies (Skip, Mute, Hum, Clip) come one at a
+time and claim a lane: hits there pop them, misses there cost double. Popping them all restores the signal: a heal, and for the
+headliner her twist ends too. Beating a headliner with her signal restored unlocks her neon sign, a look she can wear leading a tour.
+Code: `src/tour/fight.ts` (rules, no drawing), `stage.ts` and `figure.ts` (drawing), `neon/` (the mock-up's line art, unchanged).
+`renderer.stageAct` is null outside a tour song. Notes, speed and timing windows are untouched; no images added or removed.
+The pair art waits until a Static copy has left the stage, and does not appear during a headliner.
+Tuning: 240 simulated tours per setting, win rates within 4 points of the same tours without fights. Hard is very hard:
+simulated players missing about 3% won 8%. That was already so before fights, and is left for a real playtest.
+Check on a real phone: frame rate during a fight.
