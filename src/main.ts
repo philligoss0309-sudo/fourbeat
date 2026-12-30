@@ -681,6 +681,7 @@ game.onFinish = () => {
   }
   if (tutorial) return quitToMenu(); // the coach loops the song, so this is only a fallback
   if (online?.inMatch) {
+    engine.fadeOutFile(1.4);
     engine.latch();
     online.localFinished();
     return;
@@ -2853,7 +2854,7 @@ function frame(now: number): void {
         tutorialPanel.paint(tutorial.coach.view());
       }
       game.update(currentChartTime()); // read again: the tutorial may have looped the song
-      tour?.frame(chartTime);
+      tour?.frame(chartTime, game.duration);
       if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
         lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
         ghostSamples.push({
@@ -4011,6 +4012,7 @@ const localSplitHost: SplitHost = {
   resume: () => engine.resumePlayback(),
   sound: (name, lane, empty) => engine.accent(name, lane, empty),
   visuals: () => renderer.getSettings(),
+  songOver: () => engine.fadeOutFile(1.4),
   restore: () => onlineHost.restore(),
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,

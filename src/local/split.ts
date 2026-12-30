@@ -36,6 +36,8 @@ export interface SplitHost {
   resume(): void;
   sound(name: JudgementName, lane: number, empty: boolean): void;
   visuals(): VisualSettings;
+  /** Both players are done: ease the music out. */
+  songOver(): void;
   restore(): void;
   /** Speak the result line for a dancer, after delayMs. */
   callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
@@ -424,6 +426,7 @@ export class LocalSplit {
   private showResults(): void {
     this.stopLoop();
     this.phase = 'results';
+    this.host.songOver();
     const stats = this.sides.map((s) => ({ ...s.run.score, accuracy: accuracyOf(s.run.score) }));
     const view = resultsView(stats[0]!, stats[1]!, this.matchSeed);
     const veil = document.createElement('div');
