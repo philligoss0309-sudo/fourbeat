@@ -270,13 +270,13 @@ describe('charts', () => {
     ]);
     const built = originals.map((id) => buildTrack(id));
     expect(built[0]!.bpm).toBeCloseTo(155.99, 2);
-    expect(built[0]!.firstBeatOffset).toBeCloseTo(0.352, 3);
+    expect(built[0]!.firstBeatOffset).toBeCloseTo(0.384, 3);
     expect(built[3]!.bpm).toBe(106);
-    expect(built[3]!.firstBeatOffset).toBeCloseTo(0.534, 3);
+    expect(built[3]!.firstBeatOffset).toBeCloseTo(0.569, 3);
     expect(built[6]!.bpm).toBe(122);
-    expect(built[6]!.firstBeatOffset).toBeCloseTo(0.458, 3);
+    expect(built[6]!.firstBeatOffset).toBeCloseTo(0.495, 3);
     expect(built[9]!.bpm).toBe(166);
-    expect(built[9]!.firstBeatOffset).toBeCloseTo(0.33, 3);
+    expect(built[9]!.firstBeatOffset).toBeCloseTo(0.365, 3);
     expect(built[6]!.audioSrc).toBe('./audio/tracks/cherry-01-midnight-velvet.mp3?v=2');
   });
 
