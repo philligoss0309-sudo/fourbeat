@@ -35,6 +35,8 @@ export interface Envelopes {
   high: Float32Array;
   /** Plain loudness per frame. */
   loud: Float32Array;
+  /** How much of each of the twelve notes sounds, frame by frame, with drum hits smoothed away. */
+  tones?: { fps: number; notes: Float32Array[] };
 }
 
 function fft(re: Float32Array, im: Float32Array, cos: Float32Array, sin: Float32Array): void {
@@ -121,8 +123,108 @@ export async function envelopes(samples: Float32Array, rate: number, breathe: Br
     if (f % 1500 === 0) await breathe(f / frames);
   }
   for (const band of [low, mid, high]) flatten(band, Math.round(fps * 0.75));
-  return { fps, low, mid, high, loud };
+  const tones = await listenForNotes(samples, rate, breathe);
+  return { fps, low, mid, high, loud, tones };
 }
+
+const TONE_SIZE = 4096;
+
+/** The twelve notes of the scale over time. Reads at 11 to 22 kHz are plenty: chords live below 2 kHz. */
+async function listenForNotes(samples: Float32Array, rate: number, breathe: Breathe): Promise<Envelopes['tones']> {
+  const every = Math.max(1, Math.floor(rate / 11025));
+  const low = every === 1 ? samples : new Float32Array(Math.floor(samples.length / every));
+  if (every > 1) {
+    for (let i = 0; i < low.length; i++) {
+      let sum = 0;
+      for (let k = 0; k < every; k++) sum += samples[i * every + k];
+      low[i] = sum / every;
+    }
+  }
+  const lowRate = rate / every;
+  const hop = Math.round(lowRate / 21.5);
+  const frames = Math.floor(low.length / hop);
+  const cos = new Float32Array(TONE_SIZE / 2);
+  const sin = new Float32Array(TONE_SIZE / 2);
+  const hann = new Float32Array(TONE_SIZE);
+  for (let i = 0; i < TONE_SIZE / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / TONE_SIZE);
+    sin[i] = -Math.sin((2 * Math.PI * i) / TONE_SIZE);
+  }
+  for (let i = 0; i < TONE_SIZE; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / TONE_SIZE);
+  const from = Math.ceil((60 * TONE_SIZE) / lowRate);
+  const to = Math.min(TONE_SIZE / 2, Math.floor((2000 * TONE_SIZE) / lowRate));
+  const noteOf = Array.from({ length: to }, (_, k) => (k < from ? 0 : (((Math.round(12 * Math.log2((k * lowRate) / TONE_SIZE / 440)) % 12) + 12) % 12)));
+  const raw = Array.from({ length: 12 }, () => new Float32Array(frames));
+  const re = new Float32Array(TONE_SIZE);
+  const im = new Float32Array(TONE_SIZE);
+  let total = 0;
+  for (let f = 0; f < frames; f++) {
+    const start = f * hop - TONE_SIZE / 2;
+    for (let i = 0; i < TONE_SIZE; i++) {
+      re[i] = (low[start + i] ?? 0) * hann[i];
+      im[i] = 0;
+    }
+    fft(re, im, cos, sin);
+    for (let k = from; k < to; k++) {
+      const v = Math.hypot(re[k], im[k]);
+      raw[noteOf[k]][f] += v;
+      total += v;
+    }
+    if (f % 150 === 0) await breathe(1);
+  }
+  // The middle value of nine frames: a drum passes through in fewer, a chord does not.
+  const mean = total / (12 * frames) || 1;
+  const near = new Float32Array(9);
+  const notes = raw.map((row) => {
+    const out = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) {
+      for (let k = 0; k < 9; k++) near[k] = row[Math.min(frames - 1, Math.max(0, f + k - 4))];
+      near.sort();
+      out[f] = Math.log1p(near[4] / mean);
+    }
+    return out;
+  });
+  return { fps: lowRate / hop, notes };
+}
+
+/** For each half beat of a bar counted from `start`: how much the chords change there, 1 being average. Empty when every bar sounds the same notes, as in a drum loop. */
+export function chordChanges(tones: NonNullable<Envelopes['tones']>, bpm: number, start: number): number[] {
+  const beat = 60 / bpm;
+  const frames = tones.notes[0].length;
+  const sums = tones.notes.map((row) => {
+    const out = new Float64Array(frames + 1);
+    for (let i = 0; i < frames; i++) out[i + 1] = out[i] + row[i];
+    return out;
+  });
+  const between = (a: number, b: number): number[] => {
+    const i = Math.max(0, Math.min(frames - 1, Math.floor(a * tones.fps)));
+    const j = Math.max(i + 1, Math.min(frames, Math.floor(b * tones.fps)));
+    return sums.map((s) => (s[j] - s[i]) / (j - i));
+  };
+  const change = (a: number[], b: number[]): number => {
+    let dot = 0;
+    let aa = 0;
+    let bb = 0;
+    for (let n = 0; n < 12; n++) { dot += a[n] * b[n]; aa += a[n] * a[n]; bb += b[n] * b[n]; }
+    return aa * bb < 1e-6 ? 0 : 1 - dot / Math.sqrt(aa * bb);
+  };
+  const end = frames / tones.fps;
+  const bars: number[] = [];
+  for (let t = start + 4 * beat; t + 4 * beat < end; t += 4 * beat) bars.push(change(between(t - 4 * beat, t), between(t, t + 4 * beat)));
+  if (nth(bars, 0.5) < SAME_NOTES) return [];
+  const sum = new Float64Array(8);
+  const count = new Float64Array(8);
+  for (let i = 0, t = start; t + beat * 1.5 < end; i++, t += beat / 2) {
+    if (t < beat) continue;
+    sum[i % 8] += change(between(t - beat, t - 0.08), between(t + 0.08, t + beat));
+    count[i % 8] += 1;
+  }
+  const each = Array.from(sum, (v, i) => v / (count[i] || 1));
+  const mean = each.reduce((a, b) => a + b, 0) / 8;
+  return mean > 0 ? each.map((v) => v / mean) : [];
+}
+/** How much the notes of one bar differ from the last: under 0.0005 in drum loops, over 0.0007 in the built-in songs. */
+const SAME_NOTES = 0.0006;
 
 /** Takes the running average away, so only the hits stand up. */
 function flatten(band: Float32Array, reach: number): void {
@@ -307,6 +409,12 @@ export function findOffset(e: Envelopes, bpm: number): number {
   for (let k = 0; k < 4; k++) {
     const v = comb(e.low, e.fps, best + k * beat, beat * 4) + 0.6 * comb(e.low, e.fps, best + (k + 2) * beat, beat * 4) + 0.4 * comb(env, e.fps, best + k * beat, beat * 16);
     if (v > top) { top = v; bar = k; }
+  }
+  // Chords change on beat 1 far more than anywhere else, and tell a loud off-beat bass from the beat. The drums get a say too.
+  const chords = e.tones ? chordChanges(e.tones, bpm, best) : [];
+  if (chords.length) {
+    const vote = chords.map((v, i) => v + (i % 2 === 0 ? 0.2 : 0) + (i === bar * 2 ? 0.2 : 0));
+    return Math.round((best + (vote.indexOf(Math.max(...vote)) * beat) / 2) * 1000) / 1000;
   }
   return Math.round((best + bar * beat) * 1000) / 1000;
 }

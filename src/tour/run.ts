@@ -89,8 +89,8 @@ export function songSection(id: TrackId, rand: () => number): TourStop {
   const latest = Math.max(0, meta.duration - 4 - STOP_SECONDS);
   const chorus = meta.chorusPreview?.[0];
   const want = chorus !== undefined ? chorus - STOP_SECONDS * 0.4 : latest * rand();
-  const bars = Math.floor(Math.max(0, Math.min(latest, want) - meta.firstBeatOffset) / bar);
-  const start = bars > 0 ? meta.firstBeatOffset + bars * bar : 0;
+  const bars = Math.floor(Math.max(0, Math.min(latest, want) - meta.barOffset) / bar);
+  const start = bars > 0 ? meta.barOffset + bars * bar : 0;
   return { trackId: id, start, end: Math.min(meta.duration - 1, start + STOP_SECONDS) };
 }
 
