@@ -1,3 +1,4 @@
+import { lookLanes, normalizeLook, type LookId } from './looks';
 import type { Note } from './types';
 import { clampPracticeRate, type PracticeRate } from './v12';
 import {
@@ -59,6 +60,8 @@ export interface VisualSettings {
   dancerOpacity: number;
   /** Neon backup dancers and phone charms that light up with the streak. */
   neonCrew: boolean;
+  /** Alternate look of the playing screen. */
+  look: LookId;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -104,6 +107,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   duoMode: 'auto',
   dancerOpacity: 1,
   neonCrew: true,
+  look: 'stage',
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -151,6 +155,11 @@ export function paletteColors(id: LanePaletteId): readonly [string, string, stri
   return LANE_PALETTES[id] ?? LANE_PALETTES.deconflicted;
 }
 
+/** The lane colors in use: the player's palette, or the look's own when the palette is the usual one. */
+export function laneColors(visuals: Pick<VisualSettings, 'look' | 'lanePalette'>): readonly [string, string, string, string] {
+  return lookLanes(visuals.look, visuals.lanePalette, paletteColors(visuals.lanePalette));
+}
+
 export function normalizeVisualSettings(raw: unknown): VisualSettings {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const noteStyle: NoteStyle = obj.noteStyle === 'classic' ? 'classic' : 'character';
@@ -196,6 +205,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
+    look: normalizeLook(obj.look),
   };
 }
 

@@ -64,7 +64,7 @@ import {
   MISS_SLATE,
   effectiveDancerOpacity,
   findDoubleNotePairs,
-  paletteColors,
+  laneColors,
   scrollPxPerSec,
   type NoteStyle,
   type VisualSettings,
@@ -93,6 +93,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
+import { createLook, type LookFrame, type PlayLook } from './looks';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
 
@@ -182,7 +183,7 @@ export interface StageLanes {
   colors: readonly string[];
   visible: readonly Note[];
   noteY(note: Note): number;
-  trace(x: number, y: number, w: number, h: number): void;
+  trace(x: number, y: number, w: number, h: number, lane: number): void;
 }
 
 /** A second act on stage (tour mode's Static bosses). It only draws: notes, speed and timing stay the board's own. */
@@ -413,6 +414,8 @@ export class Renderer {
   stageAct: StageAct | null = null;
   /** Neon backup dancers and charms behind the lead. Null on boards that do without. */
   crew: NeonCrew | null = null;
+  /** How the board is drawn. Null is the game's own look. */
+  playLook: PlayLook | null = null;
   private frameDt = 0.016;
   private lastDuoSample: DuoSample | null = null;
   private lastDuoState: DuoFsmState = 'SOLO';
@@ -472,6 +475,7 @@ export class Renderer {
   }
 
   setSettings(next: VisualSettings): void {
+    if ((this.playLook?.id ?? 'stage') !== next.look) this.playLook = createLook(next.look);
     this.settings = { ...next };
   }
 
@@ -481,6 +485,7 @@ export class Renderer {
 
   /** Clear transient run state (sparks, glows, dancer energy/cheer) on clean Restart Track. */
   resetRun(): void {
+    this.playLook?.clear();
     for (let i = 0; i < POOL; i++) {
       const spark = this.pool[i];
       if (spark) spark.life = 0;
@@ -965,13 +970,14 @@ export class Renderer {
     if (miss && this.settings.missFeedback === 'off') return;
     const x = this.centers[lane] || this.w / 2;
     const y = this.hitY || this.h * 0.78;
-    const colors = paletteColors(this.settings.lanePalette);
+    const colors = laneColors(this.settings);
     const laneColor = colors[lane] ?? '#2EE9FF';
     const color = miss ? MISS_SLATE : laneColor;
     const calmFx = this.settings.calmBackground || this.settings.focusMode;
     const tune = shardTuning(judgement, calmFx);
+    this.playLook?.hit(lane, x, y, color, judgement, calmFx || Boolean(this.reducedMotionQuery?.matches));
     const trails = calmFx ? 0 : this.look.trails;
-    const count = miss ? tune.count : tune.count + Math.round(trails * (judgement === 'perfect' ? 4 : 2));
+    const count = this.playLook?.ownSparks ? 0 : miss ? tune.count : tune.count + Math.round(trails * (judgement === 'perfect' ? 4 : 2));
     for (let i = 0; i < count; i++) {
       const spark = this.take();
       if (!spark) return;
@@ -1029,7 +1035,7 @@ export class Renderer {
   }
 
   private spawnFirework(x: number, y: number, seed: number, count: number): void {
-    const colors = paletteColors(this.settings.lanePalette);
+    const colors = laneColors(this.settings);
     for (let i = 0; i < count; i++) {
       const spark = this.take();
       if (!spark) return;
@@ -1071,7 +1077,7 @@ export class Renderer {
     const { w, h } = this;
     const step = Number.isFinite(frame.dt) ? frame.dt : 0.016;
     this.frameDt = step;
-    const colors = paletteColors(this.settings.lanePalette);
+    const colors = laneColors(this.settings);
     const focus = this.settings.focusMode;
     const calm = this.settings.calmBackground || focus;
 
@@ -1104,7 +1110,10 @@ export class Renderer {
       }
     }
 
-    const skinTokens = boardThemeForSkin(this.boardSkin);
+    // Board skins belong to the game's own look.
+    const skinned = this.playLook;
+    const skin: BoardSkinId = skinned ? 'arcade-default' : this.boardSkin;
+    const skinTokens = boardThemeForSkin(skin);
     const charStage = characterStageIdentity(this.character);
     const duoPartnerRimMix = this.lastDuoSample?.partnerRimMix ?? 0;
 
@@ -1259,11 +1268,14 @@ export class Renderer {
     }
 
     // Board Skin Z0 additions: Beat-Synced Stage Floor EQ or Neon Overdrive Perspective Grid
-    if (this.boardSkin === 'beat-synced' && !calm) {
+    if (skin === 'beat-synced' && !calm) {
       this.drawBeatSyncedFloorEq(w, h, phase / beat, pulse, hitZoneAccent(look.tier));
-    } else if (this.boardSkin === 'neon-mode' && !focus) {
+    } else if (skin === 'neon-mode' && !focus) {
       this.drawNeonPerspectiveGrid(w, h, calm ? 0 : beatPos);
     }
+
+    const lf: LookFrame | null = skinned ? { ctx, w, h, dpr, dt: step, beat: beatPos, pulse, still: calm || reducedMotion } : null;
+    if (skinned && lf && !focus) skinned.backdrop(lf, frame.board ?? 1);
 
     ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     ctx.drawImage(this.vignette, 0, 0, w, h);
@@ -1403,8 +1415,8 @@ export class Renderer {
     }
 
     // 4 Lane boxes with Board-Skin-styled rails and localized non-red slate dim on miss
-    const beatRailPulse = this.boardSkin === 'beat-synced' && !calm ? pulse * skinTokens.railPulseAlphaMax : 0;
-    const downbeatBoost = this.boardSkin === 'beat-synced' && !calm && beatIndex % 4 === 0 ? 0.08 : 0;
+    const beatRailPulse = skin === 'beat-synced' && !calm ? pulse * skinTokens.railPulseAlphaMax : 0;
+    const downbeatBoost = skin === 'beat-synced' && !calm && beatIndex % 4 === 0 ? 0.08 : 0;
     for (let lane = 0; lane < 4; lane++) {
       const x = pixelBoard ? Math.round(margin + lane * (laneW + gap)) : margin + lane * (laneW + gap);
       const lw = pixelBoard ? Math.round(laneW) : laneW;
@@ -1412,6 +1424,11 @@ export class Renderer {
       if (!boardShown) continue;
       const color = colors[lane] ?? '#ffffff';
       const miss = this.missGlow[lane] ?? 0;
+      if (skinned && lf) {
+        const missed = miss > 0.05 && this.settings.missFeedback !== 'off';
+        skinned.lane(lf, lane, x, 0, lw, h, missed ? MISS_SLATE : color, missed ? miss * 0.5 : Math.max(frame.pressed[lane] ? 0.3 : 0, this.laneGlow[lane] ?? 0));
+        continue;
+      }
 
       if (pixelBoard) {
         if (miss > 0.05 && this.settings.missFeedback !== 'off') {
@@ -1444,7 +1461,7 @@ export class Renderer {
         }
         ctx.fill();
 
-        if (this.boardSkin === 'neon-mode') {
+        if (skin === 'neon-mode') {
           const prevOp = ctx.globalCompositeOperation;
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = calm ? 0.18 : 0.30;
@@ -1517,6 +1534,15 @@ export class Renderer {
       const nw = laneW - 6;
       const nh = noteH - 2;
       const isDouble = doubleSet.has(note);
+      if (skinned && lf) {
+        const sub = this.settings.beatSnap && !note.judged ? classifyBeatSubdivision(note.time, frame.bpm, firstBeat) : null;
+        ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
+        skinned.note(lf, {
+          lane: note.lane, x: x + laneW / 2, y: y + noteH / 2, w: nw, h: nh, color, gone: note.judged, double: isDouble,
+          accent: sub === 'eighth' ? '#ffffff' : sub === 'sixteenth' ? '#ffe880' : null,
+        });
+        continue;
+      }
 
       ctx.save();
       ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
@@ -1556,7 +1582,7 @@ export class Renderer {
       if (!note.judged) {
         ctx.globalCompositeOperation = 'lighter';
         const baseA = ctx.globalAlpha;
-        const overdrive = this.boardSkin === 'neon-mode';
+        const overdrive = skin === 'neon-mode';
         const layers: Array<[number, number, number]> = calmFx
           ? [[7, 7, 0.10], [3.5, 4, 0.18]]
           : overdrive
@@ -1689,6 +1715,14 @@ export class Renderer {
       const ry = y + 1;
       const rw = laneW - 6;
       const rh = noteH - 2;
+      if (skinned && lf) {
+        ctx.save();
+        ctx.translate(center, hitY);
+        ctx.scale(1 + pop, 1 + pop);
+        skinned.target(lf, { lane, x: 0, y: 0, w: rw, h: rh, color, gone: false, double: false, accent: null, glow, pressed: isPressed, miss: this.settings.missFeedback === 'off' ? 0 : miss });
+        ctx.restore();
+        continue;
+      }
 
       ctx.save();
       ctx.translate(center, hitY);
@@ -1787,7 +1821,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (boardShown && !calm && look.fireworks > 0.08) {
+    if (boardShown && !skinned && !calm && look.fireworks > 0.08) {
       ctx.globalAlpha = look.fireworks * (0.3 + pulse * 0.45);
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = pulse > 0.6 ? '#ffe56a' : '#7dfff0';
@@ -1796,7 +1830,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (boardShown && this.boardSkin === 'beat-synced' && !calm && pulse > 0.12) {
+    if (boardShown && skin === 'beat-synced' && !calm && pulse > 0.12) {
       const ringExpand = (1 - pulse) * 10;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -1818,7 +1852,7 @@ export class Renderer {
       this.stageAct.lanes({
         ctx, w, h, beatPos, now: frame.now, dt: step, still: calm || reducedMotion, up: scrollDir === 'upscroll', margin, laneW, gap, noteH, colors, visible,
         noteY: (note) => noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir),
-        trace: (x, y, nw, nh) => traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh),
+        trace: (x, y, nw, nh, lane) => (skinned ? skinned.outline(ctx, lane, x, y, nw, nh) : traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh)),
       });
     }
 
@@ -1826,6 +1860,7 @@ export class Renderer {
     this.drawKind(TRAIL);
     this.drawKind(SPARK);
     this.drawKind(RING);
+    if (skinned && lf) skinned.front(lf);
     ctx.globalAlpha = 1;
     ctx.restore(); // closes Z4–Z7 split-res scope
     ctx.restore(); // closes root render() save
