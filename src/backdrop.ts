@@ -1,11 +1,13 @@
 import './backdrop.css';
 import { isCharacterId, type CharacterId } from './characters';
 import { showLayer } from './layer';
+import { drawBeside } from './looks/worlds';
+import { panelCorner } from './looks/kits';
 import { drawBezel, drawFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
 import type { LookId } from './looks';
 import type { NoteStyle } from './settings';
 import { SideLights, BARS } from './side-lights';
-import { MENU_COLORS } from './stage-menu';
+import { MENU_COLORS } from './menu-colors';
 
 /**
  * The menu's stage around the other screens: moving grid and level bars at the sides, the dancer's
@@ -166,6 +168,14 @@ export class Backdrop {
       this.lights.drawSide(g, { x: 0, w: left, H, right: false, c1, c2, fade, torn }, pulse, now);
       this.lights.drawSide(g, { x: right, w: W - right, H, right: true, c1: o1, c2: o2, fade, torn }, pulse, now);
     } else if (!scene.see) {
+      // A phone has no sides, so a look's own surroundings stand behind the page, dark enough to read over.
+      g.globalAlpha = 0.8;
+      if (drawBeside(g, pulse.look, 0, W, c1, c2, beat, still)) {
+        g.globalAlpha = 0.58;
+        g.fillStyle = '#07060f';
+        g.fillRect(0, 0, W, H);
+      }
+      g.globalAlpha = 1;
       // No room at the sides of a phone: the bars stand along the bottom, as on its menu.
       g.globalCompositeOperation = 'lighter';
       this.lights.drawBars(g, 0, W, H, H * 0.13, c1, o1, 0.24, false);
@@ -175,7 +185,7 @@ export class Backdrop {
       g.globalAlpha = scene.shade ?? 0.72;
       g.fillStyle = '#07060f';
       g.beginPath();
-      g.roundRect(box.left, box.top, box.width, box.height, 22);
+      g.roundRect(box.left, box.top, box.width, box.height, panelCorner(pulse.look));
       g.fill();
       g.globalAlpha = 1;
       const top = Math.max(9, box.top - 6);
@@ -198,7 +208,7 @@ export class Backdrop {
       if (el === scene.board && box.left >= 34) continue;
       const r = el.getBoundingClientRect();
       g.beginPath();
-      g.roundRect(r.left, r.top, r.width, r.height, 20);
+      g.roundRect(r.left, r.top, r.width, r.height, panelCorner(pulse.look));
       g.fill();
     }
     for (const el of scene.root.querySelectorAll<HTMLElement>('[data-frame]')) {

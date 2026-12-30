@@ -1,5 +1,6 @@
 import { traceNotePath } from './render';
 import type { LookId } from './looks';
+import { cornerOf, hasKit, paintBorder, paintCover, paintKit } from './looks/kits';
 import type { NoteStyle } from './settings';
 import type { CharacterId } from './characters';
 
@@ -228,17 +229,35 @@ export function shapeFrom(raw: readonly Point[], w: number, h: number): Shape {
   return { w, h, len, top, at, grow };
 }
 
+/** A box with round corners, or square ones at 0. */
+function boxShape(w: number, h: number, r: number): Shape {
+  const pen = new PointPen();
+  if (r < 1) return shapeFrom([[0, 0], [w, 0], [w, h], [0, h]], w, h);
+  const z = min(r, w / 2 - 0.01, h / 2 - 0.01);
+  pen.moveTo(z, 0);
+  pen.arcTo(w, 0, w, h, z);
+  pen.arcTo(w, h, 0, h, z);
+  pen.arcTo(0, h, 0, 0, z);
+  pen.arcTo(0, 0, w, 0, z);
+  return shapeFrom(pen.points, w, h);
+}
+
 const shapes = new Map<string, Shape>();
-export function frameShape(style: NoteStyle, who: CharacterId, w: number, h: number): Shape {
+/** Stage and Vector grid give each dancer her own outline; the other looks have one for everyone. */
+export function frameShape(style: NoteStyle, who: CharacterId, w: number, h: number, look: LookId = 'stage', cast = false): Shape {
   const rw = Math.round(w);
   const rh = Math.round(h);
-  const key = `${style}${who}${rw}x${rh}`;
+  const kit = hasKit(look) ? look : null;
+  const key = `${kit ? `${kit}${cast}` : `${style}${who}`}${rw}x${rh}`;
   let shape = shapes.get(key);
   if (!shape) {
     if (shapes.size > 200) shapes.clear();
-    const pen = new PointPen();
-    traceFrame(pen, style, who, 0, 0, rw, rh);
-    shape = shapeFrom(pen.points, rw, rh);
+    if (kit) shape = boxShape(rw, rh, cornerOf(kit, cast ? 'cast' : 'button', rw, rh));
+    else {
+      const pen = new PointPen();
+      traceFrame(pen, style, who, 0, 0, rw, rh);
+      shape = shapeFrom(pen.points, rw, rh);
+    }
     shapes.set(key, shape);
   }
   return shape;
@@ -255,12 +274,6 @@ const METAL: Record<CharacterId, readonly string[]> = {
   cadence: ['#ffffff', '#a8a4b8', '#120c18', '#5c5468', '#ff9dbd'],
   drifa: ['#ffffff', '#bfe2f7', '#0c1826', '#5b86a8', '#eefaff'],
 };
-/** Chrome is one silver for everyone, and Flip phone is candy plastic. Vector grid has no metal at all. */
-const MATERIAL: Partial<Record<LookId, readonly string[]>> = {
-  chrome: ['#ffffff', '#dfe5f2', '#39415a', '#98a3bd', '#ffffff'],
-  flip: ['#ffffff', '#ffd0e4', '#ff7fb6', '#ffa9cd', '#fff3f8'],
-};
-const metalOf = (who: CharacterId, look: LookId): readonly string[] => MATERIAL[look] ?? METAL[who];
 const STOPS = [0, 0.3, 0.52, 0.7, 1];
 function shine(metal: readonly string[], value: number): string {
   const v = max(0, min(0.999, value));
@@ -327,49 +340,29 @@ function wires(g: G, s: Shape, width: number, color: string, dim: number, joints
   g.restore();
 }
 
-/** What the inside of a frame is made of: a lattice, a hard shine or phone-case dots. */
-function filling(g: G, s: Shape, look: LookId, color: string, on: boolean): void {
-  if (look === 'stage') return;
+/** Vector grid fills its frames with a lattice. */
+function lattice(g: G, s: Shape, color: string, on: boolean): void {
   const { w, h } = s;
   g.save();
   g.clip(s.grow(0));
-  if (look === 'grid') {
-    g.strokeStyle = color;
-    g.globalAlpha = on ? 0.5 : 0.24;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let x = (w / 2) % 14; x < w; x += 14) {
-      g.moveTo(x, 0);
-      g.lineTo(x, h);
-    }
-    for (let y = (h / 2) % 14; y < h; y += 14) {
-      g.moveTo(0, y);
-      g.lineTo(w, y);
-    }
-    g.stroke();
-  } else if (look === 'chrome') {
-    const gloss = g.createLinearGradient(0, 0, 0, h);
-    for (const [at, alpha] of [[0, 'a0'], [0.44, '30'], [0.46, '00'], [0.86, '00'], [1, '50']] as const) gloss.addColorStop(at, `#ffffff${alpha}`);
-    g.globalAlpha = on ? 0.75 : 0.4;
-    g.fillStyle = gloss;
-    g.fillRect(0, 0, w, h);
-  } else {
-    g.fillStyle = '#ffffff';
-    g.globalAlpha = on ? 0.26 : 0.12;
-    g.beginPath();
-    for (let y = 6, row = 0; y < h; y += 9, row++) {
-      for (let x = row % 2 ? 6 : 11; x < w; x += 10) {
-        g.moveTo(x + 1.7, y);
-        g.arc(x, y, 1.7, 0, TAU);
-      }
-    }
-    g.fill();
+  g.strokeStyle = color;
+  g.globalAlpha = on ? 0.5 : 0.24;
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let x = (w / 2) % 14; x < w; x += 14) {
+    g.moveTo(x, 0);
+    g.lineTo(x, h);
   }
+  for (let y = (h / 2) % 14; y < h; y += 14) {
+    g.moveTo(0, y);
+    g.lineTo(w, y);
+  }
+  g.stroke();
   g.restore();
 }
 
 const HEART = ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000'];
-/** Stuck onto a corner: a star for Chrome, a pixel heart for Flip phone. */
+/** Stuck onto a corner: a star for Chrome video, a pixel heart for Candy phone. */
 function sticker(g: G, look: LookId, x: number, y: number, size: number, color: string): void {
   g.save();
   g.translate(x, y);
@@ -738,7 +731,7 @@ export function forgetPlates(): void {
 
 const rimWidth = (h: number, on: boolean): number => (h < 72 ? (on ? 5 : 3.4) : on ? 9 : 6);
 /** The classic note style is a plain rounded box, so her ears and brackets have nowhere to sit. */
-const hasParts = (f: FrameSpec, style: NoteStyle): boolean => f.kind !== 'small' && (style !== 'classic' || (f.who !== 'neon' && f.who !== 'sage'));
+const hasParts = (f: FrameSpec, style: NoteStyle, look: LookId): boolean => !hasKit(look) && f.kind !== 'small' && (style !== 'classic' || (f.who !== 'neon' && f.who !== 'sage'));
 
 function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement {
   const key = [f.who, f.kind, f.color, f.lanes.join(''), s.w, s.h, on, p.dpr, p.style, p.look].join();
@@ -757,7 +750,7 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
   const c = f.color;
   const r = rimWidth(h, on);
   const u = partScale(h);
-  const parts = hasParts(f, p.style);
+  const parts = hasParts(f, p.style, p.look);
   if (on) {
     g.save();
     g.shadowColor = c;
@@ -766,6 +759,11 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
     g.globalAlpha = 0.8;
     g.fill(s.grow(0));
     g.restore();
+  }
+  if (hasKit(p.look)) {
+    paintKit(g, p.look, { w, h, edge: (by) => s.grow(by), color: c, lanes: f.lanes, kind: f.kind, on });
+    if (f.kind === 'song' || f.kind === 'cast') sticker(g, p.look, w - 3, 4, h > 90 ? 11 : 7, c);
+    return canvas;
   }
   if (parts) partsUnder(g, s, f, u, on);
   g.fillStyle = '#0a0716';
@@ -777,7 +775,7 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
   else (on ? ['b0', '70', '30'] : ['40', '16', '30']).forEach((alpha, i) => body.addColorStop(i / 2, c + alpha));
   g.fillStyle = body;
   g.fill(s.grow(0));
-  filling(g, s, p.look, f.kind === 'play' ? '#ffffff' : c, on);
+  if (p.look === 'grid') lattice(g, s, f.kind === 'play' ? '#ffffff' : c, on);
   // Glass: a soft shine across the top half.
   g.save();
   g.clip(s.grow(0));
@@ -793,7 +791,7 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
   g.fill();
   g.restore();
   if (p.look === 'grid') wires(g, s, r, c, on ? 0 : 0.25, f.kind === 'small' ? 0 : 8);
-  else rim(g, s, p.look === 'stage' ? r : r * 1.2, metalOf(f.who, p.look), on ? 0 : p.look === 'stage' ? 0.3 : 0.12);
+  else rim(g, s, r, METAL[f.who], on ? 0 : 0.3);
   // The neon tube inside the rim.
   const tube = s.grow(-r - 2.4);
   g.lineJoin = 'round';
@@ -812,10 +810,6 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
     g.stroke(tube);
   }
   if (parts) partsOver(g, s, f, u, on, r);
-  if (f.kind === 'song' || f.kind === 'cast') {
-    const q = s.at(s.len * 0.985);
-    sticker(g, p.look, q[0] + 5, q[1] + 4, h > 90 ? 9 : 7, c);
-  }
   return canvas;
 }
 
@@ -879,6 +873,7 @@ function portrait(g: G, s: Shape, f: FrameSpec, img: HTMLImageElement, on: boole
   shade.addColorStop(0.72, '#0a0716e8');
   g.fillStyle = shade;
   g.fillRect(0, 0, w, h);
+  if (hasKit(p.look)) paintCover(g, p.look, w, h);
   g.restore();
   if (!on) return;
   // The picked dancer leans out over the top of her frame.
@@ -891,12 +886,12 @@ function portrait(g: G, s: Shape, f: FrameSpec, img: HTMLImageElement, on: boole
 }
 
 /** Clears what is behind a frame, for frames whose metal is on the canvas below. */
-export function cutFrame(g: G, style: NoteStyle, f: FrameSpec, x: number, y: number, w: number, h: number): void {
+export function cutFrame(g: G, style: NoteStyle, look: LookId, f: FrameSpec, x: number, y: number, w: number, h: number): void {
   g.save();
   g.translate(x, y);
   g.globalAlpha = 0.95;
   g.globalCompositeOperation = 'destination-out';
-  g.fill(frameShape(style, f.who, w, h).grow(1));
+  g.fill(frameShape(style, f.who, w, h, look, f.kind === 'cast').grow(1));
   g.restore();
 }
 
@@ -908,10 +903,10 @@ export type Part = 'all' | 'still' | 'live';
 
 export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h: number, look: FrameLook, p: Pulse, part: Part = 'all'): void {
   if (part === 'live' && f.kind === 'small') return;
-  const s = frameShape(p.style, f.who, ...(look.rest ?? [w, h]));
+  const s = frameShape(p.style, f.who, ...(look.rest ?? [w, h]), p.look, f.kind === 'cast');
   const { on } = look;
   const base = g.globalAlpha;
-  const parts = hasParts(f, p.style);
+  const parts = hasParts(f, p.style, p.look);
   const tall = s.h > 90;
   g.save();
   g.translate(x, y);
@@ -937,7 +932,7 @@ export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h
     g.lineCap = 'butt';
     g.lineWidth = tall ? 4 : 2.6;
     g.globalAlpha = base * (on ? 0.95 : 0.4);
-    edgeBars(g, s, p.levels, floor(s.len / (tall ? 8 : 5.4)), on ? (tall ? 26 : 15) : 9, f.who === 'cadence' || f.who === 'ginger' ? 6 : 0);
+    edgeBars(g, s, p.levels, floor(s.len / (tall ? 8 : 5.4)), on ? (tall ? 26 : 15) : 9, parts && (f.who === 'cadence' || f.who === 'ginger') ? 6 : 0);
   }
   g.globalAlpha = base;
   if (part !== 'live') g.drawImage(plate(f, s, on, p), -PAD, -PAD, s.w + PAD * 2, s.h + PAD * 2);
@@ -1006,12 +1001,13 @@ const EDGE = 30;
 const bezels = new Map<string, { bezel: HTMLCanvasElement; bezelShape: Shape }>();
 
 export function drawBezel(g: G, x: number, y: number, w: number, h: number, who: CharacterId, c: string, c2: string, p: Pulse, part: Part = 'all'): void {
-  const metal = metalOf(who, p.look);
+  const metal = METAL[who];
+  const kit = hasKit(p.look) ? p.look : null;
   const key = [who, c, w, h, p.dpr, p.look].join();
   let known = bezels.get(key);
   if (!known) {
     const k = 26;
-    const bezelShape = shapeFrom([[k, 0], [w - k, 0], [w, k], [w, h - k], [w - k, h], [k, h], [0, h - k], [0, k]], w, h);
+    const bezelShape = kit ? boxShape(w, h, cornerOf(kit, 'stage', w, h)) : shapeFrom([[k, 0], [w - k, 0], [w, k], [w, h - k], [w - k, h], [k, h], [0, h - k], [0, k]], w, h);
     const bezel = document.createElement('canvas');
     bezel.width = Math.ceil((w + EDGE * 2) * p.dpr);
     bezel.height = Math.ceil((h + EDGE * 2) * p.dpr);
@@ -1027,18 +1023,25 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
     b.lineWidth = 2;
     b.stroke(bezelShape.grow(0));
     b.restore();
-    if (p.look === 'grid') wires(b, bezelShape, 7, c, 0, 0);
-    else rim(b, bezelShape, p.look === 'stage' ? 7 : 9, metal, 0);
-    b.globalCompositeOperation = 'lighter';
-    b.strokeStyle = c;
-    b.globalAlpha = 0.5;
-    b.lineWidth = 8;
-    b.stroke(bezelShape.grow(-10));
-    b.globalAlpha = 1;
-    b.lineWidth = 2;
-    b.stroke(bezelShape.grow(-10));
-    b.globalCompositeOperation = 'source-over';
+    if (kit) paintBorder(b, kit, w, h, (by) => bezelShape.grow(by), c);
+    else {
+      if (p.look === 'grid') wires(b, bezelShape, 7, c, 0, 0);
+      else rim(b, bezelShape, 7, metal, 0);
+      b.globalCompositeOperation = 'lighter';
+      b.strokeStyle = c;
+      b.globalAlpha = 0.5;
+      b.lineWidth = 8;
+      b.stroke(bezelShape.grow(-10));
+      b.globalAlpha = 1;
+      b.lineWidth = 2;
+      b.stroke(bezelShape.grow(-10));
+      b.globalCompositeOperation = 'source-over';
+    }
     for (const [cx, cy, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [w, h, -1, -1], [0, h, 1, -1]] as const) {
+      if (kit) {
+        sticker(b, kit, cx + sx * 9, cy + sy * 9, 11, sx === sy ? c : c2);
+        continue;
+      }
       b.save();
       b.translate(cx, cy);
       b.scale(sx, sy);
@@ -1050,15 +1053,14 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
         continue;
       }
       poly(b, [[26, -5], [58, -5], [50, 5], [30, 5], [5, 30], [5, 50], [-5, 58], [-5, 26]]);
-      b.fillStyle = p.look === 'stage' ? metal[2] : metal[1];
+      b.fillStyle = metal[2];
       b.fill();
-      b.strokeStyle = p.look === 'stage' ? metal[1] : metal[2];
+      b.strokeStyle = metal[1];
       b.lineWidth = 2;
       b.stroke();
       ball(b, 42, 0, 3.2, metal[1]);
       ball(b, 0, 42, 3.2, metal[1]);
       b.restore();
-      sticker(b, p.look, cx + sx * 15, cy + sy * 15, 11, sx === sy ? c : c2);
     }
     known = { bezel, bezelShape };
     if (bezels.size > 1) bezels.delete(bezels.keys().next().value!);

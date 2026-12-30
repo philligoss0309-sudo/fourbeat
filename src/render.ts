@@ -97,6 +97,9 @@ import {
 import { FLICK_VECTOR } from './swipes';
 import { SwipeFx, drawMoveCue, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from './looks';
+import { song } from './looks/song';
+import { tonesOf } from './looks/worlds';
+import { MENU_COLORS } from './menu-colors';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
 
@@ -389,6 +392,8 @@ export class Renderer {
   private hitY = 0;
   private laneGlow = [0, 0, 0, 0];
   private missGlow = [0, 0, 0, 0];
+  /** Seconds since a note was missed. */
+  private missClock = 1e9;
   private bounce = [0, 0, 0, 0];
   private perfectBounce = [0, 0, 0, 0];
   private energy = 60;
@@ -503,6 +508,7 @@ export class Renderer {
     }
     this.laneGlow = [0, 0, 0, 0];
     this.missGlow = [0, 0, 0, 0];
+    this.missClock = 1e9;
     this.bounce = [0, 0, 0, 0];
     this.perfectBounce = [0, 0, 0, 0];
     this.energy = 60;
@@ -997,7 +1003,11 @@ export class Renderer {
     this.perfectBounce[safeLane] = judgement === 'perfect' ? 1 : 0;
     writeLook(groove, this.look);
     if (judgement === 'miss') {
-      if (this.settings.missFeedback !== 'off') this.missGlow[safeLane] = 1;
+      if (this.settings.missFeedback !== 'off') {
+        this.missGlow[safeLane] = 1;
+        // A run of misses breaks the picture once, not over and over while the player finds her feet again.
+        if (this.missClock > 2.4) this.missClock = 0;
+      }
     } else {
       this.laneGlow[safeLane] = judgement === 'perfect' ? 1 : judgement === 'great' ? 0.72 : 0.42;
     }
@@ -1162,8 +1172,10 @@ export class Renderer {
     }
 
     // Board skins belong to the game's own look.
-    const skinned = this.playLook;
-    const skin: BoardSkinId = skinned ? 'arcade-default' : this.boardSkin;
+    const dressed = this.playLook;
+    // Some looks change only what is around the board and leave its lanes and notes alone.
+    const skinned = dressed?.board ? dressed : null;
+    const skin: BoardSkinId = dressed ? 'arcade-default' : this.boardSkin;
     const skinTokens = boardThemeForSkin(skin);
     const charStage = characterStageIdentity(this.hall);
     const duoPartnerRimMix = this.lastDuoSample?.partnerRimMix ?? 0;
@@ -1325,8 +1337,15 @@ export class Renderer {
       this.drawNeonPerspectiveGrid(w, h, calm ? 0 : beatPos);
     }
 
-    const lf: LookFrame | null = skinned ? { ctx, w, h, dpr, dt: step, beat: beatPos, pulse, still: calm || reducedMotion } : null;
-    if (skinned && lf && !focus) skinned.backdrop(lf, frame.board ?? 1);
+    const quiet = calm || reducedMotion;
+    this.missClock += step;
+    const lf: LookFrame | null = dressed
+      ? { ctx, w, h, dpr, dt: step, beat: beatPos, pulse, still: quiet, tones: tonesOf(...MENU_COLORS[this.hall]), combo: frame.combo ?? 0, miss: this.missClock }
+      : null;
+    if (dressed && lf && !focus) {
+      song.tick(performance.now(), beatPos, quiet);
+      dressed.backdrop(lf, frame.board ?? 1);
+    }
 
     ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     ctx.drawImage(this.vignette, 0, 0, w, h);
@@ -1376,7 +1395,8 @@ export class Renderer {
     if (!calm) {
       this.crowdDensityShown = drawCrowdLayer(
         ctx,
-        fanCrowdOn ? [] : this.crowd,
+        // The plain stand-in figures belong to the painted stage.
+        fanCrowdOn || (dressed && dressed.id !== 'grid') ? [] : this.crowd,
         w,
         h,
         beatPos,
@@ -1546,6 +1566,8 @@ export class Renderer {
     // IN FRONT of lane glass / lane fills / rails / beat grid, strictly BEHIND Z4 falling notes,
     // double-note bridges, receptors, hit VFX and the DOM touch pads.
     this.drawDancer(w, h, beatPos, frame.bpm, look.tier, frame.now, colors, focus, calm, Boolean(frame.comboBroken), frame.ghost ?? null, frame.syncState ?? null, frame.combo ?? 0);
+    if (lf && boardShown && !focus) dressed?.damage?.(lf);
+    ctx.globalAlpha = 1;
     // Split-Res Retro Pixel Board safety: the HD idol draws smooth; re-assert crisp pixels for Z4 notes/receptors/sparks.
     ctx.imageSmoothingEnabled = !pixelBoard;
 

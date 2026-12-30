@@ -25,7 +25,10 @@ import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, 
 import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
-import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
+import { MENU_COLORS } from './menu-colors';
+import { buddyLine, streakLine } from './looks/extras';
+import { bandsOf, song as lookSong } from './looks/song';
+import { cycle, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { reducedMotion } from './motion';
@@ -1554,6 +1557,7 @@ function applyVisualSettings(persist: boolean): void {
   visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
   crew.enabled = visuals.neonCrew;
   app.dataset.look = visuals.look;
+  document.documentElement.dataset.look = visuals.look; // Tour, versus and Battle live outside the app
   must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
   for (const btn of lookBtns) btn.setAttribute('aria-checked', String(btn.dataset.look === visuals.look));
   for (const btn of duoModeBtns) {
@@ -2684,6 +2688,7 @@ function paintJudge(event: JudgeEvent): void {
     }
     return;
   }
+  buddyChat(event.combo);
   if (event.combo >= 2 || event.milestone > 0) {
     floatCombo.className = comboStyleClass;
     floatCombo.textContent = event.milestone > 0 ? String(event.milestone) : String(event.combo);
@@ -2709,6 +2714,20 @@ function louderCheer({ milestone }: ComboCheerEvent): boolean {
   return tour?.inSong === true && tourFx.cheer(characterId, milestone, outfit);
 }
 
+const lookChip = must<HTMLElement>('look-chip');
+const lookChat = must<HTMLElement>('look-chat');
+let chatTimer = 0;
+/** PC player: a friend writes beside the stage when the streak grows, where there is room beside it. */
+function buddyChat(combo: number): void {
+  const said = visuals.look === 'player' && !visuals.focusMode ? buddyLine(combo, characterId) : null;
+  if (!said || window.innerWidth - stage.getBoundingClientRect().right < 260) return;
+  lookChat.querySelector('b')!.textContent = `${said.name}:`;
+  lookChat.querySelector('span')!.textContent = said.text;
+  lookChat.hidden = false;
+  window.clearTimeout(chatTimer);
+  chatTimer = window.setTimeout(() => { lookChat.hidden = true; }, 3200);
+}
+
 function paintHud(): void {
   const score = game.score.score.toLocaleString('en-US');
   const combo = String(game.score.combo);
@@ -2717,6 +2736,8 @@ function paintHud(): void {
   if (scoreEl.textContent !== score) scoreEl.textContent = score;
   if (comboEl.textContent !== combo) comboEl.textContent = combo;
   if (accEl.textContent !== acc) accEl.textContent = acc;
+  const line = streakLine(visuals.look, game.score.combo);
+  if (lookChip.textContent !== line) lookChip.textContent = line;
   const clear = liveClearStatus(game.score);
   if (clear === null) {
     if (!clearBadge.hidden) clearBadge.hidden = true;
@@ -3182,6 +3203,8 @@ function frame(now: number): void {
     syncBadge.hidden = true;
   }
   const comboBroken = now - lastRunMissAt < 900;
+  lookSong.combo = screen === 'play' ? game.score.combo : 0;
+  lookSong.missAt = visuals.missFeedback === 'off' ? -1e9 : lastRunMissAt;
   // Paused and results screens barely change, so redraw them a few times a second instead of every frame.
   const idleScreen = (game.status === 'paused' && resumeCountdownUntil === 0) || game.status === 'results';
   const drawStage = !idleScreen || now - lastStageDrawAt >= 200;
@@ -3310,6 +3333,18 @@ function roomBeat(): number {
   return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.barOffset) * meta.bpm) / 60;
 }
 danceTo(() => Math.max(0, roomBeat()));
+
+let bins = new Uint8Array(0);
+lookSong.source = () => {
+  const loop = engine.previewLevels(24) ?? engine.loopLevels(24);
+  if (loop) return loop;
+  if (mode === 'youtube' || mode === 'soundcloud') return null;
+  const { analyser, sampleRate } = engine.visualizerTap();
+  if (!analyser) return null;
+  if (bins.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(bins);
+  return bandsOf(bins, sampleRate / analyser.fftSize);
+};
 
 const backdrop = new Backdrop({
   levels: (count) => engine.previewLevels(count) ?? engine.loopLevels(count),

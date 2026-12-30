@@ -36,7 +36,7 @@ const radius = (n: { w: number; h: number }): number => Math.min(n.w, n.h * 1.7)
 /** The board is a grid of light that bends with the music. */
 export class GridLook implements PlayLook {
   readonly id = 'grid';
-  readonly window = null;
+  readonly board = true;
   readonly ownSparks = false;
   private readonly mesh = new Mesh();
   private readonly sprites = new Sprites();

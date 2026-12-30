@@ -146,7 +146,7 @@ const arrow = (ctx: Ctx, x: number, y: number, dx: number, dy: number, wide: num
 };
 
 const CAP_FONT: Readonly<Record<Material, string>> = {
-  stage: '700 12px Oxanium, sans-serif', pixel: '700 12px Oxanium, sans-serif', grid: '400 11px Michroma, sans-serif',
+  stage: '700 12px Oxanium, sans-serif', disc: '700 12px Oxanium, sans-serif', player: '700 12px Oxanium, sans-serif', pixel: '700 12px Oxanium, sans-serif', grid: '400 11px Michroma, sans-serif',
   chrome: '400 12px "Bagel Fat One", sans-serif', flip: '400 17px VT323, monospace',
 };
 

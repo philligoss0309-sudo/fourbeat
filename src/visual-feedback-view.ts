@@ -35,7 +35,9 @@ import { makeVisualizerHook, type VisualizerDrawReport } from './side-visualizer
 import { VenueSides, venueMotion, type VenueSideReport } from './venue-sides';
 import { SidebarStrobe, type SidebarStrobeReport } from './sidebar-strobe';
 import type { PlayLook } from './looks';
-import { windows } from './looks/shiny';
+import { hasKit } from './looks/kits';
+import { drawBeside } from './looks/worlds';
+import { MENU_COLORS } from './menu-colors';
 import type { NeonCrew } from './neon-crew';
 import { CloudySidebars, cloudyClock, type CloudySidebarReport } from './cloudy-sidebars';
 
@@ -339,14 +341,11 @@ export class VisualFeedback {
 
     const look = cloudyOn ? this.deps.look() : null;
     if (look) {
+      const [c1, c2] = MENU_COLORS[character];
+      const beat = (chartTime * bpm) / 60;
+      drawBeside(ctx, look.id, 0, stageRect.left, c1, c2, beat, cStill);
+      drawBeside(ctx, look.id, stageRect.right, w - stageRect.right, c1, c2, beat, cStill);
       look.sideBack(ctx, { w, h }, stageRect);
-      if (look.window !== null) {
-        // The live visuals play inside two windows, so nothing spills onto the shell.
-        ctx.save();
-        ctx.beginPath();
-        for (const pane of windows({ w, h }, stageRect, look.window)) ctx.rect(...pane);
-        ctx.clip();
-      }
     }
 
     // Cloudy gameplay sidebar splashes (existing 3 + added 2 gap splashes per side, motifs, fan/prop spectra).
@@ -360,6 +359,7 @@ export class VisualFeedback {
         prefs,
         clock: cClock,
         anchors: this.venue.anchors,
+        solid: look !== null && hasKit(look.id),
       });
     } else {
       this.cloudy.report = null;
@@ -457,7 +457,6 @@ export class VisualFeedback {
     if (cloudyOn) this.deps.crew.sides(ctx, { w, h }, stageRect, dpr);
     else this.deps.crew.noGutter();
     if (look) {
-      if (look.window !== null) ctx.restore();
       look.sideFront(ctx, { w, h }, stageRect);
     }
 
