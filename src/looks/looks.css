@@ -188,3 +188,9 @@ html:is([data-look="player"], [data-look="flip"], [data-look="chrome"]) [data-li
 html:is([data-look="disc"], [data-look="player"], [data-look="flip"], [data-look="chrome"]) :is(.tour-power, .tour-mini, .tour-setup li, .tour-card, .tour-unlock, .tour-dancer, .bt-card, .bt-attacks li, .bt-page ol, .bt-faces figure) { border-radius: min(var(--lk-corner), 18px); }
 html:is([data-look="disc"], [data-look="player"], [data-look="flip"], [data-look="chrome"]) :is(.bt-tilt, .sp-stage) { border-radius: var(--lk-stage-corner); box-shadow: var(--lk-stage-edge); }
 @media (prefers-reduced-motion: reduce) { .look-chat { animation: none; } }
+
+/* The narrowest phones: the wide display faces would run the name into the buttons beside it. */
+@media (max-width: 380px) {
+  html:is([data-look="player"], [data-look="chrome"]) #app[data-screen="menu"] .brand h1 { font-size: 1.02rem; letter-spacing: 0.02em; }
+}
+html:is([data-look="flip"], [data-look="chrome"]) #sm-set-name { padding: 2px 12px; border-radius: 999px; background: #0b0820b8; color: #fff; text-shadow: none; }

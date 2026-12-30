@@ -1396,7 +1396,7 @@ export class Renderer {
       this.crowdDensityShown = drawCrowdLayer(
         ctx,
         // The plain stand-in figures belong to the painted stage.
-        fanCrowdOn || (dressed && dressed.id !== 'grid') ? [] : this.crowd,
+        dressed && dressed.id !== 'grid' ? [] : fanCrowdOn ? [] : this.crowd,
         w,
         h,
         beatPos,
