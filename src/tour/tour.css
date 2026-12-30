@@ -208,3 +208,9 @@
 .tour-say[data-who='static'] h3 { color: #ff7d8c; }
 .tour-say[data-who='static'] p { letter-spacing: 0.06em; text-shadow: -1.5px 0 #ff304899, 1.5px 0 #b6ff3c80; }
 #tour-root[data-view='story'] .tour-actions { justify-content: space-between; }
+
+/* The outfit itself, standing on its bar. */
+.tour-outfit { display: flex; align-items: center; gap: 12px; }
+.tour-outfit img { width: 64px; height: 84px; margin: -14px 0 -2px; object-fit: contain; filter: drop-shadow(0 2px 6px #0008); animation: tour-outfit-in .6s .3s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes tour-outfit-in { 0% { opacity: 0; transform: translateY(18px) scale(.7); filter: brightness(0); } }
+@media (prefers-reduced-motion: reduce) { .tour-outfit img { animation: none; } }

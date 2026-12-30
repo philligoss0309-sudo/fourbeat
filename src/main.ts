@@ -20,6 +20,7 @@ import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { reducedMotion } from './motion';
+import { unlockArt, UnlockReveal } from './unlocks';
 import { Backdrop, type Scene } from './backdrop';
 import { danceTo } from './tour/figure';
 import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
@@ -1479,7 +1480,10 @@ function setScreen(next: Screen): void {
     stopResultsVictoryLoop(false);
   }
   // Leaving Results cuts off its spoken lines so they never run into the next countdown.
-  if (screen === 'results' && next !== 'results') barks.stopLine();
+  if (screen === 'results' && next !== 'results') {
+    barks.stopLine();
+    unlockReveal.stop();
+  }
   screen = next;
   app.dataset.screen = next;
   if (next === 'menu') stageMenu?.enter();
@@ -2359,7 +2363,7 @@ function showResults(): void {
     if (newlyUnlocked.length > 0) {
       cosmetics = nextCos;
       saveCosmetics(cosmetics);
-      toast(`★ Unlocked ${newlyUnlocked.length} new cosmetic${newlyUnlocked.length > 1 ? 's' : ''}!`);
+      unlockReveal.show(COSMETIC_CATALOG.filter((item) => newlyUnlocked.includes(item.id)));
     }
     renderStreakAndCosmeticsUi();
   }
@@ -3056,6 +3060,7 @@ const backdrop = new Backdrop({
   levels: (count) => engine.previewLevels(count) ?? engine.loopLevels(count),
   beat: roomBeat,
   style: () => visuals.noteStyle,
+  look: () => visuals.look,
   lanes: () => laneColors(visuals),
   still: calmNow,
   bust: (id) => resolveAsset(`ui/menu/bust-${id}.webp`),
@@ -3745,6 +3750,7 @@ outfitAltBtn.addEventListener('click', () => {
   playEquippedLine();
 });
 
+const unlockReveal = new UnlockReveal(app, resolveAsset);
 function renderStreakAndCosmeticsUi(): void {
   streakPill.textContent = `🔥 ${dailyStreak.currentStreak}d Streak`;
   const titleItem = COSMETIC_CATALOG.find((c) => c.id === cosmetics.equippedTitle);
@@ -3772,12 +3778,12 @@ function renderStreakAndCosmeticsUi(): void {
       const state = cosmeticBadgeState(cosmetics, item.id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'cosmetic-item';
+      btn.className = 'cosmetic-item has-art';
       btn.dataset.state = state;
       btn.dataset.cosmeticId = item.id;
       btn.disabled = state === 'locked';
       const badgeLabel = state === 'new' ? 'NEW!' : state.toUpperCase();
-      btn.innerHTML = `<span class="cosmetic-item-head"><strong>${item.name}</strong><span class="cosmetic-badge" data-badge="${state}">${badgeLabel}</span></span><small>${state === 'locked' ? item.unlockHint : item.description}</small>`;
+      btn.innerHTML = `${unlockArt(item, resolveAsset)}<span class="cosmetic-item-head"><strong>${item.name}</strong><span class="cosmetic-badge" data-badge="${state}">${badgeLabel}</span></span><small>${state === 'locked' ? item.unlockHint : item.description}</small>`;
       btn.addEventListener('click', () => {
         if (state === 'locked') return;
         cosmetics = equipCosmetic(cosmetics, item.id);

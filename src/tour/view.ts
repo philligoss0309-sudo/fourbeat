@@ -539,7 +539,7 @@ export class TourView {
           <p class="tour-total"><b>${num(run.score)}</b> points</p>
           ${end.rank ? `<p>${end.rank === 1 ? `Your best ${cap(run.difficulty)} tour.` : `Number ${end.rank} of your ${cap(run.difficulty)} tours.`}</p>` : ''}
           ${end.sign ? `<p class="tour-unlock"><b>${name(end.sign)}&rsquo;s neon sign unlocked</b> She can wear it when she leads a tour.</p>` : ''}
-          ${end.outfit ? `<p class="tour-unlock"><b>Outfit unlocked</b> ${esc(end.outfit)}</p>` : ''}
+          ${end.outfit ? `<p class="tour-unlock tour-outfit"><img src="${sprite(run.lead, 'high', 'alt')}" alt="" /><span><b>Outfit unlocked</b> ${esc(end.outfit)}</span></p>` : ''}
           ${this.unlockNote(end.unlocks)}${this.chapterNote()}
         </div>
       </section>

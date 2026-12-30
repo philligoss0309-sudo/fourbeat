@@ -2,6 +2,7 @@ import './backdrop.css';
 import { isCharacterId, type CharacterId } from './characters';
 import { showLayer } from './layer';
 import { drawBezel, drawFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
+import type { LookId } from './looks';
 import type { NoteStyle } from './settings';
 import { SideLights, BARS } from './side-lights';
 import { MENU_COLORS } from './stage-menu';
@@ -44,6 +45,7 @@ export interface BackdropDeps {
   levels(count: number): Float32Array | null;
   beat(): number;
   style(): NoteStyle;
+  look(): LookId;
   lanes(): readonly string[];
   still(): boolean;
   bust(id: CharacterId): string;
@@ -142,7 +144,7 @@ export class Backdrop {
       this.bar = Math.floor(beat / 4);
       if (!still) this.lights.shock(W / 2, H / 2, 0.8, now);
     }
-    const pulse: Pulse = { beat, kick: still ? 0 : Math.exp(-(beat % 1) * 5), levels: this.lights.levels, still, dpr, style: this.deps.style() };
+    const pulse: Pulse = { beat, kick: still ? 0 : Math.exp(-(beat % 1) * 5), levels: this.lights.levels, still, dpr, style: this.deps.style(), look: this.deps.look() };
 
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;

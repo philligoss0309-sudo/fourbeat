@@ -150,7 +150,7 @@ export class StageMenu {
   private size = 0;
   private popAt = new WeakMap<Element, number>();
   private blank = false;
-  private pulse: Pulse = { beat: 0, kick: 0, levels: this.lights.levels, still: false, dpr: 1, style: 'character' };
+  private pulse: Pulse = { beat: 0, kick: 0, levels: this.lights.levels, still: false, dpr: 1, style: 'character', look: 'stage' };
   private bar = -1;
   private pace = 0;
   private tick = 0;
@@ -577,7 +577,7 @@ export class StageMenu {
     this.tick += 1;
     const rests = this.phase === 'menu' && !this.dirty;
     const kick = still ? 0 : Math.exp(-(beat % 1) * 5);
-    this.pulse = { beat, kick, levels: this.lights.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle };
+    this.pulse = { beat, kick, levels: this.lights.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle, look: s.visuals.look };
     this.lights.settle(now);
     if (this.phase === 'menu' && Math.floor(beat / 4) !== this.bar) {
       this.bar = Math.floor(beat / 4);
@@ -723,7 +723,7 @@ export class StageMenu {
       return;
     }
     const covered = this.sheet !== null;
-    let key = `${this.layouts}|${covered}|${s.character}|${s.visuals.noteStyle}|`;
+    let key = `${this.layouts}|${covered}|${s.character}|${s.visuals.noteStyle}|${s.visuals.look}|`;
     for (const it of this.items) {
       const popped = this.popAt.get(it.el);
       const rests = !it.play && it.el.getAttribute('aria-pressed') !== 'true' && (still || popped === undefined || now - popped > 260) && !this.touched(it);
