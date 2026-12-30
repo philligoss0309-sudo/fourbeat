@@ -29,4 +29,5 @@
 
 ## Next step, if someone else picks this up
 - Ask Patrick about deploying the relay, for the 10-minute invite hold.
+- `room.ts` also accepts `expert`, so the same deploy covers it. The game does not offer it online yet.
 - Relay hardening in `notes/to-grok.md` item 2 is still open.

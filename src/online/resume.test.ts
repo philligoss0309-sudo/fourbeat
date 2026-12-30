@@ -113,3 +113,16 @@ describe('held seats', () => {
     expect(last('g', 'resumed')!.results!.matchNo).toBe(1);
   });
 });
+
+describe('match settings', () => {
+  it('takes every difficulty the game has, and nothing else', () => {
+    const answer = (difficulty: string): string => {
+      const sent: ServerMessage[] = [];
+      const hub = new RoomHub((_, m) => sent.push(m), () => 0, () => 0.5, () => 'K7QM');
+      hub.handle('h', { type: 'create', name: 'DUCK-11', character: 'neon', settings: { ...settings, difficulty } } as ClientMessage);
+      return sent[0]!.type;
+    };
+    expect(['chill', 'normal', 'hard', 'expert'].map(answer)).toEqual(['joined', 'joined', 'joined', 'joined']);
+    expect(answer('impossible')).toBe('error');
+  });
+});

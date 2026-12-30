@@ -65,7 +65,8 @@ export const BASELINE_CONTENT: ContentList = {
   characters: BASELINE_DANCERS,
   tracks: BASELINE_DANCERS.flatMap((c) => [1, 2, 3].map((n) => `${c}-0${n}`)),
 };
-const DIFFICULTIES = ['chill', 'normal', 'hard'];
+/** The game does not offer expert online yet. The relay takes it already, so adding it later needs no deploy. */
+const DIFFICULTIES = ['chill', 'normal', 'hard', 'expert'];
 const zeroStats = (): PlayerStats => ({ score: 0, accuracy: 0, combo: 0, maxCombo: 0, groove: 60 });
 
 function cleanSettings(s: unknown): MatchSettings | null {
