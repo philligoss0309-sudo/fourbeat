@@ -58,7 +58,7 @@ export const DUO_PAIRS: Record<DuoPairId, DuoPairSpec> = {
   'drifa-ginger': { id: 'drifa-ginger', members: ['drifa', 'ginger'], name: 'Rodeo Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-cherry': { id: 'drifa-cherry', members: ['drifa', 'cherry'], name: 'Velvet Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
   'drifa-sage': { id: 'drifa-sage', members: ['drifa', 'sage'], name: 'Moonlit Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
-  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 1, inFrames: 4, loopFrames: 8, outFrames: 4 },
+  'drifa-cadence': { id: 'drifa-cadence', members: ['drifa', 'cadence'], name: 'Bell Frost', art: 'final', width: 768, height: 512, baselineY: 466, artTopY: 5, version: 2, inFrames: 4, loopFrames: 8, outFrames: 4 },
 };
 
 /** Clear space kept between a tall duo's hair and the top edge of the playfield, in CSS px. */
