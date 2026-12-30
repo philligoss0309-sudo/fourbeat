@@ -310,6 +310,8 @@ export interface PersonalBest {
   grade: GradeLetter;
   clear: ClearStatus;
   updatedAt: number;
+  /** Which edition of the built-in charts it was set on. Absent on the player's own songs and on older bests. */
+  chart?: number;
 }
 
 export function pbKey(trackId: TrackId, difficulty: Difficulty): string {
@@ -335,6 +337,7 @@ export function loadPersonalBests(storage: Pick<Storage, 'getItem'> | null = saf
         grade: v.grade as GradeLetter,
         clear,
         updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+        ...(typeof v.chart === 'number' ? { chart: v.chart } : {}),
       };
     }
     return out;
@@ -365,11 +368,14 @@ export function recordPersonalBest(
   const key = pbKey(trackId, difficulty);
   const prev = store[key];
   const clearRank = (c: ClearStatus): number => (c === 'ap' ? 2 : c === 'fc' ? 1 : 0);
+  // A chart with other notes has another top score, so across editions accuracy decides.
   const isBetter =
     !prev ||
-    candidate.score > prev.score ||
-    (candidate.score === prev.score &&
-      (candidate.accuracy > prev.accuracy || clearRank(candidate.clear) > clearRank(prev.clear)));
+    (candidate.chart !== prev.chart
+      ? Math.round(candidate.accuracy * 10) >= Math.round(prev.accuracy * 10)
+      : candidate.score > prev.score ||
+        (candidate.score === prev.score &&
+          (candidate.accuracy > prev.accuracy || clearRank(candidate.clear) > clearRank(prev.clear))));
   if (!isBetter) return { next: store, improved: false };
   const next = {
     ...store,
@@ -379,6 +385,7 @@ export function recordPersonalBest(
       grade: candidate.grade,
       clear: candidate.clear,
       updatedAt: now,
+      ...(candidate.chart === undefined ? {} : { chart: candidate.chart }),
     },
   };
   return { next, improved: true };
