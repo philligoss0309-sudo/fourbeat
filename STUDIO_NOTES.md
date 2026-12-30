@@ -101,3 +101,13 @@ The pair art waits until a Static copy has left the stage, and does not appear d
 Tuning: 240 simulated tours per setting, win rates within 4 points of the same tours without fights. Hard is very hard:
 simulated players missing about 3% won 8%. That was already so before fights, and is left for a real playtest.
 Check on a real phone: frame rate during a fight.
+
+### 2026-12-30, Claude, branch `claude/menu-look` from `claude/tour-mode` `2563a85`
+Done: the menu's new look, picked by Patrick from the four-pass mock-up: pass 2's frames with pass 3's lights.
+Every button, song row and portrait has a chrome frame with parts from its dancer (brackets, goggle straps, pearls, ears and
+whiskers, ring ropes, icicles). Light runs round the frames, the wires, the grid and the ring behind the dancer, driven by the song.
+Code: `src/menu-frames.ts` (shapes and drawing, no game state), used by `src/stage-menu.ts`. `renderer.behindDancer` draws the ring.
+Classic note style keeps plain frames. Calm background and reduced motion hold the lights still.
+Portraits now show on phones too. No assets added or removed. Notes, timing and scoring are untouched.
+Cost: in a simulated browser without a graphics card, a menu frame took 27 ms against 22 ms before on a phone size, and 33 ms
+against 22 ms on desktop. The menu lowers its own drawing resolution when frames run slow. Not measured on a real phone.
