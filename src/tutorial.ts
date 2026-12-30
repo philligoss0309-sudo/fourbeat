@@ -154,7 +154,7 @@ export function gradePhrase(
       return { pass: false, message: 'A tap won’t do it. Make one quick move the way the arrow points as it reaches the target.' };
     case 'glides':
       if (share >= 0.7) return { pass: true, message: 'Smooth. Glides forgive your timing, so just flow across.' };
-      return { pass: false, message: 'Start on the first diamond and cross every lane in one move. No need to stop or hold.' };
+      return { pass: false, message: 'Start on the first note and cross every lane in one move. No need to stop or hold.' };
     case 'groove':
       if (feverReached) return { pass: true, message: 'FEVER! That’s your groove at full power.' };
       if (mashed) return { pass: false, message: 'Extra presses drain your groove. Only hit when a note lands.' };
@@ -335,19 +335,19 @@ export class TutorialCoach {
         return {
           title: 'Swipe and slam',
           body: controller
-            ? `White arrows want a stick, not a button. Push it the way they point. For a full-width bar, push up.${go}`
+            ? `A note with its arrow bursting out wants a stick. Push it that way. For four joined notes, push up.${go}`
             : keys
-            ? `White arrows want a swipe: A for left, ; for right, Space for up. A full-width bar is a slam: Space.${go}`
-            : `White arrows want a quick swipe the way they point. For a full-width bar, swipe up.${go}`,
+            ? `A note with its arrow bursting out wants a swipe: A for left, ; for right, Space for up. Four joined notes are a slam: Space.${go}`
+            : `A note with its arrow bursting out wants a quick swipe that way. For four joined notes, swipe up.${go}`,
         };
       case 'glides':
         return {
           title: 'Glide',
           body: controller
-            ? `Diamonds on a band are one glide. Push a stick the way it runs, or roll across the buttons.${go}`
+            ? `Small notes on a band are one glide. Push a stick the way it runs, or roll across the buttons.${go}`
             : keys
-            ? `Diamonds on a band are one glide. Roll across the lane keys, or press A for left and ; for right.${go}`
-            : `Diamonds on a band are one glide. Land on the first and slide across to the last.${go}`,
+            ? `Small notes on a band are one glide. Roll across the lane keys, or press A for left and ; for right.${go}`
+            : `Small notes on a band are one glide. Land on the first and slide across to the last.${go}`,
         };
       case 'groove':
         return { title: 'Fill your groove', body: `Clean hits fill the top bar to reach FEVER. Misses and extra presses drain it.${go}` };

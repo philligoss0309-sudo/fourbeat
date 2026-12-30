@@ -38,9 +38,9 @@ describe('sites sharing one host', () => {
   });
 
   it.each([
-    ['/fourbeat-claude/', ['fourbeat-shell-v84', 'fourbeat-shell-v84@/fourbeat-claude/'], []],
+    ['/fourbeat-claude/', ['fourbeat-shell-v85', 'fourbeat-shell-v85@/fourbeat-claude/'], []],
     ['/fourbeat-claude/', ['fourbeat-shell-v90', 'fourbeat-shell-v60@/fourbeat-claude/'], ['fourbeat-shell-v60@/fourbeat-claude/']],
-    ['/fourbeat/', ['fourbeat-shell-v65', 'fourbeat-shell-v84', 'fourbeat-shell-v84@/fourbeat-claude/'], ['fourbeat-shell-v65']],
+    ['/fourbeat/', ['fourbeat-shell-v65', 'fourbeat-shell-v85', 'fourbeat-shell-v85@/fourbeat-claude/'], ['fourbeat-shell-v65']],
   ])('at %s the worker only clears its own old files', async (path, keys, gone) => {
     const deleted: string[] = [];
     const handlers: Record<string, (e: { waitUntil: (p: Promise<unknown>) => void }) => void> = {};
