@@ -6,7 +6,7 @@ import { TRACK_LIST, trackMeta } from '../tracks';
 import type { Note } from '../types';
 import { UPGRADES } from './catalog';
 import { addToBoard, emptyProfile, loadProfile, newlyUnlocked, saveProfile, type TourScore } from './profile';
-import { TourRules, missCost, type StopSetup } from './rules';
+import { TourRules, missCost, missScale, type StopSetup } from './rules';
 import { GUEST_AFTER_STOP, TOUR_STOPS, TRACK_HEAT, beginSong, finishSong, leaveSong, newTour, parseRun, pick, redraw, type SongOutcome, type TourRun } from './run';
 
 const setup = (over: Partial<StopSetup> = {}): StopSetup => ({
@@ -106,6 +106,25 @@ describe('tour rules', () => {
     const ga = a.run.score.groove; const gb = b.run.score.groove;
     a.run.update(1.7); b.run.update(1.7);
     expect(ga - a.run.score.groove).toBeCloseTo(2 * (gb - b.run.score.groove), 5);
+  });
+
+  it('charges less per miss on busier songs, within limits', () => {
+    const at = (perSecond: number): Note[] => Array.from({ length: perSecond * 60 }, (_, i) => ({ time: i / perSecond, lane: 0, judged: false, skipped: false }));
+    expect(missScale('hard', at(6))).toBeLessThan(missScale('hard', at(4)));
+    expect(missScale('normal', at(12))).toBe(0.75);
+    expect(missScale('chill', at(1))).toBe(1.25);
+    expect(missScale('normal', [])).toBe(1);
+  });
+
+  it('safety catch softens a miss and keeps half the streak, and no net still heals a little', () => {
+    const miss = { time: 9, lane: 1, judged: false, skipped: false };
+    const plain = song().rules.miss(miss, 40, 50);
+    const caught = song({ upgrades: { 'safety-catch': 1 } }).rules.miss(miss, 40, 50);
+    expect(caught.combo).toBe(20);
+    expect(caught.loss).toBeCloseTo(plain.loss * 0.85, 5);
+    const heal = (upgrades: StopSetup['upgrades']) => song({ upgrades }).rules.hit(miss, 'perfect', 1, 50).groove;
+    expect(heal({ 'no-net': 1 })).toBeGreaterThan(0);
+    expect(heal({ 'no-net': 1 })).toBeLessThan(heal({}) / 2);
   });
 
   it('mashing hurts but does not spend shields', () => {
