@@ -520,7 +520,9 @@ export class StageMenu {
     this.items = [...this.root.querySelectorAll<HTMLButtonElement>('.n')]
       .filter((el) => el.offsetWidth > 0)
       .map((el, i) => {
-        const r = rect(el);
+        // A clear border is room to press around a smaller frame.
+        const [x, y, w, h] = rect(el);
+        const r = [x + el.clientLeft, y + el.clientTop, w - 2 * el.clientLeft, h - 2 * el.clientTop] as const;
         const mid = r[0] + r[2] / 2;
         const who = (el.dataset.who as CharacterId | undefined) ?? character;
         const kind: FrameKind = el.dataset.who ? 'cast' : el.dataset.song ? 'song' : el.id === 'sm-play' ? 'play' : el.id === 'sm-tour' ? 'tour' : 'small';
