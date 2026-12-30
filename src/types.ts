@@ -35,6 +35,8 @@ export interface Note {
   judgedAt?: number;
   /** Seconds to keep the lane pressed after `time`. Absent on a plain note. */
   hold?: number;
+  /** A hold turned into a tap for thumbs. The hit pays what finishing the hold would have paid. */
+  tail?: boolean;
   /** Where a hold stands once its start was hit. */
   held?: 'on' | 'done' | 'dropped';
 }

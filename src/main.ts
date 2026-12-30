@@ -8,7 +8,7 @@ import { TimingSetup, timingSetupSeen } from './timing-setup';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
-import { fitHolds } from './holds';
+import { fitHolds, forThumbs, playsByTouch, shareThumbs, thinDoubles } from './holds';
 import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
 import { builtInNotes } from './charts';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
@@ -272,6 +272,7 @@ const visLiftSlider = must<HTMLInputElement>('vis-lift');
 const visLiftVal = must<HTMLElement>('vis-lift-val');
 const visHapticsBtn = must<HTMLButtonElement>('vis-haptics');
 const visLaneSlideBtn = must<HTMLButtonElement>('vis-lane-slide');
+const visTouchHoldsBtn = must<HTMLButtonElement>('vis-touch-holds');
 const visPadSize = must<HTMLInputElement>('vis-pad-size');
 const visPadSizeVal = must<HTMLElement>('vis-pad-size-val');
 const visPadRaise = must<HTMLInputElement>('vis-pad-raise');
@@ -615,12 +616,25 @@ const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
 /** What played the last lane. Button hints and shakes follow it. */
 let inputDevice: InputDevice = 'keys';
+let playedWith: InputDevice | null = null;
 let padName = '';
 function noteDevice(device: InputDevice, name = padName): void {
+  playedWith = device;
   if (device === inputDevice && name === padName) return;
   inputDevice = device;
   padName = name;
   syncKeybindLabels();
+}
+/** Holding with one thumb while the other plays every lane is too much, so holds are taps on a touch screen. */
+const holdsAsTaps = (): boolean =>
+  !visuals.touchHolds && playsByTouch(playedWith, gamepadConnected, window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+/** The last step before a song starts. A chart the player drew keeps its lanes, and one made on the spot may lose some doubles. */
+function forPlayer(notes: Run['notes'], from: 'song' | 'drawn' | 'made'): Run['notes'] {
+  if (!holdsAsTaps()) return notes;
+  const taps = forThumbs(notes);
+  if (from === 'drawn') return taps;
+  const shared = shareThumbs(taps);
+  return from === 'made' ? thinDoubles(shared) : shared;
 }
 let ytVideoMeta: Record<string, YtVideoMeta> = {};
 let savedPlaylists: SavedPlaylist[] = [];
@@ -906,6 +920,10 @@ visHapticsBtn.addEventListener('click', () => {
 });
 visLaneSlideBtn.addEventListener('click', () => {
   visuals.laneSlide = !visuals.laneSlide;
+  applyVisualSettings(true);
+});
+visTouchHoldsBtn.addEventListener('click', () => {
+  visuals.touchHolds = !visuals.touchHolds;
   applyVisualSettings(true);
 });
 for (const slider of [visPadSize, visPadRaise]) slider.addEventListener('input', () => {
@@ -1451,6 +1469,7 @@ function applyVisualSettings(persist: boolean): void {
   }
   visHapticsBtn.setAttribute('aria-checked', String(visuals.haptics));
   visLaneSlideBtn.setAttribute('aria-checked', String(visuals.laneSlide));
+  visTouchHoldsBtn.setAttribute('aria-checked', String(visuals.touchHolds));
   visPadSize.value = String(visuals.padSize);
   visPadSizeVal.textContent = `${visuals.padSize}%`;
   visPadRaise.value = String(visuals.padRaise);
@@ -1562,6 +1581,7 @@ function save(): void {
     look: visuals.look,
     haptics: visuals.haptics,
     laneSlide: visuals.laneSlide,
+    touchHolds: visuals.touchHolds,
     padSize: visuals.padSize,
     padRaise: visuals.padRaise,
   };
@@ -1966,7 +1986,7 @@ function startSynth(countIn = false): void {
   syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
   if (!countIn) engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
-  game.load(notes, { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
+  game.load(forPlayer(notes, drawn?.length ? 'drawn' : mine ? 'made' : 'song'), { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
   if (countIn) beginCountIn();
   else beginIntroHold();
   pauseLayer.hidden = true;
@@ -1996,7 +2016,7 @@ function beginChart(videoId: string): void {
   runTriggeredDuoPairs = [];
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   yt.setPlaybackRate(visuals.practiceRate);
-  game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
+  game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'youtube' });
 }
 
 function beginSoundCloudChart(trackKey: string, durationSec: number): void {
@@ -2019,7 +2039,7 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
   runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
-  game.load(notes, { bpm, duration, difficulty, mode: 'soundcloud' });
+  game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'soundcloud' });
 }
 
 function rebuildChart(): void {
@@ -4467,6 +4487,7 @@ function beginTutorialRun(): void {
     },
     keys: () => (touch ? null : visuals.keybinds.map(formatKeyLabel)),
     controller: () => gamepadConnected,
+    holds: !holdsAsTaps(),
     judgeWord: (name) => judgeDisplayText(name, characterId).toUpperCase(),
     onDone: () => {
       markTutorialDone();
