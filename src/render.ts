@@ -93,6 +93,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
+import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
 
 const POOL = SHARD_POOL_CAP;
@@ -410,6 +411,8 @@ export class Renderer {
   duoDisabled = false;
   /** Set while a tour song is on stage. */
   stageAct: StageAct | null = null;
+  /** Neon backup dancers and charms behind the lead. Null on boards that do without. */
+  crew: NeonCrew | null = null;
   private frameDt = 0.016;
   private lastDuoSample: DuoSample | null = null;
   private lastDuoState: DuoFsmState = 'SOLO';
@@ -2217,10 +2220,16 @@ export class Renderer {
     const footX = playerBaseX + this.blocking.dx + motion.nudge * massScale + sway;
     const footY = box.y + box.size * foot + this.blocking.dy + motion.drop * massScale - bob - lift;
 
-    const scene: StageScene | null = act
+    const crew = !act && this.crew?.enabled && !focusMode ? this.crew : null;
+    const scene: StageScene | null = act || crew
       ? { ctx, w, h, dpr: this.canvas.width / Math.max(1, w), beatPos, now, dt: this.frameDt, still: calm || reducedMotion, opacity: idolOpacity, footY: box.y + box.size * foot, size: box.size }
       : null;
     if (act && scene) act.behind(scene);
+    if (crew && scene) {
+      const partner = duoAllowed && duoPair ? duoPartnerFor(duoPair, this.character) : null;
+      crew.update({ lead: this.character, partner, combo, beat: beatPos, now, dt: this.frameDt, still: scene.still, shown: 1 - (this.spot?.mix ?? 0) });
+      crew.stage(scene, footX);
+    } else this.crew?.rest();
 
     // Z2: Duo Transition VFX (Sleek & Subtle 210ms GW2 convergence ribbons + harmonic phase-ring)
     if (duoSample && !focusMode && (duoSample.ribbonProgress > 0.01 || duoSample.ringProgress > 0.01 || duoSample.exitTintAlpha > 0.01)) {

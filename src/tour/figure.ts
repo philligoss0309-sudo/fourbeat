@@ -32,11 +32,85 @@ const noise = (n: number): number => {
   return v - Math.floor(v);
 };
 
-/** One neon line dancer on her own small canvas, redrawn about 30 times a second, with a cheap glow. */
-export class NeonFigure {
+/** A small canvas of neon lines and the soft glow made from it by shrinking. */
+export class GlowSheet {
   private readonly sheet = canvas();
   private readonly glow = [4, 8, 16].map((n) => ({ n, c: canvas() }));
   private readonly half = canvas();
+  /** The three blurs added together, so a frame draws one glow instead of three. */
+  private readonly halo = canvas();
+
+  get width(): number {
+    return this.sheet[0].width;
+  }
+
+  get height(): number {
+    return this.sheet[0].height;
+  }
+
+  size(width: number, height: number): void {
+    const [c] = this.sheet;
+    if (c.width === width && c.height === height) return;
+    c.width = width;
+    c.height = height;
+    const [h] = this.half;
+    h.width = Math.ceil(width / 2);
+    h.height = Math.ceil(height / 2);
+    for (const { n, c: [m] } of this.glow) {
+      m.width = Math.ceil(width / n);
+      m.height = Math.ceil(height / n);
+    }
+  }
+
+  /** The emptied canvas, ready for new lines. Call `light` once they are drawn. */
+  clear(): CanvasRenderingContext2D {
+    const [c, g] = this.sheet;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, c.width, c.height);
+    g.lineCap = g.lineJoin = 'round';
+    return g;
+  }
+
+  light(): void {
+    const [h, hg] = this.half;
+    hg.clearRect(0, 0, h.width, h.height);
+    hg.drawImage(this.sheet[0], 0, 0, h.width, h.height);
+    let from = h;
+    for (const { c: [mip, mg] } of this.glow) {
+      mg.clearRect(0, 0, mip.width, mip.height);
+      mg.drawImage(from, 0, 0, mip.width, mip.height);
+      from = mip;
+    }
+    const [a, ag] = this.halo;
+    const first = this.glow[0]!.c[0];
+    if (a.width !== first.width || a.height !== first.height) {
+      a.width = first.width;
+      a.height = first.height;
+    } else ag.clearRect(0, 0, a.width, a.height);
+    ag.globalCompositeOperation = 'lighter';
+    for (const { c: [mip] } of this.glow) ag.drawImage(mip, 0, 0, a.width, a.height);
+  }
+
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha: number): void {
+    const [c] = this.sheet;
+    if (c.width < 2 || alpha <= 0.003) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(c, x, y, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * (0.46 + live.kick * 0.1);
+    ctx.drawImage(this.halo[0], x, y, w, h);
+    ctx.restore();
+  }
+}
+
+/** One neon line dancer on her own small canvas, redrawn about 30 times a second, with a cheap glow. */
+export class NeonFigure {
+  private readonly sheet = new GlowSheet();
+  private echo: ReturnType<typeof canvas> | null = null;
   private k = 0;
   private paintedAt = -1e9;
   private key = '';
@@ -46,18 +120,10 @@ export class NeonFigure {
     const key = `${look.who}|${look.take}|${look.hold}|${Math.round(k * 200)}`;
     const since = now - this.paintedAt;
     if (key === this.key && since >= 0 && since < FRAME_MS) return;
-    const [c, g] = this.sheet;
+    const c = this.sheet;
     if (Math.abs(k - this.k) > 0.004) {
       this.k = k;
-      c.width = Math.ceil(WIDTH * k);
-      c.height = Math.ceil(HEIGHT * k);
-      const [h] = this.half;
-      h.width = Math.ceil(c.width / 2);
-      h.height = Math.ceil(c.height / 2);
-      for (const { n, c: [m] } of this.glow) {
-        m.width = Math.ceil(c.width / n);
-        m.height = Math.ceil(c.height / n);
-      }
+      c.size(Math.ceil(WIDTH * k), Math.ceil(HEIGHT * k));
     }
     this.key = key;
     this.paintedAt = now;
@@ -73,11 +139,7 @@ export class NeonFigure {
     const mid = 296 + p.dx * 0.6;
     const m = [s * spin, s, (LEFT + mid - mid * spin) * s, TOP * s, LEFT * s];
 
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-over';
-    g.clearRect(0, 0, c.width, c.height);
-    g.lineCap = g.lineJoin = 'round';
+    const g = c.clear();
     setDt(Math.max(0.001, Math.min(0.05, since / 1000)));
     if (look.take === 'static' && look.hold < 1) {
       // A torn line down her body: Static on one side, her own light on the other.
@@ -108,36 +170,28 @@ export class NeonFigure {
       }
       g.restore();
     } else {
-      drawDancer(g, null, look.take, look.who, m, s, look.still);
+      let e: CanvasRenderingContext2D | null = null;
+      if (look.take === 'over') {
+        const [ec, eg] = (this.echo ??= canvas());
+        if (ec.width !== c.width || ec.height !== c.height) {
+          ec.width = c.width;
+          ec.height = c.height;
+        } else eg.clearRect(0, 0, ec.width, ec.height);
+        e = eg;
+      }
+      drawDancer(g, e, look.take, look.who, m, s, look.still);
+      if (e) {
+        g.globalCompositeOperation = 'destination-over';
+        g.drawImage(e.canvas, 0, 0);
+      }
     }
-    const [h, hg] = this.half;
-    hg.clearRect(0, 0, h.width, h.height);
-    hg.drawImage(c, 0, 0, h.width, h.height);
-    let from = h;
-    for (const { c: [mip, mg] } of this.glow) {
-      mg.clearRect(0, 0, mip.width, mip.height);
-      mg.drawImage(from, 0, 0, mip.width, mip.height);
-      from = mip;
-    }
+    c.light();
   }
 
   /** Draw the last painted figure standing at (cx, foot), `height` tall. */
   draw(ctx: CanvasRenderingContext2D, cx: number, foot: number, height: number, alpha: number): void {
-    const [c] = this.sheet;
-    if (c.width < 2 || alpha <= 0.003) return;
     const u = height / TALL;
-    const x = cx - (LEFT + 300) * u;
-    const y = foot - (TOP + FOOT) * u;
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(c, x, y, WIDTH * u, HEIGHT * u);
-    ctx.globalCompositeOperation = 'lighter';
-    for (const { c: [mip] } of this.glow) {
-      ctx.globalAlpha = alpha * (0.46 + live.kick * 0.1);
-      ctx.drawImage(mip, x, y, WIDTH * u, HEIGHT * u);
-    }
-    ctx.restore();
+    this.sheet.draw(ctx, cx - (LEFT + 300) * u, foot - (TOP + FOOT) * u, WIDTH * u, HEIGHT * u, alpha);
   }
 }
 

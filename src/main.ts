@@ -118,6 +118,7 @@ import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { settleWithin } from './fan-crowd';
 import { judgeDisplayText } from './judge-label';
+import { NeonCrew } from './neon-crew';
 import { VisualFeedback } from './visual-feedback-view';
 import { MenuEqualizers, menuTickerCopy } from './menu-equalizers';
 import {
@@ -336,6 +337,7 @@ const visRateVal = must<HTMLElement>('vis-rate-val');
 const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
+const visNeonCrewBtn = must<HTMLButtonElement>('vis-neon-crew');
 const duoModeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-duo-mode]')];
 const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
 const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
@@ -389,6 +391,7 @@ function syncMenuTicker(): void {
   menuEq.sync();
   stageMenu?.sync();
 }
+const crew = new NeonCrew();
 const visualFeedback = new VisualFeedback({
   app,
   stage,
@@ -402,6 +405,7 @@ const visualFeedback = new VisualFeedback({
   }),
   audioTap: () => engine.visualizerTap(),
   mode: () => mode,
+  crew,
 });
 const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
@@ -471,6 +475,7 @@ let ytStarting = false;
 const game = new Run();
 const input = new Input();
 const renderer = new Renderer(canvas);
+renderer.crew = crew;
 const barks = new VoiceBarks();
 
 let screen: Screen = 'menu';
@@ -1359,6 +1364,8 @@ function applyVisualSettings(persist: boolean): void {
   visCharStingsBtn.setAttribute('aria-checked', String(visuals.characterStings));
   visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
+  visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
+  crew.enabled = visuals.neonCrew;
   for (const btn of duoModeBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
   }
@@ -1418,6 +1425,7 @@ function save(): void {
     practiceRate: visuals.practiceRate,
     duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
+    neonCrew: visuals.neonCrew,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -1795,6 +1803,7 @@ function startSynth(countIn = false): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -1853,6 +1862,7 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -2025,6 +2035,7 @@ function restartTrack(): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -3705,6 +3716,10 @@ visShowGhostBtn.addEventListener('click', () => {
   visuals.showGhost = !visuals.showGhost;
   applyVisualSettings(true);
 });
+visNeonCrewBtn.addEventListener('click', () => {
+  visuals.neonCrew = !visuals.neonCrew;
+  applyVisualSettings(true);
+});
 visAutoPlayBtn.addEventListener('click', () => {
   visuals.autoPlay = !visuals.autoPlay;
   applyVisualSettings(true);
@@ -4685,6 +4700,7 @@ syncMenuTicker();
 
 // Read-only runtime telemetry for live WebKit & automated QA verification
 (window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {
+  crew,
   get visualFeedback() {
     return {
       layer: visualFeedback.telemetry,

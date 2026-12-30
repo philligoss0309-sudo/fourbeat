@@ -32,6 +32,7 @@ import { drawCometBurst, layoutComets, type CometSpec, type Rect } from './fever
 import { makeVisualizerHook, type VisualizerDrawReport } from './side-visualizer';
 import { VenueSides, venueMotion, type VenueSideReport } from './venue-sides';
 import { SidebarStrobe, type SidebarStrobeReport } from './sidebar-strobe';
+import type { NeonCrew } from './neon-crew';
 import { CloudySidebars, cloudyClock, type CloudySidebarReport } from './cloudy-sidebars';
 
 
@@ -45,6 +46,8 @@ export interface VisualFeedbackDeps {
   /** 'buffer' | 'synth' when the music is in the Web Audio graph; otherwise groove fallback. */
   audioTap: () => { analyser: AnalyserNode | null; sampleRate: number; path: string };
   mode: () => string;
+  /** Neon backup dancers and charms for the side gutters. */
+  crew: NeonCrew;
 }
 
 interface FeverWord {
@@ -381,6 +384,9 @@ export class VisualFeedback {
       feverAlpha: feverForStrobe.visible ? feverForStrobe.alpha : 0,
       tier: cloudyOn ? tier : undefined,
     });
+
+    if (cloudyOn) this.deps.crew.sides(ctx, { w, h }, stageRect, dpr);
+    else this.deps.crew.noGutter();
 
     if (!env.visible || prefs.focusMode) {
       this.telemetry = { fever: null, words: [], comets: 0 };

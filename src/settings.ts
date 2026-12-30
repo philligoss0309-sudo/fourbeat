@@ -57,6 +57,8 @@ export interface VisualSettings {
   duoMode: DuoMode;
   // v15 additions (Part 6: Dancer Opacity 0..1, 0.05 step, default 1.0)
   dancerOpacity: number;
+  /** Neon backup dancers and phone charms that light up with the streak. */
+  neonCrew: boolean;
 }
 
 export const LANE_PALETTES: Record<LanePaletteId, readonly [string, string, string, string]> = {
@@ -101,6 +103,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   practiceRate: 1.0,
   duoMode: 'auto',
   dancerOpacity: 1,
+  neonCrew: true,
 };
 
 export function clampScrollSpeed(value: number): number {
@@ -192,6 +195,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     practiceRate: clampPracticeRate(obj.practiceRate),
     duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
+    neonCrew: obj.neonCrew !== false,
   };
 }
 

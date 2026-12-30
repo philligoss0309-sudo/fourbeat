@@ -145,3 +145,11 @@ Menu: measured in WebKitGTK, Safari's engine on Linux, where it ran at 20 to 27 
 the board is not drawn while it waits above the stage, resting frames and the border are painted once on `#sm-still`, frames no
 longer repaint as they swell, and a slow device refreshes the button lights every second frame (`PACES`). All effects stay.
 Grouping small dots into one path or into sprites was slower there, so they stay as they were.
+
+### 2026-12-30, Claude, neon backup dancers (`src/neon-crew.ts`)
+Patrick asked for the neon cast in normal songs. Two line-drawn backup dancers and phone charms of the others start dim and
+brighten with the streak: 25 lights the lead's own sign, 50 changes the crew's colors, 100 is Overdrive (wings and echoes).
+A break dims them. Desktop: dancers in the side gutters, four charms. Phone: dancers behind the lead, two charms.
+The painted dancer, side figures and clouds are unchanged. Off in tours, online versus panels and Focus Mode; switch in Options.
+Drawn by the tour's `NeonFigure`; charms are `tour/neon/chibi.js` from the mock-up. One dancer is repainted per frame, half as
+often on a device that can't hold 60 fps (WebKit test: 17 to 18 ms per frame on a phone-sized screen, 50 to 60 on desktop size, both without a graphics card).
