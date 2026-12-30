@@ -1109,6 +1109,23 @@ export class SynthEngine {
     this.sweepTone(170, 60, 0.12, 0.28, 'sine');
   }
 
+  /** Battle mode: choosing an attack, sending it, counting it in, stopping it, and getting hit by it. */
+  battle(cue: 'pick' | 'launch' | 'tick' | 'block' | 'land', step = 0): void {
+    if (this.bluetoothMute || this.hitsoundVolume <= 0) return;
+    if (cue === 'pick') {
+      this.whoosh(300, 1600, 0.16, 0.3, 0, 0, 1.4);
+      this.sweepTone(220, 330, 0.12, 0.14, 'sawtooth');
+    } else if (cue === 'launch') this.whoosh(200, 3000, 1.1, 0.4, step ? 0.8 : -0.8, step ? -0.8 : 0.8, 1.4);
+    else if (cue === 'tick') this.sweepTone(440 + step * 110, 440 + step * 110, 0.09, 0.16, 'square');
+    else if (cue === 'block') {
+      this.sweepTone(660, 1320, 0.25, 0.24, 'triangle');
+      this.whoosh(600, 8000, 0.35, 0.5, 0, 0, 1.4);
+    } else {
+      this.sweepTone(110, 28, 0.6, 0.65, 'sine');
+      this.whoosh(5000, 200, 0.5, 0.5, 0, 0, 0.6);
+    }
+  }
+
   /** One bead of a Glide: a soft pluck, climbing along the run. */
   glide(step: number, lane: number): void {
     if (!this.tickEnabled || this.bluetoothMute || this.hitsoundVolume <= 0) return;

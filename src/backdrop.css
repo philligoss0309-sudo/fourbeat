@@ -1,6 +1,6 @@
 /* The menu's lights behind Tour, versus, Your songs, results and pause. */
 .stage-lights { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; background: center / cover no-repeat; }
-#split-root[data-lit], #online-root[data-lit], #own-root[data-lit], #tour-root[data-lit] { background: none; }
+#split-root[data-lit], #battle-root[data-lit], #online-root[data-lit], #own-root[data-lit], #tour-root[data-lit] { background: none; }
 #tour-root[data-lit]::before { content: none; }
 [data-lit] [data-panel] { background: none !important; }
 #online-root[data-lit] .ov-canvas { text-shadow: 0 1px 4px #000; }

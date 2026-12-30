@@ -1,6 +1,7 @@
 import './site'; // first: decides where saves live
 import { syncRosterLayout } from './drifa';
-import { LocalSplit, type SplitHost } from './local/split';
+import { BattleMode } from './battle/mode';
+import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
 import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './flow';
 import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
 import { canVibrate, padButtonNames, shake, type InputDevice } from './haptics';
@@ -1298,7 +1299,7 @@ for (const preset of presets) {
 offsetSlider.addEventListener('input', () => applyOffset(Number(offsetSlider.value)));
 
 window.addEventListener('keydown', (event) => {
-  if (online?.active || localSplit?.active) return;
+  if (online?.active || localSplit?.active || battle?.active) return;
   if (tour?.overlayOpen) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -1890,7 +1891,7 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
-  if (online?.active || localSplit?.active || tutorial || tour?.active || timingSetup.open) return;
+  if (online?.active || localSplit?.active || battle?.active || tutorial || tour?.active || timingSetup.open) return;
   if (!timingSetupSeen()) {
     stopTrackPreview(); // the menu's song would drown the beat to tap on
     timingSetup.ask(() => void onPlay());
@@ -1987,7 +1988,7 @@ function preloadSelectedTrack(): void {
 
 /** Swipes, slams and glides, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
-  if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active) return notes;
+  if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active || battle?.active) return notes;
   if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror: visuals.mirror }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
@@ -2236,7 +2237,7 @@ function finishResumeCountdown(): void {
  * or forcing playlist import Load.
  */
 function restartTrack(): void {
-  if (online?.active || localSplit?.active || tour?.active) return;
+  if (online?.active || localSplit?.active || battle?.active || tour?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
   if (tutorial?.coach) {
     beginTutorialRun();
@@ -3238,7 +3239,7 @@ function menuIsFront(): boolean {
 }
 
 function menuCovered(): boolean {
-  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || ownSongs?.isOpen || moveDemo?.open);
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || battle?.active || ownSongs?.isOpen || moveDemo?.open);
 }
 
 /** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
@@ -3330,6 +3331,7 @@ function sceneNow(): Scene | null {
   if (ownSongs?.isOpen) return { root: ownRoot, who: characterId, venue: characterId, board: ownRoot };
   if (online?.active) return online.scene;
   if (localSplit?.active) return localSplit.scene;
+  if (battle?.active) return battle.scene;
   if (screen === 'results' && !results.hidden) return { root: results, who: characterId, venue: characterId, board: resultsCard, inside: true, shade: 0.84 };
   if (!pauseLayer.hidden) return { root: pauseLayer, who: characterId, board: pauseCard, inside: true, see: true, shade: 0.9 };
   return null;
@@ -3340,6 +3342,7 @@ function roomNow(): Room | null {
   if (tour?.overlayOpen) return tour.roomMusic(trackId);
   if (online?.active) return online.roomMusic(trackId);
   if (localSplit?.active) return localSplit.betweenSongs ? { track: trackId, place: 'lobby' } : null;
+  if (battle?.active) return battle.betweenSongs ? { track: trackId, place: 'lobby' } : null;
   if (ownSongs?.isOpen) return ownSongs.editing || ownPlaying ? null : { track: trackId, place: 'workshop' };
   return null;
 }
@@ -4417,19 +4420,21 @@ if (relay) {
 }
 
 // ==================== Local split-screen (staged) ====================
+/** Loads a song and its chart for a match on this device, with the player's own settings held until restore(). */
+async function prepareVersusSong(id: string, level: Difficulty): Promise<SplitChart> {
+  engine.unlock();
+  await onlineHost.prepare({ trackId: id, difficulty: level });
+  const track = buildTrack(trackId);
+  const vocal = vocalChartCache.get(trackId);
+  const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
+  const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
+  engine.stop();
+  return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).barOffset };
+}
 const localSplitHost: SplitHost = {
   character: () => characterId,
   selection: () => ({ trackId, difficulty, title: trackMeta(trackId).title }),
-  async prepare() {
-    engine.unlock();
-    await onlineHost.prepare({ trackId, difficulty });
-    const track = buildTrack(trackId);
-    const vocal = vocalChartCache.get(trackId);
-    const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
-    const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
-    engine.stop();
-    return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).barOffset };
-  },
+  prepare: () => prepareVersusSong(trackId, difficulty),
   leaveRoom,
   count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
   stopCount: () => barks.cancelCallouts(),
@@ -4456,6 +4461,7 @@ const localSplitHost: SplitHost = {
   fx: versusFx,
 };
 let localSplit: LocalSplit | null = null;
+let battle: BattleMode | null = null;
 const localBtn = must<HTMLButtonElement>('local-btn');
 // Two players on one keyboard, so this one needs a wide screen.
 if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
@@ -4468,6 +4474,39 @@ if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine
     localSplit?.open();
   });
 }
+
+// ==================== Battle against the computer ====================
+battle = new BattleMode({
+  character: () => characterId,
+  difficulty: () => difficulty,
+  prepare: prepareVersusSong,
+  play(from) {
+    engine.resume();
+    engine.setPlaybackRate(1);
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), from);
+  },
+  time: localSplitHost.time,
+  pause: localSplitHost.pause,
+  resume: localSplitHost.resume,
+  hit: localSplitHost.sound,
+  flick: (flick, chain) => engine.flick(flick, chain),
+  cue: (name, step) => engine.battle(name, step),
+  visuals: localSplitHost.visuals,
+  songOver: localSplitHost.songOver,
+  restore: localSplitHost.restore,
+  callout: playVersusCallout,
+  stopCallout: stopVersusCallout,
+  names: speakNames,
+  leaveRoom,
+});
+const battleBtn = must<HTMLButtonElement>('battle-btn');
+battleBtn.addEventListener('click', () => {
+  battleBtn.blur();
+  engine.unlock();
+  barks.unlockCallouts();
+  battle?.open();
+});
+(window as unknown as { __fourbeatBattle?: BattleMode }).__fourbeatBattle = battle; // scripted checks
 
 // ==================== Tour mode (roguelike) =============
 let duoPickBeforeTour: DuoPairId | null = null;
@@ -4558,7 +4597,7 @@ const tourHost: TourHost = {
 tour = new TourMode(tourHost, app);
 const tourBtn = must<HTMLButtonElement>('tour-btn');
 tourBtn.addEventListener('click', () => {
-  if (tutorial || online?.active || localSplit?.active) return;
+  if (tutorial || online?.active || localSplit?.active || battle?.active) return;
   tourBtn.blur();
   engine.unlock();
   tour?.open();
@@ -4614,7 +4653,7 @@ function syncTutorialBadge(): void {
 }
 
 async function openTutorial(): Promise<void> {
-  if (tutorial || tour?.active || online?.active || localSplit?.active || game.status !== 'idle') return;
+  if (tutorial || tour?.active || online?.active || localSplit?.active || battle?.active || game.status !== 'idle') return;
   const session: TutorialSession = { coach: null };
   tutorial = session;
   tutorialBtn.disabled = true;
@@ -4724,7 +4763,7 @@ stageMenu = new StageMenu({
   ownSongs: ownIds,
   pickOwn,
   openOwn: () => {
-    if (tutorial || online?.active || localSplit?.active) return;
+    if (tutorial || online?.active || localSplit?.active || battle?.active) return;
     ownSongs?.open();
   },
   beat: menuBeat,
@@ -5564,6 +5603,7 @@ function gpPads(): readonly (Gamepad | null)[] {
 function gpScope(): NavScope | null {
   if (timingSetup.open || moveDemo?.open) return null; // it reads the controller itself
   if (localSplit?.active) return null; // split-screen handles its own pads
+  if (battle?.active) return battle.inMatch ? null : { kind: 'online', root: battle.root };
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
   if (tour?.overlayOpen) return { kind: 'tour', root: tour.root };
@@ -5602,6 +5642,7 @@ function gpBack(scope: NavScope): void {
       tour?.back();
       return;
     case 'online':
+      if (battle?.active) battle.back();
       // Online screens are left with their own on-screen buttons; focus the one that leaves.
       return;
     case 'pause':
@@ -5626,6 +5667,7 @@ function gpFrame(now: number): void {
     gpWasMenu = false;
     return;
   }
+  if (battle?.inMatch) battle.pollGamepads(pads);
   const scope = gpScope();
   const ev = gpNav.poll(pads, now);
   // Keep the PAD badge current on the menu, where the song loop (and its poll) is stopped.
