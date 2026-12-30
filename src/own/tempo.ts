@@ -317,11 +317,33 @@ const nth = (values: number[], share: number): number => {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
 };
 
+/**
+ * Where the music stops, in seconds. Hiss after the end is not music, and neither is a lone click after a long silence.
+ * A quiet passage or a pause in the middle is kept, because music follows it.
+ */
+export function musicEnd(e: Envelopes): number {
+  const floor = nth(Array.from(e.loud), 0.9) * 0.05;
+  let end = 0;
+  let from = 0; // start of the sound being walked through
+  let before = 0; // where the music ended before that sound
+  for (let i = 0; i < e.loud.length; i++) {
+    if (e.loud[i] <= floor) continue;
+    if (i - end > 6 * e.fps) {
+      if (end - from < e.fps && from > 0) end = before;
+      before = end;
+      from = i;
+    }
+    end = i + 1;
+  }
+  if (end - from < e.fps && from > 0) end = before;
+  return end / e.fps;
+}
+
 /** The 16th steps that carry a hit, and what kind of hit it is. */
 export function readAccents(e: Envelopes, bpm: number, offset: number, duration: number): Accent[] {
   const gap = 60 / bpm / 4;
   const reach = Math.min(0.03, gap * 0.35);
-  const steps = Math.max(0, Math.floor((duration - 1.2 - offset) / gap));
+  const steps = Math.max(0, Math.floor((Math.min(duration - 1.2, musicEnd(e)) - offset) / gap));
   const peak = (band: Float32Array, t: number): number => {
     let top = 0;
     const to = Math.min(band.length - 1, Math.ceil((t - LEAD_SEC + reach) * e.fps));

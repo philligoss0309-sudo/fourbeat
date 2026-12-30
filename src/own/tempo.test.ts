@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartFromAccents } from '../chart';
-import { envelopes, findShift, readSong } from './tempo';
+import { envelopes, findShift, musicEnd, readSong } from './tempo';
 
 const RATE = 11025;
 
@@ -42,6 +42,35 @@ describe('reading a song', () => {
     expect(count[0]).toBeGreaterThan(50);
     expect(count[1]).toBeGreaterThan(count[0]);
     expect(count[2]).toBeGreaterThan(count[1]);
+  });
+
+  /** 60 s of music, then `seconds` more filled by `fill`. */
+  const longer = (seconds: number, fill: (t: number) => number): Float32Array => {
+    const song = beat(128, 0.4, 60);
+    const out = new Float32Array(song.length + seconds * RATE);
+    out.set(song);
+    for (let i = song.length; i < out.length; i++) out[i] = fill((i - song.length) / RATE);
+    return out;
+  };
+  const hiss = (i: number): number => Math.sin(i * i * 12.9898);
+
+  for (const [what, fill] of [
+    ['silence', () => 0],
+    ['hiss', (t: number) => 0.004 * hiss(t * RATE)],
+    ['a lone click', (t: number) => (t > 30 && t < 30.01 ? 0.5 : 0)],
+  ] as const) {
+    it(`puts no notes in ${what} after the music`, async () => {
+      const song = await readSong(longer(45, fill), RATE);
+      const last = song.accents[song.accents.length - 1].time;
+      expect(last).toBeGreaterThan(58);
+      expect(last).toBeLessThan(61);
+    });
+  }
+
+  it('keeps music that comes back after a silent break', async () => {
+    const again = beat(128, 0.4, 60);
+    const e = await envelopes(longer(50, (t) => (t > 20 ? again[Math.round((t - 20) * RATE)] ?? 0 : 0)), RATE);
+    expect(musicEnd(e)).toBeGreaterThan(108);
   });
 
   it('keeps the tempo and first beat a player has set', async () => {
