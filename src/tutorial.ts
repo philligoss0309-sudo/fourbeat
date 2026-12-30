@@ -69,6 +69,8 @@ export interface TutorialHost {
   tapFx(lane: number): void;
   /** Key names for each lane, or null when the player is on a touch screen. */
   keys(): readonly string[] | null;
+  /** True while a controller is connected. */
+  controller?(): boolean;
   /** The words this dancer shows for each judgement. */
   judgeWord(name: JudgementName): string;
   onDone(): void;
@@ -271,12 +273,15 @@ export class TutorialCoach {
     if (this.phase === 'praise') return { title: 'Nice!', body: this.message };
     if (this.phase === 'retry') return { title: 'Once more', body: this.message };
     const keys = this.host.keys();
-    const go = this.phase === 'intro' ? (keys ? ' Press any lane key to start.' : ' Tap any pad to start.') : '';
+    const controller = this.host.controller?.() ?? false;
+    const go = this.phase === 'intro' ? (controller ? ' Press any lane button to start.' : keys ? ' Press any lane key to start.' : ' Tap any pad to start.') : '';
     switch (this.step) {
       case 'lanes':
         return {
           title: 'Meet your lanes',
-          body: keys
+          body: controller
+            ? 'Each lane has its own button. Press all four on the D-pad, or X, A, Y and B.'
+            : keys
             ? `Each key plays one lane. Press ${keys.slice(0, 3).join(', ')} and ${keys[3]}.`
             : 'Each pad plays one lane. Tap all four.',
         };

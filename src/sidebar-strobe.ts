@@ -10,6 +10,7 @@
  * once to offscreen sprites (zero per-frame shadowBlur, zero per-frame ctx.filter blur, zero
  * per-frame path tessellation), ambient buffer refreshes at ~30 Hz, and ripple slice count is trimmed.
  */
+import { drawBlurred } from './canvas-filter';
 import type { CharacterId } from './characters';
 import type { MotionPrefs, VfTier } from './visual-feedback';
 import { emblemTierAlpha } from './cloudy-sidebars';
@@ -375,13 +376,10 @@ function bakeEmblemSprite(character: CharacterId, color: string, glow: boolean, 
   soft.height = raw.height;
   const sg = soft.getContext('2d');
   if (sg) {
-    sg.filter = 'blur(3.4px)';
-    sg.drawImage(raw, 0, 0);
+    drawBlurred(sg, raw, 3.4);
     sg.globalAlpha = 0.45;
-    sg.filter = 'blur(7.5px)';
-    sg.drawImage(raw, 0, 0);
+    drawBlurred(sg, raw, 7.5);
     sg.globalAlpha = 1;
-    sg.filter = 'none';
   }
   return {
     canvas: soft,

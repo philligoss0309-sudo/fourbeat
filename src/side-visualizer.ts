@@ -7,6 +7,7 @@
  * tier-saturated layer copies (zero per-bar ctx.filter), zero per-particle shadowBlur,
  * and removed duplicate ctx.stroke() on particles.
  */
+import { drawSaturated } from './canvas-filter';
 import type { CharacterId } from './characters';
 import type { VisualizerHook, VisualizerHookInput } from './visual-feedback-view';
 import type { Rect } from './fever-comets';
@@ -123,11 +124,7 @@ class SideVisualizer {
       cached.width = img.naturalWidth;
       cached.height = img.naturalHeight;
       const g = cached.getContext('2d');
-      if (g) {
-        g.filter = `saturate(${bucket.toFixed(2)})`;
-        g.drawImage(img, 0, 0);
-        g.filter = 'none';
-      }
+      if (g) drawSaturated(g, img, bucket);
       this.satLayers.set(key, cached);
     }
     return cached;

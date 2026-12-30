@@ -174,7 +174,7 @@ export class SynthEngine {
   private metronomeAt(at: number, downbeat: boolean): void {
     try {
       const ctx = this.ensure();
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       const time = Math.max(at, ctx.currentTime);
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -862,7 +862,8 @@ export class SynthEngine {
   }
 
   resumePlayback(): void {
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+    // Safari also reports 'interrupted' after a call or an app switch.
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     if (this.fallback && this.fileState === 'element' && this.fallback.paused) {
       void this.fallback.play().catch(() => {});
     }
