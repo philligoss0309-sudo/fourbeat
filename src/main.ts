@@ -2013,9 +2013,9 @@ function startSynth(countIn = false): void {
     ? drawnNotes(drawn, mine, mine.duration)
     : cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
-    : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+    : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
   const section = songSection;
-  const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track)), visuals.mirror);
   // Notes drawn by hand stay as they were drawn.
   let notes = mine && drawn?.length ? mirrored : withSwipes(mirrored, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
   // A section gets a moment of music before its first note, and none in its fade-out.
@@ -2865,6 +2865,11 @@ let leadIn: { from: number; shownFrom: number; until: number; startedAt: number;
 /** Song time to come back to, while paused. */
 let pausedAt: number | null = null;
 let resumeTicket = 0;
+
+/** A player's own song is paced bar by bar, so its chart needs to know where the bars start. */
+function paceFrom(track: { id: TrackId; barOffset: number }): number | undefined {
+  return isOwnId(track.id) ? track.barOffset : undefined;
+}
 
 function songGrid(): { bpm: number; offset: number } {
   const meta = trackMeta(trackId);
@@ -4374,7 +4379,7 @@ const localSplitHost: SplitHost = {
     const track = buildTrack(trackId);
     const vocal = vocalChartCache.get(trackId);
     const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
-    const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
+    const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
     engine.stop();
     return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).barOffset };
   },

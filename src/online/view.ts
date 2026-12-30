@@ -1,6 +1,6 @@
 import { dieHtml } from '../dice';
 /** Lobby and results screens, laid out on the 1280x800 canvas of the approved desktop mockups. */
-import { CHARACTER_LIST, characterMeta, isCharacterId, jacketSrc, portraitSrc, victoryFrameSrcs } from '../characters';
+import { CHARACTER_LIST, LOSS_VERSION, characterMeta, isCharacterId, jacketSrc, portraitSrc, victoryFrameSrcs } from '../characters';
 import { TRACK_LIST, trackMeta } from '../tracks';
 import type { CharacterId } from '../characters';
 import type { TrackId } from '../types';
@@ -12,7 +12,7 @@ import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled }
 export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 export const charName = (id: CharacterId): string => characterMeta(id).name.toUpperCase();
 export const asset = (src: string): string => new URL(src, document.baseURI).href;
-export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png${id === 'neon' && frame === 3 ? '?v=2' : ''}`);
+export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png?v=${LOSS_VERSION[id]}`);
 export const DIFFICULTY_LABEL = { chill: 'Chill', normal: 'Normal', hard: 'Hard' } as const;
 export const num = (n: number): string => n.toLocaleString('en-US');
 const pct = (n: number): string => `${(tenth(n) / 10).toFixed(1)}%`;

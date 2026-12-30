@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { readSong } from '../../src/own/tempo';
 import { chartFromAccents } from '../../src/chart';
+import { BAR_BEATS, barStart } from '../../src/tracks';
 
 /** The game reads players' files at 11,025 Hz, so this does too. Runs the built-in songs through the path that players' own files take, and writes those charts to $OWN_OUT. */
 it('charts the built-in songs as if they were a player\'s own', async () => {
@@ -16,7 +17,7 @@ it('charts the built-in songs as if they were a player\'s own', async () => {
     // Charts are compared on the known tempo and grid, so that only the note choice differs.
     const read = await readSong(samples, 11025, { bpm: songs[id].bpm, offset: songs[id].off });
     const d: Record<string, number[][]> = {};
-    for (const level of ['chill', 'normal', 'hard', 'expert'] as const) d[level] = chartFromAccents(read.accents, level, `own:${id}`, songs[id].bpm).map((n) => [n.time, n.lane]);
+    for (const level of ['chill', 'normal', 'hard', 'expert'] as const) d[level] = chartFromAccents(read.accents, level, `own:${id}`, songs[id].bpm, barStart(songs[id].bpm, songs[id].off, BAR_BEATS[id as never])).map((n) => [n.time, n.lane]);
     out[id] = { ...songs[id], d, free: { bpm: free.bpm, off: free.offset } };
   }
   writeFileSync(process.env.OWN_OUT!, JSON.stringify(out));

@@ -125,11 +125,11 @@ export const CHARACTERS: Record<CharacterId, CharacterMeta> = {
     secondary: '#f4f4f6',
     accent: '#c8102e',
     kind: 'frames',
-    spriteVersion: 2,
-    previewSrc: versionedAsset('./dancers/cadence-neutral-1.png', 2),
+    spriteVersion: 3,
+    previewSrc: versionedAsset('./dancers/cadence-neutral-1.png', 3),
     tierFrames: { dismal: 6, neutral: 6, high: 12, peak: 16 },
     victoryFrames: 4,
-    victoryVersion: 1,
+    victoryVersion: 2,
     cutinVersion: 1,
   },
   drifa: {
@@ -287,7 +287,7 @@ export const ALT_OUTFITS: Record<CharacterId, AltOutfitMeta> = {
     name: 'Pink Robe & White Shorts',
     description: 'Open pink satin boxing robe with white trim, white top and shorts, white lace-up boots.',
     unlockHint: 'Hit 100+ Max Combo as Cadence, or clear Ring the Bell and Round Three',
-    version: 1,
+    version: 2,
     tierFrames: { high: 8, peak: 8 },
     cosmeticOnly: true,
   },
@@ -333,3 +333,6 @@ export function allAltOutfitAssetSrcs(): string[] {
 export function jacketThumbSrc(id: CharacterId): string {
   return versionedAsset('./jackets/thumb-' + id + '.webp', CHARACTERS[id].spriteVersion);
 }
+
+/** Art version of each dancer's losing poses; raise it when any of the six pictures changes. */
+export const LOSS_VERSION: Record<CharacterId, number> = { neon: 3, ginger: 2, cherry: 2, sage: 2, cadence: 2, drifa: 1 };
