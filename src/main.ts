@@ -12,7 +12,9 @@ import { Run, type JudgeEvent } from './game';
 import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
-import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
+import { TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
+import { OwnSongs } from './own/view';
+import { drawnNotes, isOwnId } from './own/songs';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
@@ -1159,6 +1161,13 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (ownSongs?.isOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      ownSongs.back();
+    }
+    return;
+  }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
   if (tutorial?.coach?.done) {
@@ -1808,7 +1817,10 @@ function startSynth(countIn = false): void {
   const track = buildTrack(trackId);
   fetchVocalChart(trackId);
   const cachedVocal = vocalChartCache.get(trackId);
-  const rawNotes = cachedVocal
+  const drawn = ownSongs?.get(trackId)?.charts?.[difficulty];
+  const rawNotes = drawn?.length
+    ? drawnNotes(drawn)
+    : cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
     : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
   const section = songSection;
@@ -2309,14 +2321,14 @@ function showResults(): void {
     }
     dailyStreak = recordLegitRunInStreak(dailyStreak, {
       dateKey: localDateKey(),
-      trackId: mode === 'synth' ? trackId : undefined,
+      trackId: mode === 'synth' && !isOwnId(trackId) ? trackId : undefined,
       maxCombo: game.score.maxCombo,
       clear,
     });
     saveDailyStreak(dailyStreak);
     const storyRes = recordLegitRunForStory(storyProgress, {
       character: characterId,
-      trackId: mode === 'synth' ? trackId : null,
+      trackId: mode === 'synth' && !isOwnId(trackId) ? trackId : null,
       maxCombo: game.score.maxCombo,
       accuracy,
       grade: letter,
@@ -2664,6 +2676,7 @@ async function rewindAndResume(): Promise<void> {
 
 /** The next of this dancer's songs: it plays under the results and is picked when the menu returns. */
 function nextSong(): TrackId {
+  if (isOwnId(trackId)) return cycle(ownIds(), trackId, 1);
   return cycle(songsOf(trackMeta(trackId).jacket), trackId, 1);
 }
 
@@ -2932,7 +2945,7 @@ function menuIsFront(): boolean {
 }
 
 function menuCovered(): boolean {
-  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active);
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || ownSongs?.isOpen);
 }
 
 /** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
@@ -3048,7 +3061,7 @@ function startTrackPreview(id: TrackId, level = 1, slowIn = false): void {
     return;
   }
   const meta = trackMeta(id);
-  const win = CHORUS_PREVIEWS[id];
+  const win = CHORUS_PREVIEWS[id] ?? { startSec: meta.chorusPreview?.[0] ?? 0, endSec: meta.chorusPreview?.[1] ?? meta.duration, fadeSec: 0.35 };
   previewingTrack = id;
   engine.startChorusPreview(resolveAsset(meta.audioSrc), win, level, slowIn);
   syncPreviewButtons();
@@ -3200,6 +3213,20 @@ function stopOffsetWizard(): void {
   wizPulse.classList.remove('beat');
   offsetWizardPanel.hidden = true;
   visWizardOpen.textContent = 'Calibrate Offset (10s Tap Wizard)';
+}
+
+let ownSongs: OwnSongs | null = null;
+const ownIds = (): TrackId[] => (ownSongs?.list() ?? []).map((s) => s.id as unknown as TrackId);
+function pickOwn(id: TrackId): void {
+  selectTrack(id);
+  if (screen === 'menu' && mode === 'synth' && menuMusic) startTrackPreview(id);
+}
+function savedTrack(): string {
+  try {
+    return String((JSON.parse(localStorage.getItem('fourbeat-prefs-v1') ?? '{}') as { track?: unknown }).track ?? '');
+  } catch {
+    return '';
+  }
 }
 
 function loadPrefs(): void {
@@ -4168,12 +4195,20 @@ window.addEventListener('hashchange', applyUrlHashParams);
 // ==================== Stage menu ====================
 must<HTMLElement>('sm-ticker').append(tickerTopEl);
 tickerTopEl.classList.add('in-header');
+const wantedTrack = savedTrack();
 loadPrefs();
 stageMenu = new StageMenu({
   app,
   stage,
   state: () => ({ mode, trackId, character: characterId, difficulty, visuals, previewing: previewingTrack !== null, menuMusic }),
   best: (id) => personalBests[pbKey(id, difficulty)],
+  ownSongs: ownIds,
+  pickOwn,
+  openOwn: () => {
+    if (tutorial || online?.active || localSplit?.active) return;
+    stopTrackPreview();
+    ownSongs?.open();
+  },
   beat: menuBeat,
   levels: (count) => engine.previewLevels(count),
   hitLine: () => renderer.hitLine,
@@ -4181,6 +4216,59 @@ stageMenu = new StageMenu({
   covered: menuCovered,
   resolveAsset,
 });
+ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
+  play: (url, from) => {
+    engine.setPlaybackRate(1);
+    engine.playFile(url, from);
+  },
+  stop: () => engine.stop(),
+  songTime: () => engine.songTime(),
+  click: (at, strong) => engine.clickAt(at, strong),
+  unlock: () => {
+    engine.unlock();
+    engine.resume();
+  },
+  setTracks: (tracks) => {
+    setOwnTracks(tracks);
+    stageMenu?.sync();
+  },
+  pick: (id) => {
+    if (mode !== 'synth') setMode('synth');
+    selectTrack(id);
+  },
+  start: (id) => {
+    if (mode !== 'synth') setMode('synth');
+    selectTrack(id);
+    playBtn.click();
+  },
+  dropped: (id) => {
+    if (trackId === id) selectTrack('neon-01');
+  },
+  closed: () => {
+    stageMenu?.sync();
+    resumeMenuMusic();
+  },
+  toast,
+});
+void ownSongs.ready.then(() => {
+  // The saved pick was one of these, and they only arrive after the menu is up.
+  if (ownSongs?.get(wantedTrack) && screen === 'menu' && !tour?.active && !tutorial) {
+    selectTrack(wantedTrack as TrackId);
+    if (previewingTrack) startTrackPreview(trackId);
+  }
+});
+for (const type of ['dragover', 'dragleave', 'drop'] as const) {
+  window.addEventListener(type, (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const over = type === 'dragover' && screen === 'menu';
+    document.documentElement.classList.toggle('own-drop', over);
+    if (type === 'drop' && (menuIsFront() || ownSongs?.isOpen)) {
+      stopTrackPreview();
+      void ownSongs?.addFiles([...event.dataTransfer.files].filter((f) => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)));
+    }
+  });
+}
 renderer.behindDancer = (ctx, x, y, size, mix) => stageMenu?.drawBehindDancer(ctx, x, y, size, mix);
 startLoop();
 renderer.resize();

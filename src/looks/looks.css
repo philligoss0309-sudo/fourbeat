@@ -78,3 +78,4 @@
 
 /* Players who turned on Compact keep its slim bar. */
 #app[data-look="flip"][data-screen="play"][data-compact="1"] .topbar { padding: 2px 8px; margin-bottom: 6px; }
+#app:is([data-look="chrome"], [data-look="flip"])[data-screen="play"] .tour-hud { color: #1c1f33; }

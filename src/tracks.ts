@@ -514,6 +514,14 @@ export function normalizeTrackId(value: unknown): TrackId {
   return 'neon-01';
 }
 
+/** Songs the player added. They play like any other, but are not part of the shipped list, Tour or versus. */
+const OWN = new Map<string, Track>();
+export function setOwnTracks(tracks: Track[]): void {
+  OWN.clear();
+  for (const track of tracks) OWN.set(track.id, track);
+}
+const specOf = (id: TrackId): FileTrackSpec => SPECS[id] ?? SPECS['neon-01'];
+
 export function gridTime(bpm: number, firstBeatOffset: number, step: number): number {
   return firstBeatOffset + (step * 60) / bpm / 4;
 }
@@ -603,7 +611,7 @@ export function trackMeta(
   | 'chartSrc'
   | 'vocalCharts'
 > {
-  const s = SPECS[id];
+  const s = OWN.get(id) ?? specOf(id);
   return {
     id: s.id,
     title: s.title,
@@ -622,7 +630,9 @@ export function trackMeta(
 }
 
 export function buildTrack(id: TrackId): Track {
-  const spec = SPECS[id];
+  const own = OWN.get(id);
+  if (own) return own;
+  const spec = specOf(id);
   const rand = mulberry32(hashString(`${id}|ost-v13-chart-v1`));
   const accents: Accent[] = [];
   const totalSteps = Math.floor(((spec.duration - spec.firstBeatOffset) * spec.bpm * 4) / 60);
