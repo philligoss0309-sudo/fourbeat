@@ -472,10 +472,10 @@ export class OwnSongs {
     box.value = tempo(s.bpm);
     this.root.querySelector('#own-offset')!.textContent = `${s.offset.toFixed(2)} s`;
     this.root.querySelector('[data-own="check"]')!.textContent = this.checking ? 'Stop' : 'Hear it with clicks';
-    const count = (['chill', 'normal', 'hard'] as const).map((d) => s.charts?.[d]?.length ?? chartFromAccents(unpackHits(s.hits), d, `synth:${s.id}`, s.bpm).length);
+    const count = LEVELS.map((d) => s.charts?.[d]?.length ?? chartFromAccents(unpackHits(s.hits), d, `synth:${s.id}`, s.bpm).length);
     this.root.querySelector('#own-note')!.textContent = s.steadiness < 0.12
       ? 'This song’s beat is hard to follow. Check that the clicks land on it before you play.'
-      : `The clicks should land on the drums. Notes: ${count[0]} on Chill, ${count[1]} on Normal, ${count[2]} on Hard.`;
+      : `The clicks should land on the drums. Notes: ${count[0]} on Chill, ${count[1]} on Normal, ${count[2]} on Hard, ${count[3]} on Expert.`;
     if (!this.checking) this.root.querySelectorAll('.own-lights i').forEach((el) => el.removeAttribute('data-on'));
   }
 

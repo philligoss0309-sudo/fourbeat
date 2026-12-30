@@ -1,7 +1,7 @@
 import { CHARACTER_LIST, characterMeta, characterTierFrameSrcs, characterAltTierFrameSrcs, jacketThumbSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../characters';
 import { trackMeta } from '../tracks';
 import { dialogueBustSrc } from '../story-dialogue';
-import type { Difficulty } from '../types';
+import { DIFFICULTIES, type Difficulty } from '../types';
 import { DANCER_POWERS, HEADLINERS, KIND_LABEL, UPGRADES, isUnlocked, upgrade, type Upgrade, type UpgradeId } from './catalog';
 import { FIGHT_LINES, FOE_TEXT, bossesFor, type Boss, type Fight } from './fight';
 import { playFigure } from './figure';
@@ -45,8 +45,7 @@ const KIND_TINT: Record<Upgrade['kind'], string> = { heal: '#38f2a8', guard: '#2
 /** Whose metal goes around each kind. These frames have straight sides, so the words fit. */
 const KIND_FRAME: Record<Upgrade['kind'], CharacterId> = { heal: 'sage', guard: 'drifa', risk: 'cadence', points: 'sage' };
 const LANES = ['Left lane', 'Second lane', 'Third lane', 'Right lane'];
-const DIFF_TINT: Record<Difficulty, string> = { chill: '#2ee9ff', normal: '#e040fb', hard: '#ffd23f' };
-const DIFFS: readonly Difficulty[] = ['chill', 'normal', 'hard'];
+const DIFF_TINT: Record<Difficulty, string> = { chill: '#2ee9ff', normal: '#e040fb', hard: '#ffd23f', expert: '#ff5c7a' };
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 const name = (id: CharacterId): string => characterMeta(id).name;
@@ -272,7 +271,7 @@ export class TourView {
       </div>`
         : ''}
       <div class="tour-diffs" role="radiogroup" aria-label="Difficulty">
-        ${DIFFS.map((d) => `<button type="button" data-frame="small" data-tint="${DIFF_TINT[d]}" role="radio" aria-checked="${d === difficulty}" data-act="diff" data-value="${d}">${cap(d)}</button>`).join('')}
+        ${DIFFICULTIES.map((d) => `<button type="button" data-frame="small" data-tint="${DIFF_TINT[d]}" role="radio" aria-checked="${d === difficulty}" data-act="diff" data-value="${d}">${cap(d)}</button>`).join('')}
       </div>
       <div class="tour-actions"><button type="button" class="tour-go" data-frame="play" data-act="begin">Start tour</button></div>`;
     this.show('home', head + body + this.records(profile, difficulty), lead);

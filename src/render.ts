@@ -1,5 +1,6 @@
 import { traceDrifaIceCrown } from './drifa';
 import { drawFrostMark, drawIceShatter } from './drifa-fx';
+import { HOLD_MAX, noteEnd } from './holds';
 import type { Difficulty, JudgementName, Note } from './types';
 import {
   BREAK_HOLD_MS,
@@ -1529,6 +1530,25 @@ export class Renderer {
       }
     }
 
+    // Hold bodies, under every note: a lane-colored beam from the start of the hold to its end.
+    for (let i = lowerBound(frame.notes, frame.chartTime - HOLD_MAX - 0.5); i < drawnNotes.length; i++) {
+      const note = drawnNotes[i];
+      if (!note || note.time > maxTime) break;
+      if (!note.hold || note.skipped || note.held === 'done') continue;
+      const end = noteEnd(note);
+      const on = note.held === 'on';
+      const lost = note.held === 'dropped' || (note.judged && note.judgement === 'miss');
+      // While held, the part that already passed the target is gone.
+      const from = on ? Math.max(note.time, frame.chartTime) : note.time;
+      if (end <= from) continue;
+      const y1 = noteYPosition(hitY, from - frame.chartTime, pxPerSec, scrollDir);
+      const y2 = noteYPosition(hitY, end - frame.chartTime, pxPerSec, scrollDir);
+      const top = Math.max(-40, Math.min(y1, y2));
+      const bottom = Math.min(h + 40, Math.max(y1, y2));
+      if (bottom <= top) continue;
+      this.drawHold(this.centers[note.lane] ?? 0, laneW - 6, top, bottom, y2, lost ? MISS_SLATE : colors[note.lane] ?? '#2EE9FF', on, lost, look.note, pulse, pixelBoard);
+    }
+
     // Render individual notes tightly inside lane boxes (zero 116% bleed)
     for (let i = first; i < drawnNotes.length; i++) {
       const note = drawnNotes[i];
@@ -1965,6 +1985,36 @@ export class Renderer {
       }
     }
     ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /** `tail` is where the hold ends. Kept simple on purpose: a few fills per hold, no blur. */
+  private drawHold(cx: number, noteW: number, top: number, bottom: number, tail: number, color: string, on: boolean, lost: boolean, alpha: number, pulse: number, pixel: boolean): void {
+    const ctx = this.ctx;
+    const bw = noteW * (on ? 0.5 : 0.42);
+    const snap = (v: number): number => (pixel ? Math.round(v / 2) * 2 : v);
+    const x = snap(cx - bw / 2);
+    ctx.save();
+    ctx.globalAlpha = alpha * (lost ? 0.45 : 1);
+    ctx.fillStyle = 'rgba(7, 6, 15, 0.72)';
+    ctx.fillRect(x, top, bw, bottom - top);
+    ctx.fillStyle = hexFade(color, on ? 0.5 + pulse * 0.2 : 0.3);
+    ctx.fillRect(x, top, bw, bottom - top);
+    if (on) {
+      ctx.fillStyle = hexFade(color, 0.16);
+      ctx.fillRect(x - noteW * 0.12, top, bw + noteW * 0.24, bottom - top);
+    }
+    ctx.fillStyle = color;
+    ctx.fillRect(x, top, 2.4, bottom - top);
+    ctx.fillRect(x + bw - 2.4, top, 2.4, bottom - top);
+    if (!lost) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${on ? 0.9 : 0.45})`;
+      ctx.fillRect(snap(cx - 1.5), top, 3, bottom - top);
+    }
+    // The end is a bar across the lane, so it reads as "let go here" and not as another note.
+    const capW = noteW * 0.72;
+    ctx.fillStyle = lost ? color : '#ffffff';
+    ctx.fillRect(snap(cx - capW / 2), snap(tail - 2.5), capW, 5);
     ctx.restore();
   }
 

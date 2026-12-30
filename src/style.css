@@ -307,7 +307,7 @@ input, textarea {
   border: 1px solid var(--line);
 }
 .mode-switch { grid-template-columns: repeat(3, 1fr); }
-.difficulty { grid-template-columns: repeat(3, 1fr); }
+.difficulty { grid-template-columns: repeat(4, 1fr); }
 .presets { grid-template-columns: repeat(5, 1fr); }
 
 .mode-switch button, .difficulty button, .preset, .ghost, .tick, .transport button, #yt-load, #sc-load {

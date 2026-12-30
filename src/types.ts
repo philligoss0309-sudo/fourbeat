@@ -1,4 +1,7 @@
-export type Difficulty = 'chill' | 'normal' | 'hard';
+export type Difficulty = 'chill' | 'normal' | 'hard' | 'expert';
+export const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard', 'expert'];
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
+export const isDifficulty = (value: unknown): value is Difficulty => (DIFFICULTIES as readonly unknown[]).includes(value);
 export type VocalChartDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
 export type Mode = 'synth' | 'youtube' | 'soundcloud';
 export type JudgementName = 'perfect' | 'great' | 'good' | 'miss';
@@ -30,6 +33,10 @@ export interface Note {
   skipped: boolean;
   judgement?: JudgementName;
   judgedAt?: number;
+  /** Seconds to keep the lane pressed after `time`. Absent on a plain note. */
+  hold?: number;
+  /** Where a hold stands once its start was hit. */
+  held?: 'on' | 'done' | 'dropped';
 }
 
 export interface Windows {
@@ -42,12 +49,15 @@ export const WINDOWS: Record<Difficulty, Windows> = {
   chill: { perfect: 0.055, great: 0.11, good: 0.16 },
   normal: { perfect: 0.04, great: 0.085, good: 0.13 },
   hard: { perfect: 0.03, great: 0.065, good: 0.1 },
+  // Expert is harder because of its notes, not because it is stricter.
+  expert: { perfect: 0.03, great: 0.065, good: 0.1 },
 };
 
 export const APPROACH: Record<Difficulty, number> = {
   chill: 1.5,
   normal: 1.16,
   hard: 0.9,
+  expert: 0.9,
 };
 
 export interface ScoreState {
@@ -60,6 +70,9 @@ export interface ScoreState {
   miss: number;
   /** Presses that hit no note. Absent until the first one. */
   stray?: number;
+  /** Hold notes kept to the end, and let go early. Absent until the first one. */
+  held?: number;
+  dropped?: number;
   /** 0–100. Hits raise it, misses and empty mashes drop it. */
   groove: number;
 }

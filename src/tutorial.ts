@@ -1,5 +1,5 @@
 /**
- * Tutorial mode: six short lessons played over a real song.
+ * Tutorial mode: seven short lessons played over a real song.
  * TutorialCoach holds the lesson logic and knows nothing about the page, so it can be tested alone.
  * TutorialPanel draws the coach strip above the highway.
  */
@@ -21,11 +21,11 @@ const INTRO_GUARD_SEC = 0.6;
 const PRAISE_SEC = 1.7;
 const RETRY_SEC = 3;
 
-export type StepId = 'lanes' | 'targets' | 'timing' | 'doubles' | 'groove' | 'finale';
+export type StepId = 'lanes' | 'targets' | 'timing' | 'doubles' | 'holds' | 'groove' | 'finale';
 export type Phase = 'intro' | 'play' | 'praise' | 'retry' | 'done';
 
-/** [beat, lane] pairs, counted from the start of the phrase. */
-type Phrase = ReadonlyArray<readonly [number, number]>;
+/** [beat, lane] pairs, counted from the start of the phrase. A third number is how many beats to hold. */
+type Phrase = ReadonlyArray<readonly [beat: number, lane: number, hold?: number]>;
 
 const pair = (beat: number, a: number, b: number): Phrase => [[beat, a], [beat, b]];
 
@@ -33,6 +33,7 @@ export const PHRASES: Record<Exclude<StepId, 'lanes'>, Phrase> = {
   targets: [0, 1, 2, 3, 3, 2, 1, 0].map((lane, i) => [i * 2, lane] as const),
   timing: [0, 1, 2, 3, 0, 1, 2, 3, 3, 1, 2, 0].map((lane, i) => [i, lane] as const),
   doubles: [...pair(0, 0, 3), ...pair(2, 1, 2), ...pair(4, 0, 2), ...pair(6, 1, 3), ...pair(8, 0, 3), ...pair(10, 1, 2)],
+  holds: [[0, 1, 2], [4, 2, 2], [8, 0, 3], [12, 3, 3], [13, 0], [14, 1]],
   groove: [0, 2, 1, 3, 0, 2, 1, 3, 1, 0, 2, 3, 1, 0, 2, 3].map((lane, i) => [i, lane] as const),
   finale: [
     [0, 0], [1, 1], [2, 2], [3, 3],
@@ -44,7 +45,7 @@ export const PHRASES: Record<Exclude<StepId, 'lanes'>, Phrase> = {
   ],
 };
 
-export const STEP_ORDER: readonly StepId[] = ['lanes', 'targets', 'timing', 'doubles', 'groove', 'finale'];
+export const STEP_ORDER: readonly StepId[] = ['lanes', 'targets', 'timing', 'doubles', 'holds', 'groove', 'finale'];
 
 /** One hit or miss from the current phrase. */
 export interface CoachSample {
@@ -95,6 +96,7 @@ export function gradePhrase(
   samples: readonly CoachSample[],
   stray: number,
   feverReached: boolean,
+  held = 0,
 ): PhraseResult {
   const total = PHRASES[step].length;
   const hits = samples.filter((s) => s.judgement !== 'miss');
@@ -131,6 +133,11 @@ export function gradePhrase(
       if (both >= 4) return { pass: true, message: `${both} of ${total / 2} doubles. Two hands, one hit.` };
       return { pass: false, message: 'Press both at the same moment, using one finger or thumb for each.' };
     }
+    case 'holds': {
+      const holds = PHRASES.holds.filter(([, , beats]) => beats).length;
+      if (held >= holds - 1) return { pass: true, message: `${held} of ${holds} holds. You can let go right at the end.` };
+      return { pass: false, message: hits.length < holds ? 'Hit the start like any note, then keep it down.' : 'Don’t let go yet. Stay down until the white bar reaches the target.' };
+    }
     case 'groove':
       if (feverReached) return { pass: true, message: 'FEVER! That’s your groove at full power.' };
       if (mashed) return { pass: false, message: 'Extra presses drain your groove. Only hit when a note lands.' };
@@ -149,6 +156,7 @@ export class TutorialCoach {
   private want = [true, true, true, true];
   private phraseEnd = 0;
   private strayAtStart = 0;
+  private heldAtStart = 0;
   private fever = false;
 
   constructor(private readonly host: TutorialHost) {
@@ -217,7 +225,7 @@ export class TutorialCoach {
     if (this.step === 'lanes') return;
     const phrase = PHRASES[this.step];
     const beat = 60 / this.host.bpm;
-    const length = phrase[phrase.length - 1][0] * beat;
+    const length = Math.max(...phrase.map(([at, , hold = 0]) => at + hold)) * beat;
     const barFor = (time: number) => Math.max(0, Math.ceil((time + LEAD_SEC - this.host.firstBeat) / (beat * BEATS_PER_BAR)));
     let start = this.barTime(barFor(this.host.time()));
     if (start + length > this.host.duration - 3) {
@@ -225,10 +233,11 @@ export class TutorialCoach {
       this.host.seek(back);
       start = this.barTime(barFor(back));
     }
-    this.host.setNotes(phrase.map(([at, lane]) => ({ time: start + at * beat, lane, judged: false, skipped: false })));
+    this.host.setNotes(phrase.map(([at, lane, hold]) => ({ time: start + at * beat, lane, judged: false, skipped: false, ...(hold ? { hold: hold * beat } : {}) })));
     if (this.step === 'groove') this.host.setGroove(50);
     this.phraseEnd = start + length + 0.5;
     this.strayAtStart = this.host.score().stray ?? 0;
+    this.heldAtStart = this.host.score().held ?? 0;
     this.fever = false;
     this.phase = 'play';
   }
@@ -236,7 +245,7 @@ export class TutorialCoach {
   private finishPhrase(): void {
     if (this.step === 'lanes') return;
     const stray = (this.host.score().stray ?? 0) - this.strayAtStart;
-    const result = gradePhrase(this.step, this.host.samples(), stray, this.fever);
+    const result = gradePhrase(this.step, this.host.samples(), stray, this.fever, (this.host.score().held ?? 0) - this.heldAtStart);
     this.host.setNotes([]);
     if (result.pass) this.praise(result.message);
     else {
@@ -266,7 +275,7 @@ export class TutorialCoach {
 
   private copy(): { title: string; body: string } {
     if (this.phase === 'done') {
-      return { title: 'You’re ready!', body: 'Start with a Chill song, then move up to Normal and Hard.' };
+      return { title: 'You’re ready!', body: 'Start with a Chill song, then move up to Normal, Hard and Expert.' };
     }
     if (this.phase === 'praise') return { title: 'Nice!', body: this.message };
     if (this.phase === 'retry') return { title: 'Once more', body: this.message };
@@ -291,6 +300,8 @@ export class TutorialCoach {
       }
       case 'doubles':
         return { title: 'Doubles', body: `When two notes arrive joined together, hit both lanes at once.${go}` };
+      case 'holds':
+        return { title: 'Hold on', body: `Some notes have a tail. Hit the start, then stay down until the white bar arrives.${go}` };
       case 'groove':
         return { title: 'Fill your groove', body: `Clean hits fill the top bar to reach FEVER. Misses and extra presses drain it.${go}` };
       case 'finale':

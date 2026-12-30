@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { builtInNotes } from './charts';
 import { Run } from './game';
 import { TRACK_LIST, buildTrack } from './tracks';
-import type { Difficulty, Note, TrackId } from './types';
+import { noteEnd } from './holds';
+import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from './types';
 import { recordPersonalBest } from './v11';
 import { decodeGhostBlob, encodeGhostBlob, recordGhostReplay, type GhostReplay } from './v12';
 import { parseVocalChartNotes } from './v15';
 
-const LEVELS = ['chill', 'normal', 'hard'] as const;
+const LEVELS = DIFFICULTIES;
 const inCode = TRACK_LIST.filter((id) => !buildTrack(id).chartSrc);
 
 /** The notes a player gets, from the code or from the chart file. */
@@ -47,11 +48,13 @@ describe('the shipped charts', () => {
       expect(rate[1], id).toBeLessThan(3.4);
       expect(rate[2], id).toBeGreaterThan(rate[1] * 1.25);
       expect(rate[2], id).toBeLessThan(5.3);
+      expect(rate[3], id).toBeGreaterThan(rate[2] * 1.1);
+      expect(rate[3], id).toBeLessThan(7);
     }
   });
 
   it('is playable: on the grid, no more than two at once, and time to repeat a lane', () => {
-    const repeat = { chill: 0.55, normal: 0.3, hard: 0.16 };
+    const repeat = { chill: 0.55, normal: 0.3, hard: 0.16, expert: 0.18 };
     for (const id of TRACK_LIST) {
       const track = buildTrack(id);
       const step = 15 / track.bpm;
@@ -74,6 +77,32 @@ describe('the shipped charts', () => {
   });
 });
 
+describe('the holds in the shipped charts', () => {
+  it('are on every song and level, one at a time, and always leave a thumb free', () => {
+    const apart = { chill: 9, normal: 0.3, hard: 0.2, expert: 0.15 }; // seconds between notes under a hold; Chill has none
+    for (const id of TRACK_LIST) {
+      for (const level of LEVELS) {
+        const notes = shipped(id, level);
+        const holds = notes.filter((n) => n.hold);
+        expect(holds.length, `${id} ${level}`).toBeGreaterThanOrEqual(5);
+        for (const hold of holds) {
+          const name = `${id} ${level} at ${hold.time}`;
+          expect(hold.hold, name).toBeGreaterThan(0.4);
+          expect(hold.hold, name).toBeLessThan(2.5);
+          let last = hold.time;
+          for (const n of notes) {
+            if (n === hold || n.time < hold.time - 0.01 || n.time > noteEnd(hold) + 0.01) continue;
+            expect(n.hold, name).toBeUndefined();
+            expect(n.lane, name).not.toBe(hold.lane);
+            expect(n.time - last, name).toBeGreaterThan(apart[level]);
+            last = n.time;
+          }
+        }
+      }
+    }
+  });
+});
+
 describe('a flawless run', () => {
   it('is possible on every chart: hitting each note on time leaves no miss', () => {
     for (const id of TRACK_LIST) {
@@ -82,11 +111,14 @@ describe('a flawless run', () => {
         const run = new Run();
         const notes = shipped(id, level);
         run.load(notes, { bpm: track.bpm, duration: track.duration, difficulty: level, mode: 'synth' });
+        const down = [true, true, true, true];
         for (const note of notes) {
-          run.update(note.time);
+          run.update(note.time, down);
           expect(run.tryHit(note.lane, note.time), `${id} ${level} at ${note.time}`).toBe('perfect');
         }
+        run.update(notes[notes.length - 1].time + 3, down);
         expect([run.score.miss, run.score.maxCombo]).toEqual([0, notes.length]);
+        expect([run.score.held, run.score.dropped]).toEqual([notes.filter((n) => n.hold).length, undefined]);
       }
     }
   });

@@ -2,7 +2,7 @@ import { drifaAltOutfitUnlocked } from './drifa';
 import type { FullCharacterId } from './characters';
 import { ALT_OUTFITS, CHARACTER_LIST, type CharacterId, type OutfitId } from './characters';
 import { isShowcaseTourComplete } from './v15';
-import type { Difficulty, GradeLetter, JudgementName, Note, TrackId } from './types';
+import { DIFFICULTIES, type Difficulty, type GradeLetter, type JudgementName, type Note, type TrackId } from './types';
 
 // ============================================================================
 // 1. Practice Mode: A-B Section Looping & Pitch-Preserved 0.5x-1.5x Rate Mod
@@ -246,7 +246,7 @@ export interface GhostReplay {
 
 export type GhostStore = Record<string, GhostReplay>;
 
-const VALID_DIFFS = new Set<Difficulty>(['chill', 'normal', 'hard']);
+const VALID_DIFFS = new Set<Difficulty>(DIFFICULTIES);
 const VALID_CHARS = new Set<CharacterId>(['neon', 'ginger', 'cherry', 'sage', 'cadence', 'drifa']);
 const VALID_GRADES = new Set<GradeLetter>(['S', 'A', 'B', 'C', 'D']);
 

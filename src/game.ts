@@ -1,6 +1,7 @@
 import type { Difficulty, JudgementName, Mode, Note, ScoreState, Windows } from './types';
 import type { HitSample } from './v12';
 import { WINDOWS, emptyScore } from './types';
+import { HOLD_BASE, HOLD_GROOVE, DROP_GROOVE, HOLD_SLIP, HOLD_TAIL, noteEnd } from './holds';
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
   const base = WINDOWS[difficulty];
@@ -49,10 +50,24 @@ export interface RunRules {
   miss(note: Note, combo: number, groove: number): { loss: number; combo: number };
   /** Groove lost to a press that hit nothing, and the streak that survives. */
   stray(combo: number, broke: boolean): { loss: number; combo: number };
+  /** A hold kept to its end. */
+  holdDone(note: Note, combo: number, groove: number): { points: number; groove: number };
+  /** A hold let go early: groove lost (0 or more) and the streak that survives. */
+  holdDrop(note: Note, combo: number): { loss: number; combo: number };
   /** Groove lost to time passing. */
   drain(chartTime: number): number;
   /** Groove just reached 0. Return a groove above 0 to keep playing. */
   rescue(): number;
+}
+
+/** A hold that just ended. `at` is the wall clock, so each one can be shown once. */
+export interface HoldEvent {
+  lane: number;
+  done: boolean;
+  at: number;
+  /** The streak that ended with it, or 0. */
+  broken: number;
+  groove: number;
 }
 
 const GROOVE_DELTA: Record<JudgementName, number> = {
@@ -84,8 +99,23 @@ export const TAIL_SECONDS = 3.25;
 
 /** Where a run ends: with the song, or soon after its last note when the song goes on without any. */
 export function runEnd(notes: readonly Note[], duration: number): number {
-  const last = notes[notes.length - 1]?.time;
+  const last = notes.length ? lastEnd(notes) : undefined;
   return last === undefined ? duration : Math.min(duration, last + TAIL_SECONDS);
+}
+
+/** When the last note is over, counting holds to their ends. */
+function lastEnd(notes: readonly Note[]): number {
+  let end = 0;
+  for (const note of notes) end = Math.max(end, noteEnd(note));
+  return end;
+}
+
+const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
+
+function clearNote(note: Note): void {
+  note.judgement = undefined;
+  note.judgedAt = undefined;
+  note.held = undefined;
 }
 
 export class Run {
@@ -106,10 +136,17 @@ export class Run {
   rules: RunRules | null = null;
   /** The groove ran out under `rules`, which ends the run early. */
   failed = false;
+  /** The last hold to end, kept apart from `lastJudge` so neither hides the other. */
+  lastHold: HoldEvent | null = null;
+  /** The hold under way in each lane, and the song time the lane was last known to be pressed. */
+  private holds: Array<{ note: Note; seen: number; auto: boolean } | null> = [null, null, null, null];
+  private end = 0;
   private cursor = 0;
 
   load(notes: Note[], opts: { bpm: number; duration: number; difficulty: Difficulty; mode: Mode }): void {
     this.notes = notes;
+    this.end = lastEnd(notes);
+    this.clearHolds();
     this.score = emptyScore();
     this.cursor = 0;
     this.bpm = opts.bpm;
@@ -121,6 +158,11 @@ export class Run {
     this.hitSamples = [];
     this.applyRulesStart();
     this.status = 'playing';
+  }
+
+  private clearHolds(): void {
+    this.holds = [null, null, null, null];
+    this.lastHold = null;
   }
 
   private applyRulesStart(): void {
@@ -155,6 +197,8 @@ export class Run {
   /** Swap in the next set of notes mid-run, keeping score, combo and groove. Used by the tutorial. */
   replaceNotes(notes: Note[]): void {
     this.notes = notes;
+    this.end = lastEnd(notes);
+    this.clearHolds();
     this.duration = this.songLength; // lessons come and go, and the song loops under them
     this.cursor = 0;
     this.hitSamples = [];
@@ -162,6 +206,7 @@ export class Run {
 
   /** Reset the current chart to 0:00 in place without regenerating notes or reloading source media. */
   reset(): void {
+    this.clearHolds();
     this.score = emptyScore();
     this.cursor = 0;
     this.lastJudge = null;
@@ -169,8 +214,7 @@ export class Run {
     for (const note of this.notes) {
       note.judged = false;
       note.skipped = false;
-      note.judgement = undefined;
-      note.judgedAt = undefined;
+      clearNote(note);
     }
     this.applyRulesStart();
     this.status = 'playing';
@@ -180,7 +224,8 @@ export class Run {
     return windowsFor(this.mode, this.difficulty);
   }
 
-  update(chartTime: number): void {
+  /** `pressed` is which lanes are down now. Holds need it; leave it out and they are let go. */
+  update(chartTime: number, pressed: readonly boolean[] = []): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
     const windows = this.windows();
     while (this.cursor < this.notes.length) {
@@ -190,6 +235,7 @@ export class Run {
       this.cursor += 1;
       if (this.failed) break;
     }
+    if (!this.failed) this.updateHolds(chartTime, pressed);
     if (this.rules && !this.failed) {
       const drained = this.rules.drain(chartTime);
       if (drained > 0) {
@@ -199,8 +245,52 @@ export class Run {
     }
     if (this.endIfFailed()) return;
     if (!this.notes.length) return;
-    const last = this.notes[this.notes.length - 1]?.time ?? 0;
-    if (chartTime > Math.max(last, this.duration) + 0.75) this.finish(chartTime);
+    if (chartTime > Math.max(this.end, this.duration) + 0.75) this.finish(chartTime);
+  }
+
+  private updateHolds(chartTime: number, pressed: readonly boolean[]): void {
+    for (let lane = 0; lane < 4; lane += 1) {
+      const hold = this.holds[lane];
+      if (!hold) continue;
+      if (pressed[lane] || hold.auto) hold.seen = Math.max(hold.seen, chartTime);
+      const end = noteEnd(hold.note);
+      if (hold.seen >= end - HOLD_TAIL) {
+        // Safe already, but it stays on the board until its end reaches the target.
+        if (chartTime >= end) this.settleHold(lane, true);
+      } else if (chartTime - hold.seen > HOLD_SLIP) this.settleHold(lane, false);
+      if (this.failed) return;
+    }
+  }
+
+  /** After a pause the fingers are off the lanes, so give them time to come back. */
+  easeHolds(chartTime: number, seconds = 1): void {
+    for (const hold of this.holds) if (hold) hold.seen = Math.max(hold.seen, chartTime + seconds - HOLD_SLIP);
+  }
+
+  private settleHold(lane: number, done: boolean): void {
+    const hold = this.holds[lane];
+    if (!hold) return;
+    this.holds[lane] = null;
+    hold.note.held = done ? 'done' : 'dropped';
+    const s = this.score;
+    let broken = 0;
+    if (done) {
+      s.held = (s.held ?? 0) + 1;
+      const gain = this.rules
+        ? this.rules.holdDone(hold.note, s.combo, s.groove)
+        : { points: HOLD_BASE * scoreMultiplier(s.combo, s.groove), groove: HOLD_GROOVE };
+      s.groove = Math.max(0, Math.min(100, s.groove + gain.groove));
+      s.score += Math.round(gain.points);
+    } else {
+      s.dropped = (s.dropped ?? 0) + 1;
+      const previous = s.combo;
+      const cost = this.rules ? this.rules.holdDrop(hold.note, previous) : { loss: this.noFail ? DROP_GROOVE / 2 : DROP_GROOVE, combo: 0 };
+      s.combo = cost.combo;
+      s.groove = Math.max(!this.rules && this.noFail ? 20 : 0, s.groove - cost.loss);
+      broken = previous >= 8 && s.combo === 0 ? previous : 0;
+      this.settleGroove();
+    }
+    this.lastHold = { lane, done, at: clock(), broken, groove: s.groove };
   }
 
   tryHit(lane: number, chartTime: number): JudgementName | null {
@@ -221,9 +311,23 @@ export class Run {
     if (!best || bestDelta > windows.good) return null;
     const name = classify(bestDelta, windows);
     if (!name) return null;
+    // A press that starts the next note in this lane ends the hold before it.
+    if (this.holds[lane]) this.settleHold(lane, this.holds[lane]!.seen >= noteEnd(this.holds[lane]!.note) - HOLD_TAIL);
     this.apply(best, name, chartTime - best.time);
+    if (best.hold) this.startHold(best, chartTime, false);
     this.endIfFailed();
     return name;
+  }
+
+  private startHold(note: Note, chartTime: number, auto: boolean): void {
+    note.held = 'on';
+    this.holds[note.lane] = { note, seen: chartTime, auto };
+  }
+
+  /** True while a hold runs down this lane, or the rest of one that was let go. */
+  private onHold(lane: number, chartTime: number): boolean {
+    if (this.holds[lane]) return true;
+    return this.notes.some((n) => n.lane === lane && n.held === 'dropped' && chartTime < noteEnd(n) + 0.1);
   }
 
   /**
@@ -233,6 +337,7 @@ export class Run {
    */
   whiff(lane: number, chartTime: number): void {
     if (this.status !== 'playing' || !Number.isFinite(chartTime)) return;
+    if (this.onHold(lane, chartTime)) return; // catching a hold again after a slip
     const first = this.notes.find((note) => !note.skipped);
     if (!first || chartTime < first.time - 0.15) return;
     this.score.stray = (this.score.stray ?? 0) + 1; // counted even near a note; see grade.ts
@@ -261,7 +366,7 @@ export class Run {
     if (!this.rules) this.score.groove = Math.max(minGroove, Math.min(100, this.score.groove - (broken > 0 ? 14 : 6)));
     this.lastJudge = {
       name: 'miss',
-      at: typeof performance !== 'undefined' ? performance.now() : 0,
+      at: clock(),
       combo: this.score.combo,
       lane,
       broken,
@@ -277,15 +382,16 @@ export class Run {
   hitExact(note: Note): void {
     if (this.status !== 'playing' || note.judged || note.skipped) return;
     this.apply(note, 'perfect', 0);
+    if (note.hold) this.startHold(note, note.time, true);
   }
 
   /** Practice A-B section loop seek: resets notes from chartTime onward without wiping groove. */
   seekLoop(chartTime: number): void {
+    this.clearHolds();
     this.lastJudge = null;
     const cutoff = Math.max(0, chartTime - 0.02);
     for (const note of this.notes) {
-      note.judgement = undefined;
-      note.judgedAt = undefined;
+      clearNote(note);
       if (note.time < cutoff) {
         note.judged = true;
         note.skipped = true;
@@ -300,13 +406,13 @@ export class Run {
 
   /** Drop the current score and skip notes that are already behind the playhead. */
   seek(chartTime: number): void {
+    this.clearHolds();
     this.score = emptyScore();
     this.lastJudge = null;
     this.hitSamples = [];
     const cutoff = chartTime - this.windows().good;
     for (const note of this.notes) {
-      note.judgement = undefined;
-      note.judgedAt = undefined;
+      clearNote(note);
       if (note.time < cutoff) {
         note.judged = true;
         note.skipped = true;
@@ -331,6 +437,7 @@ export class Run {
         note.skipped = true;
       }
     }
+    for (let lane = 0; lane < 4; lane += 1) this.settleHold(lane, true); // the song ended under it
     this.onFinish?.();
   }
 
@@ -338,7 +445,7 @@ export class Run {
     note.judged = true;
     note.skipped = false;
     note.judgement = name;
-    note.judgedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+    note.judgedAt = clock();
     this.hitSamples.push({
       time: note.time,
       deltaMs: Math.round(timingDelta * 1000 * 10) / 10,

@@ -95,6 +95,7 @@ interface Side {
   pane: HTMLElement;
   pressed: boolean[];
   shownAt: number;
+  holdAt: number;
   missAt: number;
   cheered: number;
   cheerUntil: number;
@@ -307,7 +308,7 @@ export class LocalSplit {
       renderer.resize();
       const run = new Run();
       run.load(chart.notes.map((n) => ({ ...n, judged: false, skipped: false })), { bpm: chart.bpm, duration: chart.duration, difficulty, mode: 'synth' });
-      return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0 };
+      return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, holdAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0 };
     });
     this.phase = 'faceoff';
     this.countStart = this.lastNow = performance.now();
@@ -346,6 +347,7 @@ export class LocalSplit {
     } else if (!paused && this.phase === 'paused') {
       this.canvas.querySelector('.sp-paused')?.remove();
       this.phase = 'play';
+      this.sides.forEach((s) => s.run.easeHolds(this.host.time()));
       this.host.resume();
     }
   }
@@ -384,7 +386,20 @@ export class LocalSplit {
     if (el.textContent !== text) el.textContent = text;
   }
 
+  private holdFeedback(side: Side): void {
+    const event = side.run.lastHold;
+    if (!event || event.at === side.holdAt) return;
+    side.holdAt = event.at;
+    side.renderer.impact(event.lane, event.done ? 'perfect' : 'miss', event.groove);
+    if (event.done) { side.renderer.strike('perfect', event.lane, 1, event.at); return; }
+    side.renderer.noteResult('miss', event.broken, event.at);
+    side.renderer.reactBreak(event.at);
+    side.missAt = event.at;
+    side.cheered = 0;
+  }
+
   private feedback(side: Side): void {
+    this.holdFeedback(side);
     const event = side.run.lastJudge;
     if (!event || event.at === side.shownAt) return;
     side.shownAt = event.at;
@@ -429,7 +444,7 @@ export class LocalSplit {
     const time = playing ? this.host.time() : 0;
     for (const side of this.sides) {
       if (playing) {
-        side.run.update(time);
+        side.run.update(time, side.pressed);
         this.feedback(side);
       }
       const s = side.run.score;
