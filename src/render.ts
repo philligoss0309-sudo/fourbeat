@@ -343,7 +343,7 @@ function makeVignette(): HTMLCanvasElement {
   return canvas;
 }
 
-function drawChevron(ctx: CanvasRenderingContext2D, lane: number, x: number, y: number, w: number, h: number): void {
+export function drawChevron(ctx: CanvasRenderingContext2D, lane: number, x: number, y: number, w: number, h: number): void {
   const cx = x + w / 2;
   const cy = y + h / 2;
   const s = Math.min(w, h) * 0.25;
@@ -419,6 +419,8 @@ export class Renderer {
   duoDisabled = false;
   /** Set while a tour song is on stage. */
   stageAct: StageAct | null = null;
+  /** Paints on the stage's back wall, behind the dancer and the lanes (versus effects). */
+  backWall: ((scene: StageScene) => void) | null = null;
   /** Neon backup dancers and charms behind the lead. Null on boards that do without. */
   crew: NeonCrew | null = null;
   /** How the board is drawn. Null is the game's own look. */
@@ -2406,10 +2408,11 @@ export class Renderer {
     const footY = box.y + box.size * foot + this.blocking.dy + motion.drop * massScale - bob - lift;
 
     const crew = !act && this.crew?.enabled && !focusMode ? this.crew : null;
-    const scene: StageScene | null = act || crew
+    const scene: StageScene | null = act || crew || this.backWall
       ? { ctx, w, h, dpr: this.canvas.width / Math.max(1, w), beatPos, now, dt: this.frameDt, still: calm || reducedMotion, opacity: idolOpacity, footY: box.y + box.size * foot, size: box.size }
       : null;
     if (act && scene) act.behind(scene);
+    if (scene) this.backWall?.(scene);
     if (crew && scene) {
       const partner = duoAllowed && duoPair ? duoPartnerFor(duoPair, this.character) : null;
       crew.update({ lead: this.character, partner, combo, beat: beatPos, now, dt: this.frameDt, still: scene.still, shown: 1 - (this.spot?.mix ?? 0) });

@@ -1,5 +1,6 @@
 import { hasFullKit } from './characters';
 import type { CharacterId } from './characters';
+import { EffectSounds, TIMED_SOUNDS, type EffectSound } from './effects/sounds';
 import type { Flick, MusicEvent } from './types';
 import { SpectrumReader } from './spectrum';
 import { HITSOUND_PRESETS, clampVolume, type ChorusPreviewWindow, type HitsoundPreset } from './v11';
@@ -44,6 +45,9 @@ export class SynthEngine {
   private drums: GainNode | null = null;
   private music: GainNode | null = null;
   private ticks: GainNode | null = null;
+  /** The song passes through here, so a big effect can lean on it for a moment. */
+  private song: GainNode | null = null;
+  private effects: EffectSounds | null = null;
   private noise: AudioBuffer | null = null;
   private sources = new Set<AudioScheduledSourceNode>();
   private events: MusicEvent[] = [];
@@ -798,7 +802,7 @@ export class SynthEngine {
     gain.gain.value = 0.9 * (this.musicVolume / 100);
     this.fileGain = gain;
     source.connect(gain);
-    gain.connect(this.master ?? ctx.destination);
+    gain.connect(this.song ?? this.master ?? ctx.destination);
     if (openAt > ctx.currentTime) {
       const { filter } = this.insertTone(source, 700);
       const begin = Math.max(ctx.currentTime, this.startAt);
@@ -1053,6 +1057,42 @@ export class SynthEngine {
     });
   }
 
+  /** A versus or Tour effect, at the hit sound volume. */
+  effect(name: EffectSound, side: 0 | 1 = 0): void {
+    if (this.hitsoundVolume <= 0 || (this.bluetoothMute && TIMED_SOUNDS.has(name))) return;
+    this.effectBus()?.play(name, side);
+  }
+
+  /** A dancer's recorded line as Static would say it. `level` is the voice volume, 0 to 1. */
+  brokenLine(url: string, level: number): void {
+    const ctx = this.ctx;
+    if (!ctx || level <= 0 || this.hitsoundVolume <= 0) return;
+    const asked = ctx.currentTime;
+    void fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((line) => {
+        if (ctx.currentTime - asked < 0.5) this.effectBus()?.broken(line, level);
+      })
+      .catch(() => {});
+  }
+
+  /** Lower the song to `to` for `hold` seconds, then let it back in. */
+  duck(to: number, hold: number): void {
+    if (!this.ctx || !this.song || this.hitsoundVolume <= 0) return;
+    const now = this.ctx.currentTime;
+    const { gain } = this.song;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(to, now, 0.015);
+    gain.setTargetAtTime(1, now + hold, 0.12);
+  }
+
+  private effectBus(): EffectSounds | null {
+    if (!this.effects && this.ctx && this.master && this.noise) this.effects = new EffectSounds(this.ctx, this.master, this.noise);
+    this.effects?.setLevel(this.hitsoundVolume / 100);
+    return this.effects;
+  }
+
   /** The whoosh of a Swipe, climbing with each one in a row, or the boom of a Slam. */
   flick(flick: Flick, chain: number): void {
     if (!this.tickEnabled || this.bluetoothMute || this.hitsoundVolume <= 0) return;
@@ -1200,7 +1240,9 @@ export class SynthEngine {
 
     this.drums.connect(compressor);
     this.music.connect(compressor);
-    compressor.connect(this.master);
+    this.song = ctx.createGain();
+    compressor.connect(this.song);
+    this.song.connect(this.master);
     this.ticks.connect(this.master);
     this.master.connect(ctx.destination);
 

@@ -31,6 +31,8 @@ const standing = (s: StageScene): number => Math.min(s.size, s.footY / 1.09);
 /** Everything a tour adds to the stage: the Static boss, her enemies in the lanes, and a lead wearing her sign. */
 export class TourStage implements StageAct {
   spread = 0;
+  /** Paints on the back wall, over the darkness and behind both dancers. */
+  wall: ((scene: StageScene) => void) | null = null;
   private readonly rival = new NeonFigure();
   private readonly self: NeonFigure | null;
   private presence = 0;
@@ -63,7 +65,7 @@ export class TourStage implements StageAct {
 
   behind(s: StageScene): void {
     const fight = this.fight;
-    if (!fight) return;
+    if (!fight) return this.wall?.(s);
     if (fight.restored && this.restoredAt < 0) this.restoredAt = s.now;
     const gone = !fight.boss.headliner && this.restoredAt >= 0 && s.now - this.restoredAt > BOW_MS;
     this.presence = ease(this.presence, gone ? 0 : 1, s.dt, 4);
@@ -85,6 +87,7 @@ export class TourStage implements StageAct {
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }
+    this.wall?.(s);
     if (this.presence < 0.01 || s.opacity < 0.01) return;
     const tall = standing(s);
     // A headliner is only ever half taken: her own light shows from the start.
