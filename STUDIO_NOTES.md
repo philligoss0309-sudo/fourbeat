@@ -111,3 +111,15 @@ Classic note style keeps plain frames. Calm background and reduced motion hold t
 Portraits now show on phones too. No assets added or removed. Notes, timing and scoring are untouched.
 Cost: in a simulated browser without a graphics card, a menu frame took 27 ms against 22 ms before on a phone size, and 33 ms
 against 22 ms on desktop. The menu lowers its own drawing resolution when frames run slow. Not measured on a real phone.
+
+### 2026-12-30, Claude, branch `claude/stage-menu`, with `claude/tour-mode` and `claude/menu-look` merged in
+Done, asked for by Patrick: the music carries between screens. Timing rules are in `src/flow.ts`, tested for all 18 songs.
+Play: the menu music keeps going, 3-2-1-GO lands on its beat, and the song starts with its own beat on GO.
+Songs with beats closer than 0.38 s (158 BPM and up) count every second beat, so the words do not overlap.
+Pause: the last bars loop behind a low-pass filter and the song clock is held. Resume rewinds two bars (one for very slow
+songs) and counts back in. Presses before the pause point are ignored and nothing is scored twice. Tour works the same way.
+Results: the song fades and the same dancer's next song plays softly; Menu lands on that song. "Next track" now works for built-in songs.
+A rewind sound goes in `REWIND_SOUND` in `src/flow.ts`. The rewind lasts `REWIND_SEC` (0.45 s).
+Not changed: YouTube and SoundCloud pause and count as before, because their sound cannot be filtered. How to Play and the
+tour's first count too. At practice speeds the song is silent while paused, then rewinds the same way.
+Checked in a simulated browser from the recorded sound output, not by ear or on a real phone.

@@ -3784,3 +3784,7 @@ html.gp-nav :focus:not(.gp-focus) {
 /* Counting back in after a pause: the board stays dim until the player is back in the song */
 #rewind-dim { position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: rgba(5, 3, 14, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.35s; }
 #app[data-rewind] #rewind-dim { opacity: 1; transition-duration: 0.1s; }
+
+/* With a next track on offer, Retry and Next share a row so Menu stays in view */
+.results-actions:has(#results-next:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.results-actions:has(#results-next:not([hidden])) #menu-btn { grid-column: 1 / -1; }
