@@ -2,6 +2,7 @@
  * Plays whole tours with simulated players, on the real charts, through the game's own scoring code.
  *   npm run sim:tour                    win rates by difficulty and player
  *   npm run sim:tour -- --detail hard   stops, dancers, headliners and upgrades for one difficulty
+ *   npm run sim:tour -- --density       notes per second, the source of TRACK_HEAT and USUAL_DENSITY
  * Options: --tours 600 (per row), --players 1,2,3 (notes missed, in percent), --only hard, --loose 1.5 (sloppier timing),
  * --wrong 0.8 (share of misses that hit a wrong lane). Run one difficulty per process to use several cores.
  * The players are guesses. Use this to compare settings, not to promise what real people will score.
@@ -9,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { CHARACTER_LIST, type CharacterId } from '../src/characters';
 import { chartFromAccents } from '../src/chart';
+import { builtInNotes } from '../src/charts';
 import { Run } from '../src/game';
 import { mulberry32 } from '../src/prng';
 import { TRACK_LIST, buildTrack } from '../src/tracks';
@@ -39,7 +41,7 @@ function chartOf(id: TrackId, difficulty: Difficulty): Note[] {
     const track = buildTrack(id);
     const file = track.chartSrc?.replace(/^\.\//, 'public/').replace(/\?.*/, '');
     const authored = file ? parseVocalChartNotes(JSON.parse(readFileSync(file).toString('utf8')), difficulty) : [];
-    notes = authored.length > 0 ? authored : chartFromAccents(track.accents, difficulty, `synth:${id}`, track.bpm);
+    notes = authored.length > 0 ? authored : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${id}`, track.bpm);
     charts.set(key, notes);
   }
   return notes;
@@ -245,5 +247,11 @@ function detail(tours: number, difficulty: Difficulty, percent: number): void {
 const tours = Number(option('--tours') ?? 600);
 const players = (option('--players') ?? '1,2,3,5,8').split(',').map(Number);
 const only = option('--detail') as Difficulty | undefined;
-if (only) for (const p of players) detail(tours, only, p);
+if (args.includes('--density')) {
+  for (const id of TRACK_LIST) {
+    const song = buildTrack(id).duration;
+    console.log(id.padEnd(11), DIFFICULTIES.map((d) => `${d} ${(chartOf(id, d).length / song).toFixed(2)}`).join('  '));
+  }
+  console.log('while notes are playing:', DIFFICULTIES.map((d) => `${d} ${usualDensity(d).toFixed(2)}`).join('  '));
+} else if (only) for (const p of players) detail(tours, only, p);
 else overview(tours, players, DIFFICULTIES.filter((d) => (option('--only') ?? d) === d));

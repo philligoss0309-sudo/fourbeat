@@ -32,9 +32,9 @@ export interface StopSetup {
 export const HEAL_BUDGET = 36;
 const HEAL_SHARE: Record<Exclude<JudgementName, 'miss'>, number> = { perfect: 1, great: 0.6, good: 0.2 };
 /** Busier charts have more chances to miss, so each miss costs less. */
-export const MISS_COST: Record<Difficulty, number> = { chill: 2.4, normal: 2.6, hard: 2.7 };
+export const MISS_COST: Record<Difficulty, number> = { chill: 2.9, normal: 2.9, hard: 2.9 };
 /** Notes per second of a usual chart. A busier song charges less per miss and a sparse one more, so no stop is a wall. */
-const USUAL_DENSITY: Record<Difficulty, number> = { chill: 1.7, normal: 2.7, hard: 4.2 };
+const USUAL_DENSITY: Record<Difficulty, number> = { chill: 1.4, normal: 2.7, hard: 4.3 };
 /** Each stop makes misses this much more expensive. */
 export const MISS_RAMP = 0.24;
 export const MAX_SHIELDS = 3;

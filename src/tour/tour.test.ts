@@ -63,7 +63,7 @@ describe('tour rules', () => {
     expect(run.failed).toBe(true);
     expect(run.status).toBe('results');
     expect(finished).toBe(1);
-    expect(run.score.miss).toBe(Math.ceil(10 / missCost('normal', 0)));
+    expect(run.score.miss).toBe(Math.ceil(10 / (missCost('normal', 0) * missScale('normal', run.notes))));
   });
 
   it('spends a shield on a miss and keeps the streak', () => {
@@ -112,7 +112,7 @@ describe('tour rules', () => {
     const at = (perSecond: number): Note[] => Array.from({ length: perSecond * 60 }, (_, i) => ({ time: i / perSecond, lane: 0, judged: false, skipped: false }));
     expect(missScale('hard', at(6))).toBeLessThan(missScale('hard', at(4)));
     expect(missScale('normal', at(12))).toBe(0.75);
-    expect(missScale('chill', at(1))).toBe(1.25);
+    expect(missScale('chill', at(0.5))).toBe(1.25);
     expect(missScale('normal', [])).toBe(1);
   });
 
