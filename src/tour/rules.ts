@@ -1,5 +1,6 @@
 import type { CharacterId } from '../characters';
 import { BASE_SCORE, scoreMultiplier, type RunRules } from '../game';
+import { HOLD_BASE } from '../holds';
 import { mulberry32 } from '../prng';
 import type { Difficulty, JudgementName, Note } from '../types';
 import type { UpgradeId } from './catalog';
@@ -32,7 +33,7 @@ export interface StopSetup {
 export const HEAL_BUDGET = 40;
 const HEAL_SHARE: Record<Exclude<JudgementName, 'miss'>, number> = { perfect: 1, great: 0.6, good: 0.2 };
 /** Busier charts have more chances to miss, so each miss costs less. */
-export const MISS_COST: Record<Difficulty, number> = { chill: 4.2, normal: 3.4, hard: 2.4 };
+export const MISS_COST: Record<Difficulty, number> = { chill: 4.2, normal: 3.4, hard: 2.4, expert: 2 };
 /** Each stop makes misses this much more expensive. */
 export const MISS_RAMP = 0.36;
 export const MAX_SHIELDS = 3;
@@ -206,6 +207,21 @@ export class TourRules implements RunRules {
     if (this.twist === 'neon') loss *= 1 + this.progress(note.time);
     if (note.lane === this.claimedLane) loss *= 2;
     return { loss, combo: this.has('safety-catch') ? Math.floor(combo / 2) : 0 };
+  }
+
+  /** Holds pay points only. Shields and healing stay with the hits themselves. */
+  holdDone(_note: Note, combo: number, groove: number): { points: number; groove: number } {
+    const billing = this.s.headliner ? (this.has('top-billing') ? 2.5 : 1.5) : 1;
+    return { points: HOLD_BASE * scoreMultiplier(combo, groove) * billing, groove: 0 };
+  }
+
+  /** Letting go early costs half a miss. It never spends a shield and leaves a Perfect streak alone. */
+  holdDrop(_note: Note, combo: number): { loss: number; combo: number } {
+    if (this.power('sage') && this.hitRow >= 20) {
+      this.proc('Forgiven');
+      return { loss: 0, combo };
+    }
+    return { loss: missCost(this.s.difficulty, this.s.stop) * 0.5, combo: this.has('safety-catch') ? Math.floor(combo / 2) : 0 };
   }
 
   /** Mashing costs a quarter of a miss, and never spends a shield. */

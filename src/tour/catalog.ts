@@ -88,7 +88,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'spotlight', name: 'Spotlight', kind: 'points', text: 'Perfects pay 25% more.', again: 'Perfects pay 50% more.', max: 2 },
   { id: 'long-set', name: 'Long Set', kind: 'points', text: 'Your streak carries over from one stop to the next.', max: 1 },
   { id: 'big-finish', name: 'Big Finish', kind: 'points', text: 'The last 15 seconds of every stop pay double.', max: 1 },
-  { id: 'double-guard', name: 'Double Guard', kind: 'guard', text: 'Every 5th double you hit builds a shield. You can hold 3.', max: 1, only: ['hard'] },
+  { id: 'double-guard', name: 'Double Guard', kind: 'guard', text: 'Every 5th double you hit builds a shield. You can hold 3.', max: 1, only: ['hard', 'expert'] },
   {
     id: 'on-the-one', name: 'On the One', kind: 'points', text: 'Every 8th hit in a row pays 4 times the points.', max: 1,
     unlock: { hint: 'Clear 5 stops', met: (s) => s.stopsCleared >= 5 },
@@ -110,7 +110,7 @@ export const UPGRADES: readonly Upgrade[] = [
     unlock: { hint: 'Reach a headliner', met: (s) => s.headliners >= 1 },
   },
   {
-    id: 'double-dare', name: 'Double Dare', kind: 'risk', text: 'Doubles pay triple. Missing either half costs 50% more.', max: 1, only: ['hard'],
+    id: 'double-dare', name: 'Double Dare', kind: 'risk', text: 'Doubles pay triple. Missing either half costs 50% more.', max: 1, only: ['hard', 'expert'],
     unlock: { hint: 'Hit 1,000 Perfects on tour', met: (s) => s.perfects >= 1000 },
   },
   {

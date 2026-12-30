@@ -6,6 +6,7 @@ import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
 import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
+import { fitHolds } from './holds';
 import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
 import { Run, type JudgeEvent } from './game';
@@ -17,7 +18,7 @@ import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
-import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
+import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { reducedMotion } from './motion';
 import { Backdrop, type Scene } from './backdrop';
@@ -214,6 +215,7 @@ const DIFF_COPY: Record<Difficulty, string> = {
   chill: 'Quarter-note pulse. One note at a time.',
   normal: 'The full groove, with a few doubles.',
   hard: 'Hats, fills, and more two-note hits.',
+  expert: 'Every hit in the song, almost without a break.',
 };
 
 const app = must<HTMLElement>('app');
@@ -824,7 +826,7 @@ ytSaveFav.addEventListener('click', () => {
   renderSavedPlaylists();
   toast(`Saved "${label}"`);
 });
-for (const name of ['chill', 'normal', 'hard'] as const) {
+for (const name of DIFFICULTIES) {
   must<HTMLButtonElement>(`diff-${name}`).addEventListener('click', () => setDifficulty(name));
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
@@ -1543,7 +1545,7 @@ function selectTrack(id: TrackId): void {
 function setDifficulty(next: Difficulty): void {
   difficulty = next;
   app.dataset.diff = next;
-  for (const name of ['chill', 'normal', 'hard'] as const) {
+  for (const name of DIFFICULTIES) {
     must<HTMLButtonElement>(`diff-${name}`).setAttribute('aria-checked', String(name === next));
   }
   diffBlurb.textContent = DIFF_COPY[next];
@@ -1835,6 +1837,7 @@ function startSynth(countIn = false): void {
   let notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
   // A section gets a moment of music before its first note, and none in its fade-out.
   if (section) notes = notes.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8);
+  if (section) notes = fitHolds(notes, section.end - 0.4);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
   shownAt = -1;
@@ -2025,6 +2028,7 @@ function finishResumeCountdown(): void {
   readyLinePlaying = false;
   if (game.status !== 'paused') return;
   game.status = 'playing';
+  game.easeHolds(currentChartTime());
   if (pausedDuringIntroHold) {
     // Paused during the lead-in: the resume countdown has now finished, so start the song from 0:00.
     pausedDuringIntroHold = false;
@@ -2260,7 +2264,8 @@ function showResults(): void {
   resultsScore.textContent = game.score.score.toLocaleString('en-US');
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
-  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}${game.score.stray ? ` · Stray ${game.score.stray}` : ''}`;
+  const holds = (game.score.held ?? 0) + (game.score.dropped ?? 0);
+  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}${game.score.stray ? ` · Stray ${game.score.stray}` : ''}${holds ? ` · Holds ${game.score.held ?? 0}/${holds}` : ''}`;
   renderer.releaseDuoFrames();
   const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;
@@ -2371,7 +2376,35 @@ function showResults(): void {
   startResultsMusic();
 }
 
+let holdShownAt = 0;
+
+/** A hold that was kept bursts in its lane. One let go early reads like a miss. */
+function syncHold(): void {
+  const event = game.lastHold;
+  if (!event || event.at === holdShownAt) return;
+  holdShownAt = event.at;
+  judgeEl.textContent = event.done ? 'HELD' : 'LET GO';
+  judgeEl.className = `judge ${event.done ? 'perfect' : event.broken > 0 ? 'break' : 'miss'} show`;
+  for (const anim of judgeEl.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
+  timingTag.textContent = '';
+  timingTag.className = '';
+  if (event.done) {
+    renderer.impact(event.lane, 'perfect', event.groove);
+    renderer.strike('perfect', event.lane, 1, event.at);
+    return;
+  }
+  renderer.impact(event.lane, 'miss', event.groove);
+  renderer.noteResult('miss', event.broken, event.at);
+  renderer.reactBreak(event.at);
+  lastRunMissAt = event.at;
+  zipOutComboCheer();
+  comboCheerTracker.onBreak();
+  floatCombo.textContent = '';
+  engine.accent('miss', event.lane, true);
+}
+
 function syncFeedback(): void {
+  syncHold();
   const event = game.lastJudge;
   if (!event || event.at === shownAt) return;
   shownAt = event.at;
@@ -2858,6 +2891,7 @@ function frame(now: number): void {
   if (leadIn && leadIn.rewindUntil <= now && currentSongTime() >= leadIn.until) {
     leadIn = null;
     delete app.dataset.rewind;
+    game.easeHolds(chartTime);
   }
   if (game.status === 'playing' && !leadIn) {
     maybeUpgradeDuration();
@@ -2875,7 +2909,7 @@ function frame(now: number): void {
         tutorial.coach.update(dt);
         tutorialPanel.paint(tutorial.coach.view());
       }
-      game.update(currentChartTime()); // read again: the tutorial may have looped the song
+      game.update(currentChartTime(), input.pressed); // read again: the tutorial may have looped the song
       tour?.frame(chartTime, game.duration);
       if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
         lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
@@ -3368,7 +3402,7 @@ function loadPrefs(): void {
   savedPlaylists = loadSavedPlaylists();
   renderSavedPlaylists();
   selectTrack(normalizeTrackId(prefs.track));
-  if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') {
+  if (isDifficulty(prefs.difficulty)) {
     setDifficulty(prefs.difficulty);
   } else {
     setDifficulty('normal');
@@ -4002,7 +4036,10 @@ function stopVersusCallout(): void {
 
 let readyLineAt = -Infinity;
 
-const onlineHost: OnlineGameHost = {
+/** Local versus and Tour load songs the same way, and they do have Expert. */
+type SongHost = Omit<OnlineGameHost, 'prepare'> & { prepare(settings: { trackId: string; difficulty: Difficulty }): Promise<void> };
+
+const onlineHost: SongHost = {
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
   readyLine() {
@@ -4014,7 +4051,8 @@ const onlineHost: OnlineGameHost = {
   stopReadyLine() {
     if (performance.now() - readyLineAt < 2000) barks.stopLine();
   },
-  selection: () => ({ trackId, difficulty }),
+  // The online server only knows three levels until it is updated.
+  selection: () => ({ trackId, difficulty: difficulty === 'expert' ? 'hard' : difficulty }),
   character: () => characterId,
   setCharacter: (id) => selectCharacter(id, true),
   async prepare(settings) {

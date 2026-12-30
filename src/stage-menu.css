@@ -83,10 +83,11 @@
 .sm-go #sm-versus { display: none; }
 #sm-diffcycle span { display: block; }
 #sm-diffcycle i { display: flex; justify-content: center; gap: 4px; margin-top: 5px; }
-#sm-diffcycle u { width: 12px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); }
+#sm-diffcycle u { width: 10px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); }
 #sm-diffcycle i[data-level="1"] u:nth-child(-n + 1),
 #sm-diffcycle i[data-level="2"] u:nth-child(-n + 2),
-#sm-diffcycle i[data-level="3"] u { background: #fff; }
+#sm-diffcycle i[data-level="3"] u:nth-child(-n + 3),
+#sm-diffcycle i[data-level="4"] u { background: #fff; }
 .sm-diff, .sm-me, .sm-links { display: none; }
 
 /* Dancers whose note has ears, knuckles or a crown on top need the label a little lower. */
@@ -148,7 +149,7 @@
   .sm-song small { font-size: clamp(13px, 1.02vw, 15px); white-space: normal; }
   .sm-best { font-size: 14px; }
   .sm-best i { font-size: 26px; }
-  .sm-diff { bottom: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .sm-diff { bottom: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
   .sm-ext { position: absolute; right: var(--out); width: var(--p); top: 150px; gap: 18px; }
   .sm-ext p { font-size: 21px; }
   .sm-cast { position: absolute; left: var(--out); width: var(--p); top: 6px; bottom: 8px; grid-template-columns: 1fr 1fr; gap: 26px 24px; align-content: center; grid-auto-rows: minmax(0, 190px); padding: 16px 6px 20px 12px; }

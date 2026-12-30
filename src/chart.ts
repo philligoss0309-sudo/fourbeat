@@ -1,3 +1,4 @@
+import { placeHolds } from './holds';
 import { hashString, mulberry32 } from './prng';
 import { stepTime } from './time';
 import type { Accent, Difficulty, Note } from './types';
@@ -19,6 +20,7 @@ const LANE_BIAS: Record<Accent['kind'], number[]> = {
 };
 
 function keepAccent(accent: Accent, difficulty: Difficulty, rand: () => number): boolean {
+  if (difficulty === 'expert') return true;
   if (accent.kind === 'kick') {
     if (accent.strong) return true;
     if (difficulty === 'chill') return false;
@@ -50,15 +52,17 @@ function makeNote(time: number, lane: number): Note {
  * Turn a musical accent list into a playable 4-lane chart.
  * Chill is the pulse (strong kicks and snares). Normal and Hard fold in
  * hats, bass, and lead, with occasional two-lane hits — never three or four.
- * Same-lane notes stay at least an 8th apart on Chill/Normal and a 16th on Hard.
+ * Expert keeps every accent, with more two-lane hits. Same-lane notes stay at least an 8th apart on Chill/Normal
+ * and a 16th above that. Some notes become holds: see holds.ts.
  */
 export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed: string, bpm: number): Note[] {
   const safeBpm = Math.min(220, Math.max(60, bpm || 120));
   const rand = mulberry32(hashString(`${seed}|${Math.round(safeBpm)}|${difficulty}|chart-v1`));
   const laneOffset = Math.floor(rand() * 4);
   const beat = 60 / safeBpm;
-  const minGap = beat * (difficulty === 'hard' ? 0.23 : 0.48);
-  const maxJack = difficulty === 'hard' ? 4 : difficulty === 'normal' ? 2 : 1;
+  const dense = difficulty === 'hard' || difficulty === 'expert';
+  const minGap = beat * (dense ? 0.23 : 0.48);
+  const maxJack = difficulty === 'expert' ? 3 : difficulty === 'hard' ? 4 : difficulty === 'normal' ? 2 : 1;
 
   const groups = new Map<number, { time: number; accents: Accent[] }>();
   for (const accent of accents) {
@@ -110,10 +114,10 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
     notes.push(makeNote(time, lane));
     ordinal += 1;
 
-    const spaced = time - lastDouble >= beat * 1.35;
+    const spaced = time - lastDouble >= beat * (difficulty === 'expert' ? 0.9 : 1.35);
     if (difficulty === 'chill' || !spaced) continue;
     const extraDrum = drums.length >= 2;
-    const chance = extraDrum ? (difficulty === 'hard' ? 0.5 : 0.26) : difficulty === 'hard' && primary.kind === 'snare' ? 0.08 : 0;
+    const chance = extraDrum ? (difficulty === 'expert' ? 0.65 : difficulty === 'hard' ? 0.5 : 0.26) : dense && primary.kind === 'snare' ? 0.08 : 0;
     if (chance <= 0 || rand() >= chance) continue;
     const partner = place(time, (lane + 2) % 4);
     if (partner === null || partner === lane) continue;
@@ -127,7 +131,7 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
   }
 
   notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
-  return notes;
+  return placeHolds(notes, safeBpm, difficulty, seed);
 }
 
 export function clampDuration(duration: number): number {

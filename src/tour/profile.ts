@@ -35,7 +35,7 @@ export interface TourProfile {
 export const EMPTY_STATS: TourStats = { tours: 0, wins: 0, stopsCleared: 0, bestStop: 0, headliners: 0, perfects: 0, cleanStops: 0 };
 
 export function emptyProfile(): TourProfile {
-  return { stats: { ...EMPTY_STATS }, wonWith: [], signs: [], wearing: [], restored: 0, read: [], boards: { chill: [], normal: [], hard: [] }, run: null };
+  return { stats: { ...EMPTY_STATS }, wonWith: [], signs: [], wearing: [], restored: 0, read: [], boards: { chill: [], normal: [], hard: [], expert: [] }, run: null };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;

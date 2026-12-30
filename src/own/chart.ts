@@ -2,12 +2,15 @@
  * Hand-drawn charts. A note is a tick and a lane, counted from the first beat, so changing a song's tempo or first beat
  * carries the notes along. 24 ticks to a beat fit halves, thirds, quarters, sixths and eighths exactly.
  */
-import type { Difficulty, Note } from '../types';
+import { fitHolds } from '../holds';
+import { DIFFICULTIES, type Difficulty, type Note } from '../types';
 
 export const TICKS = 24;
-export const LEVELS: readonly Difficulty[] = ['chill', 'normal', 'hard'];
-/** Tick, lane 0 to 3. Always in order. */
-export type DrawnNote = [number, number];
+export const LEVELS = DIFFICULTIES;
+/** Tick, lane 0 to 3, and for a hold its length in ticks. Always in order. */
+export type DrawnNote = [tick: number, lane: number, hold?: number];
+/** A hold ends at least this many ticks before the next note in its lane, and is never shorter. */
+export const HOLD_TICKS = TICKS / 4;
 export type DrawnCharts = Partial<Record<Difficulty, DrawnNote[]>>;
 export interface Beat { bpm: number; offset: number }
 
@@ -19,7 +22,7 @@ export const snapTo = (tick: number, step: number): number => Math.round(tick / 
 
 export function tidy(chart: DrawnNote[]): DrawnNote[] {
   const seen = new Set<number>();
-  return chart
+  const kept = chart
     .filter(([tick, lane]) => {
       const key = tick * 4 + lane;
       if (!Number.isInteger(tick) || !Number.isInteger(lane) || lane < 0 || lane > 3 || seen.has(key)) return false;
@@ -28,15 +31,35 @@ export function tidy(chart: DrawnNote[]): DrawnNote[] {
     })
     .sort((a, b) => a[0] - b[0] || a[1] - b[1])
     .slice(0, MAX_NOTES);
+  const next = [Infinity, Infinity, Infinity, Infinity];
+  for (let i = kept.length - 1; i >= 0; i--) {
+    const [tick, lane, hold] = kept[i]!;
+    if (hold !== undefined) {
+      const fit = Math.min(Number.isInteger(hold) ? hold : 0, next[lane]! - tick - HOLD_TICKS);
+      if (fit !== hold || fit < HOLD_TICKS) kept[i] = fit >= HOLD_TICKS ? [tick, lane, fit] : [tick, lane];
+    }
+    next[lane] = tick;
+  }
+  return kept;
 }
 
-export const drawnNotes = (chart: DrawnNote[], beat: Beat, duration: number): Note[] =>
-  chart
-    .map(([tick, lane]) => ({ time: tickTime(beat, tick), lane, judged: false, skipped: false }))
-    .filter((n) => n.time >= 0 && n.time < duration);
+/** Gives the note at this place a length, or makes it a plain note again. */
+export const setHold = (chart: DrawnNote[], tick: number, lane: number, hold: number): DrawnNote[] =>
+  tidy(chart.map((n): DrawnNote => (n[0] === tick && n[1] === lane ? (hold >= HOLD_TICKS ? [tick, lane, hold] : [tick, lane]) : n)));
 
-export const fromNotes = (notes: Array<{ time: number; lane: number }>, beat: Beat): DrawnNote[] =>
-  tidy(notes.map((n) => [Math.round(timeTick(beat, n.time)), n.lane]));
+export const drawnNotes = (chart: DrawnNote[], beat: Beat, duration: number): Note[] =>
+  fitHolds(
+    chart
+      .map(([tick, lane, hold]): Note => ({ time: tickTime(beat, tick), lane, judged: false, skipped: false, ...(hold ? { hold: (hold * 60) / beat.bpm / TICKS } : {}) }))
+      .filter((n) => n.time >= 0 && n.time < duration),
+    duration,
+  );
+
+export const fromNotes = (notes: Array<{ time: number; lane: number; hold?: number }>, beat: Beat): DrawnNote[] =>
+  tidy(notes.map((n): DrawnNote => {
+    const tick = Math.round(timeTick(beat, n.time));
+    return n.hold ? [tick, n.lane, Math.round(timeTick(beat, n.time + n.hold)) - tick] : [tick, n.lane];
+  }));
 
 export const hasNote = (chart: DrawnNote[], tick: number, lane: number): boolean => chart.some((n) => n[0] === tick && n[1] === lane);
 export const toggleNote = (chart: DrawnNote[], tick: number, lane: number): DrawnNote[] =>
@@ -47,7 +70,7 @@ export function repeatBar(chart: DrawnNote[], bar: number): DrawnNote[] {
   const size = TICKS * 4;
   const start = bar * size;
   const last = chart.filter(([t]) => t >= start - size && t < start);
-  return tidy([...chart.filter(([t]) => t < start || t >= start + size), ...last.map(([t, lane]): DrawnNote => [t + size, lane])]);
+  return tidy([...chart.filter(([t]) => t < start || t >= start + size), ...last.map(([t, ...rest]): DrawnNote => [t + size, ...rest])]);
 }
 
 /** Keeps every note where it is in the music when the grid under it is counted differently. */
@@ -56,7 +79,10 @@ export function moveGrid(charts: DrawnCharts | undefined, from: Beat, to: Beat):
   const out: DrawnCharts = {};
   for (const level of LEVELS) {
     const chart = charts[level];
-    if (chart) out[level] = tidy(chart.map(([tick, lane]) => [Math.round(timeTick(to, tickTime(from, tick))), lane]));
+    if (chart) out[level] = tidy(chart.map(([tick, lane, hold]): DrawnNote => {
+      const at = (t: number): number => Math.round(timeTick(to, tickTime(from, t)));
+      return hold ? [at(tick), lane, at(tick + hold) - at(tick)] : [at(tick), lane];
+    }));
   }
   return out;
 }
@@ -66,7 +92,7 @@ export function readCharts(raw: unknown): DrawnCharts | undefined {
   const out: DrawnCharts = {};
   for (const level of LEVELS) {
     const chart = (raw as Record<string, unknown>)[level];
-    if (Array.isArray(chart)) out[level] = tidy(chart.filter((n): n is DrawnNote => Array.isArray(n) && n.length === 2));
+    if (Array.isArray(chart)) out[level] = tidy(chart.filter((n): n is DrawnNote => Array.isArray(n) && (n.length === 2 || n.length === 3)));
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -81,6 +107,11 @@ export interface SharedChart extends Beat {
   base?: string;
   charts: DrawnCharts;
 }
+
+/** In links that start with 2, a note marked as special is followed by length * 8 + kind. Kinds 2 to 7 are free. */
+const HOLD_KIND = 1;
+/** What links that start with 1 carry. */
+const V1_LEVELS: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 
 const toUrl = (bytes: Uint8Array): string => {
   let raw = '';
@@ -100,18 +131,25 @@ export function encodeChart(s: SharedChart): string {
   const head = new TextEncoder().encode(JSON.stringify([s.title, s.artist, Math.round(s.bpm * 100) / 100, Math.round(s.offset * 1000) / 1000, Math.round(s.duration * 10) / 10, s.base ?? '']));
   num(head.length);
   bytes.push(...head);
-  for (const level of LEVELS) {
+  // Charts without holds or Expert keep the first format, which older versions of the game can read.
+  const plain = !s.charts.expert?.length && LEVELS.every((level) => !s.charts[level]?.some((n) => n[2]));
+  for (const level of plain ? V1_LEVELS : LEVELS) {
     const chart = s.charts[level]?.filter(([t]) => t >= 0) ?? [];
     num(chart.length);
     let last = 0;
-    for (const [tick, lane] of chart) { num((tick - last) * 4 + lane); last = tick; }
+    for (const [tick, lane, hold] of chart) {
+      num(plain ? (tick - last) * 4 + lane : (tick - last) * 8 + lane * 2 + (hold ? 1 : 0));
+      if (hold) num(hold * 8 + HOLD_KIND);
+      last = tick;
+    }
   }
-  return `1${toUrl(Uint8Array.from(bytes))}`;
+  return `${plain ? 1 : 2}${toUrl(Uint8Array.from(bytes))}`;
 }
 
 /** Links come from strangers, so everything is checked. Returns null for anything odd. */
 export function decodeChart(code: string): SharedChart | null {
-  if (code[0] !== '1' || code.length > 60000) return null;
+  const plain = code[0] === '1';
+  if ((!plain && code[0] !== '2') || code.length > 80000) return null;
   try {
     const bytes = fromUrl(code.slice(1));
     let at = 0;
@@ -131,15 +169,21 @@ export function decodeChart(code: string): SharedChart | null {
     if (typeof bpm !== 'number' || !(bpm >= 30 && bpm <= 440) || typeof offset !== 'number' || !(offset >= 0 && offset < 60)) return null;
     if (typeof duration !== 'number' || !(duration > 0 && duration < 3600)) return null;
     const charts: DrawnCharts = {};
-    for (const level of LEVELS) {
+    for (const level of plain ? V1_LEVELS : LEVELS) {
       const count = num();
       if (count > MAX_NOTES) return null;
       let tick = 0;
       const chart: DrawnNote[] = [];
       for (let i = 0; i < count; i++) {
         const v = num();
-        tick += Math.floor(v / 4);
-        chart.push([tick, v % 4]);
+        tick += Math.floor(v / (plain ? 4 : 8));
+        if (plain) chart.push([tick, v % 4]);
+        else if (v % 2 === 0) chart.push([tick, Math.floor(v / 2) % 4]);
+        else {
+          const extra = num();
+          if (extra % 8 !== HOLD_KIND) return null; // a kind of note this version doesn't know
+          chart.push([tick, Math.floor(v / 2) % 4, Math.floor(extra / 8)]);
+        }
       }
       if (count) charts[level] = tidy(chart);
     }

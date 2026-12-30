@@ -1,9 +1,10 @@
 /**
  * The chart editor. Notes sit on a scrolling board that reads like the game: the line near the bottom is now, and later
  * notes are higher up. Tap a lane to place or remove a note, or let the song run and play the notes in with the pads.
+ * With Holds on, dragging up from a note stretches it. Played in, a pad kept down for a beat or more makes a hold.
  */
-import type { Difficulty } from '../types';
-import { fromNotes, hasNote, LEVELS, repeatBar, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
+import { DIFFICULTY_NAME, type Difficulty } from '../types';
+import { fromNotes, hasNote, LEVELS, repeatBar, setHold, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
 import { chartFromAccents } from '../chart';
 import { unpackHits, type OwnSong } from './songs';
 
@@ -23,7 +24,6 @@ export interface EditorDeps {
   back: () => void;
 }
 
-const NAMES: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard' };
 /** Notes per beat a tap snaps to. */
 const SNAPS: Array<[number, string]> = [[1, 'Whole beats'], [2, 'Half beats'], [3, 'Thirds'], [4, 'Quarters'], [6, 'Sixths'], [8, 'Eighths']];
 const SPEEDS = [1, 0.75, 0.5];
@@ -54,6 +54,11 @@ export class ChartEditor {
   private w = 0;
   private h = 0;
   private watcher: ResizeObserver;
+  /** Holds is on: a drag that starts in a lane stretches a note instead of scrolling. */
+  private stretch = false;
+  /** Notes being played in right now, by lane: where they start. */
+  private down4: Array<number | null> = [null, null, null, null];
+  private pull: { tick: number; lane: number; before: DrawnNote[] } | null = null;
   private touch: { id: number; x: number; y: number; at: number; moved: boolean; map: boolean; lastY: number; lastT: number } | null = null;
 
   constructor(private root: HTMLElement, private song: OwnSong, private deps: EditorDeps, level: Difficulty, from: number) {
@@ -66,14 +71,16 @@ export class ChartEditor {
     root.querySelector('.ed')!.addEventListener('change', this.onChange);
     for (const pad of root.querySelectorAll<HTMLElement>('.ed-pads button')) {
       pad.addEventListener('pointerdown', (event) => { event.preventDefault(); this.hit(Number(pad.dataset.lane)); });
+      for (const up of ['pointerup', 'pointercancel', 'pointerleave']) pad.addEventListener(up, () => this.lift(Number(pad.dataset.lane)));
     }
     this.canvas.addEventListener('pointerdown', this.down);
     this.canvas.addEventListener('pointermove', this.move);
     this.canvas.addEventListener('pointerup', this.up);
-    this.canvas.addEventListener('pointercancel', () => { this.touch = null; });
+    this.canvas.addEventListener('pointercancel', () => { this.touch = null; this.endPull(); });
     this.canvas.addEventListener('pointerleave', () => { this.hover = null; this.queue(); });
     this.canvas.addEventListener('wheel', this.wheel, { passive: false });
     window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKeyUp);
     this.watcher = new ResizeObserver(() => this.fit());
     this.watcher.observe(this.canvas);
     this.load(level);
@@ -84,6 +91,7 @@ export class ChartEditor {
     cancelAnimationFrame(this.raf);
     this.watcher.disconnect();
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKeyUp);
   }
 
   get position(): number {
@@ -94,7 +102,7 @@ export class ChartEditor {
     return `<div class="ed" aria-label="Chart editor">
       <header>
         <button type="button" class="own-quiet" data-ed="back">Done</button>
-        <div class="ed-levels" role="group" aria-label="Difficulty">${LEVELS.map((l) => `<button type="button" data-ed="level" data-level="${l}">${NAMES[l]}</button>`).join('')}</div>
+        <div class="ed-levels" role="group" aria-label="Difficulty">${LEVELS.map((l) => `<button type="button" data-ed="level" data-level="${l}">${DIFFICULTY_NAME[l]}</button>`).join('')}</div>
         <button type="button" class="own-quiet ed-test" data-ed="test">Test</button>
       </header>
       <p class="ed-info"><span id="ed-time"></span><span id="ed-count"></span></p>
@@ -107,6 +115,7 @@ export class ChartEditor {
           <button type="button" data-ed="auto">Use Fourbeat’s notes</button>
           <button type="button" data-ed="clear">Clear this level</button>
           <button type="button" data-ed="share">Share the chart</button>
+          <p>Turn on Holds, then drag up from a note to make it a hold. While the song plays, keep a pad down to play one in.</p>
           <p>Space plays and stops. The arrow keys step through the song. Ctrl Z undoes.</p>
         </div>
       </div>
@@ -116,6 +125,7 @@ export class ChartEditor {
         <button type="button" data-ed="redo">Redo</button>
         <label><select id="ed-snap" aria-label="Notes snap to">${SNAPS.map(([n, name]) => `<option value="${n}"${n === this.snap ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
         <button type="button" data-ed="speed" aria-label="Playback speed">1×</button>
+        <button type="button" data-ed="holds" aria-pressed="false">Holds</button>
         <button type="button" data-ed="more" aria-expanded="false" aria-controls="ed-more">More</button>
       </div>
       <div class="ed-pads">${['←', '↓', '↑', '→'].map((a, i) => `<button type="button" data-lane="${i}" aria-label="Lane ${i + 1}"><span>${a}</span><small></small></button>`).join('')}</div>
@@ -189,8 +199,28 @@ export class ChartEditor {
     if (this.legal(tick) && !hasNote(this.chart, tick, lane)) {
       this.change(toggleNote(this.chart, tick, lane));
       this.deps.tick(lane);
+      this.down4[lane] = tick;
     }
     this.queue();
+  }
+
+  /** A pad let go. Kept down for a beat or more, the note it played in becomes a hold. */
+  private lift(lane: number): void {
+    const from = this.down4[lane];
+    this.down4[lane] = null;
+    if (from === null || from === undefined || !this.playing) return;
+    const hold = snapTo(timeTick(this.song, this.deps.songTime() + this.deps.late()), this.grid) - from;
+    if (hold >= TICKS) this.put(setHold(this.chart, from, lane, hold));
+  }
+
+  /** Ends a stretch, as one step to undo. */
+  private endPull(): void {
+    const pull = this.pull;
+    this.pull = null;
+    if (!pull || pull.before === this.chart) return;
+    const after = this.chart;
+    this.chart = pull.before;
+    this.change(after);
   }
 
   // ---- playing -----------------------------------------------------------------------------
@@ -207,6 +237,7 @@ export class ChartEditor {
 
   private stop(): void {
     if (!this.playing) return;
+    this.down4.fill(null);
     this.playing = false;
     this.at = Math.min(this.song.duration, this.deps.songTime());
     this.deps.stop();
@@ -340,6 +371,18 @@ export class ChartEditor {
       this.note(x0 + lane * lw, this.y(tick), lw, nh, colors[lane]);
       ctx.globalAlpha = 1;
     }
+    for (const [tick, lane, hold] of this.chart) {
+      if (!hold || tick + hold < bottom) continue;
+      if (tick > top) break;
+      const y = this.y(tick + hold);
+      const x = x0 + lane * lw + lw * 0.3;
+      ctx.fillStyle = colors[lane];
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(x, y, lw * 0.4, this.y(tick) - y);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x0 + lane * lw + lw * 0.18, y - 2, lw * 0.64, 4);
+    }
     for (const [tick, lane] of this.chart) {
       if (tick < bottom - TICKS) continue;
       if (tick > top + TICKS) break;
@@ -389,6 +432,7 @@ export class ChartEditor {
     const set = (sel: string, run: (el: HTMLButtonElement) => void): void => this.root.querySelectorAll<HTMLButtonElement>(sel).forEach(run);
     set('[data-ed="level"]', (el) => el.setAttribute('aria-pressed', String(el.dataset.level === this.level)));
     set('[data-ed="play"]', (el) => { el.textContent = this.playing ? 'Stop' : 'Play'; });
+    set('[data-ed="holds"]', (el) => el.setAttribute('aria-pressed', String(this.stretch)));
     set('[data-ed="undo"]', (el) => { el.disabled = !this.undo.length; });
     set('[data-ed="redo"]', (el) => { el.disabled = !this.redo.length; });
     set('[data-ed="speed"]', (el) => { el.textContent = `${this.speed}×`; });
@@ -396,7 +440,7 @@ export class ChartEditor {
     set('[data-ed="auto"]', (el) => { el.disabled = !this.own; });
     this.sure = false;
     this.root.querySelector('#ed-count')!.textContent = `${this.chart.length} notes${this.own ? '' : ', made by Fourbeat'}`;
-    this.root.querySelector('#ed-copy')!.innerHTML = `<option value="">Choose</option>${LEVELS.filter((l) => l !== this.level).map((l) => `<option value="${l}">${NAMES[l]}</option>`).join('')}`;
+    this.root.querySelector('#ed-copy')!.innerHTML = `<option value="">Choose</option>${LEVELS.filter((l) => l !== this.level).map((l) => `<option value="${l}">${DIFFICULTY_NAME[l]}</option>`).join('')}`;
     const keys = this.deps.keys();
     const colors = this.deps.lanes();
     this.root.querySelectorAll<HTMLElement>('.ed-pads button').forEach((el, i) => {
@@ -418,7 +462,7 @@ export class ChartEditor {
     let near: DrawnNote | null = null;
     for (const n of this.chart) if (n[1] === lane && Math.abs(n[0] - tick) <= reach && (!near || Math.abs(n[0] - tick) < Math.abs(near[0] - tick))) near = n;
     const snapped = snapTo(tick, this.grid);
-    if (near && Math.abs(near[0] - tick) <= Math.abs(snapped - tick) + 0.5) return near;
+    if (near && Math.abs(near[0] - tick) <= Math.abs(snapped - tick) + 0.5) return [near[0], near[1]];
     return [snapped, lane];
   }
 
@@ -436,6 +480,10 @@ export class ChartEditor {
     this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY, at: this.at, moved: map, map, lastY: event.clientY, lastT: performance.now() };
     this.glide = 0;
     if (map) this.mapSeek(event);
+    else if (this.stretch && !this.playing) {
+      const spot = this.spot(event);
+      if (spot) this.pull = { tick: spot[0], lane: spot[1], before: this.chart };
+    }
   };
 
   private move = (event: PointerEvent): void => {
@@ -450,6 +498,18 @@ export class ChartEditor {
     if (event.pointerId !== t.id) return;
     if (t.map) { this.mapSeek(event); return; }
     const dy = event.clientY - t.y;
+    if (this.pull) {
+      if (!t.moved && Math.abs(dy) < TAP_PX) return;
+      t.moved = true;
+      const { tick, lane, before } = this.pull;
+      if (!this.legal(tick)) return;
+      const r = this.canvas.getBoundingClientRect();
+      const end = snapTo(timeTick(this.song, this.at + (this.line - (event.clientY - r.top)) / this.perSec), this.grid);
+      const base = hasNote(before, tick, lane) ? before : toggleNote(before, tick, lane);
+      this.chart = setHold(base, tick, lane, this.legal(end) ? end - tick : 0);
+      this.queue();
+      return;
+    }
     if (!t.moved && Math.hypot(dy, event.clientX - t.x) < TAP_PX) return;
     if (!t.moved) { t.moved = true; this.stop(); t.at = this.at; t.y = event.clientY; return; }
     const now = performance.now();
@@ -464,6 +524,8 @@ export class ChartEditor {
     const t = this.touch;
     if (!t || event.pointerId !== t.id) return;
     this.touch = null;
+    if (this.pull && t.moved) { this.endPull(); return; }
+    this.pull = null;
     if (!t.moved) {
       this.glide = 0;
       this.deps.unlock();
@@ -522,6 +584,7 @@ export class ChartEditor {
         if (this.playing) this.seek(this.deps.songTime());
         this.sync();
         return;
+      case 'holds': this.stretch = !this.stretch; this.sync(); return;
       case 'more': {
         if (this.closeMore()) return;
         this.root.querySelector<HTMLElement>('#ed-more')!.hidden = false;
@@ -572,6 +635,11 @@ export class ChartEditor {
     else if (key === 'home') this.seek(0);
     else return;
     event.preventDefault();
+  };
+
+  private onKeyUp = (event: KeyboardEvent): void => {
+    const lane = this.deps.keys().findIndex((k) => k.toLowerCase() === event.key.toLowerCase());
+    if (lane >= 0) this.lift(lane);
   };
 
   private near(): number {

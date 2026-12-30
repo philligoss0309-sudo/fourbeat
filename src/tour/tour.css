@@ -28,7 +28,7 @@
 .tour-dancer[aria-checked='true'] { border-color: var(--c1); background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 22%, transparent), color-mix(in srgb, var(--c1) 50%, #0b0816)); }
 .tour-power { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #0e0a1ee6; line-height: 1.4; }
 .tour-power b, .tour-rival p b { color: color-mix(in srgb, var(--c1) 70%, #fff); margin-right: 4px; }
-.tour-diffs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: #0e0a1ee6; }
+.tour-diffs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #0e0a1ee6; }
 .tour-diffs button { min-height: 44px; border: 0; border-radius: 11px; background: transparent; font-weight: 600; }
 .tour-diffs button[aria-checked='true'] { background: #f6f3ff; color: #120c24 !important; }
 
