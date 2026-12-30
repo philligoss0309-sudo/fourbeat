@@ -3,6 +3,7 @@ import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
 import { showLayer } from './layer';
 import { MenuFx, type BurstKind } from './menu-fx';
 import { cutFrame, drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
+import { BARS, SideLights } from './side-lights';
 import { laneColors, type VisualSettings } from './settings';
 import { TRACK_LIST, trackMeta } from './tracks';
 import type { Difficulty, Mode, TrackId } from './types';
@@ -28,8 +29,6 @@ export const MENU_COLORS: Record<CharacterId, readonly [string, string]> = {
 export const DROP_MS = 1150;
 const RISE_MS = 620;
 const SIDES_FADE_MS = 1900;
-const BARS = 24;
-const SHOCK_MS = 1600;
 /** Slower than this on average and the menu's lights take the next step in PACES. */
 const SLOW_FRAME_MS = 20;
 const PACE_FRAMES = 60;
@@ -144,16 +143,13 @@ export class StageMenu {
   private wide = false;
   private dirty = true;
   private queued = false;
-  private bars = new Float32Array(BARS);
+  private lights = new SideLights();
   private listTop = 0;
   private foot = 0;
   private size = 0;
   private popAt = new WeakMap<Element, number>();
   private blank = false;
-  private peaks = new Float32Array(BARS);
-  private levels = new Float32Array(BARS / 2);
-  private pulse: Pulse = { beat: 0, kick: 0, levels: this.levels, still: false, dpr: 1, style: 'character' };
-  private shocks: Array<{ x: number; y: number; at: number; force: number }> = [];
+  private pulse: Pulse = { beat: 0, kick: 0, levels: this.lights.levels, still: false, dpr: 1, style: 'character' };
   private bar = -1;
   private pace = 0;
   private tick = 0;
@@ -374,7 +370,7 @@ export class StageMenu {
 
   private shock(x: number, y: number, force: number): void {
     if (this.phase === 'play' || this.still) return;
-    this.shocks = [...this.shocks.slice(-3), { x, y, force, at: performance.now() }];
+    this.lights.shock(x, y, force, performance.now());
   }
 
   private hit(el: Element): void {
@@ -575,13 +571,13 @@ export class StageMenu {
     const s = this.deps.state();
     const still = this.still;
     const beat = Math.max(0, this.deps.beat());
-    this.stepBars(dt, beat, still);
+    this.lights.step(dt, still ? null : this.deps.levels(BARS), beat, still);
     this.keepPace(dt);
     this.tick += 1;
     const rests = this.phase === 'menu' && !this.dirty;
     const kick = still ? 0 : Math.exp(-(beat % 1) * 5);
-    this.pulse = { beat, kick, levels: this.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle };
-    this.shocks = this.shocks.filter((q) => now - q.at < SHOCK_MS);
+    this.pulse = { beat, kick, levels: this.lights.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle };
+    this.lights.settle(now);
     if (this.phase === 'menu' && Math.floor(beat / 4) !== this.bar) {
       this.bar = Math.floor(beat / 4);
       const [bx, by, bw, bh] = this.board;
@@ -601,18 +597,6 @@ export class StageMenu {
     const drop = this.phase === 'drop' ? clamp01(elapsed / DROP_MS) : 0;
     if (drop < 1 && !(still && this.phase === 'drop')) this.drawItems(now, drop, kick, still, s);
     ctx.globalAlpha = 1;
-  }
-
-  /** Real levels from the song that is playing; a slow idle wave when nothing is. */
-  private stepBars(dt: number, beat: number, still: boolean): void {
-    const live = still ? null : this.deps.levels(BARS);
-    for (let i = 0; i < BARS; i++) {
-      const target = live ? live[i] : 0.1 + 0.09 * Math.abs(Math.sin(i * 1.7 + (still ? 0 : beat * 0.45)));
-      const rate = target > this.bars[i] ? 26 : 7;
-      this.bars[i] += (target - this.bars[i]) * Math.min(1, dt * rate);
-      this.peaks[i] = Math.max(this.bars[i], this.peaks[i] - dt * 0.45);
-    }
-    for (let i = 0; i < this.levels.length; i++) this.levels[i] = Math.min(1, Math.max(this.bars[i * 2], this.bars[i * 2 + 1]));
   }
 
   /** On a device that cannot keep up, refresh the button lights less often, then a little less sharply. */
@@ -676,119 +660,15 @@ export class StageMenu {
     drawWire(this.ctx, [[sx + sw, sy + sh / 2], [left, sy + sh / 2], [left, mid], [bx, mid]], c2, this.pulse);
   }
 
-  private drawBars(x: number, w: number, bottom: number, height: number, c1: string, c2: string, alpha: number, flip: boolean): void {
-    const g = this.ctx;
-    const n = Math.max(6, Math.min(BARS, Math.floor(w / 22)));
-    const step = w / n;
-    const odd = new Path2D();
-    const even = new Path2D();
-    const caps = new Path2D();
-    for (let i = 0; i < n; i++) {
-      const band = Math.floor(((flip ? n - 1 - i : i) / n) * BARS);
-      const h = 8 + this.bars[band] * height;
-      const lit = i % 2 ? odd : even;
-      for (let y = 0; y < h; y += 11) lit.rect(x + i * step + 3, bottom - y - 8, step - 6, 8);
-      caps.rect(x + i * step + 3, bottom - this.peaks[band] * height - 16, step - 6, 2.5);
-    }
-    // Segments never overlap, so each color is one fill instead of hundreds.
-    g.globalAlpha = alpha;
-    g.fillStyle = c1;
-    g.fill(odd);
-    g.fillStyle = c2;
-    g.fill(even);
-    g.fillStyle = '#ffffff';
-    g.globalAlpha = Math.min(1, alpha * 1.4);
-    g.fill(caps);
-  }
-
   /** The wavy grid and level bars beside the stage. */
   private drawSides(who: CharacterId, now: number, fade: number): void {
     const [bx, , bw] = this.board;
     if (bx < 34 || fade < 0.01) return;
-    const g = this.ctx;
     const { W, H } = this;
-    const bass = (this.bars[0] + this.bars[1] + this.bars[2]) / 3;
-    const mids = (this.bars[9] + this.bars[11] + this.bars[13]) / 3;
-    const b = this.pulse.still ? 0 : this.pulse.beat;
-    const put = (x: number, y: number): void => {
-      const [dx, dy] = this.push(x, y, now);
-      g.lineTo(x + dx, y + dy);
-    };
-    for (const right of [false, true]) {
-      const x0 = right ? bx + bw + 8 : 0;
-      const w = right ? W - x0 : bx - 8;
-      const [c1, c2] = right ? [MENU_COLORS[who][1], MENU_COLORS[who][0]] : MENU_COLORS[who];
-      g.save();
-      g.beginPath();
-      g.rect(x0, 0, w, H);
-      g.clip();
-      const inner = right ? x0 : x0 + w;
-      const glow = g.createRadialGradient(inner, H * 0.5, 0, inner, H * 0.5, Math.max(w, H * 0.6));
-      glow.addColorStop(0, `${c1}55`);
-      glow.addColorStop(1, `${c1}00`);
-      g.globalAlpha = fade * (0.8 + bass * 0.5);
-      g.fillStyle = glow;
-      g.fillRect(x0, 0, w, H);
-      g.globalCompositeOperation = 'lighter';
-      const cell = 64;
-      const columnX = (i: number, y: number): number => (right ? x0 + i * cell : x0 + w - i * cell) + Math.sin(y * 0.013 + b * 0.5 + i) * (5 + 13 * bass);
-      const rowY = (i: number, x: number): number => i * cell + Math.sin((x - x0) * 0.02 + b * 0.4 + i) * (5 + 9 * mids);
-      // A wide soft line under a thin bright one.
-      for (const [width, alpha] of [[6, 0.1 + bass * 0.1], [1.6, 0.36 + bass * 0.3]] as const) {
-        g.lineWidth = width;
-        g.globalAlpha = fade * alpha;
-        for (let i = 0; i * cell < w + cell; i++) {
-          g.strokeStyle = i % 2 ? c1 : c2;
-          g.beginPath();
-          for (let y = 0; y <= H + 14; y += 14) put(columnX(i, y), y);
-          g.stroke();
-        }
-        for (let i = 1; i * cell < H; i++) {
-          g.strokeStyle = i % 2 ? c2 : c1;
-          g.beginPath();
-          for (let x = 0; x <= w + 14; x += 14) put(x0 + x, rowY(i, x0 + x));
-          g.stroke();
-        }
-      }
-      g.fillStyle = '#ffffff';
-      const dots = Array.from(this.levels, () => new Path2D());
-      for (let i = 0; i * cell < w + cell; i++) {
-        for (let j = 1; j * cell < H; j++) {
-          const at = (i * 3 + j) % this.levels.length;
-          const v = this.levels[at];
-          const x = columnX(i, j * cell);
-          const y = rowY(j, x);
-          const [dx, dy] = this.push(x, y, now);
-          const r = 1.4 + v * 1.8;
-          dots[at].moveTo(x + dx + r, y + dy);
-          dots[at].arc(x + dx, y + dy, r, 0, Math.PI * 2);
-        }
-      }
-      dots.forEach((dot, i) => {
-        g.globalAlpha = fade * (0.25 + this.levels[i] * 0.75);
-        g.fill(dot);
-      });
-      this.drawBars(x0, w, H, H * 0.36, c1, c2, 0.55 * fade, !right);
-      g.restore();
-    }
-  }
-
-  /** How far the ripples move a point of the grid. */
-  private push(x: number, y: number, now: number): readonly [number, number] {
-    let dx = 0;
-    let dy = 0;
-    for (const q of this.shocks) {
-      const age = (now - q.at) / 1000;
-      const px = x - q.x;
-      const py = y - q.y;
-      const d = Math.hypot(px, py) || 1;
-      const off = d - age * 620;
-      if (Math.abs(off) > 90) continue;
-      const m = q.force * 26 * (1 - (age * 1000) / SHOCK_MS) * Math.cos((off / 90) * (Math.PI / 2));
-      dx += (px / d) * m;
-      dy += (py / d) * m;
-    }
-    return [dx, dy];
+    const [c1, c2] = MENU_COLORS[who];
+    this.lights.drawSide(this.ctx, { x: 0, w: bx - 8, H, right: false, c1, c2, fade }, this.pulse, now);
+    const x = bx + bw + 8;
+    this.lights.drawSide(this.ctx, { x, w: W - x, H, right: true, c1: c2, c2: c1, fade }, this.pulse, now);
   }
 
   private drawFloor(who: CharacterId, fade: number): void {
@@ -805,7 +685,7 @@ export class StageMenu {
     // No room beside the stage on a phone, so the level bars stand on its floor.
     if (x < 34) {
       g.globalCompositeOperation = 'lighter';
-      this.drawBars(x, w, y + h, h * 0.2, MENU_COLORS[who][0], MENU_COLORS[who][1], 0.34 * fade, false);
+      this.lights.drawBars(g, x, w, y + h, h * 0.2, MENU_COLORS[who][0], MENU_COLORS[who][1], 0.34 * fade, false);
       g.globalCompositeOperation = 'source-over';
     }
     g.restore();

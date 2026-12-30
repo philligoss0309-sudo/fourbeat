@@ -58,6 +58,10 @@ export class SynthEngine {
   /** Menu music that keeps playing into the countdown. */
   private bed: { source: AudioBufferSourceNode; gain: GainNode } | HTMLAudioElement | null = null;
   private bedTimer = 0;
+  /** The bars looping behind a pause, for the lights that follow them. */
+  private looping: { at: number; since: number; start: number; end: number } | null = null;
+  /** The filter a preview runs through once a screen asks for one. Element sources can't be undone. */
+  private room: { audio: HTMLAudioElement; filter: BiquadFilterNode } | null = null;
   private previewLevel = 1;
   private previewTarget = 1;
   private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
@@ -268,6 +272,42 @@ export class SynthEngine {
   }
 
   /**
+   * Hear the preview through a wall: lower Hz, thicker wall. The menu music stays a plain audio
+   * element until the first time a screen asks. Without a running audio clock it stays unfiltered.
+   */
+  setPreviewTone(hz: number): void {
+    const audio = this.previewAudio;
+    const ctx = this.ctx;
+    if (!audio || !ctx || ctx.state !== 'running') return;
+    try {
+      if (this.room?.audio !== audio) {
+        if (hz >= 18000) return;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 0.6;
+        filter.frequency.value = 18000;
+        ctx.createMediaElementSource(audio).connect(filter);
+        filter.connect(ctx.destination);
+        this.room = { audio, filter };
+      }
+      this.room.filter.frequency.setTargetAtTime(hz, ctx.currentTime, 0.18);
+    } catch {
+      /* the plain element keeps playing */
+    }
+  }
+
+  /** Let the preview fade out by itself while the next sound starts. */
+  fadeOutPreview(fade: number): void {
+    const audio = this.previewAudio;
+    window.clearInterval(this.previewTimer);
+    this.previewTimer = 0;
+    this.previewAudio = null;
+    this.previewWindow = null;
+    this.previewBuffer = null;
+    if (audio) this.fadeElement(audio, fade);
+  }
+
+  /**
    * Hand the menu music to the countdown. It stops looping and, when the song is decoded, moves onto
    * the audio clock so the count and the next song can be placed against it exactly.
    * Returns the position being heard now, or null when nothing is playing.
@@ -371,6 +411,7 @@ export class SynthEngine {
     const source = this.fileSource;
     if (!ctx || !source || !source.buffer || !this.fileGain || this.fileState !== 'buffer') return false;
     this.hold(at);
+    this.looping = { at, since: ctx.currentTime, start: loop.start, end: Math.min(loop.end, source.buffer.duration) };
     source.loopStart = loop.start;
     source.loopEnd = Math.min(loop.end, source.buffer.duration);
     source.loop = true;
@@ -454,6 +495,21 @@ export class SynthEngine {
     const time = this.previewTime();
     if (time === null || !this.previewBuffer || !this.previewAudio) return null;
     return this.spectrum.read(this.previewBuffer, time, bars);
+  }
+
+  /** Position of the bars looping behind a pause, or null when the pause is silent. */
+  loopTime(): number | null {
+    const loop = this.looping;
+    if (!loop || !this.ctx || !this.held || !this.fileSource?.loop) return null;
+    const t = loop.at + this.ctx.currentTime - loop.since;
+    const length = loop.end - loop.start;
+    return t <= loop.end || length <= 0 ? t : loop.start + ((t - loop.start) % length);
+  }
+
+  loopLevels(bars: number): Float32Array | null {
+    const time = this.loopTime();
+    const buffer = this.fileSource?.buffer;
+    return time === null || !buffer ? null : this.spectrum.read(buffer, time, bars);
   }
 
   stopChorusPreview(): void {

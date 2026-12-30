@@ -1,5 +1,6 @@
 import { openChapters, type StoryProgress } from './story';
 import './tour.css';
+import type { Room } from '../room-music';
 import type { CharacterId } from '../characters';
 import type { Difficulty, TrackId } from '../types';
 import { hashString } from '../prng';
@@ -84,6 +85,29 @@ export class TourMode {
 
   get overlayOpen(): boolean {
     return this.active && !this.view.root.hidden;
+  }
+
+  /** 0 to 1: how much of the show Static holds right now. Her enemy in a lane pulls hardest. */
+  get torn(): number {
+    const { fight } = this;
+    if (!this.inSong || !fight) return 0;
+    return fight.hold * (fight.foe ? 1 : 0.45);
+  }
+
+  /** Whose lights belong around the open screen. */
+  get stageDancer(): CharacterId {
+    return this.view.host;
+  }
+
+  /** The song that belongs to the screen now open, or `picked` before a tour has one. */
+  roomMusic(picked: TrackId): Room | null {
+    const { run } = this;
+    const { place } = this.view;
+    if (place === 'story' || place === 'home') return { track: run?.stops[run.stop]?.trackId ?? picked, place };
+    const track = run?.stops[run.stop]?.trackId;
+    if (!run || !track) return null;
+    if (place === 'end') return { track, place: run.won ? 'won' : 'lost' };
+    return { track, place: place === 'pick' ? 'picked' : 'stop' };
   }
 
   open(): void {

@@ -97,3 +97,47 @@
   outline-offset: 3px;
   box-shadow: 0 0 0 8px rgba(255, 229, 106, 0.35) !important;
 }
+
+/* The two dancers, before the count. */
+.sp-face { position: absolute; inset: -400px -1000px; z-index: 3; overflow: hidden; background: #07050fcc; cursor: pointer; }
+.sp-face-side { position: absolute; left: 0; top: 490px; width: 1640px; height: 620px; background: linear-gradient(180deg, transparent 10%, color-mix(in srgb, var(--c) 45%, #0b0816)); border-block: 3px solid var(--c); box-shadow: 0 0 60px color-mix(in srgb, var(--c) 45%, transparent); animation: sp-face-left .45s cubic-bezier(.2, .9, .3, 1) both; }
+.sp-face-side + .sp-face-side { left: 1640px; animation-name: sp-face-right; }
+.sp-face-side img { position: absolute; bottom: 0; left: 1320px; height: 560px; transform: translateX(-50%); filter: drop-shadow(0 0 24px var(--c)); }
+.sp-face-side + .sp-face-side img { left: 320px; transform: translateX(-50%) scaleX(-1); }
+.sp-face-side b { position: absolute; bottom: 18px; left: 1000px; width: 640px; text-align: center; font: 900 74px/1 var(--display); letter-spacing: .06em; text-shadow: 0 0 26px var(--c), 0 4px 0 #07050f; }
+.sp-face-side + .sp-face-side b { left: 0; }
+.sp-face strong { position: absolute; left: 1540px; top: 700px; width: 200px; text-align: center; font: 900 120px/1 var(--display); color: #ffe56b; text-shadow: 0 0 34px #e040fb, 0 5px 0 #120a1e; animation: sp-face-vs .4s .3s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes sp-face-left { from { transform: translateX(-100%); } }
+@keyframes sp-face-right { from { transform: translateX(100%); } }
+@keyframes sp-face-vs { from { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sp-face-side, .sp-face strong { animation: none; } }
+
+/* Setup: each player picks from the menu's own dancer frames. */
+.sp-title { position: absolute; top: 26px; width: 100%; text-align: center; }
+.sp-title h2 { margin: 0; font: 900 44px/1.1 var(--display); letter-spacing: .1em; text-shadow: 0 0 24px #b07cff; }
+.sp-title p { margin: 8px 0 0; font: 600 17px var(--display); letter-spacing: .06em; color: #d9d2ee; text-shadow: 0 1px 6px #000; }
+.sp-cast { position: absolute; top: 134px; width: 510px; text-align: center; }
+.sp-cast1 { left: 44px; } .sp-cast2 { left: 726px; }
+.sp-cast h3 { margin: 0 0 18px; font: 800 24px/1 var(--display); letter-spacing: .14em; color: var(--c); text-shadow: 0 0 14px var(--c), 0 1px 4px #000; }
+.sp-cast div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px 30px; }
+.split-canvas .sp-cast button { height: 176px; padding: 0 0 20px; display: flex; align-items: flex-end; justify-content: center; font: 700 19px/1 var(--display); color: #fff; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
+.sp-cast small { display: block; margin-top: 26px; font-size: 16px; color: #d9d2ee; text-shadow: 0 1px 5px #000; }
+.sp-cast small b { font: 700 18px var(--display); color: #fff; letter-spacing: .1em; }
+.sp-setup-vs { position: absolute; left: 565px; top: 316px; width: 150px; text-align: center; font: 900 78px/1 var(--display); color: #ffe56b; text-shadow: 0 0 30px #e040fb, 0 4px 0 #120a1e; }
+.sp-note { position: absolute; top: 626px; width: 100%; margin: 0; text-align: center; color: #ffb84d; }
+.split-canvas .sp-start { position: absolute; left: 480px; top: 650px; width: 320px; height: 76px; font-size: 28px !important; }
+.split-canvas .sp-back { position: absolute; left: 560px; top: 740px; width: 160px; height: 42px; }
+/* Results take the place of the stages, under the winner's lights. */
+#split-root[data-over] .split-canvas > :not(.sp-results) { visibility: hidden; }
+#split-root[data-lit] .sp-results { background: none; backdrop-filter: none; }
+#split-root[data-lit] .sp-header { color: #fff; text-shadow: 0 1px 5px #000; }
+#split-root[data-lit] .sp-pill { background: #0e0a1ee6; }
+
+/* Taking the lead: the score plate turns the leader's color and jumps, and her stage lights up. */
+.sp-lead { border-color: var(--c, #2ee9ff); box-shadow: 0 0 14px color-mix(in srgb, var(--c, #2ee9ff) 45%, transparent); }
+.sp-lead small { color: var(--c, #2ee9ff); }
+.sp-lead.sp-steal, .sp-vs-text.sp-steal { animation: sp-steal .5s cubic-bezier(.2, 1.7, .4, 1); }
+.sp-side.sp-steal .sp-stage { animation: sp-steal-stage .7s ease-out; }
+@keyframes sp-steal { 0% { transform: scale(1.5); filter: brightness(2.2); } }
+@keyframes sp-steal-stage { 0% { border-color: var(--c); box-shadow: 0 0 0 4px var(--c), 0 0 60px var(--c); } }
+@media (prefers-reduced-motion: reduce) { .sp-steal, .sp-steal .sp-stage { animation: none !important; } }

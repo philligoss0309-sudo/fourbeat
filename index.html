@@ -645,7 +645,7 @@
               <!-- v15 Part 5: Borderless Arcade Combo Cut-In mounted outside .stage-ui (#combo-cutin) -->
             </div>
             <div id="pause-layer" class="pause-layer" hidden>
-              <div class="pause-card" role="dialog" aria-labelledby="pause-title">
+              <div class="pause-card" data-panel role="dialog" aria-labelledby="pause-title">
                 <div class="pause-head">
                   <span class="pause-pill"><i aria-hidden="true"></i>PAUSED</span>
                   <span id="pause-stats" class="pause-stats">0&times; COMBO &middot; &mdash;</span>
@@ -679,19 +679,19 @@
                   </div>
                 </div>
                 <div class="pause-actions">
-                  <button id="resume-btn" class="pause-btn-resume" type="button">
+                  <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
                     <span>&#9654; Resume</span>
                     <kbd>ESC</kbd>
                   </button>
-                  <button id="restart-btn" class="pause-btn-restart" type="button">
+                  <button id="restart-btn" data-frame="tour" data-tint="#38f2a8" class="pause-btn-restart" type="button">
                     <span class="pause-restart-top"><span>&#8634; Restart Track</span><kbd>R</kbd></span>
                     <small>Resets audio, chart &amp; score to 0:00 &middot; Keeps playlist loaded</small>
                   </button>
-                  <button id="pause-visuals-btn" class="ghost pause-btn-row" type="button">
+                  <button id="pause-visuals-btn" data-frame="small" class="ghost pause-btn-row" type="button">
                     <span>&#9881; Visuals / Settings</span>
                     <kbd>V</kbd>
                   </button>
-                  <button id="pause-quit" class="ghost pause-btn-row" type="button">
+                  <button id="pause-quit" data-frame="small" class="ghost pause-btn-row" type="button">
                     <span>&#10005; Quit to Song Select</span>
                     <kbd>Q</kbd>
                   </button>
@@ -756,7 +756,7 @@
       </div>
 
       <div id="results" class="results" hidden>
-        <div class="results-card" role="dialog" aria-labelledby="results-title">
+        <div class="results-card" data-panel role="dialog" aria-labelledby="results-title">
           <p class="results-kicker">Track complete</p>
           <div id="results-victory-wrap" class="results-victory-wrap">
             <div class="results-victory-stage" aria-hidden="true">
@@ -787,9 +787,9 @@
           </div>
           <p class="results-scale">S ≥ 97 · A ≥ 90 · B ≥ 80 · C ≥ 68</p>
           <div class="results-actions">
-            <button id="retry-btn" type="button">Retry</button>
-            <button id="results-next" type="button" hidden>Next track</button>
-            <button id="menu-btn" class="ghost" type="button">Menu</button>
+            <button id="retry-btn" data-frame="tour" data-tint="#ffd23f" type="button">Retry</button>
+            <button id="results-next" data-frame="play" type="button" hidden>Next track</button>
+            <button id="menu-btn" data-frame="small" class="ghost" type="button">Menu</button>
           </div>
         </div>
       </div>
@@ -1114,7 +1114,7 @@
               <div><dt>Legit Clears</dt><dd id="st-clears">0</dd></div>
               <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
             </dl>
-            <p class="vis-subnote">All 5 dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
+            <p class="vis-subnote">All six dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
             <div class="vis-divider"><span>Alternate Outfits (100% Cosmetic)</span></div>
             <div id="cosmetics-outfits" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Board Theme Skins</span></div>

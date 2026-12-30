@@ -424,6 +424,7 @@ export class Renderer {
   private boardSkin: BoardSkinId = 'arcade-default';
   private ghostScratch: HTMLCanvasElement | null = null;
   private stageBackdrops = new Map<CharacterId, HTMLImageElement>();
+  private venue: CharacterId | null = null;
   private bakedBackdrop: { char: CharacterId; canvas: HTMLCanvasElement; w: number; h: number } | null = null;
   onDuoLinkUp: ((pairId: DuoPairId) => void) | null = null;
   private crowd: readonly CrowdFigure[] = buildCrowd();
@@ -587,7 +588,7 @@ export class Renderer {
 
   /** The menu shows the picked dancer's venue before the first tap; the rest of her art still waits. */
   showVenue(): void {
-    if (shouldFetchStageBackdrop() && !(this.bakedBackdrop?.char === this.character)) this.ensureStageBackdrop(this.character);
+    if (shouldFetchStageBackdrop() && !(this.bakedBackdrop?.char === this.hall)) this.ensureStageBackdrop(this.hall);
   }
 
   private heldSrcs: Array<[HTMLImageElement, string]> = [];
@@ -606,15 +607,26 @@ export class Renderer {
     this.holdImpact = held;
   }
 
+  /** Whose hall this is: the lead's own, unless she is on tour in someone else's. */
+  get hall(): CharacterId {
+    return this.venue ?? this.character;
+  }
+
+  setVenue(id: CharacterId | null): void {
+    if (this.venue === id) return;
+    this.venue = id;
+    this.openHall();
+  }
+
+  private openHall(): void {
+    if (this.bakedBackdrop && this.bakedBackdrop.char !== this.hall) this.bakedBackdrop = null;
+    if (this.assetsArmed && shouldFetchStageBackdrop()) this.ensureStageBackdrop(this.hall);
+  }
+
   setCharacter(id: CharacterId): void {
-    if (this.bakedBackdrop && this.bakedBackdrop.char !== id) {
-      this.bakedBackdrop = null;
-    }
     this.character = id;
     this.ensureSoloFrameSet(id, this.outfit);
-    if (this.assetsArmed && shouldFetchStageBackdrop()) {
-      this.ensureStageBackdrop(id);
-    }
+    this.openHall();
     const pair = this.duoPairFor(id);
     if (this.assetsArmed && pair && canRunBakedDuo(pair, this.leadOutfitIn(pair), this.partnerOutfit)) {
       // v15.1.4: pre-warm Duo frames (staggered) at character select / song setup, well before combo 50.
@@ -1114,7 +1126,7 @@ export class Renderer {
     const skinned = this.playLook;
     const skin: BoardSkinId = skinned ? 'arcade-default' : this.boardSkin;
     const skinTokens = boardThemeForSkin(skin);
-    const charStage = characterStageIdentity(this.character);
+    const charStage = characterStageIdentity(this.hall);
     const duoPartnerRimMix = this.lastDuoSample?.partnerRimMix ?? 0;
 
     // Z0a–Z0b: Base anchor + Character Stage Backdrop Hook (graceful procedural venue wash in Phase 1; zero 404s)
@@ -1122,7 +1134,7 @@ export class Renderer {
     const baseColor = focus ? '#07060f' : (look.color < 0.35 ? charStage.deepAnchor : '#07060f');
 
     const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
-    const backdropImg = !focus ? this.stageBackdrops.get(this.character) : undefined;
+    const backdropImg = !focus ? this.stageBackdrops.get(this.hall) : undefined;
     const masterReady = Boolean(backdropImg && backdropImg.complete && backdropImg.naturalWidth >= 2);
     const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
     const targetBakeW = Math.max(2, Math.round(w * dpr));
@@ -1135,7 +1147,7 @@ export class Renderer {
       backdropImg &&
       typeof document !== 'undefined' &&
       (!this.bakedBackdrop ||
-        this.bakedBackdrop.char !== this.character ||
+        this.bakedBackdrop.char !== this.hall ||
         Math.abs(this.bakedBackdrop.w - targetBakeW) > 16 ||
         Math.abs(this.bakedBackdrop.h - targetBakeH) > 16)
     ) {
@@ -1152,14 +1164,14 @@ export class Renderer {
         octx.drawImage(backdropImg, rect.dx, rect.dy, rect.dw, rect.dh);
         if (canFilter) octx.filter = 'none';
         if (!canFilter || !canvasFilterSupported(octx)) liftBackdropPixels(octx, off.width, off.height);
-        this.bakedBackdrop = { char: this.character, canvas: off, w: rect.bakeWidth, h: rect.bakeHeight };
+        this.bakedBackdrop = { char: this.hall, canvas: off, w: rect.bakeWidth, h: rect.bakeHeight };
         // Release 16 MiB 2048x2048 master texture
         backdropImg.src = '';
-        this.stageBackdrops.delete(this.character);
+        this.stageBackdrops.delete(this.hall);
       }
     }
 
-    const bakedReady = Boolean(this.bakedBackdrop && this.bakedBackdrop.char === this.character);
+    const bakedReady = Boolean(this.bakedBackdrop && this.bakedBackdrop.char === this.hall);
     const hasLoadedBackdrop = bakedReady || masterReady;
     const vis = computeStageBackdropVisibility({
       focusMode: focus,
@@ -1174,7 +1186,7 @@ export class Renderer {
       // and copied 1:1 each frame instead of blending the whole stage three times.
       const cw = this.canvas.width;
       const ch = this.canvas.height;
-      const plateKey = `${this.character}|${bakedReady}|${cw}x${ch}|${w}x${h}|${baseColor}|${vis.alpha}|${vis.centerDarken}`;
+      const plateKey = `${this.hall}|${bakedReady}|${cw}x${ch}|${w}x${h}|${baseColor}|${vis.alpha}|${vis.centerDarken}`;
       if (this.stagePlateKey !== plateKey) {
         const plate = (this.stagePlate ||= document.createElement('canvas'));
         plate.width = cw;

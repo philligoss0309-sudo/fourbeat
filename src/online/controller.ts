@@ -2,6 +2,9 @@
 import './online.css';
 import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
 import type { CharacterId } from '../characters';
+import type { Scene } from '../backdrop';
+import type { Room } from '../room-music';
+import type { TrackId } from '../types';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
@@ -168,6 +171,31 @@ export class OnlineVersus {
   /** True from Start until this player's results are up. */
   get inMatch(): boolean {
     return this.view === 'match';
+  }
+
+  /** Tops of the opponent panels beside the stage. */
+  get panelTops(): readonly [number | null, number | null] {
+    return this.hud.tops;
+  }
+
+  /** The lights behind the lobby and results: this player's dancer on the left, a rival's on the right. */
+  get scene(): Scene | null {
+    if (this.root.hidden) return null;
+    const base = { root: this.root, board: null, wide: true };
+    if (this.view === 'results' && this.rows.length && this.room && this.match) {
+      const { rows } = settleMatch({ rows: this.rows, code: this.room.code, matchNo: this.match.matchNo, settings: this.match.settings });
+      return { ...base, who: rows[0]!.character, other: rows[1]?.character, venue: rows[0]!.character };
+    }
+    const who = this.host.character();
+    const rival = this.room?.players.find((p) => p.id !== this.me)?.character;
+    return { ...base, who, other: rival, venue: who };
+  }
+
+  /** The room's song, for the screens before and after a match. */
+  roomMusic(picked: TrackId): Room | null {
+    if (this.view === 'match' || this.view === 'closed') return null;
+    const id = this.room ? this.room.settings.trackId : this.settings.trackId;
+    return { track: isOnlineTrack(id) ? (id as TrackId) : picked, place: 'lobby' };
   }
 
   open(): void {

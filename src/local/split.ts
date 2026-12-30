@@ -9,6 +9,7 @@ import { dieHtml, rollDice, type DiceRoll } from '../dice';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 import './split.css';
 import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, type CharacterId } from '../characters';
+import { dialogueBustSrc } from '../story-dialogue';
 import { chordCountForLane } from '../dancer';
 import { Run } from '../game';
 import { accuracyOf } from '../grade';
@@ -16,6 +17,7 @@ import { compareStats, decidedBy, tenth, type Decider } from '../online/ranking'
 import { Renderer } from '../render';
 import type { VisualSettings } from '../settings';
 import type { Difficulty, JudgementName, Note } from '../types';
+import type { Scene } from '../backdrop';
 
 export interface SplitChart {
   title: string;
@@ -42,6 +44,14 @@ export interface SplitHost {
   /** Speak the result line for a dancer, after delayMs. */
   callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
   stopCallout(): void;
+  /** Say a step of the count, delaySec from now. */
+  count(step: '3' | '2' | '1' | 'GO', delaySec: number): void;
+  /** Drop steps not spoken yet. */
+  stopCount(): void;
+  /** Say these dancers' names, one after the other. */
+  names(ids: CharacterId[]): void;
+  /** Fade out the music of the setup and results screens. */
+  leaveRoom(): void;
   toast(message: string): void;
 }
 
@@ -70,6 +80,9 @@ export function sideRenderer(canvas: HTMLCanvasElement, visuals: ReturnType<Spli
 
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
+/** The two names on screen before the count. Ginger's recorded line is a whole sentence. */
+const NAME_MS: Partial<Record<CharacterId, number>> = { ginger: 2700 };
+export const faceOffMs = (picks: readonly CharacterId[]): number => picks.reduce((sum, id) => sum + (NAME_MS[id] ?? 1100), 500);
 const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
 /** Neon loss frame 3 was replaced with the glowstick art; bump only that file's query. */
@@ -120,13 +133,15 @@ function statsHtml(how: Decider | 'dice', t: Totals, face?: number): string {
   return `<span class="sp-d-line" style="top:6px">SCORE ${num(t.score)} · TIED</span><span class="sp-d-line" style="top:28px">ACCURACY ${acc} · TIED</span><span class="sp-d-line" style="top:50px">MAX COMBO ${t.maxCombo} · TIED</span><i class="sp-d-rule"></i><small class="sp-d-label">DICE · DECIDES</small><b class="sp-d-value">ROLLED ${face}</b>`;
 }
 
-type Phase = 'closed' | 'setup' | 'loading' | 'count' | 'play' | 'paused' | 'results';
+type Phase = 'closed' | 'setup' | 'loading' | 'faceoff' | 'count' | 'play' | 'paused' | 'results';
 
 export class LocalSplit {
   phase: Phase = 'closed';
   private root = document.createElement('div');
   private canvas = document.createElement('div');
   private picks: [CharacterId, CharacterId] = ['neon', 'ginger'];
+  /** Winner first, once there is one. */
+  private placed: [CharacterId, CharacterId] = ['neon', 'ginger'];
   private sides: Side[] = [];
   private chart: SplitChart | null = null;
   private raf = 0;
@@ -158,6 +173,18 @@ export class LocalSplit {
     return this.phase !== 'closed';
   }
 
+  /** Setup, loading and results: the screens with music of their own. */
+  get betweenSongs(): boolean {
+    return this.phase === 'setup' || this.phase === 'loading' || this.phase === 'results';
+  }
+
+  /** The lights behind setup, loading and results. In a song each half is a stage of its own. */
+  get scene(): Scene | null {
+    if (!this.betweenSongs) return null;
+    const [who, other] = this.phase === 'results' ? this.placed : this.picks;
+    return { root: this.root, who, other, venue: who, board: null, wide: true };
+  }
+
   /** Read-only view for desktop checks. */
   get snapshot() {
     return {
@@ -187,31 +214,35 @@ export class LocalSplit {
     this.root.hidden = false;
     this.fit();
     const sel = this.host.selection();
-    const row = (p: 0 | 1): string =>
-      `<div class="sp-pick"><b>PLAYER ${p + 1}</b>${CHARACTER_LIST.map(
-        (c) => `<button type="button" data-act="pick:${p}:${c}" aria-pressed="${this.picks[p] === c}" style="--c:${COLORS[c]}">${name(c)}</button>`,
-      ).join('')}<small>Keys ${p === 0 ? 'A S D F' : 'J K L ;'}</small></div>`;
-    this.canvas.innerHTML = `<div class="sp-panel"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p>
-      ${row(0)}${row(1)}<p class="sp-note">${note}</p>
-      <button type="button" class="sp-main" data-act="start">START</button><button type="button" data-act="menu">Menu</button></div>`;
+    const cast = (p: 0 | 1): string =>
+      `<section class="sp-cast sp-cast${p + 1}" style="--c:${COLORS[this.picks[p]]}"><h3>PLAYER ${p + 1}</h3><div>${CHARACTER_LIST.map(
+        (c) => `<button type="button" data-act="pick:${p}:${c}" data-frame="cast" data-who="${c}" data-bust aria-pressed="${this.picks[p] === c}">${name(c)}</button>`,
+      ).join('')}</div><small>Keys <b>${p === 0 ? 'A S D F' : 'J K L ;'}</b></small></section>`;
+    this.canvas.innerHTML = `<header class="sp-title"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p></header>
+      ${cast(0)}${cast(1)}<strong class="sp-setup-vs">VS</strong>
+      <p class="sp-note">${note}</p>
+      <button type="button" class="sp-main sp-start" data-frame="play" data-act="start">START</button><button type="button" class="sp-back" data-frame="small" data-act="menu">Menu</button>`;
   }
 
   private async act(act: string): Promise<void> {
     const [verb, p, c] = act.split(':');
     if (verb === 'pick') {
       this.picks[Number(p) as 0 | 1] = c as CharacterId;
+      this.host.names([c as CharacterId]);
       this.showSetup();
     } else if (verb === 'start' || verb === 'rematch') await this.start();
     else if (verb === 'pause') this.setPaused(true);
     else if (verb === 'resume') this.setPaused(false);
     else if (verb === 'menu') this.close();
+    else if (verb === 'skip') this.beginCount();
   }
 
   close(): void {
     if (this.phase === 'closed') return;
     this.session += 1;
     this.stopLoop();
-    if (this.phase === 'results') this.host.stopCallout();
+    this.host.stopCallout();
+    this.host.stopCount();
     const prepared = this.chart !== null;
     this.sides = [];
     this.chart = null;
@@ -270,7 +301,8 @@ export class LocalSplit {
       <div class="sp-lead" data-ref="lead"></div>
       <div class="sp-meter"><i data-ref="share"></i></div><div class="sp-tick"></div><div class="sp-marker" data-ref="marker"></div>
       <div class="sp-wins">SCORE WINS</div>
-      <div class="sp-count" data-ref="count"></div>`;
+      <div class="sp-count" data-ref="count"></div>
+      <div class="sp-face" data-act="skip">${([0, 1] as const).map((p) => `<div class="sp-face-side" style="--c:${COLORS[this.picks[p]]}"><img src="${dialogueBustSrc(this.picks[p])}" alt=""><b>${name(this.picks[p])}</b></div>`).join('')}<strong>VS</strong></div>`;
     this.sides = ([0, 1] as const).map((p) => {
       const el = this.canvas.querySelector<HTMLElement>(`.sp-p${p + 1}`)!;
       const renderer = sideRenderer(el.querySelector('canvas')!, this.host.visuals(), this.picks[p]);
@@ -279,12 +311,25 @@ export class LocalSplit {
       run.load(chart.notes.map((n) => ({ ...n, judged: false, skipped: false })), { bpm: chart.bpm, duration: chart.duration, difficulty, mode: 'synth' });
       return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0 };
     });
-    this.phase = 'count';
+    this.phase = 'faceoff';
     this.countStart = this.lastNow = performance.now();
+    this.host.leaveRoom();
+    this.host.names([...this.picks]);
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  /** Three, two, one, spoken and shown together. */
+  private beginCount(): void {
+    if (this.phase !== 'faceoff') return;
+    this.phase = 'count';
+    this.countStart = performance.now();
+    this.canvas.querySelector('.sp-face')?.remove();
+    this.host.stopCallout();
+    (['3', '2', '1', 'GO'] as const).forEach((step, i) => this.host.count(step, (i * COUNT_MS) / 1000));
+  }
+
   private stopLoop(): void {
+    delete this.root.dataset.over;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.timers.forEach((t) => window.clearTimeout(t));
@@ -314,7 +359,13 @@ export class LocalSplit {
       e.preventDefault();
       if (this.phase === 'play') this.setPaused(true);
       else if (this.phase === 'paused') this.setPaused(false);
+      else if (this.phase === 'faceoff') this.beginCount();
       else if (this.phase === 'setup' || this.phase === 'results') this.close();
+      return;
+    }
+    if (this.phase === 'faceoff' && down && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) {
+      e.preventDefault();
+      this.beginCount();
       return;
     }
     const hit = splitKey(e.code);
@@ -366,8 +417,9 @@ export class LocalSplit {
     this.lastNow = now;
     if (this.phase === 'paused') return;
     const count = this.canvas.querySelector<HTMLElement>('[data-ref="count"]')!;
+    if (this.phase === 'faceoff' && now - this.countStart >= faceOffMs(this.picks)) this.beginCount();
     if (this.phase === 'count') {
-      const step = Math.floor((now - this.countStart) / COUNT_MS);
+      const step = Math.max(0, Math.floor((now - this.countStart) / COUNT_MS));
       count.textContent = ['3', '2', '1'][step] ?? '';
       if (step >= 3) {
         this.phase = 'play';
@@ -413,6 +465,19 @@ export class LocalSplit {
     const lead = a === b ? 'EVEN' : a > b ? '◀ P1 LEADS' : 'P2 LEADS ▶';
     const leadHtml = `<small>${lead}</small><b>${a === b ? '0' : '+' + num(Math.abs(a - b))}</b><span>ON SCORE</span>`;
     const leadEl = this.canvas.querySelector<HTMLElement>('[data-ref="lead"]')!;
+    const ahead = a === b ? '' : a > b ? '1' : '2';
+    if (ahead && leadEl.dataset.ahead !== ahead) {
+      // The first score of a match is no steal.
+      const steal = leadEl.dataset.ahead !== undefined;
+      leadEl.dataset.ahead = ahead;
+      leadEl.style.setProperty('--c', COLORS[this.sides[ahead === '1' ? 0 : 1]!.character]);
+      const vs = this.canvas.querySelector<HTMLElement>('.sp-vs-text')!;
+      if (steal) for (const el of [leadEl, vs, this.sides[ahead === '1' ? 0 : 1]!.pane]) {
+        el.classList.remove('sp-steal');
+        void el.offsetWidth;
+        el.classList.add('sp-steal');
+      }
+    }
     if (leadEl.dataset.html !== leadHtml) {
       leadEl.dataset.html = leadHtml;
       leadEl.innerHTML = leadHtml;
@@ -449,7 +514,9 @@ export class LocalSplit {
       ${card(order[0]!, 0)}${card(order[1]!, 1)}
       ${view.dice ? `<div class="sp-dice"><small>${view.dice.rounds > 1 ? 'DICE RE-ROLL!' : 'DICE ROLL!'}</small><span>${order.map((p) => dieHtml(view.dice!.faces[`p${p + 1}`]!, COLORS[this.sides[p]!.character])).join('')}</span></div>` : ''}
       ${view.badge ? `<div class="sp-margin"><small>WINS BY</small><b>${view.badge}</b><small>${view.unit}</small></div>` : ''}
-      <button type="button" class="sp-main" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-act="menu">Menu</button>`;
+      <button type="button" class="sp-main" data-frame="play" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-frame="small" data-act="menu">Menu</button>`;
+    this.placed = [this.sides[order[0]!]!.character, this.sides[order[1]!]!.character];
+    this.root.dataset.over = '1';
     this.canvas.append(veil);
     // One line per match. Player 1 is the local profile (their setup pick starts on the selected dancer).
     this.host.callout(this.sides[0]!.character, view.winner === 0 ? 'win' : 'loss', view.dice ? VERSUS_DICE_REVEAL_MS : 0);
@@ -525,7 +592,7 @@ export class LocalSplit {
     if (this.phase === 'closed') return;
     const active = connectedPads(pads);
     this.padPlayers = Math.min(2, active.length);
-    const inPlay = this.phase === 'play' || this.phase === 'count';
+    const inPlay = this.phase === 'play' || this.phase === 'count' || this.phase === 'faceoff';
     let startNow = false;
     active.forEach((pad, i) => {
       if (buttonDown(pad, 9)) startNow = true;
@@ -579,6 +646,7 @@ export class LocalSplit {
 
     if (this.phase === 'play' && startEdge) this.setPaused(true);
     else if (this.phase === 'paused' && startEdge) this.setPaused(false);
+    if (this.phase === 'faceoff' && startEdge) this.beginCount();
     if (inPlay) return;
     if (this.phase === 'loading') {
       if (backEdge) this.close();

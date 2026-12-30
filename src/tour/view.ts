@@ -41,7 +41,11 @@ interface HomeState {
   outfit: (id: CharacterId) => 'default' | 'alt';
 }
 
+const KIND_TINT: Record<Upgrade['kind'], string> = { heal: '#38f2a8', guard: '#2ee9ff', risk: '#ff6f8f', points: '#ffd23f' };
+/** Whose metal goes around each kind. These frames have straight sides, so the words fit. */
+const KIND_FRAME: Record<Upgrade['kind'], CharacterId> = { heal: 'sage', guard: 'drifa', risk: 'cadence', points: 'sage' };
 const LANES = ['Left lane', 'Second lane', 'Third lane', 'Right lane'];
+const DIFF_TINT: Record<Difficulty, string> = { chill: '#2ee9ff', normal: '#e040fb', hard: '#ffd23f' };
 const DIFFS: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
@@ -168,6 +172,13 @@ export class TourView {
     }
   }
 
+  /** Whose lights the screen has: the hall's own dancer at a stop, the lead elsewhere. */
+  host: CharacterId = 'neon';
+
+  get place(): TourView['screen'] {
+    return this.screen;
+  }
+
   back(): void {
     if (this.root.hidden) return;
     if (this.scene) {
@@ -194,6 +205,7 @@ export class TourView {
     this.screen = screen;
     this.root.hidden = false;
     this.root.dataset.view = screen;
+    this.host = dancer;
     this.root.style.cssText = `${colors(dancer)};--stage:url("${new URL(`./backdrops/stage-${dancer}.webp`, window.location.href).href}")`;
     this.root.innerHTML = `<div class="tour-page"><div class="tour-inner">${html}</div></div>`;
     const page = this.root.querySelector<HTMLElement>('.tour-page')!;
@@ -220,7 +232,7 @@ export class TourView {
     const head = `
       <header class="tour-top">
         <h2>Tour</h2>
-        <button type="button" class="tour-quiet" data-act="exit">Back to menu</button>
+        <button type="button" class="tour-quiet" data-frame="small" data-act="exit">Back to menu</button>
       </header>`;
     if (run) {
       const at = run.phase === 'pick' ? run.stop + 1 : run.stop;
@@ -234,15 +246,15 @@ export class TourView {
         </section>
         ${this.route(run)}
         <div class="tour-actions">
-          <button type="button" class="tour-go" data-act="resume">Continue tour</button>
-          <button type="button" class="tour-quiet" data-act="abandon">${this.confirming ? 'Tap again to end this tour' : 'End this tour'}</button>
+          <button type="button" class="tour-go" data-frame="play" data-act="resume">Continue tour</button>
+          <button type="button" class="tour-quiet" data-frame="small" data-act="abandon">${this.confirming ? 'Tap again to end this tour' : 'End this tour'}</button>
         </div>`;
       this.show('home', head + body + this.records(profile, run.difficulty), run.lead);
       return;
     }
     const cast = CHARACTER_LIST.map(
       (id) => `
-      <button type="button" class="tour-dancer" role="radio" aria-checked="${id === lead}" data-act="lead" data-value="${id}" style="${colors(id)}">
+      <button type="button" class="tour-dancer" data-frame="cast" data-who="${id}" role="radio" aria-checked="${id === lead}" data-act="lead" data-value="${id}" style="${colors(id)}">
         <img src="${sprite(id, 'neutral', state.outfit(id))}" alt="" />
         <strong>${name(id)}</strong><small>${power === DANCER_POWERS[id] ? power.title : DANCER_POWERS[id].title}</small>
       </button>`,
@@ -256,13 +268,13 @@ export class TourView {
       </section>
       ${profile.signs.includes(lead)
         ? `<div class="tour-diffs tour-look" role="radiogroup" aria-label="${name(lead)}&rsquo;s look on tour">
-        ${(['painted', 'signs'] as const).map((l) => `<button type="button" role="radio" aria-checked="${(l === 'signs') === profile.wearing.includes(lead)}" data-act="wear" data-value="${l}">${l === 'signs' ? 'Neon sign' : 'Painted'}</button>`).join('')}
+        ${(['painted', 'signs'] as const).map((l) => `<button type="button" data-frame="small" role="radio" aria-checked="${(l === 'signs') === profile.wearing.includes(lead)}" data-act="wear" data-value="${l}">${l === 'signs' ? 'Neon sign' : 'Painted'}</button>`).join('')}
       </div>`
         : ''}
       <div class="tour-diffs" role="radiogroup" aria-label="Difficulty">
-        ${DIFFS.map((d) => `<button type="button" role="radio" aria-checked="${d === difficulty}" data-act="diff" data-value="${d}">${cap(d)}</button>`).join('')}
+        ${DIFFS.map((d) => `<button type="button" data-frame="small" data-tint="${DIFF_TINT[d]}" role="radio" aria-checked="${d === difficulty}" data-act="diff" data-value="${d}">${cap(d)}</button>`).join('')}
       </div>
-      <div class="tour-actions"><button type="button" class="tour-go" data-act="begin">Start tour</button></div>`;
+      <div class="tour-actions"><button type="button" class="tour-go" data-frame="play" data-act="begin">Start tour</button></div>`;
     this.show('home', head + body + this.records(profile, difficulty), lead);
   }
 
@@ -316,10 +328,10 @@ export class TourView {
       ? neonFigure(chapter.shape, 'static', chapter.noise, `Static in the shape of ${name(chapter.shape)}`)
       : `<img src="${dialogueBustSrc(who)}" alt="${name(who)}" />`;
     this.show('story', `
-      <header class="tour-top"><h2>${esc(chapter.title)}</h2><button type="button" class="tour-quiet" data-act="scene-close">Close</button></header>
+      <header class="tour-top"><h2>${esc(chapter.title)}</h2><button type="button" class="tour-quiet" data-frame="small" data-act="scene-close">Close</button></header>
       <div class="tour-scene" data-who="${who}">${figure}</div>
       <section class="tour-say" data-who="${who}" aria-live="polite"><h3>${who === 'static' ? 'Static' : name(who)}</h3><p>${esc(line.text)}</p></section>
-      <div class="tour-actions"><small>${this.scene.line + 1} of ${chapter.lines.length}</small><button type="button" class="tour-go" data-act="line">${last ? 'Done' : 'Next'}</button></div>`, lead);
+      <div class="tour-actions"><small>${this.scene.line + 1} of ${chapter.lines.length}</small><button type="button" class="tour-go" data-frame="play" data-act="line">${last ? 'Done' : 'Next'}</button></div>`, lead);
     if (last) this.act.read(chapter.id);
   }
 
@@ -355,7 +367,9 @@ export class TourView {
         const here = run.phase === 'stop' && i === run.stop;
         const boss = !last(i) && !done && bosses[i];
         const state = done ? 'done' : failed ? 'failed' : here ? 'here' : 'ahead';
-        return `<li data-state="${state}"${last(i) ? ' data-last="true"' : ''}${boss ? ' data-boss="true"' : ''}><i>${last(i) ? `<img src="${portraitSrc(run.headliner)}" alt="" />` : i + 1}</i><span>${last(i) ? 'Headliner' : esc(trackMeta(stop.trackId).title)}</span></li>`;
+        const owner = last(i) ? run.headliner : bosses[i]?.id;
+        const lit = run.results[i]?.restored && owner ? ` data-sign="${i === run.results.length - 1 && run.phase !== 'stop' ? 'new' : 'lit'}" style="${colors(owner)}"` : '';
+        return `<li${lit} data-state="${state}"${last(i) ? ' data-last="true"' : ''}${boss ? ' data-boss="true"' : ''}><i>${last(i) ? `<img src="${portraitSrc(run.headliner)}" alt="" />` : i + 1}</i><span>${last(i) ? 'Headliner' : esc(trackMeta(stop.trackId).title)}</span></li>`;
       })
       .join('');
     return `<ol class="tour-route" aria-label="Tour route">${nodes}</ol>`;
@@ -416,8 +430,8 @@ export class TourView {
       ${boss ? bossNote(boss) : ''}
       ${this.groove(run.groove)}
       <div class="tour-actions">
-        <button type="button" class="tour-go" data-act="play">Start</button>
-        <button type="button" class="tour-quiet" data-act="exit">Save and exit</button>
+        <button type="button" class="tour-go" data-frame="play" data-act="play">Start</button>
+        <button type="button" class="tour-quiet" data-frame="small" data-act="exit">Save and exit</button>
       </div>
       ${this.setup(run)}`;
     this.show('stop', html, last ? rival : meta.jacket);
@@ -443,13 +457,13 @@ export class TourView {
         if (guest) {
           const who = id as CharacterId;
           return `<button type="button" class="tour-card tour-guest" data-act="pick" data-value="${who}" style="${colors(who)}">
-            <img src="${portraitSrc(who)}" alt="" /><span><strong>${name(who)}</strong><em>${esc(DANCER_POWERS[who].title)}</em><small>${esc(DANCER_POWERS[who].power)}</small></span></button>`;
+            <i class="tour-bust" data-frame="cast" data-who="${who}" data-bust></i><span><strong>${name(who)}</strong><em>${esc(DANCER_POWERS[who].title)}</em><small>${esc(DANCER_POWERS[who].power)}</small></span></button>`;
         }
         const u = upgrade(id as UpgradeId);
         const owned = run.upgrades[u.id] ?? 0;
         const text = owned && u.again ? u.again : u.text;
         const lane = u.id === 'hot-lane' ? ` Yours is the ${LANES[run.hotLane]!.toLowerCase()}.` : '';
-        return `<button type="button" class="tour-card" data-act="pick" data-value="${u.id}" data-kind="${u.kind}"${u.rare ? ' data-rare="true"' : ''}>
+        return `<button type="button" class="tour-card" data-frame="song" data-who="${KIND_FRAME[u.kind]}" data-tint="${KIND_TINT[u.kind]}" data-act="pick" data-value="${u.id}" data-kind="${u.kind}"${u.rare ? ' data-rare="true"' : ''}>
           <em>${u.rare ? 'Rare ' : ''}${KIND_LABEL[u.kind]}${owned ? ', second copy' : ''}</em><strong>${esc(u.name)}</strong><small>${esc(text)}${lane}</small></button>`;
       })
       .join('');
@@ -477,7 +491,7 @@ export class TourView {
       <h3 class="tour-choose">${guest ? 'Invite a guest dancer' : 'Pick one upgrade'}</h3>
       ${guest ? '<p class="tour-lede">She joins you for the rest of the tour. You get her power without her catch.</p>' : ''}
       <div class="tour-cards" data-count="${run.offer?.ids.length ?? 0}">${cards}</div>
-      ${!guest && run.redraws > 0 ? `<div class="tour-actions"><button type="button" class="tour-quiet" data-act="redraw">Redraw cards (${run.redraws} left)</button></div>` : ''}`;
+      ${!guest && run.redraws > 0 ? `<div class="tour-actions"><button type="button" class="tour-quiet" data-frame="small" data-act="redraw">Redraw cards (${run.redraws} left)</button></div>` : ''}`;
     this.show('pick', html, run.lead);
   }
 
@@ -530,9 +544,10 @@ export class TourView {
         </div>
       </section>
       ${finale}
+      ${this.route(run)}
       <div class="tour-actions">
-        <button type="button" class="tour-go" data-act="home">New tour</button>
-        <button type="button" class="tour-quiet" data-act="exit">Back to menu</button>
+        <button type="button" class="tour-go" data-frame="play" data-act="home">New tour</button>
+        <button type="button" class="tour-quiet" data-frame="small" data-act="exit">Back to menu</button>
       </div>
       <ol class="tour-board tour-stops">${rows}</ol>
       ${this.setup(run)}`;

@@ -886,18 +886,17 @@ export function drawWire(g: G, points: ReadonlyArray<readonly [number, number]>,
 // ---- the stage border ------------------------------------------------------------------------
 
 const EDGE = 30;
-let bezelKey = '';
-let bezel: HTMLCanvasElement | null = null;
-let bezelShape: Shape | null = null;
+/** Two, because local versus has one for each player. */
+const bezels = new Map<string, { bezel: HTMLCanvasElement; bezelShape: Shape }>();
 
 export function drawBezel(g: G, x: number, y: number, w: number, h: number, who: CharacterId, c: string, c2: string, p: Pulse, part: Part = 'all'): void {
   const metal = METAL[who];
   const key = [who, c, w, h, p.dpr].join();
-  if (key !== bezelKey || !bezel || !bezelShape) {
-    bezelKey = key;
+  let known = bezels.get(key);
+  if (!known) {
     const k = 26;
-    bezelShape = shapeFrom([[k, 0], [w - k, 0], [w, k], [w, h - k], [w - k, h], [k, h], [0, h - k], [0, k]], w, h);
-    bezel = document.createElement('canvas');
+    const bezelShape = shapeFrom([[k, 0], [w - k, 0], [w, k], [w, h - k], [w - k, h], [k, h], [0, h - k], [0, k]], w, h);
+    const bezel = document.createElement('canvas');
     bezel.width = Math.ceil((w + EDGE * 2) * p.dpr);
     bezel.height = Math.ceil((h + EDGE * 2) * p.dpr);
     const b = bezel.getContext('2d');
@@ -936,8 +935,11 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
       ball(b, 0, 42, 3.2, metal[1]);
       b.restore();
     }
+    known = { bezel, bezelShape };
+    if (bezels.size > 1) bezels.delete(bezels.keys().next().value!);
+    bezels.set(key, known);
   }
-  const s = bezelShape;
+  const { bezel, bezelShape: s } = known;
   const base = g.globalAlpha;
   if (part !== 'live') g.drawImage(bezel, x - EDGE, y - EDGE, w + EDGE * 2, h + EDGE * 2);
   if (part === 'still') return;
