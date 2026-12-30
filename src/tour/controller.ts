@@ -1,3 +1,4 @@
+import { openChapters, type StoryProgress } from './story';
 import './tour.css';
 import type { CharacterId } from '../characters';
 import type { Difficulty, TrackId } from '../types';
@@ -73,6 +74,7 @@ export class TourMode {
       home: () => this.home(),
       abandon: () => this.abandon(),
       wear: (id, on) => this.wear(id, on),
+      read: (id) => this.read(id),
     });
   }
 
@@ -118,6 +120,16 @@ export class TourMode {
     this.profile.stats.tours += 1;
     this.setRun(newTour(seed, lead, difficulty));
     this.showCurrent();
+  }
+
+  private read(id: string): void {
+    if (this.profile.read.includes(id)) return;
+    this.profile.read.push(id);
+    saveProfile(this.profile, storage());
+  }
+
+  private storySoFar(): StoryProgress {
+    return { restored: this.profile.restored, signs: this.profile.signs.length };
   }
 
   private wear(id: CharacterId, on: boolean): void {
@@ -240,6 +252,9 @@ export class TourMode {
       if (before.stop === before.stops.length - 1) stats.wins += 1;
     }
     this.view.addUnlocks(newlyUnlocked(statsBefore, stats));
+    const told = openChapters(this.storySoFar());
+    if (this.fight?.restored) this.profile.restored += 1;
+    if (openChapters(this.storySoFar()) > told) this.view.chapter = true;
     const { run, healed } = finishSong(before, { ...out, secondWindUsed: this.rules.secondWindUsed, ...(this.fight ? { restored: this.fight.restored } : {}) }, stats);
     this.healed = healed;
     this.endSong();
@@ -306,7 +321,9 @@ export class TourMode {
         outfit = this.host.unlockOutfit(run.lead);
         const last = run.results[run.stops.length - 1];
         if (last?.restored && !this.profile.signs.includes(run.headliner)) {
+          const told = openChapters(this.storySoFar());
           this.profile.signs.push(run.headliner);
+          if (openChapters(this.storySoFar()) > told) this.view.chapter = true;
           sign = run.headliner;
         }
       }

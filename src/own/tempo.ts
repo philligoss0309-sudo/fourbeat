@@ -25,7 +25,7 @@ export const OWN_BPM_MAX = 220;
 const SIZE = 512;
 /** Hops per second the envelopes are kept at. */
 const FPS = 172;
-/** A dry click shows up 7 ms before its own time and a soft kick a few ms after. This sits between the two. */
+/** A dry click shows up 7 ms before its own time and a real kick a few ms after its attack. This sits between the two. */
 const LEAD_SEC = 0.003;
 
 export interface Envelopes {

@@ -24,6 +24,10 @@ export interface TourProfile {
   signs: CharacterId[];
   /** Dancers currently wearing it. */
   wearing: CharacterId[];
+  /** Static fights won, ever. Opens story chapters. */
+  restored: number;
+  /** Story chapters already read. */
+  read: string[];
   boards: Record<Difficulty, TourScore[]>;
   run: TourRun | null;
 }
@@ -31,7 +35,7 @@ export interface TourProfile {
 export const EMPTY_STATS: TourStats = { tours: 0, wins: 0, stopsCleared: 0, bestStop: 0, headliners: 0, perfects: 0, cleanStops: 0 };
 
 export function emptyProfile(): TourProfile {
-  return { stats: { ...EMPTY_STATS }, wonWith: [], signs: [], wearing: [], boards: { chill: [], normal: [], hard: [] }, run: null };
+  return { stats: { ...EMPTY_STATS }, wonWith: [], signs: [], wearing: [], restored: 0, read: [], boards: { chill: [], normal: [], hard: [] }, run: null };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -48,6 +52,9 @@ export function loadProfile(storage: Store | null): TourProfile {
     if (Array.isArray(raw.wonWith)) base.wonWith = raw.wonWith.filter((id) => typeof id === 'string');
     if (Array.isArray(raw.signs)) base.signs = raw.signs.filter(isCharacterId);
     if (Array.isArray(raw.wearing)) base.wearing = raw.wearing.filter((id) => isCharacterId(id) && base.signs.includes(id));
+    // Saves from before the story: every sign was at least one signal restored.
+    base.restored = typeof raw.restored === 'number' && raw.restored >= 0 && Number.isFinite(raw.restored) ? raw.restored : base.signs.length;
+    if (Array.isArray(raw.read)) base.read = raw.read.filter((id) => typeof id === 'string');
     for (const key of Object.keys(base.boards) as Difficulty[]) {
       const rows = raw.boards?.[key];
       if (Array.isArray(rows)) base.boards[key] = rows.filter((r) => r && Number.isFinite(r.score)).slice(0, BOARD_SIZE);

@@ -70,6 +70,14 @@ async function decode(bytes: ArrayBuffer): Promise<{ samples: Float32Array; rate
   throw last ?? new Error('no decoder');
 }
 
+/** A chart for a shipped song follows that song's timing, also when a later version of the game corrects it. */
+function onSongGrid(song: OwnSong, base: TrackId): OwnSong {
+  const { bpm, firstBeatOffset: offset } = trackMeta(base);
+  const by = offset - song.offset;
+  if (bpm === song.bpm && Math.abs(by) < 0.0005) return song;
+  return { ...song, bpm, offset, hits: song.hits.map(([time, kind, strong]) => [time + by, kind, strong]) };
+}
+
 interface Heard {
   id: string;
   envelopes: Envelopes;
@@ -131,7 +139,7 @@ export class OwnSongs {
         const file = song.base ? null : await this.shelf.file(song.id);
         if (!file && !song.base) continue;
         this.urls.set(song.id, file ? URL.createObjectURL(file) : this.deps.shipped(song.base!));
-        this.songs.push(song);
+        this.songs.push(song.base ? onSongGrid(song, song.base) : song);
       }
     } catch {
       /* private browsing without storage: the screen says so when a song is added */
@@ -617,7 +625,7 @@ export class OwnSongs {
         v: 1, id: `own:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         title: shared?.title || `${meta.title} (my chart)`, artist: shared?.artist || 'Fourbeat', file: '', size: 0, duration, ...beat,
         steadiness: 1, preview: reading.preview, hits: packHits(reading.accents), base, added: Date.now(),
-        charts: shared ? moveGrid(shared.charts, shared, beat) : undefined,
+        charts: shared?.charts, // same song, same beats: the ticks carry over as they are
       };
       await this.keep(song, null, env);
       this.busy = '';
