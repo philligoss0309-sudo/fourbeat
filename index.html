@@ -597,7 +597,7 @@
             <button id="visuals-btn" class="tick visuals-trigger" type="button">&#9881; Visuals</button>
           </div>
           <p class="hint menu-only">
-            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys</span>.
+            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd data-lane-hint="0">D</kbd> <kbd data-lane-hint="1">F</kbd> <kbd data-lane-hint="2">J</kbd> <kbd data-lane-hint="3">K</kbd> and the arrow keys</span>.
             On a YouTube song, tap the beat four times and nudge sync until it locks.
           </p>
         </div>
@@ -1080,6 +1080,41 @@
               <small id="ghost-active-status" class="vis-subnote">No imported ghost active. Local PB ghosts load automatically.</small>
             </div>
 
+            <div class="vis-divider"><span>Touch &amp; Controller</span></div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Vibration on Hits</strong>
+                <small id="vis-haptics-note">A light tick on every hit, on phones and controllers that can shake.</small>
+              </div>
+              <button id="vis-haptics" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Vibration on Hits"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Slide Between Lanes</strong>
+                <small>Keep a thumb down and slide it into the next lane to play a note there.</small>
+              </div>
+              <button id="vis-lane-slide" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Slide Between Lanes"><i></i></button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-pad-size">Touch Pad Size</label>
+                <span id="vis-pad-size-val" class="vis-val">100%</span>
+              </div>
+              <input id="vis-pad-size" type="range" min="60" max="180" step="5" value="100" aria-label="Touch Pad Size" />
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-pad-raise">Touch Pad Height</label>
+                <span id="vis-pad-raise-val" class="vis-val">At the bottom</span>
+              </div>
+              <input id="vis-pad-raise" type="range" min="0" max="120" step="4" value="0" aria-label="Touch Pad Height" />
+              <small class="vis-subnote">Lifts the pads away from the bottom edge, closer to your thumbs.</small>
+            </div>
+
             <div class="vis-divider"><span>Custom 4K Keybinds</span></div>
 
             <div class="vis-group">
@@ -1100,6 +1135,15 @@
             <span>Accessible from Menu &amp; Pause</span>
             <button id="visuals-close" type="button">Done</button>
           </div>
+        </div>
+      </div>
+
+      <div id="timing-setup" class="timing-setup" role="dialog" aria-modal="true" aria-labelledby="timing-title" hidden>
+        <div class="timing-card">
+          <h2 id="timing-title"></h2>
+          <p id="timing-text" aria-live="polite"></p>
+          <div id="timing-dots" class="timing-dots" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="timing-actions"><button id="timing-skip" type="button">Skip</button><button id="timing-go" type="button">Set timing</button></div>
         </div>
       </div>
 

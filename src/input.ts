@@ -12,13 +12,30 @@ const INTERACTIVE_SELECTOR =
   'button, a, input, select, textarea, label, [role="button"], [role="switch"], .overlay, .topbar, .yt-card, .pads, ' +
   SCROLLABLE_OVERLAY_SELECTOR;
 
+/** How far past a lane's edge a finger must go to switch, as a share of the lane, so a thumb near an edge doesn't flicker. */
+export const SLIDE_MARGIN = 0.22;
+
+/** The lane a sliding finger is in now. `x` runs from 0 at the left edge of lane 1 to 4 at the right edge of lane 4. */
+export function slideLane(current: number, x: number): number {
+  if (!Number.isFinite(x) || (x > current - SLIDE_MARGIN && x < current + 1 + SLIDE_MARGIN)) return current;
+  return Math.max(0, Math.min(3, Math.floor(x)));
+}
+
 export class Input {
   pressed = [false, false, false, false];
   onDown: (lane: number) => void = () => {};
+  /** A finger already down slid into this lane. */
+  onSlide: (lane: number) => void = () => {};
+  /** False keeps a finger on its lane, for example while it holds a long note. */
+  canSlide: (lane: number) => boolean = () => false;
+  /** Called on every lane press with what made it. */
+  onDevice: (device: 'keys' | 'touch') => void = () => {};
   canAcceptStageTouch: () => boolean = () => true;
   private keys = [false, false, false, false];
   private pointers = new Map<number, number>();
   private touchCounts = [0, 0, 0, 0];
+  /** Left edge and width of the four lanes under each finger, measured when it lands. */
+  private spans = new Map<number, { left: number; width: number }>();
   private pads: HTMLElement[] = [];
   private stageEl: HTMLElement | null = null;
   private keyMap = new Map<string, number>();
@@ -47,6 +64,7 @@ export class Input {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.releaseAll);
+    window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
     pads.forEach((pad, lane) => {
@@ -83,6 +101,7 @@ export class Input {
     event.preventDefault();
     if (event.repeat || this.keys[lane]) return;
     this.keys[lane] = true;
+    this.onDevice('keys');
     const wasDown = this.pressed[lane];
     this.sync();
     if (!wasDown) this.onDown(lane);
@@ -110,7 +129,7 @@ export class Input {
     } catch {
       /* capture can fail on a detached pointer */
     }
-    this.registerPointerLane(event.pointerId, lane);
+    this.registerPointerLane(event.pointerId, lane, { left: rect.left, width: rect.width });
   };
 
   private onPointerDown = (event: PointerEvent, lane: number): void => {
@@ -123,11 +142,29 @@ export class Input {
         /* capture can fail on a detached pointer */
       }
     }
-    this.registerPointerLane(event.pointerId, lane);
+    const left = this.pads[0]?.getBoundingClientRect().left ?? 0;
+    const right = this.pads[3]?.getBoundingClientRect().right ?? 0;
+    this.registerPointerLane(event.pointerId, lane, { left, width: right - left });
   };
 
-  private registerPointerLane(pointerId: number, lane: number): void {
+  private onPointerMove = (event: PointerEvent): void => {
+    const lane = this.pointers.get(event.pointerId);
+    const span = this.spans.get(event.pointerId);
+    if (lane === undefined || !span || span.width <= 0) return;
+    const next = slideLane(lane, ((event.clientX - span.left) / span.width) * 4);
+    if (next === lane || !this.canSlide(lane)) return;
+    this.pointers.set(event.pointerId, next);
+    this.touchCounts[lane] = Math.max(0, this.touchCounts[lane] - 1);
+    this.touchCounts[next] += 1;
+    const wasDown = this.pressed[next];
+    this.sync();
+    if (!wasDown) this.onSlide(next);
+  };
+
+  private registerPointerLane(pointerId: number, lane: number, span: { left: number; width: number }): void {
     if (this.pointers.has(pointerId)) return;
+    this.spans.set(pointerId, span);
+    this.onDevice('touch');
     this.pointers.set(pointerId, lane);
     this.touchCounts[lane] += 1;
     const wasDown = this.pressed[lane];
@@ -139,6 +176,7 @@ export class Input {
     const lane = this.pointers.get(event.pointerId);
     if (lane === undefined) return;
     this.pointers.delete(event.pointerId);
+    this.spans.delete(event.pointerId);
     this.touchCounts[lane] = Math.max(0, this.touchCounts[lane] - 1);
     this.sync();
   };
@@ -147,6 +185,7 @@ export class Input {
     this.keys = [false, false, false, false];
     this.touchCounts = [0, 0, 0, 0];
     this.pointers.clear();
+    this.spans.clear();
     this.sync();
   };
 }

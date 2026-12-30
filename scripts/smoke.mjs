@@ -18,6 +18,7 @@ const browser = await chromium.launch({
 });
 
 const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+await desktop.addInitScript(() => localStorage.setItem('fourbeat-timing-setup-v1', '1')); // past the first-song timing card
 const page = await desktop.newPage();
 page.on('console', (msg) => {
   if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -118,6 +119,7 @@ const mobile = await browser.newContext({
   isMobile: true,
   hasTouch: true,
 });
+await mobile.addInitScript(() => localStorage.setItem('fourbeat-timing-setup-v1', '1')); // past the first-song timing card
 const phone = await mobile.newPage();
 phone.on('pageerror', (error) => pageErrors.push(String(error?.stack || error)));
 await phone.goto(base, { waitUntil: 'domcontentloaded' });
