@@ -129,6 +129,35 @@
   #app[data-screen="menu"] .topbar { min-height: 44px; }
 }
 
+/* Phone: smaller frames with air between them. The clear border keeps the buttons as big to press as before. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .sm .n { border: 0 solid transparent; }
+  .sm .sm-tabs .n { border-width: 4px 5px; padding-inline: 0; font-size: 12.5px; }
+  .sm .sm-cast .n { border-width: 6px 9px; padding-bottom: 4px; font-size: 12px; }
+  .sm .sm-cast [data-who="cherry"] { padding-bottom: 13px; }
+  .sm .sm-song { border-width: 3px 6px; }
+  .sm-song strong { font-size: 15.5px; }
+  .sm-song small { margin-top: 1px; font-size: 12.5px; }
+  .sm:is([data-who="sage"], [data-who="cadence"], [data-who="drifa"]) .sm-list .sm-song { padding-top: 3px; }
+  .sm .sm-go .n { border-width: 3px 4px; }
+  .sm .sm-go #sm-play { font-size: 24px; }
+  .sm .sm-go #sm-tour { font-size: 15.5px; }
+  .sm .sm-go #sm-diffcycle { font-size: 13px; }
+}
+@media (max-width: 899px) and (orientation: portrait) and (max-height: 700px) {
+  .sm .sm-cast .n { border-width: 3px 9px; padding-bottom: 2px; }
+  .sm .sm-cast [data-who="cherry"] { padding-bottom: 8px; }
+  .sm .sm-tabs .n, .sm .sm-song { border-block-width: 2px; }
+  .sm .sm-tabs .n { font-size: 11.5px; }
+  .sm-song strong { font-size: 14.5px; }
+  .sm-song small { margin-top: 0; font-size: 12px; }
+}
+
+@media (max-width: 340px) and (orientation: portrait) {
+  .sm .sm-tabs .n { font-size: 10.5px; }
+  .sm .sm-go #sm-play { font-size: 20px; }
+}
+
 /* Wide: songs on the left visualizer, dancers on the right one, stage in the middle */
 @media (min-width: 1140px) and (min-height: 600px) {
   .sm { --p: min(430px, calc((100vw - 680px) / 2 - 42px)); --out: calc(100% + 26px); justify-content: flex-end; }
