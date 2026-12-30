@@ -85,6 +85,7 @@ import {
 import { mountFriendActions } from './pwa';
 import { installZoomGuard } from './zoom';
 import { OnlineVersus, type OnlineGameHost } from './online/controller';
+import { inviteCode } from './online/invite';
 import { relayUrl } from './online/transport';
 import { TourMode, type TourHost } from './tour/controller';
 import {
@@ -1096,6 +1097,30 @@ document.addEventListener('visibilitychange', () => {
     if (screen === 'results') startResultsMusic();
     resumeMenuMusic();
   }
+});
+/**
+ * A phone stops the song when the player looks at another app, but an online match goes on without them.
+ * Coming back, the song jumps to where the others are, so they finish together and only the missed notes are lost.
+ */
+let songLeft: { wall: number; clock: number } | null = null;
+document.addEventListener('visibilitychange', () => {
+  if (!online?.inMatch || game.status !== 'playing') {
+    songLeft = null;
+    return;
+  }
+  if (document.hidden) {
+    songLeft ??= { wall: Date.now(), clock: introHoldActive ? (performance.now() - introHoldUntil) / 1000 : currentSongTime() };
+    return;
+  }
+  void engine.wake().then(() => {
+    const left = songLeft;
+    if (!left || document.hidden || !online?.inMatch || game.status !== 'playing') return;
+    songLeft = null;
+    const clock = left.clock + (Date.now() - left.wall) / 1000;
+    if (clock <= 0) return;
+    if (introHoldActive) finishIntroHold();
+    if (clock - currentSongTime() > 0.4) engine.seekTo(Math.min(clock, game.duration + 1));
+  });
 });
 // The first tap on the menu starts its music, unless that tap already started something louder.
 document.addEventListener('click', () => window.setTimeout(resumeMenuMusic, 60));
@@ -3972,7 +3997,7 @@ cosmeticsModal.addEventListener('click', (event) => {
 (window as unknown as { __fourbeat: typeof debug }).__fourbeat = debug;
 
 // ---------------------------------------------------------------------------
-// Online versus (staged v16). Desktop only, and only where a relay is configured.
+// Online versus (staged v16). Only where a relay is configured.
 // ---------------------------------------------------------------------------
 let online: OnlineVersus | null = null;
 let onlineHeld: {
@@ -4095,11 +4120,9 @@ const onlineHost: OnlineGameHost = {
   toast,
 };
 
-/** Both versus modes need a keyboard and a wide screen. */
-const VERSUS_ROOM = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches;
 const relay = relayUrl(window.location.hostname, import.meta.env.VITE_VERSUS_RELAY);
 const onlineBtn = must<HTMLButtonElement>('online-btn');
-if (relay && VERSUS_ROOM) {
+if (relay) {
   online = new OnlineVersus(onlineHost, relay);
   onlineBtn.hidden = false;
   onlineBtn.addEventListener('click', () => {
@@ -4149,7 +4172,8 @@ const localSplitHost: SplitHost = {
 };
 let localSplit: LocalSplit | null = null;
 const localBtn = must<HTMLButtonElement>('local-btn');
-if (VERSUS_ROOM) {
+// Two players on one keyboard, so this one needs a wide screen.
+if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
   localSplit = new LocalSplit(localSplitHost);
   (window as unknown as { __fourbeatSplit?: LocalSplit }).__fourbeatSplit = localSplit; // desktop checks
   localBtn.hidden = false;
@@ -4336,7 +4360,22 @@ tutorialPlay.addEventListener('click', () => {
 must<HTMLButtonElement>('tutorial-again').addEventListener('click', () => restartTrack());
 must<HTMLButtonElement>('tutorial-exit').addEventListener('click', () => quitToMenu());
 
+/** An invite link: open the friend's room, and clear the address so a reload does not join again. */
+function openInviteLink(): boolean {
+  const code = inviteCode(window.location.hash);
+  if (!code) return false;
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (!online) toast('Online versus is not available here.');
+  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
+  else {
+    stopTrackPreview();
+    online.openInvite(code);
+  }
+  return true;
+}
+
 window.addEventListener('hashchange', () => {
+  if (openInviteLink()) return;
   if (screen === 'menu' && ownSongs?.offer(window.location.hash)) {
     stopTrackPreview();
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -4431,7 +4470,9 @@ ownSongs = new OwnSongs(ownRoot, {
   },
   toast,
 });
+openInviteLink();
 void ownSongs.ready.then(() => {
+  if (online?.active) return;
   if (ownSongs?.offer(window.location.hash)) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
     return;

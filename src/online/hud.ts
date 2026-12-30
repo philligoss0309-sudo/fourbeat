@@ -3,6 +3,7 @@ import { characterTierFrameSrcs, FRAME_TIERS } from '../characters';
 import { visualTier } from '../visual';
 import type { PlayerStats, RoomPlayer } from './protocol';
 import { compareStats } from './ranking';
+import { phoneSized, phoneStripHtml } from './phone';
 import { asset, charName, COLORS, num } from './view';
 
 export interface LivePlayer {
@@ -113,6 +114,7 @@ function small(o: Ranked, me: Ranked, beat: number): string {
 export class Hud {
   private left = document.createElement('div');
   private right = document.createElement('div');
+  private strip = document.createElement('div');
   private last = '';
   /** Lights the stage of the player who takes the lead. */
   private flash = document.createElement('div');
@@ -123,6 +125,9 @@ export class Hud {
     this.left.className = 'ov-gutter ov-gutter-left';
     this.right.className = 'ov-gutter ov-gutter-right';
     this.left.hidden = this.right.hidden = true;
+    this.strip.className = 'ph-hud';
+    this.strip.hidden = true;
+    document.getElementById('play-col')?.before(this.strip);
     this.flash.className = 'ov-flash';
     this.flash.hidden = true;
     document.body.append(this.left, this.right, this.flash);
@@ -133,7 +138,7 @@ export class Hud {
 
   hide(): void {
     this.tops = [null, null];
-    this.left.hidden = this.right.hidden = this.flash.hidden = true;
+    this.left.hidden = this.right.hidden = this.strip.hidden = this.flash.hidden = true;
     this.last = '';
     this.first = null;
     this.leads.clear();
@@ -186,6 +191,11 @@ export class Hud {
   private sprites = new Map<string, HTMLImageElement>();
 
   update(players: LivePlayer[], meId: string, code: string, beat: number): void {
+    const phone = phoneSized(window.innerWidth, window.innerHeight);
+    if (this.strip.hidden === phone) {
+      this.hide();
+      this.strip.hidden = !phone;
+    }
     const now = performance.now();
     const self = players.find((p) => p.player.id === meId);
     if (!self) return;
@@ -200,6 +210,11 @@ export class Hud {
       const first = self.stats.score > best;
       if (first && this.first === false) this.light(me);
       this.first = first;
+    }
+    if (phone) {
+      const html = phoneStripHtml(ranked, meId);
+      if (html !== this.last) this.strip.innerHTML = this.last = html;
+      return;
     }
     const others = ranked.filter((p) => p !== me);
     const n = players.length;

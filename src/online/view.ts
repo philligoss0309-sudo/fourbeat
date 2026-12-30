@@ -60,7 +60,7 @@ export interface EntryModel {
 export function entryHtml(m: EntryModel): string {
   let h = header('ONLINE VERSUS · NO ACCOUNTS');
   h += box(0, 92, 1280, 40, `${D}text-align:center;font-size:30px;font-weight:900;letter-spacing:.12em;text-shadow:0 0 18px #b07cff88`, 'ONLINE VERSUS');
-  h += box(0, 132, 1280, 22, 'text-align:center;font-size:15px;color:#bdb6d8', 'Play live against 1 to 3 friends. Each player on their own computer.');
+  h += box(0, 132, 1280, 22, 'text-align:center;font-size:15px;color:#bdb6d8', 'Play live against 1 to 3 friends, each on their own phone or computer.');
   h += panel(372, 166, 536, 62);
   h += label(392, 176, 200, 'GUEST NAME');
   h += box(392, 194, 300, 26, `${D}font-size:20px;font-weight:700;letter-spacing:.08em`, m.name, 'data-ref="name"');
@@ -151,7 +151,8 @@ export function roomHtml(m: RoomModel): string {
   h += panel(40, 104, 380, 150, '#ffe56b88', 'box-shadow:0 0 26px #ffe56b22');
   h += label(40, 118, 380, 'ROOM CODE · SHARE WITH FRIENDS', '#ffe56b', 12, 'text-align:center');
   h += box(40, 138, 380, 76, `${D}text-align:center;font-size:64px;font-weight:900;letter-spacing:.28em;text-indent:.28em;line-height:1.15;text-shadow:0 0 20px #ffe56b66`, room.code, 'data-ref="room-code"');
-  h += button(150, 216, 160, 28, `${D}border:1px solid #ffffff33;border-radius:14px;font-size:12px;letter-spacing:.12em;color:#c9c3e0`, 'COPY CODE', 'copy');
+  h += button(66, 216, 160, 28, `${D}border:1px solid #ffe56b88;border-radius:14px;font-size:12px;letter-spacing:.12em;color:#ffe56b`, 'COPY INVITE LINK', 'copy-link') +
+    button(238, 216, 156, 28, `${D}border:1px solid #ffffff33;border-radius:14px;font-size:12px;letter-spacing:.12em;color:#c9c3e0`, 'COPY CODE', 'copy');
   h += label(40, 270, 380, `PLAYERS · ${room.players.length} OF ${MAX_PLAYERS}`, '#bdb6d8', 13);
   const spots = [[40, 296], [440, 296], [40, 532], [440, 532]];
   spots.forEach(([x, y], i) => (h += slot(x, y, room.players[i], i + 1, m)));

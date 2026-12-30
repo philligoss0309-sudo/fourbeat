@@ -22,6 +22,8 @@ export const FINISH_GRACE_MS = 30_000;
 export const START_DELAY_MS = 600;
 /** How long a seat is held after the relay notices that its connection is gone. */
 export const AWAY_HOLD_MS = 45_000;
+/** Longer in a room nobody has joined yet: on a phone, the host leaves the game to send the invite. */
+export const INVITE_HOLD_MS = 600_000;
 
 /** One room as plain JSON, so a host that sleeps between messages can store and restore it. */
 export type RoomSnapshot = Omit<Room, 'match'> & { match: MatchPlayer[] };
@@ -42,6 +44,8 @@ export interface Room {
   finishDeadline: number;
   /** Secret per seat for taking it back, by player id. Never sent to anyone else. */
   tokens?: Record<string, string>;
+  /** Someone besides the host has been in this room. */
+  joined?: boolean;
   /** When each disconnected seat is given up, by player id. */
   away?: Record<string, number>;
   /** The last results, for a player who was disconnected when they went out. */
@@ -61,7 +65,8 @@ export const BASELINE_CONTENT: ContentList = {
   characters: BASELINE_DANCERS,
   tracks: BASELINE_DANCERS.flatMap((c) => [1, 2, 3].map((n) => `${c}-0${n}`)),
 };
-const DIFFICULTIES = ['chill', 'normal', 'hard'];
+/** The game does not offer expert online yet. The relay takes it already, so adding it later needs no deploy. */
+const DIFFICULTIES = ['chill', 'normal', 'hard', 'expert'];
 const zeroStats = (): PlayerStats => ({ score: 0, accuracy: 0, combo: 0, maxCombo: 0, groove: 60 });
 
 function cleanSettings(s: unknown): MatchSettings | null {
@@ -246,6 +251,7 @@ export class RoomHub {
     if (lacking) return this.fail(id, 'content', `${lacking}'s game cannot show your dancer. Pick another, or ask them to reload.`);
     this.drop(id);
     (room.content ??= {})[id] = content;
+    room.joined = true;
     room.state.players.push({ id, name: this.freeName(room, msg.name), character: msg.character, ready: false });
     this.where.set(id, room.state.code);
     this.send(id, { type: 'joined', you: id, room: room.state, openRoster: true, token: this.issueToken(room, id, msg.resume) });
@@ -316,7 +322,7 @@ export class RoomHub {
     if (!room || !player || !room.tokens?.[id]) return this.drop(id);
     if (player.away) return;
     player.away = true;
-    (room.away ??= {})[id] = this.now() + AWAY_HOLD_MS;
+    (room.away ??= {})[id] = this.now() + (room.joined ? AWAY_HOLD_MS : INVITE_HOLD_MS);
     this.publish(room);
   }
 

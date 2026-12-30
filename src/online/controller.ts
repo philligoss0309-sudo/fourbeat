@@ -6,11 +6,14 @@ import type { CharacterId } from '../characters';
 import type { Scene } from '../backdrop';
 import type { Room } from '../room-music';
 import type { TrackId } from '../types';
+import { trackMeta } from '../tracks';
+import { inviteText, inviteUrl } from './invite';
+import { phoneDancersHtml, phoneEntryHtml, phoneFaceHtml, phoneJoiningHtml, phonePickerHtml, phoneResultsHtml, phoneRoomHtml, phoneSized } from './phone';
 import { faceOffMs } from '../face-off';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
-import { FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
+import { INVITE_HOLD_MS, FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
 import { asset, canShow, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
@@ -101,6 +104,11 @@ export class OnlineVersus {
   private name = '';
   private code = '';
   private error = '';
+  /** The room an invite link is opening, or ''. */
+  private invited = '';
+  private phone = false;
+  private awake: WakeLockSentinel | null = null;
+  private waking = false;
   private notice = '';
   private busy = false;
   /** The relay we are in a room on only accepts the first four dancers and their songs. */
@@ -172,6 +180,7 @@ export class OnlineVersus {
     });
     for (const type of ['focusin', 'focusout']) this.root.addEventListener(type, () => this.paintCode());
     window.addEventListener('resize', () => this.fit());
+    document.addEventListener('visibilitychange', () => void this.stayAwake());
   }
 
   /** True while the game's own menu and pause shortcuts must stay out of the way. */
@@ -229,8 +238,27 @@ export class OnlineVersus {
     this.show('entry');
   }
 
+  /** Open the screens straight into a friend's room, from an invite link. */
+  openInvite(code: string): void {
+    if (this.view === 'match' || this.room?.code === code) return;
+    if (this.view === 'closed') this.open();
+    else if (this.room) this.leave();
+    this.invited = this.code = code;
+    void this.act('join').finally(() => {
+      if (!this.error) return;
+      this.invited = '';
+      this.render();
+    });
+  }
+
   private fit(): void {
-    this.canvas.style.transform = `translate(-50%, -50%) scale(${Math.min(window.innerWidth / 1280, window.innerHeight / 800)})`;
+    const phone = phoneSized(window.innerWidth, window.innerHeight);
+    if (phone !== this.phone) {
+      this.phone = phone;
+      this.canvas.className = phone ? 'ov-phone' : 'ov-canvas';
+      if (this.view !== 'closed') this.render();
+    }
+    this.canvas.style.transform = phone ? '' : `translate(-50%, -50%) scale(${Math.min(window.innerWidth / 1280, window.innerHeight / 800)})`;
   }
 
   private show(view: View): void {
@@ -248,6 +276,30 @@ export class OnlineVersus {
     }
     this.fit();
     this.render();
+    void this.stayAwake();
+  }
+
+  /** A phone that sleeps in the lobby loses its room, so keep the screen on until the player leaves. */
+  private async stayAwake(): Promise<void> {
+    const wanted = (): boolean => Boolean(this.room) && !document.hidden;
+    if (!wanted()) {
+      void this.awake?.release().catch(() => {});
+      this.awake = null;
+      return;
+    }
+    if (this.awake || this.waking || !navigator.wakeLock) return;
+    this.waking = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => {
+        if (this.awake === lock) this.awake = null;
+      });
+      if (wanted()) this.awake = lock;
+      else void lock.release().catch(() => {});
+    } catch {
+      /* battery saver or an older browser: the screen may sleep */
+    }
+    this.waking = false;
   }
 
   /** Once on this device each time the lobby it is showing becomes startable. */
@@ -261,38 +313,54 @@ export class OnlineVersus {
 
   private render(): void {
     this.checkReady();
+    const scrolled = [...this.canvas.querySelectorAll('.ph-body, [data-ref="songs"]')].map((el) => [el.className, el.getAttribute('data-ref'), el.scrollTop] as const);
+    this.paint();
+    for (const [name, ref, top] of scrolled) {
+      const el = [...this.canvas.querySelectorAll('.ph-body, [data-ref="songs"]')].find((e) => e.className === name && e.getAttribute('data-ref') === ref);
+      if (el) el.scrollTop = top;
+    }
+  }
+
+  private paint(): void {
+    const { phone } = this;
     if (this.room?.phase === 'lobby') this.endFace();
     if (this.face && this.room && this.match) return this.paintFace();
     const picking = this.view === 'entry' ? this.settings : this.room?.settings;
-    if (this.popup === 'picker' && picking) {
+    const picker = this.popup === 'picker' && picking;
+    // On a computer a picker is a page of its own; on a phone it slides up over the page.
+    if (picker && !phone) {
       this.canvas.innerHTML = pickerHtml(picking, this.view === 'room' && this.oldRelay);
       return;
     }
-    if (this.popup === 'dancer') {
+    if (this.popup === 'dancer' && !phone) {
       this.canvas.innerHTML = dancerMenuHtml(this.oldRelay, this.host.character());
       return;
     }
-    if (this.view === 'entry') {
+    if (this.view === 'entry' && this.invited && phone) {
+      this.canvas.innerHTML = phoneJoiningHtml(this.invited);
+    } else if (this.view === 'entry') {
       const hadFocus = document.activeElement?.getAttribute('data-ref') === 'code';
-      this.canvas.innerHTML = entryHtml({ name: this.name, code: this.code, settings: this.settings, busy: this.busy, error: this.error });
+      this.canvas.innerHTML = (phone ? phoneEntryHtml : entryHtml)({ name: this.name, code: this.code, settings: this.settings, busy: this.busy, error: this.error });
       if (hadFocus) this.codeInput()?.focus();
       this.paintCode();
     } else if (this.view === 'room' && this.room) {
-      this.canvas.innerHTML = roomHtml({ room: this.room, me: this.me, notice: this.notice, loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
+      this.canvas.innerHTML = (phone ? phoneRoomHtml : roomHtml)({ room: this.room, me: this.me, notice: this.notice, loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
     } else if (this.view === 'results' && this.room) {
       this.stopAnimations();
-      this.canvas.innerHTML = resultsHtml({ rows: this.rows, me: this.me, host: this.room.hostId === this.me, code: this.room.code, settings: this.match!.settings, matchNo: this.match!.matchNo, notice: this.notice || this.resultNote });
+      this.canvas.innerHTML = (phone ? phoneResultsHtml : resultsHtml)({ rows: this.rows, me: this.me, host: this.room.hostId === this.me, code: this.room.code, settings: this.match!.settings, matchNo: this.match!.matchNo, notice: this.notice || this.resultNote });
       this.startAnimations();
     } else {
       this.canvas.innerHTML = '';
     }
+    if (picker) this.canvas.insertAdjacentHTML('beforeend', phonePickerHtml(picking, this.view === 'room' && this.oldRelay));
+    if (this.popup === 'dancer') this.canvas.insertAdjacentHTML('beforeend', phoneDancersHtml(this.host.character(), this.oldRelay));
   }
 
   /** Everyone's dancer and name, up while the song loads. Drawn once, so its entrance plays once. */
   private paintFace(): void {
     const { match, face } = this;
     if (!match || !face) return;
-    if (!this.canvas.querySelector(`[data-face="${face.matchNo}"]`)) this.canvas.innerHTML = faceHtml(match, this.me);
+    if (!this.canvas.querySelector(`[data-face="${face.matchNo}"]`)) this.canvas.innerHTML = (this.phone ? phoneFaceHtml : faceHtml)(match, this.me);
     const note = this.canvas.querySelector<HTMLElement>('[data-ref="face-note"]')!;
     const waiting = performance.now() >= face.until;
     note.textContent = this.loadNote || (!waiting ? '' : this.songReady ? 'Waiting for the others to load…' : 'Loading the track…');
@@ -363,7 +431,7 @@ export class OnlineVersus {
     if (!this.reconnecting) {
       this.reconnecting = true;
       this.offline.hidden = false;
-      this.giveUpTimer = window.setTimeout(() => this.disconnected(), RESUME_WINDOW_MS);
+      this.giveUpTimer = window.setTimeout(() => this.disconnected(), this.room?.players.length === 1 ? INVITE_HOLD_MS : RESUME_WINDOW_MS);
     }
     this.retryResume(0);
   }
@@ -497,6 +565,22 @@ export class OnlineVersus {
         const code = this.room?.code ?? '';
         void copyText(code).then((ok) => this.host.toast(ok ? 'Room code copied' : `Could not copy. Room code: ${code}`));
         return;
+      case 'invite':
+      case 'copy-link': {
+        if (!this.room) return;
+        const url = inviteUrl(window.location, this.room.code);
+        const song = isOnlineTrack(this.room.settings.trackId) ? trackMeta(this.room.settings.trackId as TrackId).title : 'Fourbeat';
+        if (verb === 'invite' && typeof navigator.share === 'function') {
+          try {
+            await navigator.share({ title: 'Fourbeat', text: inviteText(song), url });
+            return;
+          } catch (error) {
+            if ((error as Error).name === 'AbortError') return; // closed the share sheet
+          }
+        }
+        this.host.toast((await copyText(url)) ? 'Invite link copied' : `Could not copy. Room code: ${this.room?.code ?? ''}`);
+        return;
+      }
       case 'picker':
         this.popup = 'picker';
         break;
@@ -566,6 +650,7 @@ export class OnlineVersus {
   }
 
   private endSession(): void {
+    this.invited = '';
     this.session += 1;
     this.stopReconnecting();
     this.opening?.close();
@@ -594,6 +679,7 @@ export class OnlineVersus {
         this.me = m.you;
         this.token = m.token ?? '';
         this.room = m.room;
+        this.invited = '';
         this.notice = '';
         this.watchPhase();
         this.name = m.room.players.find((p) => p.id === m.you)?.name ?? this.name;
@@ -616,8 +702,15 @@ export class OnlineVersus {
         break;
       case 'error':
         // The seat was given up before we got back to it.
-        if (m.code === 'expired') return this.disconnected();
-        if (this.view === 'entry') this.error = this.explain(m);
+        if (m.code === 'expired') {
+          this.disconnected();
+          this.error = 'Your room closed while you were away. Start a new one and send the new link.';
+          return this.render();
+        }
+        if (this.view === 'entry') {
+          this.error = this.invited && m.code === 'bad-code' ? 'That room has closed. Ask for a new link, or start your own.' : this.explain(m);
+          this.invited = '';
+        }
         else {
           this.notice = this.explain(m);
           // A refused dancer change: go back to the one the room still shows.
