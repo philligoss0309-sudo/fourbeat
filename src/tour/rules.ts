@@ -29,16 +29,25 @@ export interface StopSetup {
 }
 
 /** Groove a flawless stop gives back from hits alone, however many notes the chart has. */
-export const HEAL_BUDGET = 40;
+export const HEAL_BUDGET = 36;
 const HEAL_SHARE: Record<Exclude<JudgementName, 'miss'>, number> = { perfect: 1, great: 0.6, good: 0.2 };
 /** Busier charts have more chances to miss, so each miss costs less. */
-export const MISS_COST: Record<Difficulty, number> = { chill: 4.2, normal: 3.4, hard: 2.4 };
+export const MISS_COST: Record<Difficulty, number> = { chill: 2.4, normal: 2.6, hard: 2.7 };
+/** Notes per second of a usual chart. A busier song charges less per miss and a sparse one more, so no stop is a wall. */
+const USUAL_DENSITY: Record<Difficulty, number> = { chill: 1.7, normal: 2.7, hard: 4.2 };
 /** Each stop makes misses this much more expensive. */
-export const MISS_RAMP = 0.36;
+export const MISS_RAMP = 0.24;
 export const MAX_SHIELDS = 3;
 
 export function missCost(difficulty: Difficulty, stop: number): number {
   return MISS_COST[difficulty] * (1 + MISS_RAMP * stop);
+}
+
+/** How much a miss in this song costs against a usual one. */
+export function missScale(difficulty: Difficulty, notes: readonly Note[]): number {
+  const span = (notes[notes.length - 1]?.time ?? 0) - (notes[0]?.time ?? 0);
+  if (span < 10) return 1;
+  return Math.max(0.75, Math.min(1.25, (USUAL_DENSITY[difficulty] / (notes.length / span)) ** 0.6));
 }
 
 /** One stop's scoring, built from the dancer, her guest, the upgrades and the headliner's twist. */
@@ -53,6 +62,7 @@ export class TourRules implements RunRules {
   onProc: ((label: string, good: boolean) => void) | null = null;
 
   private healPerNote = 0;
+  private missEach = 0;
   private perfects = 0;
   private perfectRow = 0;
   private hitRow = 0;
@@ -107,6 +117,7 @@ export class TourRules implements RunRules {
       this.partners.set(b, a);
     }
     this.firstNoteAt = notes[0]?.time ?? 0;
+    this.missEach = missCost(this.s.difficulty, this.s.stop) * missScale(this.s.difficulty, notes);
     this.healPerNote = HEAL_BUDGET / Math.max(40, notes.length);
   }
 
@@ -145,7 +156,7 @@ export class TourRules implements RunRules {
     if (this.leads('drifa')) heal *= 0.7;
     if (this.twist === 'drifa') heal *= 0.5;
     if (this.twist === 'ginger' && combo < 10) heal = 0;
-    if (this.has('no-net')) heal = 0;
+    if (this.has('no-net')) heal *= 0.35;
     if (name === 'good') {
       if (this.leads('cadence')) heal = -1;
       if (this.twist === 'cadence') heal = -2;
@@ -163,8 +174,8 @@ export class TourRules implements RunRules {
     // --- bonuses on top ---
     const encore = this.has('encore-energy');
     if (encore && perfect && this.perfects % 25 === 0) {
-      heal += 8 * encore;
-      this.proc(`Encore +${8 * encore}`);
+      heal += 5 * encore;
+      this.proc(`Encore +${5 * encore}`);
     }
     const surf = this.has('crowd-surf');
     if (surf && this.hitRow % 40 === 0) {
@@ -195,11 +206,12 @@ export class TourRules implements RunRules {
       this.proc('Shielded');
       return { loss: 0, combo };
     }
-    let loss = missCost(this.s.difficulty, this.s.stop);
-    if (this.leads('cherry')) loss *= 0.5 + this.rand() * 1.3;
-    if (this.leads('ginger') && combo >= 25) loss += 4;
-    if (this.has('iron-mic')) loss *= 0.7;
-    if (this.has('glass-heels')) loss *= 1.5;
+    let loss = this.missEach;
+    if (this.leads('cherry')) loss *= 0.4 + this.rand() * 1.2;
+    if (this.leads('ginger') && combo >= 25) loss += 2;
+    if (this.has('iron-mic')) loss *= 0.75;
+    if (this.has('safety-catch')) loss *= 0.85;
+    if (this.has('glass-heels')) loss *= 1.3;
     if (this.has('hot-lane') && note.lane === this.s.hotLane) loss *= 2;
     if (this.has('double-dare') && this.partners.has(note)) loss *= 1.5;
     if (this.s.headliner && this.has('top-billing')) loss *= 1.25;
@@ -213,7 +225,7 @@ export class TourRules implements RunRules {
     this.perfectRow = 0;
     this.hitRow = 0;
     const kept = this.has('safety-catch') ? Math.floor(combo / 2) : 0;
-    return { loss: missCost(this.s.difficulty, this.s.stop) * 0.25, combo: broke ? kept : combo };
+    return { loss: this.missEach * 0.25, combo: broke ? kept : combo };
   }
 
   drain(chartTime: number): number {
@@ -227,7 +239,7 @@ export class TourRules implements RunRules {
     const last = this.lastDrainAt;
     this.lastDrainAt = chartTime;
     if (last < 0 || chartTime < this.firstNoteAt || chartTime > this.s.end) return 0;
-    const rate = (this.twist === 'sage' ? 0.35 : 0) + (fight?.foe?.name === 'Hum' ? HUM_DRAIN : 0);
+    const rate = (this.twist === 'sage' ? 0.28 : 0) + (fight?.foe?.name === 'Hum' ? HUM_DRAIN : 0);
     return Math.max(0, Math.min(0.5, chartTime - last)) * rate;
   }
 

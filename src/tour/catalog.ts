@@ -16,7 +16,7 @@ export interface DancerPower {
 
 export const DANCER_POWERS: Record<CharacterId, DancerPower> = {
   neon: { title: 'All-rounder', power: '+10% points, and one free redraw of your upgrade cards.', catch: 'No weakness, no big trick.' },
-  ginger: { title: 'Streak queen', power: 'Your streak bonus grows twice as fast.', catch: 'Breaking a streak of 25 or more costs 4 extra groove.' },
+  ginger: { title: 'Streak queen', power: 'Your streak bonus grows twice as fast.', catch: 'Breaking a streak of 25 or more costs 2 extra groove.' },
   cherry: { title: 'High roller', power: 'One hit in ten pays 5 times the points.', catch: 'Every miss costs a random amount, from light to brutal.' },
   sage: { title: 'Free spirit', power: 'After 20 hits in a row, your next miss is forgiven.', catch: '10% fewer points.' },
   cadence: { title: 'Counterpuncher', power: 'Perfects heal double and pay 20% more.', catch: 'Goods cost 1 groove.' },
@@ -74,7 +74,7 @@ export interface Upgrade {
 }
 
 export const UPGRADES: readonly Upgrade[] = [
-  { id: 'encore-energy', name: 'Encore Energy', kind: 'heal', text: 'Every 25th Perfect heals 8 groove.', again: 'Every 25th Perfect heals 16 groove.', max: 2 },
+  { id: 'encore-energy', name: 'Encore Energy', kind: 'heal', text: 'Every 25th Perfect heals 5 groove.', again: 'Every 25th Perfect heals 10 groove.', max: 2 },
   { id: 'steady-hands', name: 'Steady Hands', kind: 'heal', text: 'Greats heal as much as Perfects.', max: 1 },
   { id: 'water-break', name: 'Water Break', kind: 'heal', text: 'Heal 20 now, and 8 more before every stop.', again: 'Heal 20 now, and 16 before every stop.', max: 2 },
   { id: 'crowd-surf', name: 'Crowd Surf', kind: 'heal', text: 'Every 40 hits in a row heals 12 groove.', again: 'Every 40 hits in a row heals 24 groove.', max: 2 },
@@ -82,7 +82,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'second-wind', name: 'Second Wind', kind: 'heal', text: 'Once per tour, running out of groove brings you back at 35.', max: 1, rare: true },
   { id: 'velvet-rope', name: 'Velvet Rope', kind: 'guard', text: 'Start every stop with a shield. A shield absorbs one miss and saves your streak.', again: 'Start every stop with 2 shields.', max: 2 },
   { id: 'metronome', name: 'Metronome', kind: 'guard', text: '15 Perfects in a row build a shield. You can hold 3.', max: 1 },
-  { id: 'iron-mic', name: 'Iron Mic', kind: 'guard', text: 'Misses cost 30% less groove. All points drop by 15%.', max: 1 },
+  { id: 'iron-mic', name: 'Iron Mic', kind: 'guard', text: 'Misses cost 25% less groove. All points drop by 15%.', max: 1 },
   { id: 'hot-lane', name: 'Hot Lane', kind: 'risk', text: 'One lane pays triple. Misses in it cost double.', max: 1 },
   { id: 'edge-walker', name: 'Edge Walker', kind: 'risk', text: 'While your groove is below 40, hits pay 80% more.', max: 1 },
   { id: 'spotlight', name: 'Spotlight', kind: 'points', text: 'Perfects pay 25% more.', again: 'Perfects pay 50% more.', max: 2 },
@@ -102,11 +102,11 @@ export const UPGRADES: readonly Upgrade[] = [
     unlock: { hint: 'Clear a stop without a miss', met: (s) => s.cleanStops >= 1 },
   },
   {
-    id: 'glass-heels', name: 'Glass Heels', kind: 'risk', text: 'All points up 60%. Misses cost 50% more groove.', max: 1,
+    id: 'glass-heels', name: 'Glass Heels', kind: 'risk', text: 'All points up 60%. Misses cost 30% more groove.', max: 1,
     unlock: { hint: 'Clear 12 stops', met: (s) => s.stopsCleared >= 12 },
   },
   {
-    id: 'safety-catch', name: 'Safety Catch', kind: 'guard', text: 'A miss halves your streak instead of ending it.', max: 1, rare: true,
+    id: 'safety-catch', name: 'Safety Catch', kind: 'guard', text: 'Misses cost 15% less groove, and halve your streak instead of ending it.', max: 1, rare: true,
     unlock: { hint: 'Reach a headliner', met: (s) => s.headliners >= 1 },
   },
   {
@@ -122,7 +122,7 @@ export const UPGRADES: readonly Upgrade[] = [
     unlock: { hint: 'Reach 3 headliners', met: (s) => s.headliners >= 3 },
   },
   {
-    id: 'no-net', name: 'No Net', kind: 'risk', text: 'Points double. Hits no longer heal you, but other healing still works.', max: 1, rare: true,
+    id: 'no-net', name: 'No Net', kind: 'risk', text: 'Points double. Hits heal about a third as much, but other healing still works.', max: 1, rare: true,
     unlock: { hint: 'Finish 2 tours', met: (s) => s.wins >= 2 },
   },
 ];

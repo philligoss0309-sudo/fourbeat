@@ -1,0 +1,42 @@
+# Tour balance
+
+- Model and branch: Claude, `claude/tour-balance`
+- Started from `dev` at commit: c151433
+- Status: ready for review; numbers to be checked again once `claude/chart-quality` is in `dev`
+- Files this touches: `src/tour/rules.ts`, `src/tour/catalog.ts`, `src/tour/tour.test.ts`, `scripts/tour-sim.ts`, `package.json`
+
+## What changed
+- `npm run sim:tour` plays whole tours on the real charts through the game's own scoring code. The simulator behind the first
+  tuning was never committed; this one is.
+- Difficulties are now in order. Before, the same share of missed notes was punished hardest on Chill and least on Hard.
+- A miss costs less in a busy song and more in a sparse one (`missScale`), and later stops ramp up more gently. Stop 6, always the
+  busiest song, used to end more tours than the headliner.
+- Risk cards were traps. Glass Heels: misses +30%, was +50%. No Net: hits heal 35%, was nothing. Safety Catch also takes 15% off a miss.
+- The two strongest safe cards are weaker. Encore Energy heals 5, was 8. Iron Mic takes 25% off a miss, was 30%.
+- Ginger's broken streak costs 2 extra, was 4. Cherry's misses average the normal price, were 15% more. Sage's drain is 0.28 a second, was 0.35.
+- Timing windows, notes, unlock conditions and saved tours are untouched.
+
+## Measured
+Share of tours finished, 400 simulated tours per row, everything unlocked, player picks for safety half the time, `--loose 1.25`.
+
+| Difficulty | Notes missed | Before | After |
+|---|---|---|---|
+| Chill | 5% | 52% | 99% |
+| Chill | 8% | 11% | 81% |
+| Chill | 12% | 1% | 26% |
+| Normal | 3% | 74% | 100% |
+| Normal | 6% | 20% | 67% |
+| Normal | 8% | 2% | 12% |
+| Hard | 3% | 87% | 96% |
+| Hard | 4% | 51% | 67% |
+| Hard | 6% | 14% | 21% |
+
+The older note's "missing about 3% won 8% on Hard" came from a player model that was not kept, so it can't be compared with these.
+
+## Not tested
+- No real player's tour. The simulated players' timing and misses are guesses, and win rates move a lot with them:
+  trust the comparison, not the exact percentages.
+- Feel on a phone.
+
+## Next step, if someone else picks this up
+Rerun `npm run sim:tour` after chart changes. `USUAL_DENSITY` in `rules.ts` and `TRACK_HEAT` in `run.ts` come from the charts.
