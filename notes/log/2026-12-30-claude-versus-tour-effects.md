@@ -25,7 +25,13 @@ Patrick answered "Both!" (2026-12-30) when asked whether the effects from the ve
 
 ## Measured
 
-MEASURED
+Headless Chrome on one machine, a bot playing.
+
+- All 610 tests, the type check and the build pass.
+- Whole online matches on the local relay: desktop against a 390x844 phone, and against an 844x390 phone. A whole local match. No page errors.
+- Tour: desktop stops 4 and 7 cleared, 7 also failed on low groove; a 390x844 phone failing stop 6; an 844x390 phone clearing stop 3. No page errors.
+- Phone with reduced motion: skipping the splash by tap, pausing during an effect (it goes away) and resuming.
+- Loudest level reaching the speakers: 0.95 in the final stop (it was 1.05 before the effect ceiling came down from 0.92 to 0.76), 0.80 in stop 3. The versus match was measured before that change, at 0.98.
 
 ## Not tested
 
