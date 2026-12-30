@@ -53,6 +53,23 @@ export function forThumbs(notes: readonly Note[]): Note[] {
 /** How many notes back a choice looks. More than this never fall within THUMB_REST. */
 const LOOK_BACK = 4;
 
+/** No note moves onto a swipe's thumb closer than this, before and after. It covers the thumb times in every `SWIPE_PLANS`. */
+const SWIPE_ROOM = { before: 0.28, after: 0.34 };
+
+/** Swipes stay where they are, since their lane sets their direction, and so do notes that would crowd one by moving. */
+function pinnedNotes(notes: readonly Note[]): boolean[] {
+  const pinned = notes.map((note) => note.flick !== undefined);
+  notes.forEach((swipe, i) => {
+    if (!swipe.flick || swipe.flick === 'slam') return; // a slam is already clear on every lane
+    for (const step of [-1, 1]) {
+      for (let j = i + step; j >= 0 && j < notes.length && Math.abs(notes[j]!.time - swipe.time) < (step < 0 ? SWIPE_ROOM.before : SWIPE_ROOM.after); j += step) {
+        if (notes[j]!.lane < 2 !== swipe.lane < 2) pinned[j] = true;
+      }
+    }
+  });
+  return pinned;
+}
+
 /**
  * Splits fast runs and same-side doubles between the thumbs by moving notes across the board, as few as it can.
  * Times and note counts stay the same. Run it after `forThumbs`, while no note needs holding.
@@ -61,6 +78,7 @@ export function shareThumbs(notes: readonly Note[]): Note[] {
   // For every way the last few notes could have been moved, keep the cheapest way to get there.
   const size = 1 << LOOK_BACK;
   const laneOf = (i: number, moved: number): number => (moved ? 3 - notes[i]!.lane : notes[i]!.lane);
+  const pinned = pinnedNotes(notes);
   let costs = new Array<number>(size).fill(Infinity);
   costs[0] = 0;
   const from: Uint8Array[] = [];
@@ -69,7 +87,7 @@ export function shareThumbs(notes: readonly Note[]): Note[] {
     const back = new Uint8Array(size);
     for (let state = 0; state < size; state += 1) {
       if (costs[state] === Infinity) continue;
-      for (let moved = 0; moved < 2; moved += 1) {
+      for (let moved = 0; moved < (pinned[i] ? 1 : 2); moved += 1) {
         const lane = laneOf(i, moved);
         let cost = costs[state]! + moved;
         for (let k = 1; k <= LOOK_BACK && i - k >= 0; k += 1) {

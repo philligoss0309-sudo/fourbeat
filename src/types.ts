@@ -26,6 +26,9 @@ export type TrackId =
   | 'drifa-02'
   | 'drifa-03';
 
+/** The move a Swipe or Slam note asks for. A slam is a swipe up across the whole board. */
+export type Flick = 'left' | 'right' | 'up' | 'slam';
+
 export interface Note {
   time: number;
   lane: number;
@@ -39,6 +42,10 @@ export interface Note {
   tail?: boolean;
   /** Where a hold stands once its start was hit. */
   held?: 'on' | 'done' | 'dropped';
+  /** Only a move this way plays the note. Absent on notes played by a press. */
+  flick?: Flick;
+  /** How many notes' points this one pays, when it took the place of its neighbours. Absent means one. */
+  worth?: number;
 }
 
 export interface Windows {

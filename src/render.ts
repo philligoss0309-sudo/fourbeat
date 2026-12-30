@@ -1,7 +1,7 @@
 import { traceDrifaIceCrown } from './drifa';
 import { drawFrostMark, drawIceShatter } from './drifa-fx';
 import { HOLD_MAX, noteEnd } from './holds';
-import type { Difficulty, JudgementName, Note } from './types';
+import type { Difficulty, Flick, JudgementName, Note } from './types';
 import {
   BREAK_HOLD_MS,
   DANCER_GROUNDED_BASELINE,
@@ -94,6 +94,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
+import { SwipeFx, drawSlamNote, drawSwipeNote } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from './looks';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
@@ -143,6 +144,8 @@ export interface Frame {
   syncState?: SyncGhostState | null;
   /** Countdown note hold: skip drawing falling notes / double bridges while the lead-in countdown plays. */
   hideNotes?: boolean;
+  /** Name the key on each Swipe and Slam note. */
+  swipeKeys?: boolean;
   /** Menu only: how far the board (lanes, grid, receptors) has dropped in. 0 is out of view, 1 (default) is in play. */
   board?: number;
   /** Menu only: where the dancer stands, in canvas px, and how much of that to use over her place in play. */
@@ -488,6 +491,7 @@ export class Renderer {
   /** Clear transient run state (sparks, glows, dancer energy/cheer) on clean Restart Track. */
   resetRun(): void {
     this.playLook?.clear();
+    this.swipeFx.reset();
     for (let i = 0; i < POOL; i++) {
       const spark = this.pool[i];
       if (spark) spark.life = 0;
@@ -552,10 +556,21 @@ export class Renderer {
     this.breakUntil = Math.max(this.breakUntil, when + BREAK_HOLD_MS);
   }
 
+  private readonly swipeFx = new SwipeFx();
+  private swipeMove = '';
+  private swipeHitY = 0;
+  private swipeColors: readonly string[] = [];
+
   strike(judgement: JudgementName, lane: number, chords: number, at: number): void {
     const safeLane = lane >= 0 && lane < 4 ? lane : 0;
     writeImpulse(this.impulse, judgement, safeLane, chords, Number.isFinite(at) ? at : 0);
     this.hitLane = safeLane;
+  }
+
+  /** A Swipe or Slam was hit. */
+  flick(flick: Flick, lane: number, now: number): void {
+    const still = this.settings.calmBackground || this.settings.focusMode || Boolean(this.reducedMotionQuery?.matches);
+    this.swipeFx.hit(flick, lane, this.centers, this.swipeHitY, this.w, this.swipeColors, now, still);
   }
 
   noteResult(judgement: JudgementName, broken: number, at: number): void {
@@ -1561,6 +1576,13 @@ export class Renderer {
       const y = noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir) - noteH / 2;
       if (y > h + 20 || y < -noteH - 30) continue;
       const color = colors[note.lane] ?? '#2EE9FF';
+      if (note.flick) {
+        const still = calm || reducedMotion;
+        ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
+        if (note.flick === 'slam') drawSlamNote(ctx, this.centers, y + noteH / 2, laneW, noteH, colors, frame.now, still, note.judged, Boolean(frame.swipeKeys));
+        else drawSwipeNote(ctx, note.flick, x + laneW / 2, y + noteH / 2, laneW, noteH, color, frame.now, still, note.judged, Boolean(frame.swipeKeys));
+        continue;
+      }
       const nx = x + 3;
       const ny = y + 1;
       const nw = laneW - 6;
@@ -1886,6 +1908,15 @@ export class Renderer {
         noteY: (note) => noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir),
         trace: (x, y, nw, nh, lane) => (skinned ? skinned.outline(ctx, lane, x, y, nw, nh) : traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh)),
       });
+    }
+
+    this.swipeHitY = hitY;
+    this.swipeColors = colors;
+    if (boardShown) {
+      this.swipeFx.draw(ctx, w, h, hitY, colors, frame.now, step);
+      const shove = this.swipeFx.shove(step);
+      const move = shove.x || shove.y ? `translate(${shove.x.toFixed(1)}px, ${shove.y.toFixed(1)}px)` : '';
+      if (move !== this.swipeMove) this.canvas.style.transform = this.swipeMove = move;
     }
 
     if (lifted > 0) ctx.translate(0, lifted);

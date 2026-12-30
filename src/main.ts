@@ -21,7 +21,7 @@ import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
-import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type TrackId } from './types';
+import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { reducedMotion } from './motion';
 import { unlockArt, UnlockReveal } from './unlocks';
@@ -212,6 +212,7 @@ import {
 } from './settings';
 
 import { ClipRecorder } from './clip-recorder';
+import { StickSwipes, placeSwipes } from './swipes';
 import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
@@ -271,6 +272,7 @@ const ytFavList = must<HTMLElement>('yt-fav-list');
 const visLiftSlider = must<HTMLInputElement>('vis-lift');
 const visLiftVal = must<HTMLElement>('vis-lift-val');
 const visHapticsBtn = must<HTMLButtonElement>('vis-haptics');
+const visSwipeNotesBtn = must<HTMLButtonElement>('vis-swipe-notes');
 const visLaneSlideBtn = must<HTMLButtonElement>('vis-lane-slide');
 const visTouchHoldsBtn = must<HTMLButtonElement>('vis-touch-holds');
 const visPadSize = must<HTMLInputElement>('vis-pad-size');
@@ -616,6 +618,8 @@ const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
 /** What played the last lane. Button hints and shakes follow it. */
 let inputDevice: InputDevice = 'keys';
+/** A phone or tablet, where key names on notes would mean nothing. */
+const TOUCH_FIRST = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
 let playedWith: InputDevice | null = null;
 let padName = '';
 function noteDevice(device: InputDevice, name = padName): void {
@@ -823,10 +827,17 @@ input.onDown = (lane) => {
   syncFeedback();
 };
 
+input.canSwipe = () => screen === 'play' && game.status === 'playing' && !introHoldActive && !rewinding() && game.hasFlicks;
+input.onSwipe = (dir) => {
+  game.swipe(dir, currentChartTime());
+  syncFeedback();
+};
 input.onDevice = noteDevice;
 // Tutorial lessons judge each press themselves, so there a finger keeps its lane.
 input.canSlide = (lane) =>
   visuals.laneSlide && screen === 'play' && game.status === 'playing' && !tutorial && !introHoldActive && !rewinding() &&
+  // The finger of a swipe crosses lanes without playing them.
+  !game.nearFlick(currentChartTime()) &&
   // A finger on a hold note stays on it, however far the thumb drifts.
   !game.notes.some((note) => note.lane === lane && (note as { held?: string }).held === 'on');
 input.onSlide = (lane) => {
@@ -920,6 +931,12 @@ visHapticsBtn.addEventListener('click', () => {
 });
 visLaneSlideBtn.addEventListener('click', () => {
   visuals.laneSlide = !visuals.laneSlide;
+  applyVisualSettings(true);
+});
+visSwipeNotesBtn.addEventListener('click', () => {
+  visuals.swipeNotes = !visuals.swipeNotes;
+  // Off works right away, even mid-song. On waits for the next song, which places them.
+  if (!visuals.swipeNotes) for (const note of game.notes) delete note.flick;
   applyVisualSettings(true);
 });
 visTouchHoldsBtn.addEventListener('click', () => {
@@ -1334,6 +1351,11 @@ window.addEventListener('keydown', (event) => {
     quitSong();
     return;
   }
+  // In a song with swipes Space is the swipe up, and P or Esc pauses.
+  if (event.key === ' ' && input.canSwipe()) {
+    event.preventDefault();
+    return;
+  }
   if ((event.key === ' ' || key === 'p') && (game.status === 'playing' || game.status === 'paused')) {
     event.preventDefault();
     if (event.repeat) return;
@@ -1468,6 +1490,7 @@ function applyVisualSettings(persist: boolean): void {
     btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
   }
   visHapticsBtn.setAttribute('aria-checked', String(visuals.haptics));
+  visSwipeNotesBtn.setAttribute('aria-checked', String(visuals.swipeNotes));
   visLaneSlideBtn.setAttribute('aria-checked', String(visuals.laneSlide));
   visTouchHoldsBtn.setAttribute('aria-checked', String(visuals.touchHolds));
   visPadSize.value = String(visuals.padSize);
@@ -1581,6 +1604,7 @@ function save(): void {
     look: visuals.look,
     haptics: visuals.haptics,
     laneSlide: visuals.laneSlide,
+    swipeNotes: visuals.swipeNotes,
     touchHolds: visuals.touchHolds,
     padSize: visuals.padSize,
     padRaise: visuals.padRaise,
@@ -1900,6 +1924,7 @@ async function onPlay(): Promise<void> {
   lastGhostSampleSec = -1;
   runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
   renderer.resetRun();
+  swipeChain = 0;
   syncTracker.reset();
   syncBadge.hidden = true;
   results.hidden = true;
@@ -1946,6 +1971,24 @@ function preloadSelectedTrack(): void {
   engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
+/** Swipes and slams, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
+function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
+  if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active) return notes;
+  return placeSwipes(notes, songBpm, difficulty, seed, firstBeat);
+}
+
+/** 0 to 1 over the two beats before the next Slam, for the song to dull under it. */
+function slamWindUp(chartTime: number): number {
+  const span = 120 / game.bpm;
+  const slam = game.notes.find((note) => note.flick === 'slam' && !note.judged && !note.skipped);
+  if (!slam || game.status !== 'playing' || introHoldActive) return 0;
+  const left = slam.time - chartTime;
+  return left < span && left > -0.2 ? 1 - Math.max(0, left) / span : 0;
+}
+
+/** Swipes hit in a row, which raises the pitch of each one. */
+let swipeChain = 0;
+
 /** `countIn` starts over the music that is playing, with the song landing on GO. */
 function startSynth(countIn = false): void {
   clearFlow();
@@ -1961,7 +2004,9 @@ function startSynth(countIn = false): void {
     ? parseVocalChartNotes(cachedVocal, difficulty)
     : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
   const section = songSection;
-  let notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+  // Notes drawn by hand stay as they were drawn.
+  let notes = mine && drawn?.length ? mirrored : withSwipes(mirrored, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
   // A section gets a moment of music before its first note, and none in its fade-out.
   if (section) notes = notes.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8);
   if (section) notes = fitHolds(notes, section.end - 0.4);
@@ -2002,7 +2047,7 @@ function beginChart(videoId: string): void {
   const reported = yt.duration();
   const duration = clampDuration(reported || 120);
   builtDuration = reported || 0;
-  const notes = applyMirrorToNotes(generateYoutubeChart(videoId, bpm, difficulty, duration), visuals.mirror);
+  const notes = withSwipes(applyMirrorToNotes(generateYoutubeChart(videoId, bpm, difficulty, duration), visuals.mirror), bpm, videoId);
   chartVideoId = videoId;
   playedVideoId = videoId;
   playedIndex = yt.playlistIndex();
@@ -2022,7 +2067,7 @@ function beginChart(videoId: string): void {
 function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   resetStartCallouts();
   const duration = clampDuration(durationSec || 120);
-  const notes = applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror);
+  const notes = withSwipes(applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror), bpm, trackKey);
   chartVideoId = trackKey;
   playedVideoId = trackKey;
   playedIndex = sc.index;
@@ -2547,7 +2592,14 @@ function syncFeedback(): void {
     performance.now(),
   );
   paintJudge(event);
-  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : []);
+  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : [], event.flick);
+  if (event.name === 'miss') swipeChain = 0;
+  else if (event.flick) {
+    swipeChain += 1;
+    renderer.flick(event.flick, event.lane, performance.now());
+    engine.flick(event.flick, swipeChain);
+    if (event.flick === 'slam') judgeEl.textContent = 'SLAM!';
+  }
   renderer.impact(event.lane, event.name, event.groove);
   const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   renderer.strike(event.name, event.lane, chords, event.at);
@@ -3103,6 +3155,7 @@ function frame(now: number): void {
     firstBeatOffset: renderFirstBeat,
     notes: game.notes,
     hideNotes: introHoldActive,
+    swipeKeys: inputDevice === 'keys' && !TOUCH_FIRST,
     board: stageMenu?.boardDrop(now),
     spot: stageMenu?.dancerSpot(now),
     pressed: input.pressed,
@@ -3115,6 +3168,7 @@ function frame(now: number): void {
     ghost: ghostFrame,
     syncState,
   });
+  if (screen === 'play') engine.windUp(slamWindUp(chartTime));
   if (drawStage) comboCutinCanvas.render(now, renderBpm);
   stageMenu?.frame(now, dt);
   paintHud();
@@ -3593,7 +3647,7 @@ const debug = {
     return engine.filePlayback();
   },
   get notes() {
-    return game.notes.map(({ time, lane, hold, held, judged }) => ({ time, lane, hold, held, judged }));
+    return game.notes.map(({ time, lane, hold, held, judged, flick }) => ({ time, lane, hold, held, judged, flick }));
   },
   get ytCode() {
     return yt.errorCode;
@@ -3967,6 +4021,8 @@ function renderStreakAndCosmeticsUi(): void {
   stageMenu?.sync();
 }
 
+const stickSwipes = new StickSwipes();
+
 function pollGamepadInput(): void {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
   let padsList: readonly (Gamepad | null)[] = [];
@@ -3982,6 +4038,11 @@ function pollGamepadInput(): void {
     if (gamepadConnected) toast('🎮 Gamepad connected');
   }
   if (!res.connected) return;
+  for (const dir of stickSwipes.poll(padsList)) {
+    if (!input.canSwipe() || visuals.autoPlay) continue;
+    noteDevice('pad', res.connectedName);
+    input.onSwipe(dir);
+  }
   if (res.laneDown.length > 0) noteDevice('pad', res.connectedName);
   for (const lane of res.laneDown) {
     input.pressed[lane] = true;

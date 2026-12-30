@@ -1,3 +1,4 @@
+import { KeyRoll, SWIPE_KEYS, SwipeTracker, type SwipeDir } from './swipes';
 import { DEFAULT_KEYBINDS, laneForStageX, normalizeKeyToken } from './v11';
 
 const ARROW_FALLBACK: Record<string, number> = {
@@ -26,6 +27,10 @@ export class Input {
   onDown: (lane: number) => void = () => {};
   /** A finger already down slid into this lane. */
   onSlide: (lane: number) => void = () => {};
+  /** A quick move of a finger, a swipe key, or a roll across two lane keys. */
+  onSwipe: (dir: SwipeDir) => void = () => {};
+  /** True while a swipe means something. Otherwise A, ; and Space keep their other uses. */
+  canSwipe: () => boolean = () => false;
   /** False keeps a finger on its lane, for example while it holds a long note. */
   canSlide: (lane: number) => boolean = () => false;
   /** Called on every lane press with what made it. */
@@ -36,6 +41,8 @@ export class Input {
   private touchCounts = [0, 0, 0, 0];
   /** Left edge and width of the four lanes under each finger, measured when it lands. */
   private spans = new Map<number, { left: number; width: number }>();
+  private trackers = new Map<number, SwipeTracker>();
+  private roll = new KeyRoll();
   private pads: HTMLElement[] = [];
   private stageEl: HTMLElement | null = null;
   private keyMap = new Map<string, number>();
@@ -97,7 +104,15 @@ export class Input {
     if (this.capturingKeybind) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     const lane = this.laneForKey(event.key);
-    if (lane === undefined) return;
+    if (lane === undefined) {
+      const dir = SWIPE_KEYS[event.code];
+      if (!dir || event.ctrlKey || event.metaKey || event.altKey || !this.canSwipe()) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      this.onDevice('keys');
+      this.onSwipe(dir);
+      return;
+    }
     event.preventDefault();
     if (event.repeat || this.keys[lane]) return;
     this.keys[lane] = true;
@@ -105,6 +120,8 @@ export class Input {
     const wasDown = this.pressed[lane];
     this.sync();
     if (!wasDown) this.onDown(lane);
+    const rolled = this.roll.press(lane, event.timeStamp);
+    if (rolled && this.canSwipe()) this.onSwipe(rolled);
   };
 
   private onKeyUp = (event: KeyboardEvent): void => {
@@ -129,6 +146,7 @@ export class Input {
     } catch {
       /* capture can fail on a detached pointer */
     }
+    this.trackers.set(event.pointerId, new SwipeTracker(event.timeStamp, event.clientX, event.clientY));
     this.registerPointerLane(event.pointerId, lane, { left: rect.left, width: rect.width });
   };
 
@@ -144,10 +162,16 @@ export class Input {
     }
     const left = this.pads[0]?.getBoundingClientRect().left ?? 0;
     const right = this.pads[3]?.getBoundingClientRect().right ?? 0;
+    this.trackers.set(event.pointerId, new SwipeTracker(event.timeStamp, event.clientX, event.clientY));
     this.registerPointerLane(event.pointerId, lane, { left, width: right - left });
   };
 
   private onPointerMove = (event: PointerEvent): void => {
+    const tracker = this.trackers.get(event.pointerId);
+    if (tracker) {
+      const dir = tracker.move(event.timeStamp, event.clientX, event.clientY);
+      if (dir && this.canSwipe()) this.onSwipe(dir);
+    }
     const lane = this.pointers.get(event.pointerId);
     const span = this.spans.get(event.pointerId);
     if (lane === undefined || !span || span.width <= 0) return;
@@ -173,6 +197,7 @@ export class Input {
   }
 
   private onPointerUp = (event: PointerEvent): void => {
+    this.trackers.delete(event.pointerId);
     const lane = this.pointers.get(event.pointerId);
     if (lane === undefined) return;
     this.pointers.delete(event.pointerId);
@@ -185,6 +210,7 @@ export class Input {
     this.keys = [false, false, false, false];
     this.touchCounts = [0, 0, 0, 0];
     this.pointers.clear();
+    this.trackers.clear();
     this.spans.clear();
     this.sync();
   };

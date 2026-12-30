@@ -6,6 +6,7 @@ import { Run } from './game';
 import { forThumbs, playsByTouch, shareThumbs, thinDoubles, THUMB_REST } from './holds';
 import { normalizeVisualSettings } from './settings';
 import { buildTrack, TRACK_LIST } from './tracks';
+import { placeSwipes, SWIPE_PLANS } from './swipes';
 import { STEP_ORDER, TutorialCoach } from './tutorial';
 import { DIFFICULTIES, type Difficulty, type Note } from './types';
 import { parseVocalChartNotes } from './v15';
@@ -99,6 +100,41 @@ describe('every chart under two thumbs', () => {
           expect(taps.length).toBeGreaterThan(full.length * 0.88);
         }
       }
+    });
+  }
+});
+
+describe('swipes under two thumbs', () => {
+  for (const difficulty of DIFFICULTIES) {
+    it(`${difficulty}: a swipe stays in its lane, and no moved note crowds it`, () => {
+      const plan = SWIPE_PLANS[difficulty];
+      let flicks = 0;
+      const check = (full: Note[], bpm: number, id: string, firstBeat: number, made: boolean): void => {
+        const placed = placeSwipes(full, bpm, difficulty, id, firstBeat);
+        const shared = shareThumbs(forThumbs(placed));
+        const taps = made ? thinDoubles(shared) : shared;
+        const swipes = placed.filter((n) => n.flick);
+        flicks += swipes.length;
+        if (process.env.SHOW) console.log(difficulty, id, bpm, 'swipes', swipes.length, 'rushed', rushed(taps).map((g) => g.toFixed(3)).join(' '));
+        expect(taps.filter((n) => n.flick).map((n) => [n.time, n.lane, n.flick]), id).toEqual(swipes.map((n) => [n.time, n.lane, n.flick]));
+        for (const swipe of swipes) {
+          for (const other of taps) {
+            const gap = other.time - swipe.time;
+            if (other.time === swipe.time && other.lane === swipe.lane) continue;
+            const same = other.lane < 2 === swipe.lane < 2;
+            const need = swipe.flick === 'slam' ? plan.board : same ? (gap < 0 ? plan.before : plan.after) : plan.any;
+            expect(Math.abs(gap) + 0.002, id).toBeGreaterThan(need);
+          }
+        }
+        if (made) expect(rushed(taps).length, id).toBeLessThanOrEqual(full.length * 0.01);
+        else expect(Math.min(...rushed(taps), 9), id).toBeGreaterThan(0.15);
+      };
+      for (const id of TRACK_LIST) {
+        const track = buildTrack(id);
+        check(chartOf(id, difficulty), track.bpm, id, track.firstBeatOffset, false);
+      }
+      for (const bpm of [80, 128, 174]) check(generateYoutubeChart('dQw4w9WgXcQ', bpm, difficulty, 180), bpm, 'made', 0, true);
+      expect(flicks).toBeGreaterThan(TRACK_LIST.length * 4);
     });
   }
 });
