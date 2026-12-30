@@ -141,6 +141,8 @@ export class StageMenu {
   private sharp = 1;
   private slowMs = 0;
   private slowFrames = 0;
+  /** Average frame before the last drop in sharpness. -1 once a drop has proved useless. */
+  private triedAt = 0;
   sheet: Sheet | null = null;
 
   constructor(private deps: StageMenuDeps) {
@@ -567,11 +569,22 @@ export class StageMenu {
   private keepPace(dt: number): void {
     this.slowMs += dt * 1000;
     if (++this.slowFrames < 90) return;
-    if (this.slowMs / this.slowFrames > SLOW_FRAME_MS && this.dpr > 1) {
+    const average = this.slowMs / this.slowFrames;
+    this.slowMs = this.slowFrames = 0;
+    if (this.triedAt > 0 && average > this.triedAt * 0.92) {
+      // It did not help: something else sets the pace, such as a phone's 30 fps power saving. Stay sharp.
+      this.sharp /= 0.75;
+      this.triedAt = -1;
+      this.invalidate();
+      return;
+    }
+    if (this.triedAt < 0) return;
+    this.triedAt = 0;
+    if (average > SLOW_FRAME_MS && this.dpr > 1) {
+      this.triedAt = average;
       this.sharp *= 0.75;
       this.invalidate();
     }
-    this.slowMs = this.slowFrames = 0;
   }
 
   /** The dancer stands in front of this, so the stage renderer calls it just before she is drawn. */
