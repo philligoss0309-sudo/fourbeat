@@ -1,3 +1,4 @@
+import { drawBeside } from './looks/worlds';
 import type { Pulse } from './menu-frames';
 
 /**
@@ -119,6 +120,12 @@ export class SideLights {
     g.beginPath();
     g.rect(x0, 0, w, H);
     g.clip();
+    g.globalAlpha = fade;
+    if (drawBeside(g, pulse.look, x0, w, c1, c2, pulse.beat, pulse.still)) {
+      this.drawBars(g, x0, w, H, H * 0.3, c1, c2, 0.5 * fade, !right);
+      g.restore();
+      return;
+    }
     const inner = right ? x0 : x0 + w;
     const glow = g.createRadialGradient(inner, H * 0.5, 0, inner, H * 0.5, Math.max(w, H * 0.6));
     glow.addColorStop(0, `${c1}55`);

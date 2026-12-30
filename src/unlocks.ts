@@ -1,6 +1,6 @@
 import './unlocks.css';
 import { characterAltTierFrameSrcs } from './characters';
-import { MENU_COLORS } from './stage-menu';
+import { MENU_COLORS } from './menu-colors';
 import type { CosmeticItem } from './v12';
 
 /** A small picture of a cosmetic: the outfit itself, a slice of the board, a framed stage or a name plate. */

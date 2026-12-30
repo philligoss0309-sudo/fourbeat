@@ -552,6 +552,8 @@ export class CloudySidebars {
     prefs: MotionPrefs;
     clock: CloudyClock;
     anchors: ReadonlyArray<VenueAnchorRect>;
+    /** The look has its own surroundings under this. */
+    solid?: boolean;
   }): void {
     const { ctx: g, viewport, stage, character, tier, prefs, clock, anchors } = input;
     const still = Boolean(prefs.calmBackground || prefs.reducedMotion);
@@ -721,7 +723,9 @@ export class CloudySidebars {
       this.edgeGradR = gR;
     }
     g.save();
-    g.globalCompositeOperation = 'destination-out';
+    // Over a look's own surroundings the edge is shaded instead of cleared, so the page behind never shows.
+    if (input.solid) g.globalAlpha = 0.5;
+    else g.globalCompositeOperation = 'destination-out';
     g.fillStyle = this.edgeGradL;
     g.fillRect(stage.left - 56, 0, 46, H);
     g.fillStyle = this.edgeGradR;

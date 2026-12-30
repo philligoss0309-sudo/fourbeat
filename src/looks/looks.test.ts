@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LANE_PALETTES, laneColors, normalizeVisualSettings } from '../settings';
 import { LOOKS, createLook, normalizeLook, type LookId } from './index';
 import { Mesh } from './mesh';
-import { windows } from './shiny';
+import { bandsOf, song, streakStep } from './song';
+import { tonesOf } from './worlds';
+
 
 describe('looks', () => {
   it('keeps the usual look for new players and for saves that name an unknown one', () => {
@@ -34,9 +36,28 @@ describe('looks', () => {
     expect(mesh.bent).toBeLessThan(0.5);
   });
 
-  it('frames the gutters only when they have room', () => {
-    const stage = { left: 380, top: 80, right: 1060, bottom: 780 };
-    expect(windows({ w: 1440, h: 900 }, stage, 16)).toEqual([[16, 16, 348, 868], [1076, 16, 348, 868]]);
-    expect(windows({ w: 760, h: 900 }, { ...stage, left: 40, right: 720 }, 16)).toEqual([]);
+  it('counts the streak in the same steps for every look, and reads any number of levels as twelve', () => {
+    expect([0, 24, 25, 50, 99, 100, 400].map(streakStep)).toEqual([0, 0, 1, 2, 2, 3, 3]);
+    song.source = () => Array.from({ length: 24 }, (_, i) => (i < 8 ? 1 : 0));
+    for (let i = 1; i < 60; i++) song.tick(i * 16, i / 30, false);
+    song.source = () => null;
+    expect(song.bass).toBeGreaterThan(0.95);
+    expect(song.high).toBeLessThan(0.05);
+    const freq = new Uint8Array(512);
+    freq.fill(255, 1, 3);
+    const bands = bandsOf(freq, 47);
+    expect(bands).toHaveLength(12);
+    expect(bands[0]).toBe(1);
+    expect(bands[11]).toBe(0);
+  });
+
+  it('keeps the game’s own lanes and notes in the looks that only change the surroundings', () => {
+    const own = (Object.keys(LOOKS) as LookId[]).filter((id) => createLook(id)?.board);
+    expect(own).toEqual(['grid', 'flip', 'chrome']);
+  });
+
+  it('knows a dancer’s dark from either order of her two colors', () => {
+    expect(tonesOf('#2ee9ff', '#e040fb')).toEqual(['#2ee9ff', '#e040fb', '#4b22c9']);
+    expect(tonesOf('#e040fb', '#2ee9ff')).toEqual(['#2ee9ff', '#e040fb', '#4b22c9']);
   });
 });

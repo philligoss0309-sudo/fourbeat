@@ -1,9 +1,11 @@
+import { MENU_COLORS } from './menu-colors';
 import { Pacer } from './pace';
 import { reducedMotion } from './motion';
 import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
 import { showLayer } from './layer';
 import { MenuFx, type BurstKind } from './menu-fx';
+import { paintTempo } from './looks/kits';
 import { cutFrame, drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
 import { BARS, SideLights } from './side-lights';
 import { laneColors, type VisualSettings } from './settings';
@@ -17,16 +19,6 @@ import type { PersonalBest } from './v11';
  * the hit line while the board slides in. It owns no game state: every button drives the same
  * controls the classic menu used, which stay in the page (panels as sheets, the rest hidden).
  */
-
-/** Menu light colors per dancer: her note color, then the wash behind her. */
-export const MENU_COLORS: Record<CharacterId, readonly [string, string]> = {
-  neon: ['#2ee9ff', '#e040fb'],
-  ginger: ['#ff9a2e', '#2a8bff'],
-  cherry: ['#ff3d6e', '#ffb3cf'],
-  sage: ['#38f2a8', '#ff7ab8'],
-  cadence: ['#ff2d7e', '#8a5cff'],
-  drifa: ['#9fe0ff', '#ffd98a'],
-};
 
 export const DROP_MS = 1150;
 const RISE_MS = 620;
@@ -734,6 +726,8 @@ export class StageMenu {
   private songChip(g: CanvasRenderingContext2D, it: Item, x: number, y: number, h: number, s: StageMenuState, alpha: number): void {
     const nh = Math.min(h - 16, 46);
     const nw = this.wide ? 66 : 58;
+    g.globalAlpha = alpha;
+    if (paintTempo(g, s.visuals.look, x + 13, y + (h - nh) / 2, nw, nh, it.color)) return;
     traceFrame(g, s.visuals.noteStyle, s.character, x + 13, y + (h - nh) / 2, nw, nh);
     g.fillStyle = '#0a0716';
     g.globalAlpha = alpha * 0.75;
@@ -749,7 +743,7 @@ export class StageMenu {
     const [bx, by, , bh] = this.board;
     const hitY = by + Math.min(bh, this.deps.hitLine() || bh * 0.9);
     const covered = this.sheet !== null;
-    for (const it of this.stillItems) if (!covered || it.side) cutFrame(g, s.visuals.noteStyle, it.spec, ...it.r);
+    for (const it of this.stillItems) if (!covered || it.side) cutFrame(g, s.visuals.noteStyle, s.visuals.look, it.spec, ...it.r);
     g.save();
     for (const it of this.items) {
       if (covered && it.side === 0) continue;
