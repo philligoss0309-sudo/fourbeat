@@ -118,6 +118,8 @@ import { duoBarColors, duoPickerHtml } from './duo-picker';
 import { CutinCanvasRenderer } from './cutin-canvas';
 import { settleWithin } from './fan-crowd';
 import { judgeDisplayText } from './judge-label';
+import { LOOKS, type LookId } from './looks';
+import './looks/looks.css';
 import { NeonCrew } from './neon-crew';
 import { VisualFeedback } from './visual-feedback-view';
 import { MenuEqualizers, menuTickerCopy } from './menu-equalizers';
@@ -185,7 +187,7 @@ import {
   clampScrollSpeed,
   formatTimeMMSS,
   normalizeVisualSettings,
-  paletteColors,
+  laneColors,
   scrollSpeedLabel,
   type BeatGridMode,
   type LanePaletteId,
@@ -338,6 +340,20 @@ const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
 const visNeonCrewBtn = must<HTMLButtonElement>('vis-neon-crew');
+const lookBtns = (Object.keys(LOOKS) as LookId[]).map((id) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'look-card';
+  btn.dataset.look = id;
+  btn.setAttribute('role', 'radio');
+  btn.innerHTML = `<i aria-hidden="true"><u></u><u></u><u></u><u></u></i><strong>${LOOKS[id].name}</strong><small>${LOOKS[id].about}</small>`;
+  btn.addEventListener('click', () => {
+    visuals.look = id;
+    applyVisualSettings(true);
+  });
+  document.querySelector('.look-list')!.append(btn);
+  return btn;
+});
 const duoModeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-duo-mode]')];
 const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
 const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
@@ -406,6 +422,7 @@ const visualFeedback = new VisualFeedback({
   audioTap: () => engine.visualizerTap(),
   mode: () => mode,
   crew,
+  look: () => renderer.playLook,
 });
 const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
@@ -1296,7 +1313,7 @@ function applyVisualSettings(persist: boolean): void {
   sc.setVolume(visuals.musicVolume);
   input.setKeybinds(visuals.keybinds);
   syncKeybindLabels();
-  const colors = paletteColors(visuals.lanePalette);
+  const colors = laneColors(visuals);
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty('--l0', colors[0]);
   rootStyle.setProperty('--l1', colors[1]);
@@ -1366,6 +1383,9 @@ function applyVisualSettings(persist: boolean): void {
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
   visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
   crew.enabled = visuals.neonCrew;
+  app.dataset.look = visuals.look;
+  must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
+  for (const btn of lookBtns) btn.setAttribute('aria-checked', String(btn.dataset.look === visuals.look));
   for (const btn of duoModeBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
   }
@@ -1426,6 +1446,7 @@ function save(): void {
     duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
     neonCrew: visuals.neonCrew,
+    look: visuals.look,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));

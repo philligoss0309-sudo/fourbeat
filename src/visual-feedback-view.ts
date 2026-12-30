@@ -32,6 +32,8 @@ import { drawCometBurst, layoutComets, type CometSpec, type Rect } from './fever
 import { makeVisualizerHook, type VisualizerDrawReport } from './side-visualizer';
 import { VenueSides, venueMotion, type VenueSideReport } from './venue-sides';
 import { SidebarStrobe, type SidebarStrobeReport } from './sidebar-strobe';
+import type { PlayLook } from './looks';
+import { windows } from './looks/shiny';
 import type { NeonCrew } from './neon-crew';
 import { CloudySidebars, cloudyClock, type CloudySidebarReport } from './cloudy-sidebars';
 
@@ -48,6 +50,8 @@ export interface VisualFeedbackDeps {
   mode: () => string;
   /** Neon backup dancers and charms for the side gutters. */
   crew: NeonCrew;
+  /** The look being played, for its share of the gutters. */
+  look: () => PlayLook | null;
 }
 
 interface FeverWord {
@@ -280,6 +284,18 @@ export class VisualFeedback {
     const cStill = Boolean(prefs.calmBackground || prefs.reducedMotion);
     const cloudyOn = w > 960 && !prefs.focusMode;
 
+    const look = cloudyOn ? this.deps.look() : null;
+    if (look) {
+      look.sideBack(ctx, { w, h }, stageRect);
+      if (look.window !== null) {
+        // The live visuals play inside two windows, so nothing spills onto the shell.
+        ctx.save();
+        ctx.beginPath();
+        for (const pane of windows({ w, h }, stageRect, look.window)) ctx.rect(...pane);
+        ctx.clip();
+      }
+    }
+
     // Cloudy gameplay sidebar splashes (existing 3 + added 2 gap splashes per side, motifs, fan/prop spectra).
     if (cloudyOn) {
       this.cloudy.drawBackdrop({
@@ -387,6 +403,10 @@ export class VisualFeedback {
 
     if (cloudyOn) this.deps.crew.sides(ctx, { w, h }, stageRect, dpr);
     else this.deps.crew.noGutter();
+    if (look) {
+      if (look.window !== null) ctx.restore();
+      look.sideFront(ctx, { w, h }, stageRect);
+    }
 
     if (!env.visible || prefs.focusMode) {
       this.telemetry = { fever: null, words: [], comets: 0 };

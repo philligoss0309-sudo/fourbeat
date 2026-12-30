@@ -179,7 +179,7 @@ export class TourStage implements StageAct {
       ctx.lineWidth = 2.2;
       ctx.globalAlpha = alpha * 0.85;
       for (const [dx, color] of [[-j, RED], [j, ACID]] as const) {
-        l.trace(x + 3 + dx, y + dx * 0.3, l.laneW - 6, l.noteH);
+        l.trace(x + 3 + dx, y + dx * 0.3, l.laneW - 6, l.noteH, n.lane);
         ctx.strokeStyle = color;
         ctx.stroke();
       }

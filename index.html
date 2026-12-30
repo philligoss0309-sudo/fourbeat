@@ -110,6 +110,7 @@
             <button class="sm-tile" type="button" data-act="online" data-c="1" data-needs="online-btn"><strong>Online versus</strong><small>Play against friends</small></button>
             <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="look" data-c="3"><strong>Looks</strong><small id="sm-look-name">Stage</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks</strong><small>Skins, frames, titles, streak</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="options" data-c="0"><strong>Options</strong><small>Speed, notes, sound, keys, timing</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong><small>Send Fourbeat to a friend</small></button>
@@ -799,6 +800,14 @@
             <span class="visuals-badge">Saved locally</span>
           </div>
           <div class="visuals-body">
+            <div class="vis-group" id="vis-look">
+              <div class="vis-group-head">
+                <span>Look</span>
+                <span class="vis-tag">PLAYING SCREEN</span>
+              </div>
+              <div class="look-list" role="radiogroup" aria-label="Look"></div>
+            </div>
+
             <div class="vis-compact-card">
               <div class="vis-compact-copy">
                 <strong>Compress Non-Play UI During Play</strong>

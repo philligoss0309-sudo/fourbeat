@@ -3,7 +3,7 @@ import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
 import { showLayer } from './layer';
 import { MenuFx, type BurstKind } from './menu-fx';
 import { cutFrame, drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
-import { paletteColors, type VisualSettings } from './settings';
+import { laneColors, type VisualSettings } from './settings';
 import { TRACK_LIST, trackMeta } from './tracks';
 import type { Difficulty, Mode, TrackId } from './types';
 import type { PersonalBest } from './v11';
@@ -267,6 +267,11 @@ export class StageMenu {
       case 'howto': this.closeSheet(); press('tutorial-btn'); return;
       case 'unlocks': press('cosmetics-btn'); return;
       case 'options': press('visuals-btn'); return;
+      case 'look':
+        press('visuals-btn');
+        document.querySelector('.visuals-body')?.scrollTo(0, 0);
+        document.querySelector('.visuals-card')?.scrollTo(0, 0);
+        return;
       case 'share': press('share-btn'); return;
       case 'install': press('install-btn'); return;
       case 'online': this.closeSheet(); press('online-btn'); return;
@@ -375,7 +380,7 @@ export class StageMenu {
     const s = this.deps.state();
     if (el.id === 'sm-play') return '#ffd23f';
     if (d.who) return MENU_COLORS[d.who as CharacterId][0];
-    if (d.c) return paletteColors(s.visuals.lanePalette)[Number(d.c)] ?? '#2ee9ff';
+    if (d.c) return laneColors(s.visuals)[Number(d.c)] ?? '#2ee9ff';
     return MENU_COLORS[s.character][0];
   }
 
@@ -490,7 +495,7 @@ export class StageMenu {
     const hint = byId('sm-new');
     this.listTop = (hint.offsetWidth ? hint : list.offsetWidth ? list : this.list).getBoundingClientRect().top;
     const { character, visuals } = this.deps.state();
-    const lanes = paletteColors(visuals.lanePalette);
+    const lanes = laneColors(visuals);
     this.items = [...this.root.querySelectorAll<HTMLButtonElement>('.n')]
       .filter((el) => el.offsetWidth > 0)
       .map((el, i) => {
