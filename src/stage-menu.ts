@@ -1,7 +1,7 @@
 import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
-import { MenuFx } from './menu-fx';
-import { traceNotePath } from './render';
+import { MenuFx, type BurstKind } from './menu-fx';
+import { drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
 import { paletteColors, type VisualSettings } from './settings';
 import { TRACK_LIST, trackMeta } from './tracks';
 import type { Difficulty, Mode, TrackId } from './types';
@@ -28,6 +28,9 @@ export const DROP_MS = 1150;
 const RISE_MS = 620;
 const SIDES_FADE_MS = 1900;
 const BARS = 24;
+const SHOCK_MS = 1600;
+/** Slower than this on average and the menu draws at a lower resolution. */
+const SLOW_FRAME_MS = 26;
 const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 const DIFF_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard' };
 
@@ -85,6 +88,7 @@ interface Item {
   el: HTMLButtonElement;
   r: readonly [number, number, number, number];
   i: number;
+  spec: FrameSpec;
   color: string;
   who: CharacterId;
   song: boolean;
@@ -128,6 +132,14 @@ export class StageMenu {
   private size = 0;
   private popAt = new WeakMap<Element, number>();
   private blank = false;
+  private peaks = new Float32Array(BARS);
+  private levels = new Float32Array(BARS / 2);
+  private pulse: Pulse = { beat: 0, kick: 0, levels: this.levels, still: false, dpr: 1, style: 'character' };
+  private shocks: Array<{ x: number; y: number; at: number; force: number }> = [];
+  private bar = -1;
+  private sharp = 1;
+  private slowMs = 0;
+  private slowFrames = 0;
   sheet: Sheet | null = null;
 
   constructor(private deps: StageMenuDeps) {
@@ -307,11 +319,22 @@ export class StageMenu {
     });
   }
 
+  /** The hit burst, plus a ripple through the grid. */
+  private burst(x: number, y: number, color: string, kind: BurstKind): void {
+    this.fx.burst(x, y, color, kind);
+    this.shock(x, y, 1.3);
+  }
+
+  private shock(x: number, y: number, force: number): void {
+    if (this.phase === 'play' || this.still) return;
+    this.shocks = [...this.shocks.slice(-3), { x, y, force, at: performance.now() }];
+  }
+
   private hit(el: Element): void {
     const r = el.getBoundingClientRect();
     if (r.width < 2) return;
     this.popAt.set(el, performance.now());
-    this.fx.burst(r.left + r.width / 2, r.top + r.height / 2, this.colorOf(el), 'perfect');
+    this.burst(r.left + r.width / 2, r.top + r.height / 2, this.colorOf(el), 'perfect');
   }
 
   private onAnyClick = (event: MouseEvent): void => {
@@ -322,7 +345,7 @@ export class StageMenu {
     const byKey = event.detail === 0;
     const big = r.width > 220 && !byKey;
     this.popAt.set(btn, performance.now());
-    this.fx.burst(big ? event.clientX : r.left + r.width / 2, big ? event.clientY : r.top + r.height / 2, this.colorOf(btn), btn.id === 'sm-play' ? 'big' : 'perfect');
+    this.burst(big ? event.clientX : r.left + r.width / 2, big ? event.clientY : r.top + r.height / 2, this.colorOf(btn), btn.id === 'sm-play' ? 'big' : 'perfect');
     const selector = btn instanceof HTMLElement && btn.dataset.song ? `[data-song="${btn.dataset.song}"]` : '';
     if (selector) {
       // The rows are rebuilt by the pick, so hand focus and the pop to the new one.
@@ -431,12 +454,14 @@ export class StageMenu {
       const r = el.getBoundingClientRect();
       return [r.left, r.top, r.width, r.height];
     };
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * this.sharp);
+    this.dpr = dpr;
     this.W = window.innerWidth;
     this.H = window.innerHeight;
     const pw = Math.floor(this.W * this.dpr);
     const ph = Math.floor(this.H * this.dpr);
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      forgetPlates();
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
@@ -451,15 +476,19 @@ export class StageMenu {
     const list = this.deps.state().mode === 'synth' ? byId('sm-set') : byId('sm-ext');
     const hint = byId('sm-new');
     this.listTop = (hint.offsetWidth ? hint : list.offsetWidth ? list : this.list).getBoundingClientRect().top;
+    const { character, visuals } = this.deps.state();
+    const lanes = paletteColors(visuals.lanePalette);
     this.items = [...this.root.querySelectorAll<HTMLButtonElement>('.n')]
       .filter((el) => el.offsetWidth > 0)
       .map((el, i) => {
         const r = rect(el);
         const mid = r[0] + r[2] / 2;
+        const who = (el.dataset.who as CharacterId | undefined) ?? character;
+        const kind: FrameKind = el.dataset.who ? 'cast' : el.dataset.song ? 'song' : el.id === 'sm-play' ? 'play' : el.id === 'sm-tour' ? 'tour' : 'small';
+        const color = this.colorOf(el);
         return {
-          el, r, i,
-          color: this.colorOf(el),
-          who: (el.dataset.who as CharacterId | undefined) ?? this.deps.state().character,
+          el, r, i, color, who,
+          spec: { who, kind, color, color2: MENU_COLORS[who][1], lanes },
           song: Boolean(el.dataset.song),
           play: el.id === 'sm-play',
           side: mid < bx ? -1 : mid > bx + bw ? 1 : 0,
@@ -467,7 +496,7 @@ export class StageMenu {
         };
       });
     this.wide = this.items.some((item) => item.side !== 0);
-    if (this.wide) for (const id of CHARACTER_LIST) this.bust(id);
+    for (const id of CHARACTER_LIST) this.bust(id);
   }
 
   private bust(id: CharacterId): HTMLImageElement {
@@ -495,15 +524,25 @@ export class StageMenu {
     const s = this.deps.state();
     const still = this.still;
     const beat = Math.max(0, this.deps.beat());
-    const kick = still ? 0 : Math.exp(-(beat % 1) * 5);
     this.stepBars(dt, beat, still);
+    this.keepPace(dt);
+    const kick = still ? 0 : Math.exp(-(beat % 1) * 5);
+    this.pulse = { beat, kick, levels: this.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle };
+    this.shocks = this.shocks.filter((q) => now - q.at < SHOCK_MS);
+    if (this.phase === 'menu' && Math.floor(beat / 4) !== this.bar) {
+      this.bar = Math.floor(beat / 4);
+      const [bx, by, bw, bh] = this.board;
+      this.shock(bx + bw / 2, by + bh / 2, 0.8);
+    }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, this.W, this.H);
     const fade = this.phase === 'drop' ? 1 - easeOut(elapsed / SIDES_FADE_MS) : 1;
-    this.drawSides(s.character, beat, still, fade);
+    this.drawSides(s.character, now, fade);
+    if (this.wide) this.drawWires(s.character, fade);
     this.drawFloor(s.character, fade);
+    if (!this.wide) this.drawWires(s.character, fade);
     const drop = this.phase === 'drop' ? clamp01(elapsed / DROP_MS) : 0;
     if (drop < 1 && !(still && this.phase === 'drop')) this.drawItems(now, drop, kick, still, s);
     ctx.globalAlpha = 1;
@@ -516,7 +555,52 @@ export class StageMenu {
       const target = live ? live[i] : 0.1 + 0.09 * Math.abs(Math.sin(i * 1.7 + (still ? 0 : beat * 0.45)));
       const rate = target > this.bars[i] ? 26 : 7;
       this.bars[i] += (target - this.bars[i]) * Math.min(1, dt * rate);
+      this.peaks[i] = Math.max(this.bars[i], this.peaks[i] - dt * 0.45);
     }
+    for (let i = 0; i < this.levels.length; i++) this.levels[i] = Math.min(1, Math.max(this.bars[i * 2], this.bars[i * 2 + 1]));
+  }
+
+  /** On a device that cannot keep up, trade a little sharpness for speed. */
+  private keepPace(dt: number): void {
+    this.slowMs += dt * 1000;
+    if (++this.slowFrames < 90) return;
+    if (this.slowMs / this.slowFrames > SLOW_FRAME_MS && this.dpr > 1) {
+      this.sharp *= 0.75;
+      this.invalidate();
+    }
+    this.slowMs = this.slowFrames = 0;
+  }
+
+  /** The dancer stands in front of this, so the stage renderer calls it just before she is drawn. */
+  drawBehindDancer(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, mix: number): void {
+    const [c1, c2] = MENU_COLORS[this.deps.state().character];
+    ctx.save();
+    ctx.globalAlpha = mix;
+    drawHalo(ctx, x, y - size * 0.5, size * 0.36, c1, c2, this.pulse);
+    ctx.restore();
+  }
+
+  /** A live wire from the picked dancer to the picked song. Beside the stage it runs through the border. */
+  private drawWires(who: CharacterId, fade: number): void {
+    if (this.phase !== 'menu' || fade < 0.01 || this.sheet !== null || this.H < 500) return;
+    const pressed = (it: Item): boolean => it.el.getAttribute('aria-pressed') === 'true';
+    const cast = this.items.find((it) => it.spec.kind === 'cast' && it.who === who);
+    const song = this.items.find((it) => it.song && pressed(it));
+    if (!cast || !song) return;
+    const [bx, by, bw, bh] = this.board;
+    const [c1, c2] = MENU_COLORS[who];
+    const [cx, cy, cw, ch] = cast.r;
+    const [sx, sy, sw, sh] = song.r;
+    if (!this.wide) {
+      const x = cx < bx + bw / 2 ? cx + cw + 11 : cx - 11;
+      drawWire(this.ctx, [[cx < x ? cx + cw : cx, cy + ch / 2], [x, cy + ch / 2], [x, sy + 6]], c1, this.pulse);
+      return;
+    }
+    const mid = by + bh / 2;
+    const right = (cx + bx + bw) / 2;
+    const left = (sx + sw + bx) / 2;
+    drawWire(this.ctx, [[cx, cy + ch / 2], [right, cy + ch / 2], [right, mid], [bx + bw, mid]], c1, this.pulse);
+    drawWire(this.ctx, [[sx + sw, sy + sh / 2], [left, sy + sh / 2], [left, mid], [bx, mid]], c2, this.pulse);
   }
 
   private drawBars(x: number, w: number, bottom: number, height: number, c1: string, c2: string, alpha: number, flip: boolean): void {
@@ -525,25 +609,29 @@ export class StageMenu {
     const step = w / n;
     for (let i = 0; i < n; i++) {
       const band = Math.floor(((flip ? n - 1 - i : i) / n) * BARS);
-      const h = 4 + this.bars[band] * height;
-      const color = i % 2 ? c1 : c2;
-      g.fillStyle = color;
+      const h = 8 + this.bars[band] * height;
+      g.fillStyle = i % 2 ? c1 : c2;
       g.globalAlpha = alpha;
-      g.fillRect(x + i * step + 3, bottom - h, step - 6, h);
-      g.globalAlpha = Math.min(1, alpha * 1.7);
-      g.fillRect(x + i * step + 3, bottom - h - 5, step - 6, 2.5);
+      for (let y = 0; y < h; y += 11) g.fillRect(x + i * step + 3, bottom - y - 8, step - 6, 8);
+      g.fillStyle = '#ffffff';
+      g.globalAlpha = Math.min(1, alpha * 1.4);
+      g.fillRect(x + i * step + 3, bottom - this.peaks[band] * height - 16, step - 6, 2.5);
     }
   }
 
   /** The wavy grid and level bars beside the stage. */
-  private drawSides(who: CharacterId, beat: number, still: boolean, fade: number): void {
+  private drawSides(who: CharacterId, now: number, fade: number): void {
     const [bx, , bw] = this.board;
     if (bx < 34 || fade < 0.01) return;
     const g = this.ctx;
     const { W, H } = this;
     const bass = (this.bars[0] + this.bars[1] + this.bars[2]) / 3;
     const mids = (this.bars[9] + this.bars[11] + this.bars[13]) / 3;
-    const b = still ? 0 : beat;
+    const b = this.pulse.still ? 0 : this.pulse.beat;
+    const put = (x: number, y: number): void => {
+      const [dx, dy] = this.push(x, y, now);
+      g.lineTo(x + dx, y + dy);
+    };
     for (const right of [false, true]) {
       const x0 = right ? bx + bw + 8 : 0;
       const w = right ? W - x0 : bx - 8;
@@ -560,25 +648,60 @@ export class StageMenu {
       g.fillStyle = glow;
       g.fillRect(x0, 0, w, H);
       g.globalCompositeOperation = 'lighter';
-      g.lineWidth = 1.6;
       const cell = 64;
-      g.globalAlpha = fade * (0.3 + bass * 0.32);
-      for (let i = 0; i * cell < w + cell; i++) {
-        g.strokeStyle = i % 2 ? c1 : c2;
-        g.beginPath();
-        const base = right ? x0 + i * cell : x0 + w - i * cell;
-        for (let y = 0; y <= H + 14; y += 14) g.lineTo(base + Math.sin(y * 0.013 + b * 0.5 + i) * (5 + 13 * bass), y);
-        g.stroke();
+      const columnX = (i: number, y: number): number => (right ? x0 + i * cell : x0 + w - i * cell) + Math.sin(y * 0.013 + b * 0.5 + i) * (5 + 13 * bass);
+      const rowY = (i: number, x: number): number => i * cell + Math.sin((x - x0) * 0.02 + b * 0.4 + i) * (5 + 9 * mids);
+      // A wide soft line under a thin bright one.
+      for (const [width, alpha] of [[6, 0.1 + bass * 0.1], [1.6, 0.36 + bass * 0.3]] as const) {
+        g.lineWidth = width;
+        g.globalAlpha = fade * alpha;
+        for (let i = 0; i * cell < w + cell; i++) {
+          g.strokeStyle = i % 2 ? c1 : c2;
+          g.beginPath();
+          for (let y = 0; y <= H + 14; y += 14) put(columnX(i, y), y);
+          g.stroke();
+        }
+        for (let i = 1; i * cell < H; i++) {
+          g.strokeStyle = i % 2 ? c2 : c1;
+          g.beginPath();
+          for (let x = 0; x <= w + 14; x += 14) put(x0 + x, rowY(i, x0 + x));
+          g.stroke();
+        }
       }
-      for (let i = 1; i * cell < H; i++) {
-        g.strokeStyle = i % 2 ? c2 : c1;
-        g.beginPath();
-        for (let x = 0; x <= w + 14; x += 14) g.lineTo(x0 + x, i * cell + Math.sin(x * 0.02 + b * 0.4 + i) * (5 + 9 * mids));
-        g.stroke();
+      g.fillStyle = '#ffffff';
+      for (let i = 0; i * cell < w + cell; i++) {
+        for (let j = 1; j * cell < H; j++) {
+          const v = this.levels[(i * 3 + j) % this.levels.length];
+          const x = columnX(i, j * cell);
+          const y = rowY(j, x);
+          const [dx, dy] = this.push(x, y, now);
+          g.globalAlpha = fade * (0.25 + v * 0.75);
+          g.beginPath();
+          g.arc(x + dx, y + dy, 1.4 + v * 1.8, 0, Math.PI * 2);
+          g.fill();
+        }
       }
       this.drawBars(x0, w, H, H * 0.36, c1, c2, 0.55 * fade, !right);
       g.restore();
     }
+  }
+
+  /** How far the ripples move a point of the grid. */
+  private push(x: number, y: number, now: number): readonly [number, number] {
+    let dx = 0;
+    let dy = 0;
+    for (const q of this.shocks) {
+      const age = (now - q.at) / 1000;
+      const px = x - q.x;
+      const py = y - q.y;
+      const d = Math.hypot(px, py) || 1;
+      const off = d - age * 620;
+      if (Math.abs(off) > 90) continue;
+      const m = q.force * 26 * (1 - (age * 1000) / SHOCK_MS) * Math.cos((off / 90) * (Math.PI / 2));
+      dx += (px / d) * m;
+      dy += (py / d) * m;
+    }
+    return [dx, dy];
   }
 
   private drawFloor(who: CharacterId, fade: number): void {
@@ -601,20 +724,16 @@ export class StageMenu {
       this.drawBars(x, w, y + h, h * 0.2, MENU_COLORS[who][0], MENU_COLORS[who][1], 0.34 * fade, false);
       g.globalCompositeOperation = 'source-over';
     }
-    g.globalAlpha = 0.6 * fade;
-    g.lineWidth = 3;
-    g.strokeStyle = '#ffe56a';
-    g.beginPath();
-    g.roundRect(x, y, w, h, 22);
-    g.stroke();
     g.restore();
+    g.globalAlpha = fade;
+    if (!this.sheet) drawBezel(g, x, y, w, h, who, MENU_COLORS[who][0], MENU_COLORS[who][1], this.pulse);
+    g.globalAlpha = 1;
   }
 
   private drawItems(now: number, drop: number, kick: number, still: boolean, s: StageMenuState): void {
     const g = this.ctx;
     const [bx, by, , bh] = this.board;
     const hitY = by + Math.min(bh, this.deps.hitLine() || bh * 0.9);
-    const colors = paletteColors(s.visuals.lanePalette);
     const covered = this.sheet !== null;
     g.save();
     for (const it of this.items) {
@@ -635,7 +754,7 @@ export class StageMenu {
         alpha = 1 - Math.max(0, (u - 0.86) * 7);
         if (u > 0.86 && !it.landed) {
           it.landed = true;
-          this.fx.burst(x + w / 2, hitY, it.color, 'great');
+          this.burst(x + w / 2, hitY, it.color, 'great');
         }
       }
       if (alpha <= 0.01) continue;
@@ -643,19 +762,13 @@ export class StageMenu {
       const pop = popped === undefined || still ? 0 : Math.max(0, 1 - (now - popped) / 260);
       const swell = (on && !drop ? kick * 1.5 : 0) + pop * 5;
       x -= swell; y -= swell; w += swell * 2; h += swell * 2;
-      let fill: CanvasGradient | null = null;
-      if (it.play) {
-        fill = g.createLinearGradient(x, 0, x + w, 0);
-        colors.forEach((c, i) => fill!.addColorStop(i / 3, c));
-      }
       const hover = !drop && it.el.matches(':hover, :focus-visible');
       g.globalAlpha = alpha;
-      this.noteBox(it.who, it.play ? '#ffd23f' : it.color, x, y, w, h, on ? 1 : Math.max(hover ? 0.28 : 0, pop), kick, fill, alpha);
-      if (this.wide && it.el.dataset.who) this.face(it.who, x, y, w, h, on, alpha);
+      drawFrame(g, it.spec, x, y, w, h, { on, lit: Math.max(hover ? 0.7 : 0, pop), bust: it.spec.kind === 'cast' ? this.bust(it.who) : null }, this.pulse);
       if (it.song) {
         const nh = Math.min(h - 16, 46);
         const nw = this.wide ? 66 : 58;
-        this.outline(s.character, x + 13, y + (h - nh) / 2, nw, nh);
+        traceFrame(g, s.visuals.noteStyle, s.character, x + 13, y + (h - nh) / 2, nw, nh);
         g.fillStyle = '#0a0716';
         g.globalAlpha = alpha * 0.75;
         g.fill();
@@ -669,118 +782,4 @@ export class StageMenu {
     }
     g.restore();
   }
-
-  /** One button, lit like the notes: an empty target at rest, a falling note when it is picked. */
-  private noteBox(who: CharacterId, color: string, x: number, y: number, w: number, h: number, on: number, beat: number, fill: CanvasGradient | null, alpha: number): void {
-    const g = this.ctx;
-    const paint = fill ?? color;
-    g.lineJoin = 'round';
-    if (on > 0.3) {
-      for (const [d, a] of [[9, 0.1], [5, 0.2]] as const) {
-        this.outline(who, x - d, y - d, w + d * 2, h + d * 2);
-        g.globalAlpha = alpha * (a + beat * 0.1);
-        g.fillStyle = color;
-        g.fill();
-      }
-    }
-    this.outline(who, x, y, w, h);
-    g.globalAlpha = alpha * 0.82;
-    g.fillStyle = '#0a0716';
-    g.fill();
-    g.globalAlpha = alpha * (0.16 + on * 0.4);
-    g.fillStyle = paint;
-    g.fill();
-    g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = alpha * (0.25 + on * 0.25 + (on > 0.3 ? beat * 0.1 : 0));
-    g.strokeStyle = paint;
-    g.lineWidth = 7;
-    g.stroke();
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = alpha;
-    g.lineWidth = 2.6;
-    g.stroke();
-    if (on > 0.3) {
-      this.outline(who, x + 4, y + 4, w - 8, h - 8);
-      g.strokeStyle = '#ffffff';
-      g.globalAlpha = alpha * 0.9;
-      g.lineWidth = 1.5;
-      g.stroke();
-    }
-  }
-
-  private face(who: CharacterId, x: number, y: number, w: number, h: number, on: boolean, alpha: number): void {
-    const img = this.bust(who);
-    if (!img.complete || img.naturalWidth < 2) return;
-    const g = this.ctx;
-    g.save();
-    this.outline(who, x + 6, y + 6, w - 12, h - 12);
-    g.clip();
-    const s = Math.max(w * 0.8, h * 1.06);
-    g.globalAlpha = alpha * (on ? 1 : 0.8);
-    g.drawImage(img, x + (w - s) / 2, y + h * 0.02, s, s);
-    const shade = g.createLinearGradient(0, y + h * 0.5, 0, y + h);
-    shade.addColorStop(0, '#0a071600');
-    shade.addColorStop(0.75, '#0a0716e0');
-    g.globalAlpha = alpha;
-    g.fillStyle = shade;
-    g.fillRect(x, y, w, h);
-    g.restore();
-  }
-
-  /**
-   * Small buttons use the game's own note path. Wide ones keep the same ends and crown at any width,
-   * because stretching a heart or cat ears across a song row would flatten them.
-   */
-  private outline(who: CharacterId, x: number, y: number, w: number, h: number): void {
-    const g = this.ctx;
-    const style = this.deps.state().visuals.noteStyle;
-    if (style === 'classic' || who === 'neon' || who === 'ginger' || w < h * (who === 'cherry' ? 2.7 : 2.1)) {
-      traceNotePath(g, style, who, x, y, w, h);
-      return;
-    }
-    const lines = (...points: Array<readonly [number, number]>): void => points.forEach(([px, py]) => g.lineTo(x + px, y + py));
-    g.beginPath();
-    if (who === 'cherry') {
-      const m = x + w / 2;
-      const d = 26;
-      g.moveTo(m, y + h * 0.2);
-      g.bezierCurveTo(m + d * 0.4, y + h * 0.02, m + d, y, m + d * 1.6, y);
-      g.lineTo(x + w - h * 0.5, y);
-      g.bezierCurveTo(x + w + 2, y, x + w + 2, y + h * 0.56, x + w - h * 0.34, y + h * 0.78);
-      g.quadraticCurveTo(x + w - h * 0.7, y + h * 0.93, x + w - h * 1.2, y + h * 0.94);
-      g.lineTo(m + 20, y + h * 0.94);
-      g.lineTo(m, y + h * 1.06);
-      g.lineTo(m - 20, y + h * 0.94);
-      g.lineTo(x + h * 1.2, y + h * 0.94);
-      g.quadraticCurveTo(x + h * 0.7, y + h * 0.93, x + h * 0.34, y + h * 0.78);
-      g.bezierCurveTo(x - 2, y + h * 0.56, x - 2, y, x + h * 0.5, y);
-      g.lineTo(m - d * 1.6, y);
-      g.bezierCurveTo(m - d, y, m - d * 0.4, y + h * 0.02, m, y + h * 0.2);
-    } else if (who === 'sage') {
-      const r = 15;
-      const t = 5;
-      g.moveTo(x + r, y + t);
-      lines([20, t], [27, -7], [44, t], [w - 44, t], [w - 27, -7], [w - 20, t], [w - r, t]);
-      g.arcTo(x + w, y + t, x + w, y + h, r);
-      g.arcTo(x + w, y + h, x, y + h, r);
-      g.arcTo(x, y + h, x, y + t, r);
-      g.arcTo(x, y + t, x + r, y + t, r);
-    } else if (who === 'cadence') {
-      const n = Math.max(3, Math.round(w / 34));
-      const s = w / n;
-      const c = 11;
-      g.moveTo(x, y + 7);
-      for (let i = 0; i < n; i++) g.quadraticCurveTo(x + s * (i + 0.5), y - 6, x + s * (i + 1), y + 7);
-      lines([w, h - c], [w - c, h], [c, h], [0, h - c]);
-    } else {
-      const n = Math.max(3, Math.round(w / 40));
-      const s = w / n;
-      const c = 9;
-      g.moveTo(x, y + 8);
-      for (let i = 0; i < n; i++) lines([s * (i + 0.5), -5], [s * (i + 1), 8]);
-      lines([w, h - c], [w - c, h], [c, h], [0, h - c]);
-    }
-    g.closePath();
-  }
 }
-
