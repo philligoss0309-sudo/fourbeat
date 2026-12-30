@@ -1,4 +1,10 @@
 const CACHE = 'fourbeat-shell-v66';
+// Sites on one host share cache storage. Anywhere but the live /fourbeat/ address gets its own store,
+// so a test site and the live game never delete or serve each other's files.
+const SITE = new URL(self.registration.scope).pathname;
+const STORE = SITE === '/fourbeat/' ? CACHE : `${CACHE}@${SITE}`;
+const isOldStore = (key) =>
+  key.includes('@') ? key !== STORE && key.endsWith(`@${SITE}`) : key !== CACHE && STORE === CACHE;
 const SHELL = [
   './',
   './index.html',
@@ -587,7 +593,7 @@ async function cacheBuildFiles(cache) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE)
+      .open(STORE)
       // Ginger's selection line was replaced at the same URL, so skip the HTTP cache for it.
       .then(async (cache) => {
         await cache.addAll(INSTALL);
@@ -630,8 +636,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => caches.open(CACHE).then(pruneStaleVersionedEntries))
+      .then((keys) => Promise.all(keys.filter(isOldStore).map((key) => caches.delete(key))))
+      .then(() => caches.open(STORE).then(pruneStaleVersionedEntries))
       .then(() => self.clients.claim()),
   );
 });
@@ -642,7 +648,7 @@ async function store(request, response) {
   // response, and never let a cache write failure fail the response itself.
   if (response && response.status !== 206 && !request.headers.has('range') && (response.ok || response.type === 'opaque') && (response.type === 'basic' || response.type === 'cors' || response.type === 'opaque')) {
     try {
-      const cache = await caches.open(CACHE);
+      const cache = await caches.open(STORE);
       await cache.put(request, response.clone());
     } catch {
       /* quota or unsupported response: still serve it */

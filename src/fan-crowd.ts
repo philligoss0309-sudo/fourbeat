@@ -221,6 +221,7 @@ export class FanCrowd {
 
   /** Starts loading a pair's mix atlases; null releases them. */
   prepareDuo(pair: DuoPairId | null, size: FanCrowdSize): void {
+    if (this.held) return;
     const key = pair ? `${pair}-${size}` : '';
     if (key === this.duoKey) return;
     this.duoKey = key;

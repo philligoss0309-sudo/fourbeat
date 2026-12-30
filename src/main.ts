@@ -1,3 +1,4 @@
+import './site'; // first: decides where saves live
 import { syncRosterLayout } from './drifa';
 import { LocalSplit, type SplitHost } from './local/split';
 import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './flow';
@@ -1539,9 +1540,11 @@ function selectCharacter(id: CharacterId, silent = true): void {
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
   renderer.showVenue();
-  scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+  if (songAssetsWanted) {
+    scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+    warmCutinFallbackPortrait(id);
+  }
   preloadSessionBeforePlay();
-  warmCutinFallbackPortrait(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
 }
@@ -4141,7 +4144,10 @@ function registerShell(): void {
   if (!('serviceWorker' in navigator)) return;
   const base = import.meta.env.BASE_URL || './';
   const url = new URL('sw.js', new URL(base, window.location.href)).href;
-  void navigator.serviceWorker.register(url).catch(() => undefined);
+  // The offline copy is about 12 MB, so it waits until the game itself has loaded.
+  const register = (): void => void window.setTimeout(() => void navigator.serviceWorker.register(url).catch(() => undefined), 4000);
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 }
 
 // ==================== Fourbeat v13.1 Wiring ====================

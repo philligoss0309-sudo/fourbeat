@@ -11,7 +11,7 @@ const badge = (art: Art): string => (art === 'draft' ? '<span class="duo-badge d
 
 /** Paired thumbnail art for every pair. */
 function thumb(id: DuoPairId): string {
-  return `<span class="duo-thumb"><img class="duo-pair" src="${ui(`pairs/pair-${id}.png`)}" alt=""></span>`;
+  return `<span class="duo-thumb"><img class="duo-pair" loading="lazy" src="${ui(`pairs/pair-${id}.png`)}" alt=""></span>`;
 }
 
 export interface DuoPickerModel {
