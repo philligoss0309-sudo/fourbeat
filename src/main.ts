@@ -419,7 +419,8 @@ const visualFeedback = new VisualFeedback({
   stage,
   pads: must<HTMLElement>('pads'),
   resolveAsset: (src) => resolveAsset(src),
-  character: () => characterId,
+  character: () => renderer.hall,
+  torn: () => tour?.torn ?? 0,
   prefs: () => ({
     calmBackground: visuals.calmBackground,
     focusMode: visuals.focusMode,
@@ -2820,6 +2821,8 @@ function frame(now: number): void {
   if (!looping) return;
   const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
   lastNow = now;
+  if (screen === 'menu') syncRoom(now);
+  backdrop.frame(now, dt, sceneNow());
   if (screen === 'menu') {
     menuFrame(now, dt);
     requestAnimationFrame(frame);
@@ -2971,8 +2974,6 @@ function menuBeat(): number {
 
 /** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
 function menuFrame(now: number, dt: number): void {
-  syncRoom(now);
-  backdrop.frame(now, dt, sceneNow());
   if (menuCovered()) return;
   const bpmNow = mode === 'synth' ? trackMeta(trackId).bpm : bpm;
   renderer.render({
@@ -3020,16 +3021,19 @@ function resumeMenuMusic(): void {
   startTrackPreview(trackId);
 }
 
+const resultsCard = results.querySelector<HTMLElement>('.results-card');
+const pauseCard = pauseLayer.querySelector<HTMLElement>('.pause-card');
+
 /** Beats into whatever music is under the open screen, or into a silent count. */
 function roomBeat(): number {
   const meta = trackMeta(previewingTrack ?? trackId);
-  const at = previewingTrack ? engine.previewTime() : null;
+  const at = previewingTrack ? engine.previewTime() : engine.loopTime();
   return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.firstBeatOffset) * meta.bpm) / 60;
 }
 danceTo(() => Math.max(0, roomBeat()));
 
 const backdrop = new Backdrop({
-  levels: (count) => engine.previewLevels(count),
+  levels: (count) => engine.previewLevels(count) ?? engine.loopLevels(count),
   beat: roomBeat,
   style: () => visuals.noteStyle,
   lanes: () => laneColors(visuals),
@@ -3048,6 +3052,10 @@ function sceneNow(): Scene | null {
     const root = must<HTMLElement>('own-root');
     return { root, who: characterId, venue: characterId, board: root };
   }
+  if (online?.active) return online.scene;
+  if (localSplit?.active) return localSplit.scene;
+  if (screen === 'results' && !results.hidden) return { root: results, who: characterId, venue: characterId, board: resultsCard, inside: true, shade: 0.84 };
+  if (!pauseLayer.hidden) return { root: pauseLayer, who: characterId, board: pauseCard, inside: true, see: true, shade: 0.9 };
   return null;
 }
 
@@ -4150,6 +4158,9 @@ const tourHost: TourHost = {
     duoPick = pair;
     renderer.duoDisabled = pair === null;
     selectCharacter(stop.lead, true);
+    // Each stop is a night in the hall of the dancer whose song it is.
+    const hall = trackMeta(stop.trackId).jacket;
+    renderer.setVenue(hall === stop.lead ? null : hall);
   },
   start(section, rules) {
     songSection = section;
@@ -4176,6 +4187,7 @@ const tourHost: TourHost = {
   },
   restore() {
     tourPrepare += 1;
+    renderer.setVenue(null);
     songSection = null;
     game.rules = null;
     const lead = characterBeforeTour;

@@ -58,6 +58,8 @@ export class SynthEngine {
   /** Menu music that keeps playing into the countdown. */
   private bed: { source: AudioBufferSourceNode; gain: GainNode } | HTMLAudioElement | null = null;
   private bedTimer = 0;
+  /** The bars looping behind a pause, for the lights that follow them. */
+  private looping: { at: number; since: number; start: number; end: number } | null = null;
   /** The filter a preview runs through once a screen asks for one. Element sources can't be undone. */
   private room: { audio: HTMLAudioElement; filter: BiquadFilterNode } | null = null;
   private previewLevel = 1;
@@ -409,6 +411,7 @@ export class SynthEngine {
     const source = this.fileSource;
     if (!ctx || !source || !source.buffer || !this.fileGain || this.fileState !== 'buffer') return false;
     this.hold(at);
+    this.looping = { at, since: ctx.currentTime, start: loop.start, end: Math.min(loop.end, source.buffer.duration) };
     source.loopStart = loop.start;
     source.loopEnd = Math.min(loop.end, source.buffer.duration);
     source.loop = true;
@@ -487,6 +490,21 @@ export class SynthEngine {
     const time = this.previewTime();
     if (time === null || !this.previewBuffer || !this.previewAudio) return null;
     return this.spectrum.read(this.previewBuffer, time, bars);
+  }
+
+  /** Position of the bars looping behind a pause, or null when the pause is silent. */
+  loopTime(): number | null {
+    const loop = this.looping;
+    if (!loop || !this.ctx || !this.held || !this.fileSource?.loop) return null;
+    const t = loop.at + this.ctx.currentTime - loop.since;
+    const length = loop.end - loop.start;
+    return t <= loop.end || length <= 0 ? t : loop.start + ((t - loop.start) % length);
+  }
+
+  loopLevels(bars: number): Float32Array | null {
+    const time = this.loopTime();
+    const buffer = this.fileSource?.buffer;
+    return time === null || !buffer ? null : this.spectrum.read(buffer, time, bars);
   }
 
   stopChorusPreview(): void {

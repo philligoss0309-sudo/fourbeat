@@ -28,7 +28,7 @@ const img = (src: string, x: number, y: number, w: number, h: number, extra = ''
 const txt = (x: number, y: number, w: number, size: number, color: string, content: string | number, extra = ''): string =>
   box(x, y, w, size * 1.35, `${D}text-align:center;font-size:${size}px;line-height:1.3;color:${color};${extra}`, content);
 const panel = (x: number, y: number, w: number, h: number, color = '#ffffff22', extra = ''): string =>
-  box(x, y, w, h, `background:#0e0a1ef0;border:1px solid ${color};border-radius:20px;${extra}`);
+  box(x, y, w, h, `background:#0e0a1ef0;border:1px solid ${color};border-radius:20px;${extra}`, '', extra.includes('background') ? '' : 'data-panel');
 const label = (x: number, y: number, w: number, text: string, color = '#8f87ad', size = 12, extra = ''): string =>
   box(x, y, w, size * 1.4, `${D}font-size:${size}px;letter-spacing:.2em;color:${color};${extra}`, text);
 const GRADIENT = 'background:linear-gradient(90deg,#ff8fb8,#ffe56b,#7dfce8);color:#120a1e;';
@@ -63,7 +63,7 @@ export function entryHtml(m: EntryModel): string {
   h += panel(372, 166, 536, 62);
   h += label(392, 176, 200, 'GUEST NAME');
   h += box(392, 194, 300, 26, `${D}font-size:20px;font-weight:700;letter-spacing:.08em`, m.name, 'data-ref="name"');
-  h += button(700, 184, 190, 28, `${D}border:1px solid #ffffff33;border-radius:14px;font-size:12px;letter-spacing:.1em;color:#c9c3e0`, 'SHUFFLE NAME', 'shuffle');
+  h += button(700, 184, 190, 28, `${D}border:1px solid #ffffff33;border-radius:14px;font-size:12px;letter-spacing:.1em;color:#c9c3e0`, 'SHUFFLE NAME', 'shuffle', 'data-frame="small"');
   h += box(372, 232, 536, 18, 'font-size:12px;color:#8f87ad;text-align:center', 'Guest name, made up for this room only. Not an account, nothing saved.');
 
   h += panel(150, 268, 470, 440, '#2ee9ff66', 'box-shadow:0 0 26px #2ee9ff22');
@@ -83,7 +83,7 @@ export function entryHtml(m: EntryModel): string {
     const style = `${D}text-align:right;font-size:17px;font-weight:700`;
     h += i < 3 ? button(306, y + 5, 278, 26, style, v, 'picker') : box(306, y + 5, 278, 26, style, v);
   });
-  h += button(186, 612, 398, 60, `${D}border-radius:16px;${GRADIENT}font-size:21px;font-weight:800;letter-spacing:.14em`, 'CREATE ROOM', 'create', m.busy ? 'disabled' : '');
+  h += button(186, 612, 398, 60, `${D}border-radius:16px;${GRADIENT}font-size:21px;font-weight:800;letter-spacing:.14em`, 'CREATE ROOM', 'create', `data-frame="play" ${m.busy ? 'disabled' : ''}`);
 
   h += panel(660, 268, 470, 440, '#ff6b9d66', 'box-shadow:0 0 26px #ff6b9d22');
   h += label(660, 290, 470, 'GUEST', '#ff6b9d', 13, 'text-align:center');
@@ -93,8 +93,8 @@ export function entryHtml(m: EntryModel): string {
   h += `<input class="ov-code-input" data-ref="code" aria-label="Room code" autocomplete="off" spellcheck="false" maxlength="12" value="${m.code}" style="${at(722, 426, 336, 88)}">`;
   h += box(660, 528, 470, 20, 'font-size:13px;color:#8f87ad;text-align:center', 'Letters and numbers, no look-alikes (no 0/O, 1/I/L).');
   h += box(660, 566, 470, 22, 'font-size:14px;color:#ffb84d;text-align:center', m.error, 'data-ref="error" role="alert"');
-  h += button(696, 612, 398, 60, `${D}border-radius:16px;border:2px solid #ff6b9d;background:#ff6b9d1a;font-size:21px;font-weight:800;letter-spacing:.14em`, 'JOIN ROOM', 'join', m.busy ? 'disabled' : '');
-  h += button(540, 726, 200, 32, `${D}border-radius:12px;border:1px solid #ffffff33;font-size:14px`, 'Back to Menu', 'close');
+  h += button(696, 612, 398, 60, `${D}border-radius:16px;border:2px solid #ff6b9d;background:#ff6b9d1a;font-size:21px;font-weight:800;letter-spacing:.14em`, 'JOIN ROOM', 'join', `data-frame="tour" data-tint="#ff6b9d" ${m.busy ? 'disabled' : ''}`);
+  h += button(540, 726, 200, 32, `${D}border-radius:12px;border:1px solid #ffffff33;font-size:14px`, 'Back to Menu', 'close', 'data-frame="small"');
   return h;
 }
 
@@ -121,15 +121,16 @@ function slot(x: number, y: number, p: RoomPlayer | undefined, seat: number, m: 
   const H = 222;
   if (!p) {
     return (
-      box(x, y, W, H, 'background:#0e0a1ef0;border:1px dashed #ffffff33;border-radius:18px') +
+      box(x, y, W, H, 'background:#0e0a1ef0;border:1px dashed #ffffff33;border-radius:18px', '', 'data-panel') +
       box(x, y + H / 2 - 30, W, 30, `${D}text-align:center;font-size:20px;letter-spacing:.16em;color:#6f6890`, 'OPEN SLOT') +
       box(x, y + H / 2 + 4, W, 20, 'text-align:center;font-size:13px;color:#6f6890', 'Waiting for a player…')
     );
   }
   const color = COLORS[p.character as CharacterId];
   const host = p.id === m.room.hostId;
-  let h = box(x, y, W, H, `background:#0e0a1ef0;border:1px solid ${color}aa;border-radius:18px`, '', `data-slot="${p.name}"`);
-  h += img(asset(portraitSrc(p.character)), x + W - 178, y + H - 190, 177, 189, 'object-fit:contain;object-position:bottom');
+  let h = box(x, y, W, H, `background:#0e0a1ef0;border:1px solid ${color}aa;border-radius:18px`, '', `data-panel data-slot="${p.name}"`);
+  // Her menu frame, lit once she is ready.
+  h += box(x + W - 172, y + 20, 146, H - 40, '', '', `data-frame="cast" data-who="${p.character}" data-bust data-on="${p.ready && !p.away ? 1 : 0}"`);
   h += box(x + 16, y + 14, 120, 22, `${D}font-size:11px;letter-spacing:.14em;border-radius:11px;text-align:center;line-height:22px;${host ? 'background:#ffe56b;color:#120a1e' : 'border:1px solid #ffffff33;color:#c9c3e0'}`, host ? '★ HOST' : `PLAYER ${seat}`);
   if (p.id === m.me) h += box(x + 142, y + 14, 60, 22, `${D}font-size:11px;letter-spacing:.14em;border-radius:11px;text-align:center;line-height:20px;border:1px solid #2ee9ff;color:#2ee9ff`, 'YOU');
   h += box(x + 16, y + 46, W - 180, 32, `${D}font-size:24px;font-weight:800;letter-spacing:.04em`, p.name);
@@ -173,19 +174,19 @@ export function roomHtml(m: RoomModel): string {
   if (host) {
     h += button(sx + 24, 474, 342, 34, `${D}border:1px solid #b07cff88;border-radius:12px;font-size:13px;letter-spacing:.12em;color:#d9c8ff`, 'CHANGE TRACK · BPM · DIFFICULTY', 'picker');
     h += note(516, '#8f87ad', 'Only you, the host, can change these.');
-    h += button(sx + 24, 556, 342, 66, action + GRADIENT, 'START MATCH', 'start', m.loading ? 'disabled' : '');
+    h += button(sx + 24, 556, 342, 66, action + GRADIENT, 'START MATCH', 'start', `data-frame="play" ${m.loading ? 'disabled' : ''}`);
     const waiting = room.players.find((p) => !p.ready);
     const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (room.players.length < 2 ? 'Waiting for a second player.' : waiting ? `${waiting.name} is not ready yet.` : 'Everyone is ready.');
     h += note(630, '#ffb84d', hint, 'data-ref="hint"');
   } else {
     h += box(sx + 24, 474, 342, 34, `${D}border:1px solid #ffffff22;border-radius:12px;text-align:center;line-height:32px;font-size:13px;letter-spacing:.12em;color:#8f87ad`, `SET BY HOST · ${hostName}`);
     h += note(516, '#8f87ad', 'You can still pick your own dancer.');
-    h += button(sx + 24, 556, 342, 66, `${action}border:2px solid #38F2A8;background:${self.ready ? '#38f2a833' : 'transparent'}`, self.ready ? '✓ READY' : 'READY', 'ready', `aria-pressed="${self.ready}" ${m.loading ? 'disabled' : ''}`);
+    h += button(sx + 24, 556, 342, 66, `${action}border:2px solid #38F2A8;background:${self.ready ? '#38f2a833' : 'transparent'}`, self.ready ? '✓ READY' : 'READY', 'ready', `data-frame="tour" data-tint="#38f2a8" aria-pressed="${self.ready}" ${m.loading ? 'disabled' : ''}`);
     const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (self.ready ? 'You are ready. Waiting for the host to start.' : 'Press Ready when you are set.');
     h += note(630, '#8f87ad', hint, 'data-ref="hint"');
   }
-  h += button(sx + 24, 672, 160, 44, 'background:#ffffff0a;border:1px solid #ffffff1a;border-radius:12px', `<span style="display:block;${D}font-size:10px;letter-spacing:.2em;color:#8f87ad">YOUR DANCER</span><span style="display:block;${D}font-size:15px;font-weight:700;color:${COLORS[self.character]}">${charName(self.character)} ▾</span>`, 'dancer', m.loading ? 'disabled' : '');
-  h += button(sx + 206, 672, 160, 44, `${D}border:1px solid #ffffff33;border-radius:12px;font-size:14px;letter-spacing:.1em`, 'LEAVE ROOM', 'leave');
+  h += button(sx + 24, 672, 160, 44, 'background:#ffffff0a;border:1px solid #ffffff1a;border-radius:12px', `<span style="display:block;${D}font-size:10px;letter-spacing:.2em;color:#8f87ad">YOUR DANCER</span><span style="display:block;${D}font-size:15px;font-weight:700;color:${COLORS[self.character]}">${charName(self.character)} ▾</span>`, 'dancer', `data-frame="small" ${m.loading ? 'disabled' : ''}`);
+  h += button(sx + 206, 672, 160, 44, `${D}border:1px solid #ffffff33;border-radius:12px;font-size:14px;letter-spacing:.1em`, 'LEAVE ROOM', 'leave', 'data-frame="small"');
   return h;
 }
 
@@ -248,8 +249,8 @@ const DNF_LABEL = { disconnected: 'DISCONNECTED', timeout: 'DID NOT FINISH' } as
 function actions(m: ResultsModel, y: number, x: number, w: number, backX: number, backY: number, backW: number, backH: number): string {
   const back = backH > 30 ? 'font-size:17px;letter-spacing:.1em' : 'font-size:14px';
   return (
-    button(x, y, w, 52, `${D}border-radius:16px;${GRADIENT}font-size:19px;letter-spacing:.14em`, m.host ? 'REMATCH' : 'REMATCH · HOST ONLY', 'rematch', m.host ? '' : 'aria-disabled="true"') +
-    button(backX, backY, backW, backH, `${D}border-radius:12px;border:1px solid #ffffff33;${back}`, 'Back to Room', 'back')
+    button(x, y, w, 52, `${D}border-radius:16px;${GRADIENT}font-size:19px;letter-spacing:.14em`, m.host ? 'REMATCH' : 'REMATCH · HOST ONLY', 'rematch', m.host ? 'data-frame="play"' : 'data-frame="small" aria-disabled="true"') +
+    button(backX, backY, backW, backH, `${D}border-radius:12px;border:1px solid #ffffff33;${back}`, 'Back to Room', 'back', 'data-frame="small"')
   );
 }
 

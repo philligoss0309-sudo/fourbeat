@@ -87,6 +87,13 @@ export class TourMode {
     return this.active && !this.view.root.hidden;
   }
 
+  /** 0 to 1: how much of the show Static holds right now. Her enemy in a lane pulls hardest. */
+  get torn(): number {
+    const { fight } = this;
+    if (!this.inSong || !fight) return 0;
+    return fight.hold * (fight.foe ? 1 : 0.45);
+  }
+
   /** Whose lights belong around the open screen. */
   get stageDancer(): CharacterId {
     return this.view.host;

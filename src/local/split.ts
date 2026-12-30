@@ -17,6 +17,7 @@ import { compareStats, decidedBy, tenth, type Decider } from '../online/ranking'
 import { Renderer } from '../render';
 import type { VisualSettings } from '../settings';
 import type { Difficulty, JudgementName, Note } from '../types';
+import type { Scene } from '../backdrop';
 
 export interface SplitChart {
   title: string;
@@ -137,6 +138,8 @@ export class LocalSplit {
   private root = document.createElement('div');
   private canvas = document.createElement('div');
   private picks: [CharacterId, CharacterId] = ['neon', 'ginger'];
+  /** Winner first, once there is one. */
+  private placed: [CharacterId, CharacterId] = ['neon', 'ginger'];
   private sides: Side[] = [];
   private chart: SplitChart | null = null;
   private raf = 0;
@@ -173,6 +176,13 @@ export class LocalSplit {
     return this.phase === 'setup' || this.phase === 'loading' || this.phase === 'results';
   }
 
+  /** The lights behind setup, loading and results. In a song each half is a stage of its own. */
+  get scene(): Scene | null {
+    if (!this.betweenSongs) return null;
+    const [who, other] = this.phase === 'results' ? this.placed : this.picks;
+    return { root: this.root, who, other, venue: who, board: null, wide: true };
+  }
+
   /** Read-only view for desktop checks. */
   get snapshot() {
     return {
@@ -202,13 +212,14 @@ export class LocalSplit {
     this.root.hidden = false;
     this.fit();
     const sel = this.host.selection();
-    const row = (p: 0 | 1): string =>
-      `<div class="sp-pick"><b>PLAYER ${p + 1}</b>${CHARACTER_LIST.map(
-        (c) => `<button type="button" data-act="pick:${p}:${c}" aria-pressed="${this.picks[p] === c}" style="--c:${COLORS[c]}">${name(c)}</button>`,
-      ).join('')}<small>Keys ${p === 0 ? 'A S D F' : 'J K L ;'}</small></div>`;
-    this.canvas.innerHTML = `<div class="sp-panel"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p>
-      ${row(0)}${row(1)}<p class="sp-note">${note}</p>
-      <button type="button" class="sp-main" data-act="start">START</button><button type="button" data-act="menu">Menu</button></div>`;
+    const cast = (p: 0 | 1): string =>
+      `<section class="sp-cast sp-cast${p + 1}" style="--c:${COLORS[this.picks[p]]}"><h3>PLAYER ${p + 1}</h3><div>${CHARACTER_LIST.map(
+        (c) => `<button type="button" data-act="pick:${p}:${c}" data-frame="cast" data-who="${c}" data-bust aria-pressed="${this.picks[p] === c}">${name(c)}</button>`,
+      ).join('')}</div><small>Keys <b>${p === 0 ? 'A S D F' : 'J K L ;'}</b></small></section>`;
+    this.canvas.innerHTML = `<header class="sp-title"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p></header>
+      ${cast(0)}${cast(1)}<strong class="sp-setup-vs">VS</strong>
+      <p class="sp-note">${note}</p>
+      <button type="button" class="sp-main sp-start" data-frame="play" data-act="start">START</button><button type="button" class="sp-back" data-frame="small" data-act="menu">Menu</button>`;
   }
 
   private async act(act: string): Promise<void> {
@@ -316,6 +327,7 @@ export class LocalSplit {
   }
 
   private stopLoop(): void {
+    delete this.root.dataset.over;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.timers.forEach((t) => window.clearTimeout(t));
@@ -486,7 +498,9 @@ export class LocalSplit {
       ${card(order[0]!, 0)}${card(order[1]!, 1)}
       ${view.dice ? `<div class="sp-dice"><small>${view.dice.rounds > 1 ? 'DICE RE-ROLL!' : 'DICE ROLL!'}</small><span>${order.map((p) => dieHtml(view.dice!.faces[`p${p + 1}`]!, COLORS[this.sides[p]!.character])).join('')}</span></div>` : ''}
       ${view.badge ? `<div class="sp-margin"><small>WINS BY</small><b>${view.badge}</b><small>${view.unit}</small></div>` : ''}
-      <button type="button" class="sp-main" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-act="menu">Menu</button>`;
+      <button type="button" class="sp-main" data-frame="play" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-frame="small" data-act="menu">Menu</button>`;
+    this.placed = [this.sides[order[0]!]!.character, this.sides[order[1]!]!.character];
+    this.root.dataset.over = '1';
     this.canvas.append(veil);
     // One line per match. Player 1 is the local profile (their setup pick starts on the selected dancer).
     this.host.callout(this.sides[0]!.character, view.winner === 0 ? 'win' : 'loss', view.dice ? VERSUS_DICE_REVEAL_MS : 0);

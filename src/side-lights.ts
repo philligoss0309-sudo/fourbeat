@@ -27,11 +27,13 @@ const noise = (n: number): number => {
   return v - Math.floor(v);
 };
 
+export const TEAR_STRIP = 46;
+
 /** How far Static pulls a strip of the picture sideways. Strips jump together, a few times a beat. */
 export function tear(y: number, beat: number, amount: number): number {
   if (amount <= 0) return 0;
   const moment = Math.floor(beat * 4);
-  const strip = Math.floor(y / 46);
+  const strip = Math.floor(y / TEAR_STRIP);
   const hit = noise(strip * 3.7 + moment * 11.3);
   return hit > 1 - amount * 0.45 ? (noise(strip + moment) - 0.5) * 120 * amount : 0;
 }

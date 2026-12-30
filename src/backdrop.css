@@ -2,6 +2,8 @@
 .stage-lights { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; background: center / cover no-repeat; }
 #split-root[data-lit], #online-root[data-lit], #own-root[data-lit], #tour-root[data-lit] { background: none; }
 #tour-root[data-lit]::before { content: none; }
+[data-lit] [data-panel] { background: none !important; }
+#online-root[data-lit] .ov-canvas { text-shadow: 0 1px 4px #000; }
 [data-lit] [data-frame] { border-color: transparent !important; background: none !important; box-shadow: none !important; }
 [data-lit] :is([data-frame='play'], [data-frame='song'], [data-frame='tour'], [data-frame='small']) { color: #fff !important; text-shadow: 0 1px 5px #000, 0 0 2px #000; }
 
@@ -37,4 +39,36 @@
   /* The page scrolls inside the border, so the lights keep their place beside it. */
   #tour-root[data-lit] .tour-page { inset: 16px auto; left: 50%; width: min(980px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
   #own-root[data-lit] { inset: 16px auto; left: 50%; width: min(780px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
+}
+
+#online-root[data-lit][data-view='results'] { background: none; backdrop-filter: none; }
+
+/* Pause keeps the song's side art in view. Only the stage behind the card goes dark and soft. */
+#pause-layer[data-lit] { isolation: isolate; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#pause-layer[data-lit]::before { content: ''; position: fixed; inset: 0; z-index: -2; background: #05040ebd; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+#pause-layer[data-lit] .pause-actions { display: grid; gap: 10px; }
+#pause-layer[data-lit] .pause-actions button { margin: 0; padding-inline: 34px; }
+
+#results[data-lit] { isolation: isolate; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#results[data-lit] .results-actions { gap: 14px 28px; padding: 16px 8px 4px; }
+#results[data-lit] .results-actions button { padding-inline: 4px; font-size: 1.02rem; letter-spacing: 0.03em; }
+#results[data-lit] .results-actions button { min-height: 58px; margin: 0; }
+#results[data-lit] #menu-btn { min-height: 44px; }
+#results[data-lit] #grade { animation: grade-slam 0.5s 0.15s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes grade-slam { from { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #results[data-lit] #grade { animation: none; } }
+
+@media (min-width: 900px) {
+  :is(#pause-layer, #results)[data-lit] :is(.pause-card, .results-card) { border-color: transparent !important; background: none !important; box-shadow: none !important; }
+  #pause-layer[data-lit]::before { left: 25%; right: 25%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+  #results[data-lit] .results-card::before, #results[data-lit] .results-card::after { content: none; }
+  /* Her victory dance fills one half, the numbers the other. */
+  #results[data-lit] .results-card { box-sizing: border-box; width: min(980px, 72vw); padding: 24px 30px; display: grid; grid-template-columns: 1.05fr 1fr; column-gap: 30px; align-content: center; min-height: min(660px, 88dvh); }
+  #results[data-lit] .results-card > * { grid-column: 2; }
+  #results[data-lit] .results-victory-wrap { grid-column: 1; grid-row: 1 / span 12; flex-direction: column; gap: 6px; margin: 0; }
+  #results[data-lit] .results-victory-stage { width: 100%; height: min(400px, 52dvh); overflow: visible; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--char-primary, #b07cff) 34%, transparent), transparent 66%); }
+  #results[data-lit] .results-victory-img { transform: scale(1.12); transform-origin: 50% 100%; filter: drop-shadow(0 0 22px var(--char-primary, #b07cff)); }
+  #results[data-lit] .results-victory-copy { flex: none; flex-direction: row; align-items: center; gap: 20px; width: 100%; position: relative; z-index: 1; }
+  #results[data-lit] #grade { flex: none; }
+  #results[data-lit] .results-victory-quip { font-size: 1rem; }
 }

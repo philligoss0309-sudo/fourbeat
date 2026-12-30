@@ -15,6 +15,9 @@ import { MENU_COLORS } from './stage-menu';
  *   data-who="cherry"    whose frame, otherwise the screen's dancer
  *   data-tint="#ffe56b"  its color, otherwise hers
  *   data-bust            draw her portrait inside
+ *
+ * A box that holds framed buttons is marked `data-panel`, so its dark ground is painted here too,
+ * under the frames.
  */
 export interface Scene {
   root: HTMLElement;
@@ -27,8 +30,12 @@ export interface Scene {
   venue?: CharacterId;
   /** 0 to 1: Static tearing at the sides. */
   torn?: number;
-  /** Leave the middle clear, for a song that is still on stage behind. */
+  /** Leave everything behind visible, for a song that is still on stage. */
   see?: boolean;
+  /** The screen's own page is a see-through overlay, so the lights go inside it, behind its card. */
+  inside?: boolean;
+  /** No room is kept clear for a page: the lights cross the whole screen, dimmer. */
+  wide?: boolean;
   /** How dark the page behind the words is, 0 to 1. */
   shade?: number;
 }
@@ -84,9 +91,11 @@ export class Backdrop {
     if (this.root !== scene.root) {
       this.leave();
       this.root = scene.root;
-      scene.root.before(this.canvas);
+      if (scene.inside) scene.root.prepend(this.canvas);
+      else scene.root.before(this.canvas);
       scene.root.dataset.lit = '1';
-      this.canvas.style.zIndex = getComputedStyle(scene.root).zIndex;
+      this.canvas.style.zIndex = scene.inside ? '-1' : getComputedStyle(scene.root).zIndex;
+      if (!this.deps.still()) this.lights.shock(window.innerWidth / 2, window.innerHeight / 2, 2.4, performance.now());
     }
     const venue = scene.see ? 'none' : scene.venue ? `linear-gradient(180deg, #07060f40, #07060fa6 80%), url("${this.deps.venue(scene.venue)}")` : 'linear-gradient(#0b0718, #07060f)';
     if (venue !== this.venue) this.canvas.style.backgroundImage = this.venue = venue;
@@ -145,24 +154,30 @@ export class Backdrop {
     const [c1, c2] = MENU_COLORS[who];
     const [o1, o2] = scene.other ? MENU_COLORS[other] : [c2, c1];
     const torn = still ? 0 : (scene.torn ?? 0);
-    if (box.left >= 34) {
-      this.lights.drawSide(g, { x: 0, w: box.left - 8, H, right: false, c1, c2, fade: 1, torn }, pulse, now);
-      const x = box.right + 8;
-      this.lights.drawSide(g, { x, w: W - x, H, right: true, c1: o1, c2: o2, fade: 1, torn }, pulse, now);
-      if (scene.board && scene.shade !== 0) {
-        g.globalAlpha = scene.shade ?? 0.72;
-        g.fillStyle = '#07060f';
-        g.beginPath();
-        g.roundRect(box.left, box.top, box.width, box.height, 22);
-        g.fill();
-        g.globalAlpha = 1;
-      }
-      if (scene.board) drawBezel(g, box.left - 6, Math.max(9, box.top - 6), box.width + 12, Math.min(H - 9, box.bottom + 6) - Math.max(9, box.top - 6), who, c1, o1, pulse);
-    } else {
+    const beside = !scene.wide && box.left >= 34;
+    // A card shorter than the screen floats on the lights. A full page has them beside it.
+    const full = beside && box.height > H * 0.94;
+    if (scene.wide || beside) {
+      const fade = full ? 1 : scene.wide || scene.see ? 0.55 : 0.9;
+      const left = full ? box.left - 8 : W / 2;
+      const right = full ? box.right + 8 : W / 2;
+      this.lights.drawSide(g, { x: 0, w: left, H, right: false, c1, c2, fade, torn }, pulse, now);
+      this.lights.drawSide(g, { x: right, w: W - right, H, right: true, c1: o1, c2: o2, fade, torn }, pulse, now);
+    } else if (!scene.see) {
       // No room at the sides of a phone: the bars stand along the bottom, as on its menu.
       g.globalCompositeOperation = 'lighter';
       this.lights.drawBars(g, 0, W, H, H * 0.13, c1, o1, 0.24, false);
       g.globalCompositeOperation = 'source-over';
+    }
+    if (beside && scene.board) {
+      g.globalAlpha = scene.shade ?? 0.72;
+      g.fillStyle = '#07060f';
+      g.beginPath();
+      g.roundRect(box.left, box.top, box.width, box.height, 22);
+      g.fill();
+      g.globalAlpha = 1;
+      const top = Math.max(9, box.top - 6);
+      drawBezel(g, box.left - 6, top, box.width + 12, Math.min(H - 9, box.bottom + 6) - top, who, c1, o1, pulse);
     }
     this.frames(scene, box, pulse, now);
   }
@@ -174,6 +189,16 @@ export class Backdrop {
     g.beginPath();
     g.rect(0, box.top, window.innerWidth, box.height);
     g.clip();
+    g.fillStyle = '#0b0818';
+    g.globalAlpha = 0.9;
+    for (const el of scene.root.querySelectorAll<HTMLElement>('[data-panel]')) {
+      // On a desktop the border's own ground already covers the card it goes around.
+      if (el === scene.board && box.left >= 34) continue;
+      const r = el.getBoundingClientRect();
+      g.beginPath();
+      g.roundRect(r.left, r.top, r.width, r.height, 20);
+      g.fill();
+    }
     for (const el of scene.root.querySelectorAll<HTMLElement>('[data-frame]')) {
       const r = el.getBoundingClientRect();
       if (r.width < 4 || r.bottom < box.top - 20 || r.top > box.bottom + 20) continue;

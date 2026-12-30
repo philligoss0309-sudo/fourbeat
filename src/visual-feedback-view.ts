@@ -5,6 +5,7 @@
  * The side layer is a fixed, pointer-events:none canvas OUTSIDE #stage, so FEVER words,
  * comets and side fields never move with the cabinet jostle.
  */
+import { TEAR_STRIP, tear } from './side-lights';
 import { showLayer } from './layer';
 import type { CharacterId } from './characters';
 import {
@@ -52,6 +53,39 @@ export interface VisualFeedbackDeps {
   crew: NeonCrew;
   /** The look being played, for its share of the gutters. */
   look: () => PlayLook | null;
+  /** 0 to 1: how much of the show a Static boss holds. */
+  torn?: () => number;
+}
+
+/** Static in the wiring: strips of the side art jump sideways and burn red until the signal is restored. */
+function tearGutters(ctx: CanvasRenderingContext2D, view: { w: number; h: number; dpr: number }, stage: Rect, beat: number, torn: number): void {
+  const { w, h, dpr } = view;
+  const { right } = stage;
+  for (const [x, width] of [[0, stage.left], [right, w - right]] as const) {
+    if (width < 40) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, 0, width, h);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(255,48,72,${0.16 * torn})`;
+    ctx.fillRect(x, 0, width, h);
+    for (let y = 0; y < h; y += TEAR_STRIP) {
+      const dx = tear(y, beat, torn);
+      if (!dx) continue;
+      ctx.globalCompositeOperation = 'copy';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, width, TEAR_STRIP);
+      ctx.clip();
+      ctx.drawImage(ctx.canvas, x * dpr, y * dpr, width * dpr, TEAR_STRIP * dpr, x + dx, y, width, TEAR_STRIP);
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = `rgba(255,48,72,${0.5 * torn})`;
+      ctx.fillRect(x, y, width, TEAR_STRIP);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
 }
 
 interface FeverWord {
@@ -407,6 +441,9 @@ export class VisualFeedback {
       if (look.window !== null) ctx.restore();
       look.sideFront(ctx, { w, h }, stageRect);
     }
+
+    const torn = cloudyOn && !cStill ? (this.deps.torn?.() ?? 0) : 0;
+    if (torn > 0.01) tearGutters(ctx, { w, h, dpr }, stageRect, (chartTime * bpm) / 60, torn);
 
     if (!env.visible || prefs.focusMode) {
       this.telemetry = { fever: null, words: [], comets: 0 };
