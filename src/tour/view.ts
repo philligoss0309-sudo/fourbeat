@@ -1,11 +1,13 @@
 import { CHARACTER_LIST, characterMeta, characterTierFrameSrcs, characterAltTierFrameSrcs, jacketThumbSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../characters';
 import { trackMeta } from '../tracks';
+import { dialogueBustSrc } from '../story-dialogue';
 import type { Difficulty } from '../types';
 import { DANCER_POWERS, HEADLINERS, KIND_LABEL, UPGRADES, isUnlocked, upgrade, type Upgrade, type UpgradeId } from './catalog';
 import { FIGHT_LINES, FOE_TEXT, bossesFor, type Boss, type Fight } from './fight';
 import { playFigure } from './figure';
 import type { TourProfile } from './profile';
 import type { TourRules } from './rules';
+import { CHAPTERS, chapterOpen, unreadChapters, type StoryProgress } from './story';
 import { LEAVE_COST, TOUR_STOPS, type Healed, type TourRun } from './run';
 
 export interface TourActions {
@@ -19,6 +21,8 @@ export interface TourActions {
   abandon(): void;
   /** Put a won neon sign on this dancer for tours, or take it off. */
   wear(id: CharacterId, on: boolean): void;
+  /** A story chapter was read to its end. */
+  read(id: string): void;
 }
 
 export interface EndSummary {
@@ -81,9 +85,12 @@ export class TourView {
   private procTimer = 0;
   private unlocks: Upgrade[] = [];
   private home: HomeState | null = null;
-  private tab: 'best' | 'cards' = 'best';
+  private tab: 'best' | 'cards' | 'story' = 'best';
+  private scene: { chapter: number; line: number } | null = null;
+  /** A chapter opened since the last tour screen. */
+  chapter = false;
   private confirming = false;
-  private screen: 'home' | 'pick' | 'stop' | 'end' = 'home';
+  private screen: 'home' | 'pick' | 'stop' | 'end' | 'story' = 'home';
   private hudKey = '';
   private hotLane = -1;
   private fight: Fight | null = null;
@@ -125,7 +132,7 @@ export class TourView {
         if (this.home) this.paintHome({ ...this.home, difficulty: value as Difficulty });
         return;
       case 'tab':
-        this.tab = value === 'cards' ? 'cards' : 'best';
+        this.tab = value === 'cards' || value === 'story' ? value : 'best';
         if (this.home) this.paintHome(this.home);
         return;
       case 'wear':
@@ -146,6 +153,12 @@ export class TourView {
           if (this.home) this.paintHome(this.home);
         }
         return;
+      case 'chapter':
+        this.scene = { chapter: Number(value), line: 0 };
+        this.paintScene();
+        return;
+      case 'line': this.nextLine(); return;
+      case 'scene-close': this.closeScene(); return;
       case 'resume': this.act.resume(); return;
       case 'play': this.act.play(); return;
       case 'pick': this.act.pick(value); return;
@@ -157,6 +170,10 @@ export class TourView {
 
   back(): void {
     if (this.root.hidden) return;
+    if (this.scene) {
+      this.closeScene();
+      return;
+    }
     if (this.confirming) {
       this.confirming = false;
       if (this.home) this.paintHome(this.home);
@@ -190,6 +207,8 @@ export class TourView {
   // ---------------------------------------------------------------- home
 
   showHome(state: HomeState): void {
+    this.chapter = false;
+    this.scene = null;
     this.confirming = false;
     this.paintHome(state);
   }
@@ -261,14 +280,67 @@ export class TourView {
       const got = isUnlocked(u, profile.stats);
       return `<div class="tour-mini" data-kind="${u.kind}" data-locked="${!got}"><b>${esc(u.name)}</b><small>${got ? esc(u.text) : `Locked. ${esc(u.unlock!.hint)}.`}</small></div>`;
     }).join('')}</div>`;
+    const told: StoryProgress = { restored: profile.restored, signs: profile.signs.length };
+    const fresh = unreadChapters(told, profile.read);
     return `
       <section class="tour-records">
         <div class="tour-tabs" role="tablist">
           <button type="button" role="tab" aria-selected="${this.tab === 'best'}" data-act="tab" data-value="best">Best tours, ${cap(difficulty)}</button>
           <button type="button" role="tab" aria-selected="${this.tab === 'cards'}" data-act="tab" data-value="cards">Upgrades ${open}/${UPGRADES.length}</button>
+          <button type="button" role="tab" aria-selected="${this.tab === 'story'}" data-act="tab" data-value="story">Story${fresh ? ` <i class="tour-new">${fresh} new</i>` : ''}</button>
         </div>
-        ${this.tab === 'best' ? best : cards}
+        ${this.tab === 'best' ? best : this.tab === 'cards' ? cards : this.chapters(profile, told)}
       </section>`;
+  }
+
+  // ---------------------------------------------------------------- story
+
+  private chapters(profile: TourProfile, told: StoryProgress): string {
+    const lamps = CHARACTER_LIST.map((id) => `<li style="${colors(id)}" data-lit="${profile.signs.includes(id)}">${name(id)}</li>`).join('');
+    const rows = CHAPTERS.map((c, i) => {
+      const open = chapterOpen(i, told);
+      const state = !open ? `Locked. ${esc(c.hint)}.` : profile.read.includes(c.id) ? 'Read again' : 'New';
+      return `<li><button type="button" class="tour-chapter" data-act="chapter" data-value="${i}" data-new="${open && !profile.read.includes(c.id)}"${open ? '' : ' disabled'}><i>${i + 1}</i><span><strong>${open ? esc(c.title) : 'Not yet told'}</strong><small>${state}</small></span></button></li>`;
+    }).join('');
+    return `<ul class="tour-lamps" aria-label="Neon signs won back">${lamps}</ul><ol class="tour-chapters">${rows}</ol>`;
+  }
+
+  private paintScene(): void {
+    if (!this.scene || !this.home) return;
+    const chapter = CHAPTERS[this.scene.chapter]!;
+    const line = chapter.lines[this.scene.line]!;
+    const last = this.scene.line === chapter.lines.length - 1;
+    const who = line.speaker;
+    const lead = who === 'static' ? chapter.shape : who;
+    const figure = who === 'static'
+      ? neonFigure(chapter.shape, 'static', chapter.noise, `Static in the shape of ${name(chapter.shape)}`)
+      : `<img src="${dialogueBustSrc(who)}" alt="${name(who)}" />`;
+    this.show('story', `
+      <header class="tour-top"><h2>${esc(chapter.title)}</h2><button type="button" class="tour-quiet" data-act="scene-close">Close</button></header>
+      <div class="tour-scene" data-who="${who}">${figure}</div>
+      <section class="tour-say" data-who="${who}" aria-live="polite"><h3>${who === 'static' ? 'Static' : name(who)}</h3><p>${esc(line.text)}</p></section>
+      <div class="tour-actions"><small>${this.scene.line + 1} of ${chapter.lines.length}</small><button type="button" class="tour-go" data-act="line">${last ? 'Done' : 'Next'}</button></div>`, lead);
+    if (last) this.act.read(chapter.id);
+  }
+
+  private nextLine(): void {
+    if (!this.scene) return;
+    if (this.scene.line >= CHAPTERS[this.scene.chapter]!.lines.length - 1) {
+      this.closeScene();
+      return;
+    }
+    this.scene.line += 1;
+    this.paintScene();
+  }
+
+  private closeScene(): void {
+    this.scene = null;
+    if (this.home) this.paintHome(this.home);
+    this.root.querySelector('.tour-chapters')?.scrollIntoView({ block: 'center' });
+  }
+
+  private chapterNote(): string {
+    return this.chapter ? '<p class="tour-unlock"><b>New story chapter</b> Read it under Story on the Tour screen.</p>' : '';
   }
 
   // ---------------------------------------------------------------- shared pieces
@@ -310,6 +382,7 @@ export class TourView {
   // ---------------------------------------------------------------- next stop
 
   showStop(run: TourRun): void {
+    this.chapter = false;
     const stop = run.stops[run.stop]!;
     const meta = trackMeta(stop.trackId);
     const last = run.stop === run.stops.length - 1;
@@ -400,7 +473,7 @@ export class TourView {
       </section>
       ${saved}
       ${this.groove(run.groove, Math.max(0, run.groove - gained))}${heals}
-      ${this.unlockNote()}
+      ${this.unlockNote()}${this.chapterNote()}
       <h3 class="tour-choose">${guest ? 'Invite a guest dancer' : 'Pick one upgrade'}</h3>
       ${guest ? '<p class="tour-lede">She joins you for the rest of the tour. You get her power without her catch.</p>' : ''}
       <div class="tour-cards" data-count="${run.offer?.ids.length ?? 0}">${cards}</div>
@@ -453,7 +526,7 @@ export class TourView {
           ${end.rank ? `<p>${end.rank === 1 ? `Your best ${cap(run.difficulty)} tour.` : `Number ${end.rank} of your ${cap(run.difficulty)} tours.`}</p>` : ''}
           ${end.sign ? `<p class="tour-unlock"><b>${name(end.sign)}&rsquo;s neon sign unlocked</b> She can wear it when she leads a tour.</p>` : ''}
           ${end.outfit ? `<p class="tour-unlock"><b>Outfit unlocked</b> ${esc(end.outfit)}</p>` : ''}
-          ${this.unlockNote(end.unlocks)}
+          ${this.unlockNote(end.unlocks)}${this.chapterNote()}
         </div>
       </section>
       ${finale}

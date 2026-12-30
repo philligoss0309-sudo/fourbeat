@@ -1,3 +1,4 @@
+import { CHAPTERS, openChapters, unreadChapters } from './story';
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_LIST } from '../characters';
 import { Run } from '../game';
@@ -221,5 +222,23 @@ describe('saved progress', () => {
     expect(addToBoard(rows, row(1)).rank).toBe(0);
     expect(newlyUnlocked(stats, { ...stats, wins: 1 }).map((u) => u.id)).toEqual(['backstage-pass']);
     expect(playOut(newTour(2, 'cherry', 'normal')).results).toHaveLength(7);
+  });
+});
+
+describe('the story of Static', () => {
+  it('opens one chapter at a time and never needs more than the six signs', () => {
+    const steps = [[0, 0], [1, 0], [5, 0], [5, 1], [9, 3], [20, 6]].map(([restored, signs]) => openChapters({ restored: restored!, signs: signs! }));
+    expect(steps).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(new Set(CHAPTERS.map((c) => c.id)).size).toBe(6);
+    expect(unreadChapters({ restored: 1, signs: 0 }, ['lights-out'])).toBe(1);
+  });
+
+  it('lets every dancer speak, and gives players who already won signs their chapters', () => {
+    const speakers = new Set(CHAPTERS.flatMap((c) => c.lines.map((l) => l.speaker)));
+    expect(speakers.size).toBe(CHARACTER_LIST.length + 1);
+    const old = JSON.stringify({ signs: ['neon', 'sage'] });
+    const profile = loadProfile({ getItem: () => old, setItem: () => {} });
+    expect(profile.restored).toBe(2);
+    expect(profile.read).toEqual([]);
   });
 });
