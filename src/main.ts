@@ -4498,7 +4498,7 @@ function openInviteLink(): boolean {
   if (!code) return false;
   history.replaceState(null, '', window.location.pathname + window.location.search);
   if (!online) toast('Online versus is not available here.');
-  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
+  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || timingSetup.open || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
   else {
     stopTrackPreview();
     online.openInvite(code);
