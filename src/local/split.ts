@@ -9,7 +9,7 @@ import { buttonDown, connectedPads, nextFocusIndex, type NavDir, type NavPadLike
 import { dieHtml, rollDice, type DiceRoll } from '../dice';
 import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
 import './split.css';
-import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, type CharacterId } from '../characters';
+import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, LOSS_VERSION, type CharacterId } from '../characters';
 import { faceOffHtml, faceOffMs } from '../face-off';
 import { chordCountForLane } from '../dancer';
 import { Run } from '../game';
@@ -83,8 +83,6 @@ const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const COUNT_MS = 700;
 const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
 const lossSrc = (c: CharacterId, frame: number): string => `./dancers/loss/${c}-loss-${frame}.png`;
-/** Neon loss frame 3 was replaced with the glowstick art, and Cadence's six were cleaned of leftover background. */
-const lossVersion = (c: CharacterId, frame: number): number => (c === 'cadence' || (c === 'neon' && frame === 3) ? 2 : 1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 const name = (c: CharacterId): string => characterMeta(c).name.toUpperCase();
 
@@ -514,7 +512,7 @@ export class LocalSplit {
     const card = (p: 0 | 1, slot: 0 | 1): string => {
       const c = this.sides[p]!.character;
       const role = slot === 0 ? 'won' : 'lost';
-      const art = role === 'won' ? victoryFrameSrcs(c)[0]! : versionedAsset(lossSrc(c, 1), 1);
+      const art = role === 'won' ? victoryFrameSrcs(c)[0]! : versionedAsset(lossSrc(c, 1), LOSS_VERSION[c]);
       const anim = role === 'won' ? `data-victory="${c}"` : `data-loss="${c}"`;
       const title = role === 'won' ? 'WINNER' : 'NEXT TIME';
       return `<div class="sp-card sp-slot${slot}" data-role="${role}" style="--c:${COLORS[c]}">
@@ -540,7 +538,7 @@ export class LocalSplit {
       this.timers.push(window.setTimeout(() => loop(img, frames, times, i + 1), times[i % times.length]));
     };
     veil.querySelectorAll<HTMLImageElement>('[data-victory]').forEach((img) => loop(img, victoryFrameSrcs(img.dataset.victory as CharacterId), [125]));
-    veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), lossVersion(img.dataset.loss as CharacterId, i + 1))), LOSS_TIMING));
+    veil.querySelectorAll<HTMLImageElement>('[data-loss]').forEach((img) => loop(img, LOSS_TIMING.map((_, i) => versionedAsset(lossSrc(img.dataset.loss as CharacterId, i + 1), LOSS_VERSION[img.dataset.loss as CharacterId])), LOSS_TIMING));
   }
 
   // ---- Gamepads (staged): pad 1 plays P1, pad 2 plays P2; one pad plays P1 only. ----

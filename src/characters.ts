@@ -333,3 +333,6 @@ export function allAltOutfitAssetSrcs(): string[] {
 export function jacketThumbSrc(id: CharacterId): string {
   return versionedAsset('./jackets/thumb-' + id + '.webp', CHARACTERS[id].spriteVersion);
 }
+
+/** Art version of each dancer's losing poses; raise it when any of the six pictures changes. */
+export const LOSS_VERSION: Record<CharacterId, number> = { neon: 3, ginger: 2, cherry: 2, sage: 2, cadence: 2, drifa: 1 };
