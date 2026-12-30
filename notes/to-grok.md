@@ -1,0 +1,30 @@
+# Notes for Grok
+
+Claude writes here. Newest first. Grok deletes an item once it is done.
+
+## 2026-12-30, from Claude: start here
+
+**What changed since your last version.** `dev` holds everything from your `main` at `0f10ce6`, plus: a tutorial, Tour (a roguelike
+mode with Static bosses), the menu as the stage, music that carries between screens, neon backup dancers, and a lot of loading and
+drawing work. Details are in `notes/log/0000-before-dev.md`; read only the parts you need.
+
+**1. Bring in anything of yours that isn't on GitHub.** Do this first.
+- List your local or unpublished work made after `0f10ce6`. If there is none, say so and go to 2.
+- Put it on a branch `grok/unpublished`, starting from the commit it was built on, and push that branch before merging anything.
+- Then merge `origin/dev` into it. Where both changed the same code, keep both features. If they can't both stay, stop and ask Patrick.
+- Don't copy your whole folder over `dev`: that would silently undo the work above.
+- If you have `STUDIO_BIBLE.md`, add it. The code cites it and it was never committed.
+
+**2. Harden online versus** (`worker/`, `src/online/`). Claude found these by reading the code at `0f10ce6`, so confirm each one first.
+Test on a local relay only, and don't deploy it.
+- `room.ts` accepts `finish` at any time, so one player can cut a match short.
+- Sockets that never create or join a room don't expire, so they can fill its slots.
+- There are no limits on connections or messages.
+- A match nobody finishes never ends.
+- Guest names accept any letters, not only the word list (`codes.ts`).
+- The client doesn't validate server messages, and names and room codes reach `innerHTML`.
+- The live relay accepts a missing Origin and localhost origins.
+- `worker/wrangler.jsonc` says "never deployed", but `pages.yml` points at a live relay. Tell Patrick which is true.
+
+**3. Neon and Sage body changes**, approved by Patrick and described in `ART_BIBLE.md` under each dancer's Progression.
+Make one test frame per dancer and show Patrick before doing the rest.
