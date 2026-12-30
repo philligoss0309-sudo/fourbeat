@@ -238,3 +238,8 @@
 @media (prefers-reduced-motion: reduce) {
   #app[data-screen="menu"] .menu-scroll, .sm-tile { transition: none; }
 }
+.sc-tap {
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
+  padding: 14px 22px; border-radius: 999px; background: #ffe56a; color: #171226; font-weight: 700; font-size: 18px; text-align: center;
+}
+.sc-tap[hidden] { display: none; }

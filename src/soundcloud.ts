@@ -110,7 +110,12 @@ export interface SoundCloudCallbacks {
   onTrackUnplayable: (trackKey: string, reason: string) => void;
   onError: (message: string) => void;
   onClearError: () => void;
+  /** True when play() brought no sound for a while, which on phones means it needs a tap. */
+  onBlocked: (blocked: boolean) => void;
 }
+
+/** How long play() may stay silent before the player is asked to tap. */
+export const BLOCKED_AFTER_MS = 1800;
 
 /**
  * SoundCloud Widget API player wrapper.
@@ -132,6 +137,12 @@ export class SoundCloudPlayer {
   private durationSec = 0;
   private soundCount = 1;
   private embedGeneration = 0;
+  /** This song has made sound since it was loaded, so the phone lets the game start it again without a tap. */
+  private unlocked = false;
+  /** Pause at 0:00 as soon as the song really starts. */
+  private holding = false;
+  private blockedTimer = 0;
+  private blocked = false;
 
   trackKey = '';
   title = '';
@@ -161,6 +172,8 @@ export class SoundCloudPlayer {
     this.playing = false;
     this.lastPositionSec = 0;
     this.lastPositionAt = performance.now();
+    this.unlocked = this.holding = false;
+    this.watch(false);
 
     try {
       await loadSoundCloudApi();
@@ -272,6 +285,15 @@ export class SoundCloudPlayer {
         if (stale()) return;
         const p = payload as { currentPosition?: number } | undefined;
         if (p && typeof p.currentPosition === 'number') {
+          if (p.currentPosition > 0) this.heard();
+          if (this.holding) {
+            this.holding = false;
+            widget.pause();
+            this.setVolume(this.musicVolume);
+            this.seekTo(0);
+            this.playing = false;
+            return;
+          }
           this.lastPositionSec = Math.max(0, p.currentPosition / 1000);
           this.lastPositionAt = performance.now();
         }
@@ -394,13 +416,67 @@ export class SoundCloudPlayer {
   play(): void {
     if (!this.widget || !this.ready) return;
     this.ended = false;
+    if (this.holding) {
+      this.holding = false;
+      this.setVolume(this.musicVolume);
+    }
     this.widget.play();
+    this.watch(true);
   }
 
   pause(): void {
+    this.watch(false);
     if (!this.widget || !this.ready) return;
     this.playing = false;
     this.widget.pause();
+    if (this.holding) {
+      this.holding = false;
+      this.setVolume(this.musicVolume);
+    }
+  }
+
+  /**
+   * Keeps the song at 0:00 through the countdown, after a play() made by the player's own tap.
+   * Phones only let that first start happen from a tap. Pausing before any sound came out used to
+   * waste it, and the start on GO was blocked. So the song first runs silently, then waits.
+   */
+  holdAtStart(): void {
+    if (!this.widget || !this.ready) return;
+    if (this.unlocked) {
+      this.pause();
+      return;
+    }
+    this.watch(false);
+    this.playing = false;
+    this.holding = true;
+    this.widget.setVolume(0);
+  }
+
+  /** The start is still waiting for the phone's permission, so a tap should call retry(). */
+  get waiting(): boolean {
+    return this.holding || this.blocked;
+  }
+
+  /** Call from inside a tap or key press. */
+  retry(): void {
+    if (this.widget && this.ready && this.waiting) this.widget.play();
+  }
+
+  private heard(): void {
+    this.unlocked = true;
+    this.watch(false);
+  }
+
+  private watch(on: boolean): void {
+    if (this.blockedTimer) window.clearTimeout(this.blockedTimer);
+    this.blockedTimer = on ? window.setTimeout(() => this.setBlocked(true), BLOCKED_AFTER_MS) : 0;
+    if (!on) this.setBlocked(false);
+  }
+
+  private setBlocked(blocked: boolean): void {
+    if (this.blocked === blocked) return;
+    this.blocked = blocked;
+    this.callbacks.onBlocked(blocked);
   }
 
   seekTo(seconds: number): void {

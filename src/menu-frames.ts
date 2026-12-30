@@ -34,6 +34,8 @@ export interface FrameLook {
   /** 0 to 1: hover, focus or a fresh tap. */
   lit: number;
   bust: HTMLImageElement | null;
+  /** Size at rest. A frame that swells is stretched from this one, not painted again at each size. */
+  rest?: readonly [number, number];
 }
 
 const { PI, abs, atan2, cos, floor, hypot, max, min, sin, tan } = Math;
@@ -317,6 +319,8 @@ export function star(g: G, x: number, y: number, r: number): void {
   g.fill();
 }
 
+const STEPS = 8;
+const stepOf = (v: number): number => Math.round(max(0, min(1, v)) * STEPS);
 // ---- parts that belong to each dancer --------------------------------------------------------
 
 const partScale = (h: number): number => max(0.72, min(1.35, h / 120 + 0.45));
@@ -528,7 +532,7 @@ function live(g: G, s: Shape, f: FrameSpec, on: boolean, p: Pulse): void {
         bracket(g, s, right, (6 + i * 6) * u, u);
         g.strokeStyle = '#ffffff';
         g.lineWidth = 2 * u;
-        bracket(g, s, right, (6 + i * 6) * u, u);
+        g.stroke();
       }
     }
   } else if (f.who === 'ginger' || f.who === 'cadence') {
@@ -593,19 +597,22 @@ function live(g: G, s: Shape, f: FrameSpec, on: boolean, p: Pulse): void {
     g.fillStyle = '#ff7ab8';
     ears(g, s);
   } else {
+    const spikes = Array.from({ length: STEPS + 1 }, () => new Path2D());
     eachSpike(s, u, ([x, y, nx, ny], length, i) => {
       const v = levels[(i * 5) % BANDS];
       const l = length + 7 * v * v * u;
-      g.globalAlpha = glow * v * v;
-      for (const [width, color] of [[5, f.color], [1.8, '#ffffff']] as const) {
-        g.strokeStyle = color;
-        g.lineWidth = width * u;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + nx * l, y + ny * l);
-        g.stroke();
-      }
+      const path = spikes[stepOf(v * v)];
+      path.moveTo(x, y);
+      path.lineTo(x + nx * l, y + ny * l);
     });
+    for (const [width, color] of [[5, f.color], [1.8, '#ffffff']] as const) {
+      g.strokeStyle = color;
+      g.lineWidth = width * u;
+      for (let i = 1; i <= STEPS; i++) {
+        g.globalAlpha = (glow * i) / STEPS;
+        g.stroke(spikes[i]);
+      }
+    }
   }
   g.restore();
 }
@@ -698,24 +705,31 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
 
 // ---- moving light ----------------------------------------------------------------------------
 
-/** A streak of light along the edge, brightest at its head. Returns where the head is. */
+/**
+ * A streak of light along the edge, brightest at its head. Returns where the head is.
+ * Three strokes fading along a gradient, each shorter and wider: phones pay for every stroke.
+ */
 function streak(g: G, s: Shape, from: number, length: number, width: number, color: string, out: number, steps = 14): EdgePoint {
-  const base = g.globalAlpha;
+  const points = Array.from({ length: steps + 1 }, (_, i) => {
+    const q = s.at(from + (length * i) / steps);
+    return [q[0] + q[2] * out, q[1] + q[3] * out] as const;
+  });
+  const [tail, head] = [points[0], points[steps]];
+  const fade = g.createLinearGradient(tail[0], tail[1], head[0], head[1]);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) fade.addColorStop(t, color + Math.round(t * t * 255).toString(16).padStart(2, '0'));
   g.lineCap = 'butt';
-  g.strokeStyle = color;
-  let a = s.at(from);
-  for (let i = 1; i <= steps; i++) {
-    const b = s.at(from + (length * i) / steps);
-    g.globalAlpha = base * (i / steps) ** 2;
-    g.lineWidth = width * (0.4 + (0.6 * i) / steps);
+  g.lineJoin = 'round';
+  g.strokeStyle = fade;
+  let start = 0;
+  for (const [end, size] of [[0.45, 0.55], [0.75, 0.76], [1, 0.92]] as const) {
+    const stop = Math.round(steps * end);
+    g.lineWidth = width * size;
     g.beginPath();
-    g.moveTo(a[0] + a[2] * out, a[1] + a[3] * out);
-    g.lineTo(b[0] + b[2] * out, b[1] + b[3] * out);
+    for (let i = start; i <= stop; i++) g.lineTo(points[i][0], points[i][1]);
     g.stroke();
-    a = b;
+    start = stop;
   }
-  g.globalAlpha = base;
-  return a;
+  return s.at(from + length);
 }
 
 /** Level bars growing out of the edge: bass at the bottom, treble at the top. */
@@ -760,8 +774,25 @@ function portrait(g: G, s: Shape, f: FrameSpec, img: HTMLImageElement, on: boole
   g.restore();
 }
 
-export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h: number, look: FrameLook, p: Pulse): void {
-  const s = frameShape(p.style, f.who, w, h);
+/** Clears what is behind a frame, for frames whose metal is on the canvas below. */
+export function cutFrame(g: G, style: NoteStyle, f: FrameSpec, x: number, y: number, w: number, h: number): void {
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = 0.95;
+  g.globalCompositeOperation = 'destination-out';
+  g.fill(frameShape(style, f.who, w, h).grow(1));
+  g.restore();
+}
+
+/**
+ * What to draw. A menu at rest paints 'still' once on its own canvas and only 'live' every frame;
+ * 'live' covers frames that are neither picked nor touched.
+ */
+export type Part = 'all' | 'still' | 'live';
+
+export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h: number, look: FrameLook, p: Pulse, part: Part = 'all'): void {
+  if (part === 'live' && f.kind === 'small') return;
+  const s = frameShape(p.style, f.who, ...(look.rest ?? [w, h]));
   const { on } = look;
   const base = g.globalAlpha;
   const parts = hasParts(f, p.style);
@@ -785,7 +816,7 @@ export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h
       g.restore();
     }
   }
-  if (f.kind !== 'small' && (on || f.kind === 'cast')) {
+  if (part !== 'still' && f.kind !== 'small' && (on || f.kind === 'cast')) {
     g.strokeStyle = f.color;
     g.lineCap = 'butt';
     g.lineWidth = tall ? 4 : 2.6;
@@ -793,8 +824,8 @@ export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h
     edgeBars(g, s, p.levels, floor(s.len / (tall ? 8 : 5.4)), on ? (tall ? 26 : 15) : 9, f.who === 'cadence' || f.who === 'ginger' ? 6 : 0);
   }
   g.globalAlpha = base;
-  g.drawImage(plate(f, s, on, p), -PAD, -PAD, s.w + PAD * 2, s.h + PAD * 2);
-  if (parts) live(g, s, f, on, p);
+  if (part !== 'live') g.drawImage(plate(f, s, on, p), -PAD, -PAD, s.w + PAD * 2, s.h + PAD * 2);
+  if (parts && part !== 'still') live(g, s, f, on, p);
   if (look.lit > 0 && !on) {
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = base * 0.3 * look.lit;
@@ -813,7 +844,7 @@ export function drawFrame(g: G, f: FrameSpec, x: number, y: number, w: number, h
     }
     g.globalCompositeOperation = 'source-over';
   }
-  if (look.bust && look.bust.complete && look.bust.naturalWidth > 1) portrait(g, s, f, look.bust, on, p);
+  if (part !== 'live' && look.bust && look.bust.complete && look.bust.naturalWidth > 1) portrait(g, s, f, look.bust, on, p);
   if (on) {
     for (const [i, part] of [0.12, 0.62].entries()) {
       const q = s.at(s.top + s.len * part);
@@ -859,7 +890,7 @@ let bezelKey = '';
 let bezel: HTMLCanvasElement | null = null;
 let bezelShape: Shape | null = null;
 
-export function drawBezel(g: G, x: number, y: number, w: number, h: number, who: CharacterId, c: string, c2: string, p: Pulse): void {
+export function drawBezel(g: G, x: number, y: number, w: number, h: number, who: CharacterId, c: string, c2: string, p: Pulse, part: Part = 'all'): void {
   const metal = METAL[who];
   const key = [who, c, w, h, p.dpr].join();
   if (key !== bezelKey || !bezel || !bezelShape) {
@@ -908,7 +939,8 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
   }
   const s = bezelShape;
   const base = g.globalAlpha;
-  g.drawImage(bezel, x - EDGE, y - EDGE, w + EDGE * 2, h + EDGE * 2);
+  if (part !== 'live') g.drawImage(bezel, x - EDGE, y - EDGE, w + EDGE * 2, h + EDGE * 2);
+  if (part === 'still') return;
   g.save();
   g.translate(x, y);
   const n = floor(s.len / 26);
@@ -922,11 +954,14 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
   }
   g.globalAlpha = base;
   const bass = (p.levels[0] + p.levels[1]) / 2;
-  for (const right of [false, true]) {
+  for (const tone of [c, c2, '#ffffff22']) {
+    g.fillStyle = tone;
+    g.beginPath();
     for (let i = 0; i < 12; i++) {
-      g.fillStyle = abs(i - 5.5) / 6 < bass ? (i % 2 ? c : c2) : '#ffffff22';
-      g.fillRect(right ? w - 5.5 : 1.5, h * 0.5 + (i - 5.5) * 9, 4, 6);
+      if (tone !== (abs(i - 5.5) / 6 < bass ? (i % 2 ? c : c2) : '#ffffff22')) continue;
+      for (const x of [1.5, w - 5.5]) g.rect(x, h * 0.5 + (i - 5.5) * 9, 4, 6);
     }
+    g.fill();
   }
   if (!p.still) {
     g.globalCompositeOperation = 'lighter';
@@ -942,11 +977,6 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
 export function drawHalo(g: G, x: number, y: number, r: number, c: string, c2: string, p: Pulse): void {
   const beat = p.still ? 0 : p.beat;
   const base = g.globalAlpha;
-  const ring = (radius: number): void => {
-    g.beginPath();
-    g.arc(x, y, radius, (beat * TAU) / 40, (beat * TAU) / 40 + TAU);
-    g.stroke();
-  };
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.lineCap = 'butt';
@@ -965,19 +995,45 @@ export function drawHalo(g: G, x: number, y: number, r: number, c: string, c2: s
     }
     g.stroke();
   }
-  g.globalAlpha = base * 0.7;
-  g.lineWidth = 1.5;
-  g.strokeStyle = '#ffffff';
-  ring(r * 0.99);
   g.globalAlpha = base;
-  g.setLineDash([r * 0.2, r * 0.09]);
-  g.strokeStyle = c2;
-  g.lineWidth = 5;
-  ring(r * 0.9);
-  g.setLineDash([r * 0.5, r * 0.16, 6, r * 0.16]);
-  g.strokeStyle = c;
-  g.lineWidth = 2.5;
-  ring(r * 1.42);
-  g.setLineDash([]);
+  g.translate(x, y);
+  g.rotate((beat * TAU) / 40);
+  const t = g.getTransform();
+  const sprite = rings(Math.round(r), c, c2, hypot(t.a, t.b));
+  if (sprite) {
+    const half = r * 1.42 + (6 * r) / Math.round(r);
+    g.drawImage(sprite, -half, -half, half * 2, half * 2);
+  }
   g.restore();
+}
+
+let ringKey = '';
+let ringSprite: HTMLCanvasElement | null = null;
+/** The three rings turn as one, so they are painted once: long dashed curves are slow to draw. */
+function rings(r: number, c: string, c2: string, scale: number): HTMLCanvasElement | null {
+  const key = [r, c, c2, scale.toFixed(2)].join();
+  if (key === ringKey && ringSprite) return ringSprite;
+  if (r < 1) return null;
+  const canvas = (ringSprite ||= document.createElement('canvas'));
+  const half = r * 1.42 + 6;
+  canvas.width = canvas.height = Math.ceil(half * 2 * scale);
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  ringKey = key;
+  g.scale(canvas.width / (half * 2), canvas.width / (half * 2));
+  g.translate(half, half);
+  const ring = (radius: number, width: number, color: string, dash: number[]): void => {
+    g.setLineDash(dash);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.arc(0, 0, radius, 0, TAU);
+    g.stroke();
+  };
+  g.globalAlpha = 0.7;
+  ring(r * 0.99, 1.5, '#ffffff', []);
+  g.globalAlpha = 1;
+  ring(r * 0.9, 5, c2, [r * 0.2, r * 0.09]);
+  ring(r * 1.42, 2.5, c, [r * 0.5, r * 0.16, 6, r * 0.16]);
+  return canvas;
 }

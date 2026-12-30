@@ -1376,13 +1376,15 @@ export class Renderer {
 
     // On the menu the whole board waits above the stage; Play slides it down in front of the dancer.
     const lifted = (1 - board) * (h + 12);
+    // Fully lifted, none of it can be seen, so the menu skips drawing it. Lane centers still update.
+    const boardShown = board > 0;
     if (lifted > 0) ctx.translate(0, -lifted);
 
     // Lane Dim scrim (0–90%, default 70%; boosted gently in Focus Mode) so notes pop cleanly.
     const effectiveDim = focus ? Math.max(this.settings.laneDim, 82) : this.settings.laneDim;
     const dimAlpha = Math.max(0, Math.min(0.85, (effectiveDim / 100) * 0.72 * skinTokens.laneGlassAlphaScale));
     const laneRad = skinTokens.laneCornerRadius;
-    if (dimAlpha > 0.01) {
+    if (boardShown && dimAlpha > 0.01) {
       ctx.globalAlpha = dimAlpha;
       ctx.fillStyle = skinTokens.laneGlassHex;
       for (let lane = 0; lane < 4; lane++) {
@@ -1404,6 +1406,7 @@ export class Renderer {
       const x = pixelBoard ? Math.round(margin + lane * (laneW + gap)) : margin + lane * (laneW + gap);
       const lw = pixelBoard ? Math.round(laneW) : laneW;
       this.centers[lane] = x + lw / 2;
+      if (!boardShown) continue;
       const color = colors[lane] ?? '#ffffff';
       const miss = this.missGlow[lane] ?? 0;
 
@@ -1460,10 +1463,10 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (!calm) this.drawKind(FIREWORK);
+    if (!calm && boardShown) this.drawKind(FIREWORK);
 
     // Scrolling Beat Grid (measure bars + dashed half-beat ticks synced to BPM & firstBeatOffset)
-    if (this.settings.beatGrid !== 'off') {
+    if (boardShown && this.settings.beatGrid !== 'off') {
       this.drawBeatGrid(w, h, margin, hitY, pxPerSec, frame.chartTime, beat, firstBeat, lookahead);
     }
 
@@ -1670,7 +1673,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
 
     // Receptors + Character-unique press glow + Cool Slate Dim-Crack miss feedback
-    for (let lane = 0; lane < 4; lane++) {
+    for (let lane = 0; boardShown && lane < 4; lane++) {
       const x = margin + lane * (laneW + gap);
       const color = colors[lane] ?? '#ffffff';
       const y = hitY - noteH / 2;
@@ -1767,7 +1770,7 @@ export class Renderer {
 
     // Hit zone horizontal line (no red flash on miss!)
     this.ensureLine(margin, look.tier);
-    if (this.lineGrad) {
+    if (this.lineGrad && boardShown) {
       const thick = 2.4 + this.zonePulse * 3.0;
       ctx.globalAlpha = 0.52 + this.zonePulse * 0.42 + pulse * 0.1 * look.pulse;
       ctx.fillStyle = this.lineGrad;
@@ -1781,7 +1784,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (!calm && look.fireworks > 0.08) {
+    if (boardShown && !calm && look.fireworks > 0.08) {
       ctx.globalAlpha = look.fireworks * (0.3 + pulse * 0.45);
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = pulse > 0.6 ? '#ffe56a' : '#7dfff0';
@@ -1790,7 +1793,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (this.boardSkin === 'beat-synced' && !calm && pulse > 0.12) {
+    if (boardShown && this.boardSkin === 'beat-synced' && !calm && pulse > 0.12) {
       const ringExpand = (1 - pulse) * 10;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';

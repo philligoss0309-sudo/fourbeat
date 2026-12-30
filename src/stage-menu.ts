@@ -2,7 +2,7 @@ import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
 import { showLayer } from './layer';
 import { MenuFx, type BurstKind } from './menu-fx';
-import { drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
+import { cutFrame, drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
 import { paletteColors, type VisualSettings } from './settings';
 import { TRACK_LIST, trackMeta } from './tracks';
 import type { Difficulty, Mode, TrackId } from './types';
@@ -30,8 +30,11 @@ const RISE_MS = 620;
 const SIDES_FADE_MS = 1900;
 const BARS = 24;
 const SHOCK_MS = 1600;
-/** Slower than this on average and the menu draws at a lower resolution. */
-const SLOW_FRAME_MS = 26;
+/** Slower than this on average and the menu's lights take the next step in PACES. */
+const SLOW_FRAME_MS = 20;
+const PACE_FRAMES = 60;
+/** Draw the lights every so many frames, at this share of full resolution. The dancer and stage never slow down. */
+const PACES = [{ every: 1, sharp: 1 }, { every: 2, sharp: 1 }, { every: 2, sharp: 0.75 }] as const;
 const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard'];
 const DIFF_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard' };
 
@@ -114,6 +117,11 @@ export class StageMenu {
   private introAt = performance.now();
   private canvas = byId<HTMLCanvasElement>('sm-cv');
   private ctx = this.canvas.getContext('2d')!;
+  /** Everything that does not move while the menu rests, painted once under the moving lights. */
+  private stillCanvas = byId<HTMLCanvasElement>('sm-still');
+  private stillKey = '';
+  private stillItems = new Set<Item>();
+  private layouts = 0;
   private root = byId('sm');
   private list = byId('sm-list');
   private items: Item[] = [];
@@ -138,10 +146,11 @@ export class StageMenu {
   private pulse: Pulse = { beat: 0, kick: 0, levels: this.levels, still: false, dpr: 1, style: 'character' };
   private shocks: Array<{ x: number; y: number; at: number; force: number }> = [];
   private bar = -1;
-  private sharp = 1;
+  private pace = 0;
+  private tick = 0;
   private slowMs = 0;
   private slowFrames = 0;
-  /** Average frame before the last drop in sharpness. -1 once a drop has proved useless. */
+  /** Average frame before the last step down. -1 once a step has proved useless. */
   private triedAt = 0;
   sheet: Sheet | null = null;
 
@@ -453,11 +462,12 @@ export class StageMenu {
 
   private layout(): void {
     this.dirty = false;
+    this.layouts += 1;
     const rect = (el: Element): readonly [number, number, number, number] => {
       const r = el.getBoundingClientRect();
       return [r.left, r.top, r.width, r.height];
     };
-    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * this.sharp);
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * PACES[this.pace].sharp);
     this.dpr = dpr;
     this.W = window.innerWidth;
     this.H = window.innerHeight;
@@ -465,8 +475,8 @@ export class StageMenu {
     const ph = Math.floor(this.H * this.dpr);
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
       forgetPlates();
-      this.canvas.width = pw;
-      this.canvas.height = ph;
+      this.canvas.width = this.stillCanvas.width = pw;
+      this.canvas.height = this.stillCanvas.height = ph;
     }
     this.board = rect(this.deps.stage);
     if (this.deps.app.dataset.screen !== 'menu') return;
@@ -522,6 +532,7 @@ export class StageMenu {
       if (!this.blank) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.blank = true;
       showLayer(this.canvas, false);
+      showLayer(this.stillCanvas, false);
       return;
     }
     showLayer(this.canvas, true);
@@ -531,6 +542,8 @@ export class StageMenu {
     const beat = Math.max(0, this.deps.beat());
     this.stepBars(dt, beat, still);
     this.keepPace(dt);
+    this.tick += 1;
+    const rests = this.phase === 'menu' && !this.dirty;
     const kick = still ? 0 : Math.exp(-(beat % 1) * 5);
     this.pulse = { beat, kick, levels: this.levels, still: still || s.visuals.focusMode, dpr: this.dpr, style: s.visuals.noteStyle };
     this.shocks = this.shocks.filter((q) => now - q.at < SHOCK_MS);
@@ -539,11 +552,13 @@ export class StageMenu {
       const [bx, by, bw, bh] = this.board;
       this.shock(bx + bw / 2, by + bh / 2, 0.8);
     }
+    if (rests && this.tick % PACES[this.pace].every) return;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, this.W, this.H);
     const fade = this.phase === 'drop' ? 1 - easeOut(elapsed / SIDES_FADE_MS) : 1;
+    this.paintStill(now, s, still);
     this.drawSides(s.character, now, fade);
     if (this.wide) this.drawWires(s.character, fade);
     this.drawFloor(s.character, fade);
@@ -565,26 +580,33 @@ export class StageMenu {
     for (let i = 0; i < this.levels.length; i++) this.levels[i] = Math.min(1, Math.max(this.bars[i * 2], this.bars[i * 2 + 1]));
   }
 
-  /** On a device that cannot keep up, trade a little sharpness for speed. */
+  /** On a device that cannot keep up, refresh the button lights less often, then a little less sharply. */
   private keepPace(dt: number): void {
+    if (this.phase !== 'menu') {
+      this.slowMs = this.slowFrames = 0;
+      return;
+    }
     this.slowMs += dt * 1000;
-    if (++this.slowFrames < 90) return;
+    if (++this.slowFrames < PACE_FRAMES) return;
     const average = this.slowMs / this.slowFrames;
     this.slowMs = this.slowFrames = 0;
-    if (this.triedAt > 0 && average > this.triedAt * 0.92) {
-      // It did not help: something else sets the pace, such as a phone's 30 fps power saving. Stay sharp.
-      this.sharp /= 0.75;
+    if (this.triedAt > 0 && average > this.triedAt * 0.95) {
+      // It did not help: something else sets the pace, such as a phone's 30 fps power saving.
+      this.setPace(this.pace - 1);
       this.triedAt = -1;
-      this.invalidate();
       return;
     }
     if (this.triedAt < 0) return;
     this.triedAt = 0;
-    if (average > SLOW_FRAME_MS && this.dpr > 1) {
+    if (average > SLOW_FRAME_MS && this.pace < PACES.length - 1) {
       this.triedAt = average;
-      this.sharp *= 0.75;
-      this.invalidate();
+      this.setPace(this.pace + 1);
     }
+  }
+
+  private setPace(pace: number): void {
+    if (PACES[pace].sharp !== PACES[this.pace].sharp) this.invalidate();
+    this.pace = pace;
   }
 
   /** The dancer stands in front of this, so the stage renderer calls it just before she is drawn. */
@@ -737,17 +759,14 @@ export class StageMenu {
   private drawFloor(who: CharacterId, fade: number): void {
     const g = this.ctx;
     const [x, y, w, h] = this.board;
+    const painted = this.stillKey !== '';
     g.save();
     g.beginPath();
-    g.roundRect(x, y, w, h, 22);
+    if (painted) g.rect(x + 9, y + 9, w - 18, h - 18); // inside the border, which is on the layer below
+    else g.roundRect(x, y, w, h, 22);
     g.clip();
-    const top = y + h * 0.8;
-    const floor = g.createLinearGradient(0, top, 0, y + h);
-    floor.addColorStop(0, '#2c125000');
-    floor.addColorStop(1, '#2c1250e8');
     g.globalAlpha = fade;
-    g.fillStyle = floor;
-    g.fillRect(x, top, w, h * 0.2);
+    if (!painted) this.floorShade(g);
     // No room beside the stage on a phone, so the level bars stand on its floor.
     if (x < 34) {
       g.globalCompositeOperation = 'lighter';
@@ -756,8 +775,80 @@ export class StageMenu {
     }
     g.restore();
     g.globalAlpha = fade;
-    if (!this.sheet) drawBezel(g, x, y, w, h, who, MENU_COLORS[who][0], MENU_COLORS[who][1], this.pulse);
+    if (!this.sheet) drawBezel(g, x, y, w, h, who, MENU_COLORS[who][0], MENU_COLORS[who][1], this.pulse, painted ? 'live' : 'all');
     g.globalAlpha = 1;
+  }
+
+  private floorShade(g: CanvasRenderingContext2D): void {
+    const [x, y, w, h] = this.board;
+    const top = y + h * 0.8;
+    const floor = g.createLinearGradient(0, top, 0, y + h);
+    floor.addColorStop(0, '#2c125000');
+    floor.addColorStop(1, '#2c1250e8');
+    g.fillStyle = floor;
+    g.fillRect(x, top, w, h * 0.2);
+  }
+
+  private touched(it: Item): boolean {
+    return it.el.matches(':hover, :focus-visible');
+  }
+
+  /**
+   * Once the buttons have settled, the frames nobody is touching, their portraits and the stage border
+   * go on a canvas of their own, repainted only when one of them changes. Phones could not redraw
+   * all of that metal every frame.
+   */
+  private paintStill(now: number, s: StageMenuState, still: boolean): void {
+    const settled = this.phase === 'menu' && now - this.introAt > this.items.length * 24 + 400;
+    showLayer(this.stillCanvas, settled);
+    this.stillItems.clear();
+    if (!settled) {
+      this.stillKey = '';
+      return;
+    }
+    const covered = this.sheet !== null;
+    let key = `${this.layouts}|${covered}|${s.character}|${s.visuals.noteStyle}|`;
+    for (const it of this.items) {
+      const popped = this.popAt.get(it.el);
+      const rests = !it.play && it.el.getAttribute('aria-pressed') !== 'true' && (still || popped === undefined || now - popped > 260) && !this.touched(it);
+      if (rests) this.stillItems.add(it);
+      key += rests ? (it.spec.kind === 'cast' && this.bust(it.who).complete ? 'b' : '1') : '0';
+    }
+    if (key === this.stillKey) return;
+    this.stillKey = key;
+    const g = this.stillCanvas.getContext('2d')!;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, this.W, this.H);
+    const [x, y, w, h] = this.board;
+    g.save();
+    g.beginPath();
+    g.roundRect(x, y, w, h, 22);
+    g.clip();
+    this.floorShade(g);
+    g.restore();
+    if (!covered) drawBezel(g, x, y, w, h, s.character, MENU_COLORS[s.character][0], MENU_COLORS[s.character][1], this.pulse, 'still');
+    for (const it of this.stillItems) {
+      if (covered && it.side === 0) continue;
+      const [ix, iy, iw, ih] = it.r;
+      drawFrame(g, it.spec, ix, iy, iw, ih, { on: false, lit: 0, bust: it.spec.kind === 'cast' ? this.bust(it.who) : null }, this.pulse, 'still');
+      if (it.song) this.songChip(g, it, ix, iy, ih, s, 1);
+      if (it.el.style.opacity !== '1') it.el.style.opacity = '1';
+    }
+  }
+
+  /** The dark plate behind a song's tempo. */
+  private songChip(g: CanvasRenderingContext2D, it: Item, x: number, y: number, h: number, s: StageMenuState, alpha: number): void {
+    const nh = Math.min(h - 16, 46);
+    const nw = this.wide ? 66 : 58;
+    traceFrame(g, s.visuals.noteStyle, s.character, x + 13, y + (h - nh) / 2, nw, nh);
+    g.fillStyle = '#0a0716';
+    g.globalAlpha = alpha * 0.75;
+    g.fill();
+    g.globalAlpha = alpha;
+    g.strokeStyle = it.color;
+    g.lineWidth = 2;
+    g.stroke();
   }
 
   private drawItems(now: number, drop: number, kick: number, still: boolean, s: StageMenuState): void {
@@ -765,10 +856,16 @@ export class StageMenu {
     const [bx, by, , bh] = this.board;
     const hitY = by + Math.min(bh, this.deps.hitLine() || bh * 0.9);
     const covered = this.sheet !== null;
+    for (const it of this.stillItems) if (!covered || it.side) cutFrame(g, s.visuals.noteStyle, it.spec, ...it.r);
     g.save();
     for (const it of this.items) {
       if (covered && it.side === 0) continue;
       let [x, y, w, h] = it.r;
+      if (this.stillItems.has(it)) {
+        g.globalAlpha = 1;
+        drawFrame(g, it.spec, x, y, w, h, { on: false, lit: 0, bust: null }, this.pulse, 'live');
+        continue;
+      }
       const on = it.play || it.el.getAttribute('aria-pressed') === 'true';
       const intro = still ? 1 : clamp01((now - this.introAt - it.i * 24) / 360);
       let alpha = intro;
@@ -792,21 +889,10 @@ export class StageMenu {
       const pop = popped === undefined || still ? 0 : Math.max(0, 1 - (now - popped) / 260);
       const swell = (on && !drop ? kick * 1.5 : 0) + pop * 5;
       x -= swell; y -= swell; w += swell * 2; h += swell * 2;
-      const hover = !drop && it.el.matches(':hover, :focus-visible');
+      const hover = !drop && this.touched(it);
       g.globalAlpha = alpha;
-      drawFrame(g, it.spec, x, y, w, h, { on, lit: Math.max(hover ? 0.7 : 0, pop), bust: it.spec.kind === 'cast' ? this.bust(it.who) : null }, this.pulse);
-      if (it.song) {
-        const nh = Math.min(h - 16, 46);
-        const nw = this.wide ? 66 : 58;
-        traceFrame(g, s.visuals.noteStyle, s.character, x + 13, y + (h - nh) / 2, nw, nh);
-        g.fillStyle = '#0a0716';
-        g.globalAlpha = alpha * 0.75;
-        g.fill();
-        g.globalAlpha = alpha;
-        g.strokeStyle = it.color;
-        g.lineWidth = 2;
-        g.stroke();
-      }
+      drawFrame(g, it.spec, x, y, w, h, { on, lit: Math.max(hover ? 0.7 : 0, pop), bust: it.spec.kind === 'cast' ? this.bust(it.who) : null, rest: [it.r[2], it.r[3]] }, this.pulse);
+      if (it.song) this.songChip(g, it, x, y, h, s, alpha);
       const shown = String(Math.round(intro * 100) / 100);
       if (it.el.style.opacity !== shown) it.el.style.opacity = shown;
     }

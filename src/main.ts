@@ -344,6 +344,7 @@ const ghostActiveStatus = must<HTMLElement>('ghost-active-status');
 const judgeEl = must<HTMLElement>('judge');
 const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
+const scTap = must<HTMLElement>('sc-tap');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
 // Staged visual-feedback pass: side layer (FEVER + comets + visualizer hook), cabinet jostle, crowd jump.
@@ -637,7 +638,15 @@ const sc = new SoundCloudPlayer('sc-player', {
     scError.hidden = true;
     scError.textContent = '';
   },
+  onBlocked(blocked) {
+    scTap.hidden = !blocked;
+  },
 });
+for (const type of ['touchend', 'click', 'keydown'] as const) {
+  document.addEventListener(type, () => {
+    if (mode === 'soundcloud' && game.status === 'playing') sc.retry();
+  }, { capture: true, passive: true });
+}
 
 game.onFinish = () => {
   if (tour?.inSong) {
@@ -1464,7 +1473,8 @@ function setMode(next: Mode): void {
     if (scTarget) {
       scCard.hidden = false;
       requestAnimationFrame(() => {
-        void sc.ensure(scTarget).catch(() => {
+        const input = scUrl.value.trim();
+        void sc.ensure(scTarget).then(() => { scLoaded = { input, target: scTarget }; }).catch(() => {
           /* banner already explains how to recover */
         });
       });
@@ -2457,7 +2467,7 @@ function holdMediaAtStart(): void {
   // Latch (not pause): any later pointerdown unlocks/resumes the engine AudioContext, which would
   // otherwise let a song held only by suspension run on if the player pauses during the lead-in.
   if (mode === 'synth') engine.latch();
-  else if (mode === 'soundcloud') sc.pause();
+  else if (mode === 'soundcloud') sc.holdAtStart();
   else yt.pause();
 }
 
@@ -4265,6 +4275,9 @@ async function resolveScTargetFromInput(): Promise<ScTarget | null> {
   return direct;
 }
 
+/** What the SoundCloud player holds, and the link it came from. */
+let scLoaded: { input: string; target: ScTarget } | null = null;
+
 async function loadSoundCloudFromInput(): Promise<void> {
   const raw = scUrl.value.trim();
   if (detectExternalSource(raw) === 'youtube') {
@@ -4292,6 +4305,7 @@ async function loadSoundCloudFromInput(): Promise<void> {
   scError.hidden = true;
   try {
     await sc.ensure(target);
+    scLoaded = { input: raw, target };
     toast(target.kind === 'playlist' ? 'SoundCloud playlist ready' : 'SoundCloud track ready');
   } catch {
     /* error banner already visible */
@@ -4299,9 +4313,10 @@ async function loadSoundCloudFromInput(): Promise<void> {
 }
 
 async function startSoundCloud(): Promise<void> {
-  let target: ScTarget | null = null;
+  // Already loaded: go straight to play(), because waiting for a lookup would use up the tap.
+  let target: ScTarget | null = scLoaded?.input === scUrl.value.trim() ? scLoaded.target : null;
   try {
-    target = await resolveScTargetFromInput();
+    target ??= await resolveScTargetFromInput();
   } catch {
     target = null;
   }
@@ -4312,6 +4327,7 @@ async function startSoundCloud(): Promise<void> {
   scCard.hidden = false;
   try {
     if (!sc.sameTarget(target)) await sc.ensure(target);
+    scLoaded = { input: scUrl.value.trim(), target };
   } catch {
     return;
   }

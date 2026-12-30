@@ -136,3 +136,12 @@ its offline files separate too. `scripts/shrink-pictures.py` makes built picture
 The site is published from the repo `philligoss0309-sudo/fourbeat-claude`, which pins one commit of this branch in `GAME_COMMIT`.
 Known limit: when the live game's service worker updates, it clears the test site's offline files. They come back on the next online visit.
 Compared pixel by pixel on a fake clock: gameplay looks the same as before. Not checked: a real phone, YouTube, SoundCloud, online versus.
+
+### 2026-12-30, Claude, branch `claude/optimize-2`, after Patrick's first phone test
+SoundCloud: Play now starts the song once. The countdown used to pause it before any sound came out, and phones block a restart
+that has no tap behind it. `SoundCloudPlayer.holdAtStart` lets it start silently first, then holds it at 0:00. If a phone still
+blocks it, "Tap anywhere to start the music" shows. Tested against a stand-in player with the phone rule, not SoundCloud itself.
+Menu: measured in WebKitGTK, Safari's engine on Linux, where it ran at 20 to 27 fps. About 42 to 30 ms per frame after:
+the board is not drawn while it waits above the stage, resting frames and the border are painted once on `#sm-still`, frames no
+longer repaint as they swell, and a slow device refreshes the button lights every second frame (`PACES`). All effects stay.
+Grouping small dots into one path or into sprites was slower there, so they stay as they were.

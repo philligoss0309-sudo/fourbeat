@@ -322,6 +322,16 @@ export function uniqueFxOps(character: UniqueFxCharacter, t: number): Op[] {
   return sc.ops.sort((a, b) => a.z - b.z || a.seq - b.seq);
 }
 
+function turnsLeft(pts: readonly Pt[]): boolean {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i]!;
+    const [u, v] = pts[(i + 1) % pts.length]!;
+    area += x * v - u * y;
+  }
+  return area < 0;
+}
+
 /** Draw the character's effect for the given clock (seconds) onto a w x h stage canvas. */
 export function drawUniqueFx(ctx: CanvasRenderingContext2D, w: number, h: number, character: UniqueFxCharacter, seconds: number): void {
   const t = character === 'cadence' ? cadenceBeat(seconds) : pmod(seconds, UNIQUE_FX_LOOP_SECONDS[character]) / UNIQUE_FX_LOOP_SECONDS[character];
@@ -329,11 +339,22 @@ export function drawUniqueFx(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.scale(w / W, h / H);
-  for (const op of ops) {
-    ctx.fillStyle = rgba(op.color, op.alpha);
+  // Neighbors in one color are one fill: a ribbon is 60 pieces, and phones pay for each fill.
+  for (let i = 0; i < ops.length; ) {
+    const { color, alpha, z } = ops[i]!;
+    ctx.fillStyle = rgba(color, alpha);
     ctx.beginPath();
-    op.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.closePath();
+    for (; i < ops.length && ops[i]!.color === color && ops[i]!.alpha === alpha && ops[i]!.z === z; i++) {
+      // All wound the same way, so pieces that touch or overlap never cancel out.
+      const { pts } = ops[i]!;
+      const flip = turnsLeft(pts);
+      for (let k = 0; k < pts.length; k++) {
+        const [x, y] = pts[flip ? pts.length - 1 - k : k]!;
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
     ctx.fill();
   }
   ctx.restore();
