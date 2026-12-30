@@ -3457,7 +3457,7 @@ const debug = {
     return engine.filePlayback();
   },
   get notes() {
-    return game.notes.map((note) => ({ time: note.time, lane: note.lane }));
+    return game.notes.map(({ time, lane, hold, held, judged }) => ({ time, lane, hold, held, judged }));
   },
   get ytCode() {
     return yt.errorCode;

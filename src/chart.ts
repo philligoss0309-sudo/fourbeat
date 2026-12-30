@@ -62,7 +62,7 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
   const beat = 60 / safeBpm;
   const dense = difficulty === 'hard' || difficulty === 'expert';
   const minGap = beat * (dense ? 0.23 : 0.48);
-  const maxJack = difficulty === 'expert' ? 3 : difficulty === 'hard' ? 4 : difficulty === 'normal' ? 2 : 1;
+  const maxJack = difficulty === 'expert' ? 2 : difficulty === 'hard' ? 4 : difficulty === 'normal' ? 2 : 1;
 
   const groups = new Map<number, { time: number; accents: Accent[] }>();
   for (const accent of accents) {
