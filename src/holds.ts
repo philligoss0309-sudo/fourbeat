@@ -34,6 +34,92 @@ export function fitHolds(notes: Note[], end = Infinity): Note[] {
   return notes;
 }
 
+/** Two thumbs, one per side. Notes closer together than this are too fast for one thumb. */
+export const THUMB_REST = 0.165;
+
+/**
+ * Which way the player is playing: by touch, holds become taps. `last` is what played the last lane, or null
+ * before the first one, when a phone or tablet counts as touch unless a controller is connected.
+ */
+export function playsByTouch(last: 'keys' | 'pad' | 'touch' | null, controller: boolean, touchScreen: boolean): boolean {
+  return last ? last === 'touch' : touchScreen && !controller;
+}
+
+/** Holds as plain taps, for two thumbs. Same notes at the same times, so it scores like the original. */
+export function forThumbs(notes: readonly Note[]): Note[] {
+  return notes.map(({ hold, ...note }) => (hold === undefined ? note : { ...note, tail: true }));
+}
+
+/** How many notes back a choice looks. More than this never fall within THUMB_REST. */
+const LOOK_BACK = 4;
+
+/**
+ * Splits fast runs and same-side doubles between the thumbs by moving notes across the board, as few as it can.
+ * Times and note counts stay the same. Run it after `forThumbs`, while no note needs holding.
+ */
+export function shareThumbs(notes: readonly Note[]): Note[] {
+  // For every way the last few notes could have been moved, keep the cheapest way to get there.
+  const size = 1 << LOOK_BACK;
+  const laneOf = (i: number, moved: number): number => (moved ? 3 - notes[i]!.lane : notes[i]!.lane);
+  let costs = new Array<number>(size).fill(Infinity);
+  costs[0] = 0;
+  const from: Uint8Array[] = [];
+  for (let i = 0; i < notes.length; i += 1) {
+    const next = new Array<number>(size).fill(Infinity);
+    const back = new Uint8Array(size);
+    for (let state = 0; state < size; state += 1) {
+      if (costs[state] === Infinity) continue;
+      for (let moved = 0; moved < 2; moved += 1) {
+        const lane = laneOf(i, moved);
+        let cost = costs[state]! + moved;
+        for (let k = 1; k <= LOOK_BACK && i - k >= 0; k += 1) {
+          const gap = notes[i]!.time - notes[i - k]!.time;
+          if (gap >= THUMB_REST) break;
+          const before = laneOf(i - k, (state >> (k - 1)) & 1);
+          if (before < 2 !== lane < 2) continue;
+          cost += before === lane && gap < 0.02 ? 1000 : 4 + 40 * (1 - gap / THUMB_REST);
+          break;
+        }
+        const to = ((state << 1) | moved) & (size - 1);
+        if (cost < next[to]!) {
+          next[to] = cost;
+          back[to] = state;
+        }
+      }
+    }
+    from.push(back);
+    costs = next;
+  }
+  let state = costs.indexOf(Math.min(...costs));
+  const out = notes.map((note) => ({ ...note }));
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    out[i]!.lane = laneOf(i, state & 1);
+    state = from[i]![state]!;
+  }
+  return out;
+}
+
+/**
+ * For charts made on the spot, which can put a double inside a run: where a thumb still has to hit twice in a
+ * rush, the double becomes a single note. No beat loses its last note.
+ */
+export function thinDoubles(notes: readonly Note[]): Note[] {
+  const out = [...notes];
+  const inDouble = (i: number): boolean =>
+    Math.abs((out[i - 1]?.time ?? -9) - out[i]!.time) < 0.02 || Math.abs((out[i + 1]?.time ?? -9) - out[i]!.time) < 0.02;
+  for (let i = 1; i < out.length; i += 1) {
+    for (let j = i - 1; j >= 0 && out[i]!.time - out[j]!.time < THUMB_REST; j -= 1) {
+      if (out[j]!.lane < 2 !== out[i]!.lane < 2) continue;
+      const extra = inDouble(i) ? i : inDouble(j) ? j : -1;
+      if (extra < 0) break;
+      out.splice(extra, 1);
+      i = Math.max(0, i - 2);
+      break;
+    }
+  }
+  return out;
+}
+
 interface HoldPlan { beats: readonly number[]; every: number; busy: number }
 /** Lengths to try, longest first; beats from one hold to the next; and how many other notes may fall under one. */
 const PLANS: Record<Difficulty, HoldPlan> = {
