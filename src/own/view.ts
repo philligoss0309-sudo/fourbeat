@@ -6,7 +6,7 @@ import type { Difficulty, TrackId } from '../types';
 import { decodeChart, encodeChart, fromNotes, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
 import { ChartEditor } from './editor';
 import { envelopes, findShift, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';
-import { asTrack, MAX_SECONDS, MIN_SECONDS, nameFromFile, packHits, readTag, SongShelf, unpackHits, type OwnId, type OwnSong } from './songs';
+import { barOf, asTrack, MAX_SECONDS, MIN_SECONDS, nameFromFile, packHits, readTag, SongShelf, unpackHits, type OwnId, type OwnSong } from './songs';
 
 export interface OwnSongsDeps {
   /** Song sound for checking the beat. */
@@ -472,7 +472,7 @@ export class OwnSongs {
     box.value = tempo(s.bpm);
     this.root.querySelector('#own-offset')!.textContent = `${s.offset.toFixed(2)} s`;
     this.root.querySelector('[data-own="check"]')!.textContent = this.checking ? 'Stop' : 'Hear it with clicks';
-    const count = LEVELS.map((d) => s.charts?.[d]?.length ?? chartFromAccents(unpackHits(s.hits), d, `synth:${s.id}`, s.bpm).length);
+    const count = LEVELS.map((d) => s.charts?.[d]?.length ?? chartFromAccents(unpackHits(s.hits), d, `synth:${s.id}`, s.bpm, barOf(s)).length);
     this.root.querySelector('#own-note')!.textContent = s.steadiness < 0.12
       ? 'This song’s beat is hard to follow. Check that the clicks land on it before you play.'
       : `The clicks should land on the drums. Notes: ${count[0]} on Chill, ${count[1]} on Normal, ${count[2]} on Hard, ${count[3]} on Expert.`;
@@ -645,7 +645,7 @@ export class OwnSongs {
   }
 
   private async shareChart(song: OwnSong): Promise<void> {
-    const charts = Object.fromEntries(LEVELS.map((level) => [level, song.charts?.[level] ?? fromNotes(chartFromAccents(unpackHits(song.hits), level, `synth:${song.id}`, song.bpm), song)]));
+    const charts = Object.fromEntries(LEVELS.map((level) => [level, song.charts?.[level] ?? fromNotes(chartFromAccents(unpackHits(song.hits), level, `synth:${song.id}`, song.bpm, barOf(song)), song)]));
     const code = encodeChart({ title: song.title, artist: song.artist, bpm: song.bpm, offset: song.offset, duration: song.duration, base: song.base, charts });
     const url = `${location.origin}${location.pathname}#chart=${code}`;
     const text = song.base ? `Play my Fourbeat chart: ${song.title}` : `Play my Fourbeat chart for ${song.title}. You need your own copy of the song.`;

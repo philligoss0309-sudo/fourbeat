@@ -6,7 +6,7 @@
 import { DIFFICULTY_NAME, type Difficulty } from '../types';
 import { fromNotes, hasNote, LEVELS, repeatBar, setHold, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
 import { chartFromAccents } from '../chart';
-import { unpackHits, type OwnSong } from './songs';
+import { barOf, unpackHits, type OwnSong } from './songs';
 
 export interface EditorDeps {
   play: (from: number, rate: number) => void;
@@ -135,7 +135,7 @@ export class ChartEditor {
   // ---- notes -------------------------------------------------------------------------------
 
   private made(level: Difficulty): DrawnNote[] {
-    return fromNotes(chartFromAccents(unpackHits(this.song.hits), level, `synth:${this.song.id}`, this.song.bpm), this.song);
+    return fromNotes(chartFromAccents(unpackHits(this.song.hits), level, `synth:${this.song.id}`, this.song.bpm, barOf(this.song)), this.song);
   }
 
   private load(level: Difficulty): void {

@@ -44,6 +44,44 @@ function keepAccent(accent: Accent, difficulty: Difficulty, rand: () => number):
   return rand() < 0.72;
 }
 
+/** Notes a second in an ordinary bar, close to the built-in charts. Expert keeps everything. */
+const PACE: Record<Difficulty, number> = { chill: 1.4, normal: 2.1, hard: 3.6, expert: Infinity };
+const WEIGHT: Record<Accent['kind'], number> = { kick: 3, snare: 3, bass: 1.6, lead: 1.4, hat: 1 };
+
+/**
+ * Which moments of a player's own song become notes. Each bar has room for a number that follows how much
+ * happens in it, and the strongest, best spread moments fill it.
+ */
+function pace(groups: { time: number; accents: Accent[] }[], difficulty: Difficulty, rand: () => number, bar: number, start: number): Set<number> {
+  const inBar = new Map<number, { time: number; weight: number; at: number }[]>();
+  const busy = new Map<number, number>();
+  for (const { time, accents } of groups) {
+    const place = (time - start) / bar;
+    const index = Math.floor(place + 0.01);
+    const weight = accents.reduce((sum, a) => sum + WEIGHT[a.kind] * (a.strong ? 1 : 0.5), 0);
+    busy.set(index, (busy.get(index) ?? 0) + weight);
+    if (!accents.filter((a) => keepAccent(a, difficulty, rand)).length) continue;
+    const step = ((Math.round(place * 16) % 16) + 16) % 16;
+    const onBeat = step === 0 ? 3 : step === 8 ? 2 : step % 4 === 0 ? 1.5 : step % 2 === 0 ? 0.5 : 0;
+    const list = inBar.get(index) ?? [];
+    list.push({ time, weight: weight + onBeat, at: step });
+    inBar.set(index, list);
+  }
+  const usual = [...busy.values()].reduce((a, b) => a + b, 0) / (busy.size || 1);
+  const out = new Set<number>();
+  for (const [index, list] of inBar) {
+    const room = Math.max(1, Math.round(PACE[difficulty] * bar * Math.min(1.35, Math.max(0.6, busy.get(index)! / usual))));
+    const taken: typeof list = [];
+    while (taken.length < room && list.length) {
+      // A moment right beside a chosen one is worth less, so notes spread over the bar.
+      const worth = list.map((m) => m.weight - taken.reduce((sum, o) => sum + Math.max(0, 4 - Math.abs(o.at - m.at)), 0) * 0.6);
+      taken.push(...list.splice(worth.indexOf(Math.max(...worth)), 1));
+    }
+    for (const m of taken) out.add(m.time);
+  }
+  return out;
+}
+
 function makeNote(time: number, lane: number): Note {
   return { time, lane, judged: false, skipped: false };
 }
@@ -54,8 +92,9 @@ function makeNote(time: number, lane: number): Note {
  * hats, bass, and lead, with occasional two-lane hits — never three or four.
  * Expert keeps every accent, with more two-lane hits. Same-lane notes stay at least an 8th apart on Chill/Normal
  * and a 16th above that. Some notes become holds: see holds.ts.
+ * Give `bars`, the time of a beat 1, for a player's own song: its notes are then paced like the built-in charts.
  */
-export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed: string, bpm: number): Note[] {
+export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed: string, bpm: number, bars?: number): Note[] {
   const safeBpm = Math.min(220, Math.max(60, bpm || 120));
   const rand = mulberry32(hashString(`${seed}|${Math.round(safeBpm)}|${difficulty}|chart-v1`));
   const laneOffset = Math.floor(rand() * 4);
@@ -72,6 +111,8 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
     else groups.set(key, { time: accent.time, accents: [accent] });
   }
 
+  const paced = bars === undefined ? null : pace([...groups.values()].sort((a, b) => a.time - b.time), difficulty, rand, 4 * beat, bars);
+  const recent: number[] = [];
   const laneLast = [-1e9, -1e9, -1e9, -1e9];
   const notes: Note[] = [];
   let lastLane = -1;
@@ -94,7 +135,7 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
     const group = groups.get(key);
     if (!group) continue;
     const time = group.time;
-    const kept = group.accents.filter((accent) => keepAccent(accent, difficulty, rand));
+    const kept = paced ? (paced.has(time) ? group.accents : []) : group.accents.filter((accent) => keepAccent(accent, difficulty, rand));
     if (!kept.length) continue;
 
     const drums = kept.filter((accent) => accent.kind === 'kick' || accent.kind === 'snare' || accent.kind === 'hat');
@@ -105,12 +146,18 @@ export function chartFromAccents(accents: Accent[], difficulty: Difficulty, seed
 
     const bias = LANE_BIAS[primary.kind];
     let preferred = (bias[ordinal % bias.length] + laneOffset) % 4;
+    if (paced && recent.length >= 12) {
+      const idle = [0, 1, 2, 3].filter((l) => !recent.includes(l));
+      if (idle.length) preferred = idle[ordinal % idle.length];
+    }
     if (preferred === lastLane && jack >= maxJack) preferred = (preferred + 1) % 4;
 
     const lane = place(time, preferred);
     if (lane === null) continue;
     jack = lane === lastLane ? jack + 1 : 1;
     lastLane = lane;
+    recent.push(lane);
+    if (recent.length > 12) recent.shift();
     notes.push(makeNote(time, lane));
     ordinal += 1;
 

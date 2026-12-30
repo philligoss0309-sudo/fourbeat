@@ -32,6 +32,10 @@ export interface OwnSong {
 }
 
 const KINDS: Accent['kind'][] = ['kick', 'snare', 'hat', 'bass', 'lead'];
+/** Seconds to a beat 1. A chart made for a built-in song counts from that song's grid, whose bars start elsewhere. */
+export const barOf = (song: Pick<OwnSong, 'bpm' | 'offset' | 'base'>): number =>
+  (song.base ? barStart(song.bpm, song.offset, BAR_BEATS[song.base] ?? 0) : song.offset);
+
 export const packHits = (accents: Accent[]): OwnSong['hits'] => accents.map((a) => [a.time, KINDS.indexOf(a.kind), a.strong ? 1 : 0]);
 export const unpackHits = (hits: OwnSong['hits']): Accent[] => hits.map(([time, kind, strong]) => ({ time, kind: KINDS[kind] ?? 'kick', strong: strong === 1 }));
 
@@ -68,8 +72,7 @@ export function asTrack(song: OwnSong, audioSrc: string): Track {
     subtitle: song.artist || 'Your song',
     bpm: song.bpm,
     firstBeatOffset: song.offset,
-    // A chart for one of the game's own songs counts from that song's grid, whose bars start elsewhere.
-    barOffset: song.base ? barStart(song.bpm, song.offset, BAR_BEATS[song.base] ?? 0) : song.offset,
+    barOffset: barOf(song),
     duration: song.duration,
     audioSrc,
     accents: unpackHits(song.hits),
