@@ -179,5 +179,6 @@
 .tour-look { grid-template-columns: repeat(2, 1fr); }
 .tour-route li[data-boss] i { border-color: #ff3048; }
 .tour-route li[data-boss][data-state='here'] i { box-shadow: 0 0 0 4px #ff304855; }
+.tour-hud > * { white-space: nowrap; }
 .tour-foes { color: #ff9aa6; }
 @media (min-width: 720px) { .tour-static { grid-template-columns: 210px 1fr; } }

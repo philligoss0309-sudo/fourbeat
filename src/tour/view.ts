@@ -475,7 +475,7 @@ export class TourView {
     this.hotLane = run.upgrades['hot-lane'] ? run.hotLane : -1;
     this.hudKey = '';
     this.hud.hidden = false;
-    this.hud.innerHTML = `<b>${last ? `Headliner: ${esc(HEADLINERS[run.headliner].name)}` : `Stop ${run.stop + 1} of ${TOUR_STOPS}`}</b><span class="tour-foes"></span><span class="tour-shields" aria-label="Shields"></span><span class="tour-num"></span>`;
+    this.hud.innerHTML = `<b>${last ? esc(HEADLINERS[run.headliner].name) : `Stop ${run.stop + 1} of ${TOUR_STOPS}`}</b><span class="tour-foes"></span><span class="tour-shields" aria-label="Shields"></span><span class="tour-num"></span>`;
     const quit = document.querySelector('#pause-quit span');
     if (quit) quit.textContent = `✕ Leave song (costs ${LEAVE_COST} groove)`;
   }
@@ -490,7 +490,7 @@ export class TourView {
     this.app.dataset.tourLow = groove < 25 ? '1' : '0';
     this.hud.querySelector('.tour-num')!.textContent = `Groove ${shown}`;
     this.hud.querySelector('.tour-shields')!.innerHTML = '<i></i>'.repeat(rules.shields);
-    if (fight) this.hud.querySelector('.tour-foes')!.textContent = left ? `${left} ${left > 1 ? 'enemies' : 'enemy'} left` : 'Signal restored';
+    if (fight) this.hud.querySelector('.tour-foes')!.textContent = left ? `${left} to pop` : 'Signal restored';
     this.pads.forEach((pad, lane) => {
       const mark = lane === rules.claimedLane ? 'danger' : lane === this.hotLane ? 'hot' : '';
       if ((pad.dataset.tourLane ?? '') !== mark) pad.dataset.tourLane = mark;
