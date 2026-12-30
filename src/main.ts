@@ -921,6 +921,8 @@ visLaneSlideBtn.addEventListener('click', () => {
 });
 visSwipeNotesBtn.addEventListener('click', () => {
   visuals.swipeNotes = !visuals.swipeNotes;
+  // Off works right away, even mid-song. On waits for the next song, which places them.
+  if (!visuals.swipeNotes) for (const note of game.notes) delete note.flick;
   applyVisualSettings(true);
 });
 for (const slider of [visPadSize, visPadRaise]) slider.addEventListener('input', () => {
