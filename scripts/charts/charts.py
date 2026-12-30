@@ -56,7 +56,7 @@ def load(id,t):
     D,S=denoise(F); d={k:D[:,i*16:(i+1)*16].ravel() for i,k in enumerate(('low','mid','pres','high'))}
     v=sal(d); rms=s['rms'][:m*16].reshape(m,16).mean(1)
     return dict(v=v,d=d,rms=rms,bars=m,S=S,raw=sal(s)[:m*16],st=60/t['bpm']/4)
-def ks_of(t,N): return [(int(round((a-t['off'])/(60/t['bpm']/4))),int(l)) for a,l in N]
+def ks_of(t,N): return [(int(round((a-t['off'])/(60/t['bpm']/4))),int(l)) for a,l,*_ in N]
 
 # ---- the check: a second onset detector that the writer never sees ----
 def env(id):
@@ -136,7 +136,7 @@ def plan(id,t,g,want_of={},beatlove=1.6):
 def lanes(id,lv,steps,g,fixed={},keep=()):
     """Beam search for lanes: alternate hands, follow the brightness of the sound, reuse a figure when the music repeats."""
     st=g['st']; d=g['d']; S=g['S']; ks=sorted(steps); jack=JACK[lv]
-    br=np.log((d['pres']+d['high']+.05)/(d['low']+d['mid']+.05)); br=np.pad(br,(0,64),mode='edge')
+    br=g['br'] if 'br' in g else np.log((d['pres']+d['high']+.05)/(d['low']+d['mid']+.05)); br=np.pad(br,(0,64),mode='edge')
     rh={}
     for k in ks: rh.setdefault(k//16,[]).append(k%16)
     model={}; seen=[]
@@ -167,7 +167,7 @@ def lanes(id,lv,steps,g,fixed={},keep=()):
                     d2=(k-ks[i-2])*st if len(p)>1 else 9
                     if len(p)>1 and p[-2]==l and l!=q and d2<jack: x+=.35
                     if len(p)>3 and p[-2]==l and p[-1]==p[-3] and p[-4]==l: x+=.9 if dt<.3 else .5
-                    if abs(br[k]-br[ks[i-1]])>.35: x+= -.25 if (br[k]>br[ks[i-1]])==(l>q) and l!=q else .1
+                    if abs(br[k]-br[ks[i-1]])>.35: x+=g.get('pull',1)*(-.25 if (br[k]>br[ks[i-1]])==(l>q) and l!=q else .1)
                 m=model.get(k//16)
                 if m:
                     try: j=ks.index(m[0]*16+k%16)
