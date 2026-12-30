@@ -462,8 +462,6 @@ const FLAKES: ReadonlyArray<readonly [number, number, number, number, number, nu
   [2,1089.84,10.101,9.237,3,0.9,3.8631],
 ];
 
-export const SNOW_FLAKE_COUNT = FLAKES.length;
-
 function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number): void {
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;

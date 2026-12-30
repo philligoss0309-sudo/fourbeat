@@ -1,3 +1,4 @@
+import { reducedMotion } from '../motion';
 import type { CharacterId } from '../characters';
 import { live } from './neon/cast';
 import { DANCERS, bend, poseAt, setDt } from './neon/moves';
@@ -203,7 +204,7 @@ export function danceTo(beat: () => number): void {
 
 /** A neon dancer moving on a tour screen, until its canvas leaves the page. */
 export function playFigure(el: HTMLCanvasElement, who: CharacterId, take: Take, hold: number): void {
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = reducedMotion();
   const figure = new NeonFigure();
   const ctx = el.getContext('2d')!;
   let last = -1e9;

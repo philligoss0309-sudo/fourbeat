@@ -60,8 +60,8 @@ export class SynthEngine {
   private bedTimer = 0;
   /** The bars looping behind a pause, for the lights that follow them. */
   private looping: { at: number; since: number; start: number; end: number } | null = null;
-  /** The filter a preview runs through once a screen asks for one. Element sources can't be undone. */
-  private room: { audio: HTMLAudioElement; filter: BiquadFilterNode } | null = null;
+  /** The filter each preview runs through once a screen asks for one. Element sources can't be undone. */
+  private readonly rooms = new Map<HTMLAudioElement, BiquadFilterNode>();
   private previewLevel = 1;
   private previewTarget = 1;
   private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
@@ -280,20 +280,28 @@ export class SynthEngine {
     const ctx = this.ctx;
     if (!audio || !ctx || ctx.state !== 'running') return;
     try {
-      if (this.room?.audio !== audio) {
+      let filter = this.rooms.get(audio);
+      if (!filter) {
         if (hz >= 18000) return;
-        const filter = ctx.createBiquadFilter();
+        filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
         filter.Q.value = 0.6;
         filter.frequency.value = 18000;
         ctx.createMediaElementSource(audio).connect(filter);
         filter.connect(ctx.destination);
-        this.room = { audio, filter };
+        this.rooms.set(audio, filter);
       }
-      this.room.filter.frequency.setTargetAtTime(hz, ctx.currentTime, 0.18);
+      filter.frequency.setTargetAtTime(hz, ctx.currentTime, 0.18);
     } catch {
       /* the plain element keeps playing */
     }
+  }
+
+  private discard(audio: HTMLAudioElement): void {
+    audio.pause();
+    audio.src = '';
+    this.rooms.get(audio)?.disconnect();
+    this.rooms.delete(audio);
   }
 
   /** Let the preview fade out by itself while the next sound starts. */
@@ -386,8 +394,7 @@ export class SynthEngine {
     const began = performance.now();
     const done = () => {
       window.clearInterval(timer);
-      audio.pause();
-      audio.src = '';
+      this.discard(audio);
     };
     const timer = window.setInterval(() => {
       const left = fade > 0 ? 1 - (performance.now() - began) / (fade * 1000) : 0;
@@ -521,8 +528,7 @@ export class SynthEngine {
     this.previewWindow = null;
     if (this.previewAudio) {
       try {
-        this.previewAudio.pause();
-        this.previewAudio.src = '';
+        this.discard(this.previewAudio);
       } catch {
         /* ignore */
       }

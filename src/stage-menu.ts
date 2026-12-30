@@ -1,3 +1,4 @@
+import { reducedMotion } from './motion';
 import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
 import { showLayer } from './layer';
@@ -180,7 +181,7 @@ export class StageMenu {
   }
 
   private get still(): boolean {
-    return Boolean(this.deps.state().visuals.calmBackground) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    return Boolean(this.deps.state().visuals.calmBackground) || reducedMotion();
   }
 
   // ---- state in, clicks out ----------------------------------------------------------------

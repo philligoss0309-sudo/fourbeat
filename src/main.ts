@@ -19,6 +19,7 @@ import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
+import { reducedMotion } from './motion';
 import { Backdrop, type Scene } from './backdrop';
 import { danceTo } from './tour/figure';
 import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
@@ -388,7 +389,7 @@ const menuEq = new MenuEqualizers({
   botMeter: tickerBotMeter,
   isReducedMotion: () =>
     Boolean(visuals.calmBackground) ||
-    (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true),
+    reducedMotion(),
   isChorusActive: () => previewingTrack !== null,
   chorusBpm: () => (previewingTrack ? trackMeta(previewingTrack).bpm : trackMeta(trackId).bpm),
   tickerOnly: true,
@@ -424,7 +425,7 @@ const visualFeedback = new VisualFeedback({
   prefs: () => ({
     calmBackground: visuals.calmBackground,
     focusMode: visuals.focusMode,
-    reducedMotion: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+    reducedMotion: reducedMotion(),
   }),
   audioTap: () => engine.visualizerTap(),
   mode: () => mode,
@@ -2805,13 +2806,16 @@ function paintCountdown(): void {
   }
 }
 
+/** Calm Background, Focus Mode or the device's own setting: nothing extra moves. */
+const calmNow = (): boolean => Boolean(visuals.calmBackground || visuals.focusMode) || reducedMotion();
+
 let padBeat = -1;
 /** The pads breathe with the song: once a beat, strongest on the first beat of a bar. */
 function pulsePads(beat: number): void {
   const at = Math.floor(beat);
   if (at === padBeat) return;
   padBeat = at;
-  if (at < 0 || visuals.calmBackground || visuals.focusMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (at < 0 || calmNow()) return;
   const strong = at % 4 === 0 ? 0.85 : 0.45;
   for (const pad of pads) pad.animate?.([{ opacity: strong }, { opacity: 0 }], { duration: 420, easing: 'ease-out', pseudoElement: '::before' });
 }
@@ -3037,6 +3041,7 @@ function resumeMenuMusic(): void {
 }
 
 const resultsCard = results.querySelector<HTMLElement>('.results-card');
+const ownRoot = must<HTMLElement>('own-root');
 const pauseCard = pauseLayer.querySelector<HTMLElement>('.pause-card');
 
 /** Beats into whatever music is under the open screen, or into a silent count. */
@@ -3052,7 +3057,7 @@ const backdrop = new Backdrop({
   beat: roomBeat,
   style: () => visuals.noteStyle,
   lanes: () => laneColors(visuals),
-  still: () => visuals.calmBackground || visuals.focusMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  still: calmNow,
   bust: (id) => resolveAsset(`ui/menu/bust-${id}.webp`),
   venue: (id) => resolveAsset(`./backdrops/stage-${id}.webp?v=1`),
 });
@@ -3063,10 +3068,7 @@ function sceneNow(): Scene | null {
     const { root, stageDancer } = tour;
     return { root, who: stageDancer, venue: stageDancer, board: root.querySelector('.tour-page') };
   }
-  if (ownSongs?.isOpen) {
-    const root = must<HTMLElement>('own-root');
-    return { root, who: characterId, venue: characterId, board: root };
-  }
+  if (ownSongs?.isOpen) return { root: ownRoot, who: characterId, venue: characterId, board: ownRoot };
   if (online?.active) return online.scene;
   if (localSplit?.active) return localSplit.scene;
   if (screen === 'results' && !results.hidden) return { root: results, who: characterId, venue: characterId, board: resultsCard, inside: true, shade: 0.84 };
@@ -4093,9 +4095,11 @@ const onlineHost: OnlineGameHost = {
   toast,
 };
 
+/** Both versus modes need a keyboard and a wide screen. */
+const VERSUS_ROOM = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches;
 const relay = relayUrl(window.location.hostname, import.meta.env.VITE_VERSUS_RELAY);
 const onlineBtn = must<HTMLButtonElement>('online-btn');
-if (relay && window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+if (relay && VERSUS_ROOM) {
   online = new OnlineVersus(onlineHost, relay);
   onlineBtn.hidden = false;
   onlineBtn.addEventListener('click', () => {
@@ -4145,7 +4149,7 @@ const localSplitHost: SplitHost = {
 };
 let localSplit: LocalSplit | null = null;
 const localBtn = must<HTMLButtonElement>('local-btn');
-if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+if (VERSUS_ROOM) {
   localSplit = new LocalSplit(localSplitHost);
   (window as unknown as { __fourbeatSplit?: LocalSplit }).__fourbeatSplit = localSplit; // desktop checks
   localBtn.hidden = false;
@@ -4364,7 +4368,7 @@ stageMenu = new StageMenu({
 });
 /** One of the player's own files is being heard, so the room keeps quiet. */
 let ownPlaying = false;
-ownSongs = new OwnSongs(must<HTMLElement>('own-root'), {
+ownSongs = new OwnSongs(ownRoot, {
   play: (url, from, rate = 1) => {
     ownPlaying = true;
     leaveRoom();
@@ -4835,7 +4839,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
   // Hard invariant: NEVER plays audio (cheer.silent === true)
   if (!cheer.silent) return;
   const meta = characterMeta(cheer.character);
-  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const still = reducedMotion();
   const isCompactUpscroll =
     window.innerWidth <= 960 && visuals.compactPlayUi && visuals.scrollDirection === 'upscroll';
 
@@ -4847,7 +4851,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
     dancerOpacity: visuals.dancerOpacity,
     focusMode: visuals.focusMode,
     calmBackground: visuals.calmBackground,
-    reducedMotion,
+    reducedMotion: still,
     compactUpscroll: isCompactUpscroll,
     now: performance.now(),
   });
@@ -4882,14 +4886,14 @@ function startResultsVictoryLoop(id: CharacterId, outfit: 'default' | 'alt'): vo
     return img;
   });
 
-  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const still = reducedMotion();
   let frameIdx = 0;
   const tick = () => {
     const img = residentVictoryImgs[frameIdx];
     if (img && img.complete && img.naturalWidth >= 2) {
       resultsVictoryImg.src = img.src;
     }
-    if (!reducedMotion) {
+    if (!still) {
       frameIdx = (frameIdx + 1) % residentVictoryImgs.length;
     }
   };
@@ -5116,9 +5120,8 @@ function revealBpmSuggestPanel(): void {
   const top = Math.min(panel.top, launch.top);
   if (top - delta < view.top + pad) delta = top - (view.top + pad);
   if (Math.abs(delta) < 1) return;
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   try {
-    scroller.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+    scroller.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
   } catch {
     scroller.scrollTop += delta;
   }

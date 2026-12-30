@@ -1,7 +1,6 @@
 export type YtTarget = { kind: 'playlist' | 'video'; id: string };
 
 export const DEFAULT_PLAYLIST_URL = 'https://music.youtube.com/playlist?list=PLHr-R-505ZIs';
-export const DEFAULT_PLAYLIST_ID = 'PLHr-R-505ZIs';
 
 const VIDEO_RE = /^[a-zA-Z0-9_-]{11}$/;
 const PLAYLIST_RE = /^[a-zA-Z0-9_-]{10,80}$/;
