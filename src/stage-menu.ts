@@ -1,5 +1,6 @@
 import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
+import { showLayer } from './layer';
 import { MenuFx, type BurstKind } from './menu-fx';
 import { drawBezel, drawFrame, drawHalo, drawWire, forgetPlates, traceFrame, type FrameKind, type FrameSpec, type Pulse } from './menu-frames';
 import { paletteColors, type VisualSettings } from './settings';
@@ -518,8 +519,10 @@ export class StageMenu {
     if (this.phase === 'play') {
       if (!this.blank) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.blank = true;
+      showLayer(this.canvas, false);
       return;
     }
+    showLayer(this.canvas, true);
     if (this.dirty) this.layout();
     const s = this.deps.state();
     const still = this.still;
@@ -607,16 +610,25 @@ export class StageMenu {
     const g = this.ctx;
     const n = Math.max(6, Math.min(BARS, Math.floor(w / 22)));
     const step = w / n;
+    const odd = new Path2D();
+    const even = new Path2D();
+    const caps = new Path2D();
     for (let i = 0; i < n; i++) {
       const band = Math.floor(((flip ? n - 1 - i : i) / n) * BARS);
       const h = 8 + this.bars[band] * height;
-      g.fillStyle = i % 2 ? c1 : c2;
-      g.globalAlpha = alpha;
-      for (let y = 0; y < h; y += 11) g.fillRect(x + i * step + 3, bottom - y - 8, step - 6, 8);
-      g.fillStyle = '#ffffff';
-      g.globalAlpha = Math.min(1, alpha * 1.4);
-      g.fillRect(x + i * step + 3, bottom - this.peaks[band] * height - 16, step - 6, 2.5);
+      const lit = i % 2 ? odd : even;
+      for (let y = 0; y < h; y += 11) lit.rect(x + i * step + 3, bottom - y - 8, step - 6, 8);
+      caps.rect(x + i * step + 3, bottom - this.peaks[band] * height - 16, step - 6, 2.5);
     }
+    // Segments never overlap, so each color is one fill instead of hundreds.
+    g.globalAlpha = alpha;
+    g.fillStyle = c1;
+    g.fill(odd);
+    g.fillStyle = c2;
+    g.fill(even);
+    g.fillStyle = '#ffffff';
+    g.globalAlpha = Math.min(1, alpha * 1.4);
+    g.fill(caps);
   }
 
   /** The wavy grid and level bars beside the stage. */
@@ -669,18 +681,23 @@ export class StageMenu {
         }
       }
       g.fillStyle = '#ffffff';
+      const dots = Array.from(this.levels, () => new Path2D());
       for (let i = 0; i * cell < w + cell; i++) {
         for (let j = 1; j * cell < H; j++) {
-          const v = this.levels[(i * 3 + j) % this.levels.length];
+          const at = (i * 3 + j) % this.levels.length;
+          const v = this.levels[at];
           const x = columnX(i, j * cell);
           const y = rowY(j, x);
           const [dx, dy] = this.push(x, y, now);
-          g.globalAlpha = fade * (0.25 + v * 0.75);
-          g.beginPath();
-          g.arc(x + dx, y + dy, 1.4 + v * 1.8, 0, Math.PI * 2);
-          g.fill();
+          const r = 1.4 + v * 1.8;
+          dots[at].moveTo(x + dx + r, y + dy);
+          dots[at].arc(x + dx, y + dy, r, 0, Math.PI * 2);
         }
       }
+      dots.forEach((dot, i) => {
+        g.globalAlpha = fade * (0.25 + this.levels[i] * 0.75);
+        g.fill(dot);
+      });
       this.drawBars(x0, w, H, H * 0.36, c1, c2, 0.55 * fade, !right);
       g.restore();
     }

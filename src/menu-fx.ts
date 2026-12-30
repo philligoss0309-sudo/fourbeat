@@ -1,4 +1,5 @@
 import type { CharacterId } from './characters';
+import { showLayer } from './layer';
 import { shardTailLength, shardTuning, stepShard, type ShardState } from './v13';
 
 /**
@@ -35,6 +36,7 @@ export class MenuFx {
     this.canvas.id = 'menu-fx';
     this.canvas.setAttribute('aria-hidden', 'true');
     document.body.appendChild(this.canvas);
+    showLayer(this.canvas, false);
   }
 
   get alive(): number {
@@ -63,6 +65,7 @@ export class MenuFx {
     const life = kind === 'big' ? 0.45 : 0.28;
     this.rings.push({ x, y, life, max: life, size: kind === 'big' ? 26 : 16, color });
     if (!this.raf) {
+      showLayer(this.canvas, true);
       this.last = performance.now();
       this.raf = requestAnimationFrame(this.step);
     }
@@ -91,6 +94,7 @@ export class MenuFx {
     for (const r of this.rings) this.drawRing(r);
     g.globalAlpha = 1;
     this.raf = this.alive ? requestAnimationFrame(this.step) : 0;
+    if (!this.raf) showLayer(this.canvas, false);
   };
 
   private drawShard(s: Shard): void {

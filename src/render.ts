@@ -388,8 +388,8 @@ export class Renderer {
   private lineGrad: CanvasGradient | null = null;
   private lineW = 0;
   private cssW = 0;
-  private centerShadeKey = '';
-  private centerShadeGrad: CanvasGradient | null = null;
+  private stagePlateKey = '';
+  private stagePlate: HTMLCanvasElement | null = null;
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
   private zoneMiss = 0;
@@ -1083,7 +1083,6 @@ export class Renderer {
     }
     this.stepSparks(step);
 
-    ctx.clearRect(0, 0, w, h);
     ctx.save();
 
     const beat = 60 / Math.max(1, frame.bpm);
@@ -1107,9 +1106,8 @@ export class Renderer {
     const duoPartnerRimMix = this.lastDuoSample?.partnerRimMix ?? 0;
 
     // Z0a–Z0b: Base anchor + Character Stage Backdrop Hook (graceful procedural venue wash in Phase 1; zero 404s)
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = focus ? '#07060f' : (look.color < 0.35 ? charStage.deepAnchor : '#07060f');
-    ctx.fillRect(0, 0, w, h);
+    // Opaque and covers everything, so nothing needs clearing first.
+    const baseColor = focus ? '#07060f' : (look.color < 0.35 ? charStage.deepAnchor : '#07060f');
 
     const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
     const backdropImg = !focus ? this.stageBackdrops.get(this.character) : undefined;
@@ -1158,33 +1156,48 @@ export class Renderer {
       backdropReady: hasLoadedBackdrop,
       skinCenterDarken: skinTokens.backdropCenterDarken,
     });
-    if (vis.drawBackdrop && (bakedReady || backdropImg)) {
-      ctx.globalAlpha = vis.alpha;
-      ctx.imageSmoothingEnabled = true;
-      if (bakedReady && this.bakedBackdrop) {
-        ctx.drawImage(this.bakedBackdrop.canvas, 0, 0, w, h);
-      } else if (backdropImg) {
-        const iw = backdropImg.naturalWidth;
-        const ih = backdropImg.naturalHeight;
-        const scale = Math.max(w / iw, h / ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
-        const dx = (w - dw) * 0.5;
-        const dy = (h - dh) * backdropVerticalAnchor(w, h);
-        ctx.drawImage(backdropImg, dx, dy, dw, dh);
-      }
-      // Center-weighted darkening safety pass (enforces <= 12% center luminance cap; cached gradient)
-      const shadeKey = `${w}x${h}|${vis.centerDarken.toFixed(3)}`;
-      if (this.centerShadeKey !== shadeKey || !this.centerShadeGrad) {
-        this.centerShadeKey = shadeKey;
-        const g = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
-        g.addColorStop(0, hexFade('#07060f', vis.centerDarken));
-        g.addColorStop(1, 'rgba(7,6,15,0)');
-        this.centerShadeGrad = g;
+    const backdropSrc = bakedReady && this.bakedBackdrop ? this.bakedBackdrop.canvas : backdropImg;
+    if (vis.drawBackdrop && backdropSrc) {
+      // Base color, backdrop and center shade never move, so they are painted once into a plate
+      // and copied 1:1 each frame instead of blending the whole stage three times.
+      const cw = this.canvas.width;
+      const ch = this.canvas.height;
+      const plateKey = `${this.character}|${bakedReady}|${cw}x${ch}|${w}x${h}|${baseColor}|${vis.alpha}|${vis.centerDarken}`;
+      if (this.stagePlateKey !== plateKey) {
+        const plate = (this.stagePlate ||= document.createElement('canvas'));
+        plate.width = cw;
+        plate.height = ch;
+        const g = plate.getContext('2d', { alpha: false });
+        if (g) {
+          g.setTransform(ctx.getTransform());
+          g.fillStyle = baseColor;
+          g.fillRect(0, 0, w, h);
+          g.globalAlpha = vis.alpha;
+          if (backdropSrc !== backdropImg) {
+            g.drawImage(backdropSrc, 0, 0, w, h);
+          } else {
+            const iw = backdropImg.naturalWidth;
+            const ih = backdropImg.naturalHeight;
+            const scale = Math.max(w / iw, h / ih);
+            const dw = iw * scale;
+            const dh = ih * scale;
+            g.drawImage(backdropImg, (w - dw) * 0.5, (h - dh) * backdropVerticalAnchor(w, h), dw, dh);
+          }
+          // Center-weighted darkening safety pass (enforces <= 12% center luminance cap)
+          const shade = g.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.06, w * 0.5, h * 0.44, Math.max(w, h) * 0.58);
+          shade.addColorStop(0, hexFade('#07060f', vis.centerDarken));
+          shade.addColorStop(1, 'rgba(7,6,15,0)');
+          g.globalAlpha = 1;
+          g.fillStyle = shade;
+          g.fillRect(0, 0, w, h);
+          this.stagePlateKey = plateKey;
+        }
       }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = this.centerShadeGrad;
-      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (this.stagePlate) ctx.drawImage(this.stagePlate, 0, 0);
+      ctx.restore();
       // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
       // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
       const partnerId = duoPartnerFor(this.duoPairFor(this.character), this.character);
@@ -1210,6 +1223,9 @@ export class Renderer {
         ctx.fillRect(0, 0, w, h * 0.16);
       }
     } else {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = focus ? 0.08 : 0.14 + look.color * 0.36;
       ctx.fillStyle = focus ? '#140f22' : charStage.depthWash;
       ctx.fillRect(0, 0, w, h);

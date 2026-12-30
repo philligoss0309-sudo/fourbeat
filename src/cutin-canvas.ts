@@ -1,3 +1,4 @@
+import { showLayer } from './layer';
 import type { CharacterId } from './characters';
 import { computeFrostStompMotion, FROST_STOMP } from './drifa-fx';
 import {
@@ -240,6 +241,7 @@ export class CutinCanvasRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas not supported for combo cut-in');
     this.ctx = ctx;
+    showLayer(canvas, false);
   }
 
   resize(stageEl?: HTMLElement | null): void {
@@ -285,6 +287,7 @@ export class CutinCanvasRenderer {
       this.hide();
       return;
     }
+    showLayer(this.canvas, true);
     this.active = {
       milestone: cheer.milestone,
       line: cheer.line,
@@ -312,6 +315,7 @@ export class CutinCanvasRenderer {
 
   hide(): void {
     this.active = null;
+    showLayer(this.canvas, false);
     if (this.wasDirty) {
       this.ctx.clearRect(0, 0, this.vw, this.vh);
       this.wasDirty = false;
@@ -359,6 +363,7 @@ export class CutinCanvasRenderer {
     // motion.done (duration elapsed / zip-out finished) may end the cut-in.
     if (motion.done) {
       this.active = null;
+      showLayer(this.canvas, false);
       this.wasDirty = false;
       return;
     }

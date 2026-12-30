@@ -5,6 +5,7 @@
  * The side layer is a fixed, pointer-events:none canvas OUTSIDE #stage, so FEVER words,
  * comets and side fields never move with the cabinet jostle.
  */
+import { showLayer } from './layer';
 import type { CharacterId } from './characters';
 import {
   FEVER_FADE_MS,
@@ -105,6 +106,7 @@ export class VisualFeedback {
     document.body.appendChild(c);
     this.canvas = c;
     this.ctx = c.getContext('2d');
+    showLayer(c, false);
     this.wordImg.decoding = 'async';
     this.wordImg.src = deps.resolveAsset(FEVER_WORD_ASSET);
     this.visualizerHook = makeVisualizerHook(
@@ -223,6 +225,7 @@ export class VisualFeedback {
     const ctx = this.ctx;
     if (ctx) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.layerDirty = false;
+    showLayer(this.canvas, false);
   }
 
   private sizeCanvas(): { w: number; h: number; dpr: number } {
@@ -260,10 +263,12 @@ export class VisualFeedback {
       ctx.clearRect(0, 0, Math.ceil(this.cachedStageRect.left), h);
       const rx = Math.floor(this.cachedStageRect.right);
       ctx.clearRect(rx, 0, Math.max(0, w - rx), h);
-    } else {
+    } else if (this.layerDirty) {
       ctx.clearRect(0, 0, w, h);
     }
-    this.layerDirty = true;
+    // Phones only draw here while the FEVER words are up.
+    this.layerDirty = mode === 'desktop';
+    showLayer(this.canvas, true);
     const stageRect = this.cachedStageRect;
     const words = this.cachedWords;
 
@@ -379,8 +384,10 @@ export class VisualFeedback {
 
     if (!env.visible || prefs.focusMode) {
       this.telemetry = { fever: null, words: [], comets: 0 };
+      if (!this.layerDirty) showLayer(this.canvas, false);
       return;
     }
+    this.layerDirty = true;
     const imgReady = this.wordImg.complete && this.wordImg.naturalWidth > 2;
     let cometDrawn = 0;
     const burst = cometState(elapsed - FEVER_SCALE_IN_MS, prefs, env.visible);
