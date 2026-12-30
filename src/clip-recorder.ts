@@ -63,7 +63,10 @@ export function detectClipSupport(): ClipSupport {
   }
   let mimeType: string | null = null;
   if (mediaRecorder) {
-    for (const m of MIME_CANDIDATES) {
+    // iPhone Photos and most apps there cannot open WebM, which newer Safari also offers.
+    const apple = /apple/i.test(navigator.vendor ?? '');
+    const candidates = apple ? [...MIME_CANDIDATES].sort((a, b) => Number(b.includes('mp4')) - Number(a.includes('mp4'))) : MIME_CANDIDATES;
+    for (const m of candidates) {
       try {
         if (MediaRecorder.isTypeSupported(m)) {
           mimeType = m;

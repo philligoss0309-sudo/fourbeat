@@ -7,6 +7,7 @@
  */
 import { TEAR_STRIP, tear } from './side-lights';
 import { showLayer } from './layer';
+import { Pacer } from './pace';
 import type { CharacterId } from './characters';
 import {
   FEVER_FADE_MS,
@@ -101,7 +102,17 @@ const GAP_SCREEN = 12;
 const GAP_CUTIN = 12;
 const MOBILE_WORD_H = 22;
 
+/** On a slow device the art beside the stage is drawn every so many frames. The notes never slow down. */
+const SIDE_EVERY = [1, 2, 3] as const;
+
 export class VisualFeedback {
+  private pacer = new Pacer(SIDE_EVERY.length);
+  private sideTick = 0;
+  private lastFrameAt = 0;
+  /** How many frames each drawing of the side art stays up. */
+  get sideEvery(): number {
+    return SIDE_EVERY[this.pacer.step]!;
+  }
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private wordImg = new Image();
@@ -287,8 +298,14 @@ export class VisualFeedback {
     if (screen !== 'play' || !active) {
       if (this.layerDirty) this.clearLayer();
       this.telemetry = { fever: null, words: [], comets: 0 };
+      this.pacer.rest();
+      this.lastFrameAt = 0;
       return;
     }
+    // Phones draw almost nothing here, so there is nothing to save. A long gap is a hidden tab, not a slow frame.
+    if (this.lastFrameAt && now - this.lastFrameAt < 500 && feverLayoutMode(window.innerWidth) === 'desktop') this.pacer.add(now - this.lastFrameAt);
+    this.lastFrameAt = now;
+    this.sideTick += 1;
     const { w, h, dpr } = this.sizeCanvas();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const mode = feverLayoutMode(w);
@@ -299,6 +316,8 @@ export class VisualFeedback {
       this.cachedLayoutKey = layoutKey;
       this.cachedWords = this.layoutWords(mode, w, h, this.cachedStageRect, this.cachedPadsRect);
       ctx.clearRect(0, 0, w, h);
+    } else if (mode === 'desktop' && this.layerDirty && this.sideTick % this.sideEvery) {
+      return;
     } else if (mode === 'desktop') {
       // Clear only the two side gutters (skip the center cabinet strip)
       ctx.clearRect(0, 0, Math.ceil(this.cachedStageRect.left), h);

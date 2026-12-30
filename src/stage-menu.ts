@@ -1,3 +1,4 @@
+import { Pacer } from './pace';
 import { reducedMotion } from './motion';
 import './stage-menu.css';
 import { CHARACTER_LIST, characterMeta, type CharacterId } from './characters';
@@ -30,9 +31,6 @@ export const MENU_COLORS: Record<CharacterId, readonly [string, string]> = {
 export const DROP_MS = 1150;
 const RISE_MS = 620;
 const SIDES_FADE_MS = 1900;
-/** Slower than this on average and the menu's lights take the next step in PACES. */
-const SLOW_FRAME_MS = 20;
-const PACE_FRAMES = 60;
 /** Draw the lights every so many frames, at this share of full resolution. The dancer and stage never slow down. */
 const PACES = [{ every: 1, sharp: 1 }, { every: 2, sharp: 1 }, { every: 2, sharp: 0.75 }] as const;
 
@@ -150,12 +148,8 @@ export class StageMenu {
   private blank = false;
   private pulse: Pulse = { beat: 0, kick: 0, levels: this.lights.levels, still: false, dpr: 1, style: 'character', look: 'stage' };
   private bar = -1;
-  private pace = 0;
+  private pacer = new Pacer(PACES.length);
   private tick = 0;
-  private slowMs = 0;
-  private slowFrames = 0;
-  /** Average frame before the last step down. -1 once a step has proved useless. */
-  private triedAt = 0;
   sheet: Sheet | null = null;
 
   constructor(private deps: StageMenuDeps) {
@@ -497,7 +491,7 @@ export class StageMenu {
       const r = el.getBoundingClientRect();
       return [r.left, r.top, r.width, r.height];
     };
-    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * PACES[this.pace].sharp);
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * PACES[this.pacer.step]!.sharp);
     this.dpr = dpr;
     this.W = window.innerWidth;
     this.H = window.innerHeight;
@@ -582,7 +576,7 @@ export class StageMenu {
       const [bx, by, bw, bh] = this.board;
       this.shock(bx + bw / 2, by + bh / 2, 0.8);
     }
-    if (rests && this.tick % PACES[this.pace].every) return;
+    if (rests && this.tick % PACES[this.pacer.step]!.every) return;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -601,30 +595,11 @@ export class StageMenu {
   /** On a device that cannot keep up, refresh the button lights less often, then a little less sharply. */
   private keepPace(dt: number): void {
     if (this.phase !== 'menu') {
-      this.slowMs = this.slowFrames = 0;
+      this.pacer.rest();
       return;
     }
-    this.slowMs += dt * 1000;
-    if (++this.slowFrames < PACE_FRAMES) return;
-    const average = this.slowMs / this.slowFrames;
-    this.slowMs = this.slowFrames = 0;
-    if (this.triedAt > 0 && average > this.triedAt * 0.95) {
-      // It did not help: something else sets the pace, such as a phone's 30 fps power saving.
-      this.setPace(this.pace - 1);
-      this.triedAt = -1;
-      return;
-    }
-    if (this.triedAt < 0) return;
-    this.triedAt = 0;
-    if (average > SLOW_FRAME_MS && this.pace < PACES.length - 1) {
-      this.triedAt = average;
-      this.setPace(this.pace + 1);
-    }
-  }
-
-  private setPace(pace: number): void {
-    if (PACES[pace].sharp !== PACES[this.pace].sharp) this.invalidate();
-    this.pace = pace;
+    const { sharp } = PACES[this.pacer.step]!;
+    if (this.pacer.add(dt * 1000) && PACES[this.pacer.step]!.sharp !== sharp) this.invalidate();
   }
 
   /** The dancer stands in front of this, so the stage renderer calls it just before she is drawn. */

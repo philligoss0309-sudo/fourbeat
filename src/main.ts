@@ -1089,6 +1089,14 @@ document.addEventListener(
   },
   { capture: true },
 );
+// A key press may start sound too. Songs begun with a controller can be waiting for one (see syncSoundWait).
+document.addEventListener(
+  'keydown',
+  () => {
+    if (engine.ctx && engine.ctx.state !== 'running' && game.status === 'playing') engine.unlock();
+  },
+  { capture: true },
+);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopTrackPreview();
@@ -2329,6 +2337,8 @@ function showResults(): void {
     resultsModeNote.hidden = true;
   }
   renderResultsHeatmap();
+  // Safari does not show what was drawn while the card was hidden until the canvas is drawn on again.
+  requestAnimationFrame(renderResultsHeatmap);
   const activeTrackKey = mode === 'synth' ? trackId : (chartVideoId || playedVideoId || 'youtube');
   if (total > 0 && letter) {
     lastRunGhost = {
@@ -4382,6 +4392,7 @@ function beginTutorialRun(): void {
       renderer.strike('perfect', lane, 1, performance.now());
     },
     keys: () => (touch ? null : visuals.keybinds.map(formatKeyLabel)),
+    controller: () => gamepadConnected,
     judgeWord: (name) => judgeDisplayText(name, characterId).toUpperCase(),
     onDone: () => {
       markTutorialDone();
@@ -5085,6 +5096,7 @@ syncMenuTicker();
   crew,
   get visualFeedback() {
     return {
+      sideEvery: visualFeedback.sideEvery,
       layer: visualFeedback.telemetry,
       visualizer: visualFeedback.visualizerReport,
       venue: visualFeedback.venueReport,
@@ -5240,6 +5252,34 @@ const gpFocus = new MenuFocus();
 const gpNav = new MenuNavPoller();
 let gpWasMenu = false;
 let gpScopeKey = '';
+/** The last input was a controller's, so the next screen shows the focus ring at once. */
+let gpDriving = false;
+
+// Safari and older Firefox do not count a controller button as permission to play sound. The song runs on the
+// sound clock, so it waits at 0:00 until the player touches the screen or presses a key. Say so.
+const soundWait = document.createElement('div');
+soundWait.id = 'sound-wait';
+soundWait.className = 'toast';
+soundWait.setAttribute('role', 'status');
+soundWait.hidden = true;
+app.append(soundWait);
+let soundWaitSince = 0;
+
+function syncSoundWait(now: number): void {
+  const inSong = localSplit?.active ? !localSplit.betweenSongs : mode === 'synth' && game.status === 'playing';
+  if (!inSong || !engine.ctx || engine.ctx.state === 'running') {
+    soundWaitSince = 0;
+    if (!soundWait.hidden) soundWait.hidden = true;
+    return;
+  }
+  soundWaitSince ||= now;
+  if (now - soundWaitSince < 700) return;
+  // Still nothing well after a real tap or key: there is nowhere to play sound to.
+  const allowed = navigator.userActivation?.hasBeenActive ?? false;
+  const text = allowed && now - soundWaitSince > 4000 ? 'No sound output found. Connect speakers or headphones.' : 'Touch the screen or press a key to start the sound';
+  if (soundWait.textContent !== text) soundWait.textContent = text;
+  soundWait.hidden = false;
+}
 
 function gpPads(): readonly (Gamepad | null)[] {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
@@ -5306,6 +5346,7 @@ function gpBack(scope: NavScope): void {
 
 function gpFrame(now: number): void {
   requestAnimationFrame(gpFrame);
+  syncSoundWait(now);
   const pads = gpPads();
   if (localSplit?.active) {
     localSplit.pollGamepads(pads, now);
@@ -5333,6 +5374,8 @@ function gpFrame(now: number): void {
     gpScopeKey = key;
     gpWasMenu = true;
     if (gpFocus.active) gpFocus.clear();
+    // Not on results: a button meant for the last notes must not restart the song.
+    if (gpDriving && key !== 'results') gpFocus.ensure(scope, () => gpPreferred(scope));
     return;
   }
   const acted = ev.dirs.length > 0 || ev.confirm || ev.back || ev.start;
@@ -5340,6 +5383,7 @@ function gpFrame(now: number): void {
     if (gpFocus.active && gpFocus.current && !gpFocus.current.isConnected) gpFocus.ensure(scope, () => gpPreferred(scope));
     return;
   }
+  gpDriving = true;
   if (!gpFocus.active || !gpFocus.current) {
     // First press only shows the focus ring.
     gpFocus.ensure(scope, () => gpPreferred(scope));
@@ -5362,6 +5406,7 @@ function gpFrame(now: number): void {
 document.addEventListener(
   'pointerdown',
   () => {
+    gpDriving = false;
     if (gpFocus.active) gpFocus.clear();
   },
   { capture: true },

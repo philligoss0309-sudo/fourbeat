@@ -479,6 +479,19 @@ input[type="range"]::-webkit-slider-thumb {
   background: white;
   box-shadow: 0 0 0 4px rgba(46, 233, 255, 0.25);
 }
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--l0), var(--l1) 50%, var(--l3));
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 4px rgba(46, 233, 255, 0.25);
+}
 .tick { width: 100%; border-radius: 14px; min-height: 44px; }
 .tick[aria-pressed="false"] { color: var(--muted); }
 
@@ -737,6 +750,15 @@ input[type="range"]::-webkit-slider-thumb {
 #app[data-screen="results"] .toast {
   top: calc(78px + env(safe-area-inset-top));
   bottom: auto;
+}
+#app #sound-wait.toast {
+  z-index: 70;
+  top: 40%;
+  bottom: auto;
+  width: max-content;
+  padding: 14px 22px;
+  border-color: var(--l2);
+  font-weight: 600;
 }
 
 button:focus-visible, input:focus-visible {
@@ -2720,6 +2742,10 @@ button:focus-visible, input:focus-visible {
   width: 24px;
   height: 24px;
   border-radius: 50%;
+}
+.vis-dancer-opacity-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
 }
 
 /* Opt-In Story Beats UI */
