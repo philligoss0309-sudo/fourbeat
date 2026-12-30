@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { builtInNotes } from './charts';
+import { Run } from './game';
 import { TRACK_LIST, buildTrack } from './tracks';
 import type { Difficulty, Note, TrackId } from './types';
 import { recordPersonalBest } from './v11';
@@ -68,6 +69,24 @@ describe('the shipped charts', () => {
         expect(Math.max(...together.values())).toBeLessThanOrEqual(level === 'chill' ? 1 : 2);
         expect(notes[0].time).toBeGreaterThan(1);
         expect(notes[notes.length - 1].time).toBeLessThan(track.duration - 0.5);
+      }
+    }
+  });
+});
+
+describe('a flawless run', () => {
+  it('is possible on every chart: hitting each note on time leaves no miss', () => {
+    for (const id of TRACK_LIST) {
+      const track = buildTrack(id);
+      for (const level of LEVELS) {
+        const run = new Run();
+        const notes = shipped(id, level);
+        run.load(notes, { bpm: track.bpm, duration: track.duration, difficulty: level, mode: 'synth' });
+        for (const note of notes) {
+          run.update(note.time);
+          expect(run.tryHit(note.lane, note.time), `${id} ${level} at ${note.time}`).toBe('perfect');
+        }
+        expect([run.score.miss, run.score.maxCombo]).toEqual([0, notes.length]);
       }
     }
   });
