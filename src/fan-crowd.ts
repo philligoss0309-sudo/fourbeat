@@ -301,8 +301,7 @@ export class FanCrowd {
       // An image element's decode() does not cover canvas draws: the first drawImage decoded these
       // large atlases again on the main thread (a visible pause at song start). A bitmap made from
       // the file's bytes is decoded once, off the main thread.
-      atlas.settled = loadBitmap(src)
-        .then(async (bitmap) => {
+      atlas.settled = loadBitmap(src, async (bitmap) => {
           const cells = atlas.released ? null : await cutFrames(bitmap, FAN_CROWD_LAYOUT[size].crop[tier]);
           if (atlas.released) {
             bitmap.close();
@@ -313,7 +312,7 @@ export class FanCrowd {
           else atlas.img = bitmap;
           atlas.cells = cells;
           atlas.ready = true;
-        })
+        }, () => atlas.released)
         .catch(() => loadElement(atlas, src));
       set.set(tier, atlas);
     }
@@ -430,15 +429,26 @@ async function cutFrames(sheet: ImageBitmap, c: Rect): Promise<ImageBitmap[] | n
   }
 }
 
-/** Fetches and decodes off the main thread. Rejects where unsupported or on any failure. */
-function loadBitmap(src: string): Promise<ImageBitmap> {
+let sheetQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Fetches and decodes off the main thread, then hands the sheet to `use`. Rejects where unsupported
+ * or on any failure. Files download side by side, but only one sheet is decoded at a time: a phone
+ * used to hold all five (up to 40 MB each) at once, on top of the frames cut from them.
+ */
+function loadBitmap(src: string, use: (sheet: ImageBitmap) => Promise<void>, dropped: () => boolean): Promise<void> {
   if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return Promise.reject(new Error('no bitmap decode'));
-  return fetch(src)
-    .then((response) => {
-      if (!response.ok) throw new Error(`atlas ${response.status}`);
-      return response.blob();
-    })
-    .then((blob) => createImageBitmap(blob));
+  const file = fetch(src).then((response) => {
+    if (!response.ok) throw new Error(`atlas ${response.status}`);
+    return response.blob();
+  });
+  return file.then((blob) => {
+    const turn = sheetQueue.then(async () => {
+      if (!dropped()) await use(await createImageBitmap(blob));
+    });
+    sheetQueue = turn.catch(() => undefined);
+    return turn;
+  });
 }
 
 /** Fallback load through an image element. Resolves once ready or failed; never rejects. */
