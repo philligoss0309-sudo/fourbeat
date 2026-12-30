@@ -1,4 +1,5 @@
 import { traceNotePath } from './render';
+import type { LookId } from './looks';
 import type { NoteStyle } from './settings';
 import type { CharacterId } from './characters';
 
@@ -28,6 +29,8 @@ export interface Pulse {
   still: boolean;
   dpr: number;
   style: NoteStyle;
+  /** The chosen look changes what the frames are made of, never whose they are. */
+  look: LookId;
 }
 export interface FrameLook {
   on: boolean;
@@ -252,6 +255,12 @@ const METAL: Record<CharacterId, readonly string[]> = {
   cadence: ['#ffffff', '#a8a4b8', '#120c18', '#5c5468', '#ff9dbd'],
   drifa: ['#ffffff', '#bfe2f7', '#0c1826', '#5b86a8', '#eefaff'],
 };
+/** Chrome is one silver for everyone, and Flip phone is candy plastic. Vector grid has no metal at all. */
+const MATERIAL: Partial<Record<LookId, readonly string[]>> = {
+  chrome: ['#ffffff', '#dfe5f2', '#39415a', '#98a3bd', '#ffffff'],
+  flip: ['#ffffff', '#ffd0e4', '#ff7fb6', '#ffa9cd', '#fff3f8'],
+};
+const metalOf = (who: CharacterId, look: LookId): readonly string[] => MATERIAL[look] ?? METAL[who];
 const STOPS = [0, 0.3, 0.52, 0.7, 1];
 function shine(metal: readonly string[], value: number): string {
   const v = max(0, min(0.999, value));
@@ -288,6 +297,107 @@ function rim(g: G, s: Shape, width: number, metal: readonly string[], dim: numbe
   g.lineWidth = 1.4;
   g.stroke(s.grow(-width));
   g.globalAlpha = 1;
+}
+
+/** Vector grid: two bare wires where the metal would be, and a square at each joint. */
+function wires(g: G, s: Shape, width: number, color: string, dim: number, joints: number): void {
+  g.save();
+  g.lineJoin = 'miter';
+  g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = color;
+  g.globalAlpha = (1 - dim) * 0.35;
+  g.lineWidth = 5;
+  g.stroke(s.grow(0));
+  g.globalAlpha = 1 - dim;
+  g.lineWidth = 1.6;
+  g.stroke(s.grow(0));
+  g.globalAlpha = (1 - dim) * 0.6;
+  g.lineWidth = 1;
+  g.stroke(s.grow(-width));
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < joints; i++) {
+    const q = s.at(s.top + (s.len * i) / joints);
+    g.globalAlpha = 1;
+    g.fillStyle = '#05040c';
+    g.fillRect(q[0] - 3, q[1] - 3, 6, 6);
+    g.globalAlpha = 1 - dim * 0.5;
+    g.lineWidth = 1.3;
+    g.strokeRect(q[0] - 2.5, q[1] - 2.5, 5, 5);
+  }
+  g.restore();
+}
+
+/** What the inside of a frame is made of: a lattice, a hard shine or phone-case dots. */
+function filling(g: G, s: Shape, look: LookId, color: string, on: boolean): void {
+  if (look === 'stage') return;
+  const { w, h } = s;
+  g.save();
+  g.clip(s.grow(0));
+  if (look === 'grid') {
+    g.strokeStyle = color;
+    g.globalAlpha = on ? 0.5 : 0.24;
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let x = (w / 2) % 14; x < w; x += 14) {
+      g.moveTo(x, 0);
+      g.lineTo(x, h);
+    }
+    for (let y = (h / 2) % 14; y < h; y += 14) {
+      g.moveTo(0, y);
+      g.lineTo(w, y);
+    }
+    g.stroke();
+  } else if (look === 'chrome') {
+    const gloss = g.createLinearGradient(0, 0, 0, h);
+    for (const [at, alpha] of [[0, 'a0'], [0.44, '30'], [0.46, '00'], [0.86, '00'], [1, '50']] as const) gloss.addColorStop(at, `#ffffff${alpha}`);
+    g.globalAlpha = on ? 0.75 : 0.4;
+    g.fillStyle = gloss;
+    g.fillRect(0, 0, w, h);
+  } else {
+    g.fillStyle = '#ffffff';
+    g.globalAlpha = on ? 0.26 : 0.12;
+    g.beginPath();
+    for (let y = 6, row = 0; y < h; y += 9, row++) {
+      for (let x = row % 2 ? 6 : 11; x < w; x += 10) {
+        g.moveTo(x + 1.7, y);
+        g.arc(x, y, 1.7, 0, TAU);
+      }
+    }
+    g.fill();
+  }
+  g.restore();
+}
+
+const HEART = ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000'];
+/** Stuck onto a corner: a star for Chrome, a pixel heart for Flip phone. */
+function sticker(g: G, look: LookId, x: number, y: number, size: number, color: string): void {
+  g.save();
+  g.translate(x, y);
+  if (look === 'chrome') {
+    g.rotate(-0.25);
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? size * 0.48 : size;
+      const a = (i * PI) / 5 - PI / 2;
+      g.lineTo(cos(a) * r, sin(a) * r);
+    }
+    g.closePath();
+    g.lineWidth = size * 0.5;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+    g.fillStyle = color;
+    g.fill();
+  } else if (look === 'flip') {
+    const z = max(1, Math.round(size / 3.5));
+    for (const [grow, tone] of [[1, '#ffffff'], [0, '#ff4f97']] as const) {
+      g.fillStyle = tone;
+      HEART.forEach((row, j) => [...row].forEach((bit, i) => {
+        if (bit === '1') g.fillRect((i - 3.5) * z - grow, (j - 3) * z - grow, z + grow * 2, z + grow * 2);
+      }));
+    }
+  }
+  g.restore();
 }
 
 function ball(g: G, x: number, y: number, r: number, color: string): void {
@@ -631,7 +741,7 @@ const rimWidth = (h: number, on: boolean): number => (h < 72 ? (on ? 5 : 3.4) : 
 const hasParts = (f: FrameSpec, style: NoteStyle): boolean => f.kind !== 'small' && (style !== 'classic' || (f.who !== 'neon' && f.who !== 'sage'));
 
 function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement {
-  const key = [f.who, f.kind, f.color, f.lanes.join(''), s.w, s.h, on, p.dpr, p.style].join();
+  const key = [f.who, f.kind, f.color, f.lanes.join(''), s.w, s.h, on, p.dpr, p.style, p.look].join();
   const known = plates.get(key);
   if (known) return known;
   if (plates.size > 90) plates.clear();
@@ -667,6 +777,7 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
   else (on ? ['b0', '70', '30'] : ['40', '16', '30']).forEach((alpha, i) => body.addColorStop(i / 2, c + alpha));
   g.fillStyle = body;
   g.fill(s.grow(0));
+  filling(g, s, p.look, f.kind === 'play' ? '#ffffff' : c, on);
   // Glass: a soft shine across the top half.
   g.save();
   g.clip(s.grow(0));
@@ -681,7 +792,8 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
   g.quadraticCurveTo(w / 2, h * 0.6, 0, h * 0.34);
   g.fill();
   g.restore();
-  rim(g, s, r, METAL[f.who], on ? 0 : 0.3);
+  if (p.look === 'grid') wires(g, s, r, c, on ? 0 : 0.25, f.kind === 'small' ? 0 : 8);
+  else rim(g, s, p.look === 'stage' ? r : r * 1.2, metalOf(f.who, p.look), on ? 0 : p.look === 'stage' ? 0.3 : 0.12);
   // The neon tube inside the rim.
   const tube = s.grow(-r - 2.4);
   g.lineJoin = 'round';
@@ -700,6 +812,10 @@ function plate(f: FrameSpec, s: Shape, on: boolean, p: Pulse): HTMLCanvasElement
     g.stroke(tube);
   }
   if (parts) partsOver(g, s, f, u, on, r);
+  if (f.kind === 'song' || f.kind === 'cast') {
+    const q = s.at(s.len * 0.985);
+    sticker(g, p.look, q[0] + 5, q[1] + 4, h > 90 ? 9 : 7, c);
+  }
   return canvas;
 }
 
@@ -890,8 +1006,8 @@ const EDGE = 30;
 const bezels = new Map<string, { bezel: HTMLCanvasElement; bezelShape: Shape }>();
 
 export function drawBezel(g: G, x: number, y: number, w: number, h: number, who: CharacterId, c: string, c2: string, p: Pulse, part: Part = 'all'): void {
-  const metal = METAL[who];
-  const key = [who, c, w, h, p.dpr].join();
+  const metal = metalOf(who, p.look);
+  const key = [who, c, w, h, p.dpr, p.look].join();
   let known = bezels.get(key);
   if (!known) {
     const k = 26;
@@ -911,7 +1027,8 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
     b.lineWidth = 2;
     b.stroke(bezelShape.grow(0));
     b.restore();
-    rim(b, bezelShape, 7, metal, 0);
+    if (p.look === 'grid') wires(b, bezelShape, 7, c, 0, 0);
+    else rim(b, bezelShape, p.look === 'stage' ? 7 : 9, metal, 0);
     b.globalCompositeOperation = 'lighter';
     b.strokeStyle = c;
     b.globalAlpha = 0.5;
@@ -925,15 +1042,23 @@ export function drawBezel(g: G, x: number, y: number, w: number, h: number, who:
       b.save();
       b.translate(cx, cy);
       b.scale(sx, sy);
+      if (p.look === 'grid') {
+        b.strokeStyle = c;
+        b.lineWidth = 1.6;
+        for (const z of [9, 15]) b.strokeRect(13 - z / 2, 13 - z / 2, z, z);
+        b.restore();
+        continue;
+      }
       poly(b, [[26, -5], [58, -5], [50, 5], [30, 5], [5, 30], [5, 50], [-5, 58], [-5, 26]]);
-      b.fillStyle = metal[2];
+      b.fillStyle = p.look === 'stage' ? metal[2] : metal[1];
       b.fill();
-      b.strokeStyle = metal[1];
+      b.strokeStyle = p.look === 'stage' ? metal[1] : metal[2];
       b.lineWidth = 2;
       b.stroke();
       ball(b, 42, 0, 3.2, metal[1]);
       ball(b, 0, 42, 3.2, metal[1]);
       b.restore();
+      sticker(b, p.look, cx + sx * 15, cy + sy * 15, 11, sx === sy ? c : c2);
     }
     known = { bezel, bezelShape };
     if (bezels.size > 1) bezels.delete(bezels.keys().next().value!);
