@@ -3,6 +3,7 @@
  * Follows /workspace/fourbeat-v16-impl/local-versus/SPEC.md (rev2 gameplay, rev7 results) on a 1280x800 canvas.
  * Setup, countdown and pause panels are not mocked: they are temporary placeholders, listed in FEATURES.md.
  */
+import { reducedMotion } from '../motion';
 import { GAMEPAD_LANE_BUTTONS } from '../v12';
 import { buttonDown, connectedPads, nextFocusIndex, type NavDir, type NavPadLike } from '../gamepad-nav';
 import { dieHtml, rollDice, type DiceRoll } from '../dice';
@@ -520,7 +521,7 @@ export class LocalSplit {
     this.canvas.append(veil);
     // One line per match. Player 1 is the local profile (their setup pick starts on the selected dancer).
     this.host.callout(this.sides[0]!.character, view.winner === 0 ? 'win' : 'loss', view.dice ? VERSUS_DICE_REVEAL_MS : 0);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     const loop = (img: HTMLImageElement, frames: string[], times: number[], i = 0): void => {
       if (this.phase !== 'results' || !img.isConnected) return;
       img.src = frames[i % frames.length]!;

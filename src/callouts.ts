@@ -26,9 +26,6 @@ export const CALLOUT_LEAD_SEC: Record<CountdownStep, number> = {
   GO: 0.03,
 };
 
-/** Longest clip body: file start to end of speech is <= ~0.76 s for every countdown clip. */
-export const CALLOUT_SPEECH_END_SEC = 0.76;
-
 /**
  * Seconds from the start of the GO clip file until the spoken "GO!" has finished
  * (measured from public/audio/vocals/countdown-go.mp3, speech ends at -40 dB ~0.734 s).
