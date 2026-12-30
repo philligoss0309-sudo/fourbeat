@@ -94,7 +94,8 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from './v14';
-import { SwipeFx, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote } from './swipe-view';
+import { FLICK_VECTOR } from './swipes';
+import { SwipeFx, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from './looks';
 import type { NeonCrew } from './neon-crew';
 import { DuoFlourishTrigger, convexHull, drawDuoHalo, fitHalo, imageHull, type Halo, type Point } from './duo-flourish';
@@ -570,7 +571,25 @@ export class Renderer {
   /** A Swipe or Slam was hit. */
   flick(flick: Flick, lane: number, now: number): void {
     const still = this.settings.calmBackground || this.settings.focusMode || Boolean(this.reducedMotionQuery?.matches);
-    this.swipeFx.hit(flick, lane, this.centers, this.swipeHitY, this.w, this.swipeColors, now, still);
+    this.swipeFx.hit(flick, lane, this.centers, this.swipeHitY, this.swipeColors, now, still);
+    if (still) return;
+    // The usual shards, thrown the way of the move. A slam throws them in every lane.
+    const [dx, dy] = FLICK_VECTOR[flick];
+    const lanes = flick === 'slam' ? [0, 1, 2, 3] : [lane];
+    for (const at of lanes) {
+      const x = this.centers[at] ?? 0;
+      const color = this.swipeColors[at] ?? '#2EE9FF';
+      if (flick === 'slam' && at !== lane) this.playLook?.hit(at, x, this.swipeHitY, color, 'perfect', false);
+      if (this.playLook?.ownSparks) continue;
+      for (let i = 0; i < 14; i++) {
+        const spark = this.take();
+        if (!spark) return;
+        const angle = Math.atan2(dy, dx) + (unit(i * 3.1 + at * 7.7 + now) - 0.5) * 0.9;
+        const speed = 260 + unit(i * 5.3 + at + now) * 620;
+        Object.assign(spark, { life: 0.34 + unit(i * 1.9) * 0.2, x, y: this.swipeHitY, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 2.6, color, kind: SPARK, gravity: 60, drag: 2.2, perfect: true });
+        spark.max = spark.life;
+      }
+    }
   }
 
   noteResult(judgement: JudgementName, broken: number, at: number): void {
@@ -1564,6 +1583,16 @@ export class Renderer {
       this.drawHold(this.centers[note.lane] ?? 0, laneW - 6, top, bottom, y2, lost ? MISS_SLATE : colors[note.lane] ?? '#2EE9FF', on, lost, look.note, pulse, pixelBoard);
     }
 
+    const kit: NoteKit = {
+      ctx, now: frame.now, still: calm || reducedMotion, material: skinned ? skinned.id : pixelBoard ? 'pixel' : 'stage',
+      outline: (lane, x, y, nw, nh) => {
+        if (skinned) skinned.outline(ctx, lane, x, y, nw, nh);
+        else if (pixelBoard) {
+          ctx.beginPath();
+          ctx.rect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, Math.round(nw / 2) * 2, Math.round(nh / 2) * 2);
+        } else traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh);
+      },
+    };
     // Glide bands, under their beads.
     for (let i = first; i < drawnNotes.length; i++) {
       const head = drawnNotes[i];
@@ -1572,7 +1601,7 @@ export class Renderer {
       if (!head.glide || head.judged || head.skipped || (head.glide.i > 0 && !drawnNotes[i - 1]?.judged)) continue;
       const run = drawnNotes.slice(i, i + head.glide.n - head.glide.i).filter((bead) => bead.glide?.from === head.glide!.from);
       ctx.globalAlpha = look.note;
-      drawGlideBand(ctx, run.map((bead) => ({ x: this.centers[bead.lane] ?? 0, y: noteYPosition(hitY, bead.time - frame.chartTime, pxPerSec, scrollDir), color: colors[bead.lane] ?? '#2EE9FF' })), noteH, frame.now, calm || reducedMotion);
+      drawGlideBand(kit, run.map((bead) => ({ x: this.centers[bead.lane] ?? 0, y: noteYPosition(hitY, bead.time - frame.chartTime, pxPerSec, scrollDir), color: colors[bead.lane] ?? '#2EE9FF' })), noteH - 2);
       ctx.globalAlpha = 1;
     }
 
@@ -1590,14 +1619,13 @@ export class Renderer {
       const color = colors[note.lane] ?? '#2EE9FF';
       if (note.glide) {
         ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
-        drawGlideBead(ctx, x + laneW / 2, y + noteH / 2, laneW, noteH, color, note.judged, note.glide.i === 0, note.glide.dir);
+        drawGlideBead(kit, note.lane, x + laneW / 2, y + noteH / 2, laneW - 6, noteH - 2, color, note.judged, note.glide.i === 0, note.glide.dir);
         continue;
       }
       if (note.flick) {
-        const still = calm || reducedMotion;
         ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
-        if (note.flick === 'slam') drawSlamNote(ctx, this.centers, y + noteH / 2, laneW, noteH, colors, frame.now, still, note.judged, Boolean(frame.swipeKeys));
-        else drawSwipeNote(ctx, note.flick, x + laneW / 2, y + noteH / 2, laneW, noteH, color, frame.now, still, note.judged, Boolean(frame.swipeKeys));
+        if (note.flick === 'slam') drawSlamNote(kit, this.centers, y + noteH / 2, laneW - 6, noteH - 2, colors, note.judged, Boolean(frame.swipeKeys));
+        else drawSwipeNote(kit, note.flick, note.lane, x + laneW / 2, y + noteH / 2, laneW - 6, noteH - 2, color, note.judged, Boolean(frame.swipeKeys));
         continue;
       }
       const nx = x + 3;
@@ -1930,7 +1958,7 @@ export class Renderer {
     this.swipeHitY = hitY;
     this.swipeColors = colors;
     if (boardShown) {
-      this.swipeFx.draw(ctx, w, h, hitY, colors, frame.now, step);
+      this.swipeFx.draw(kit, w, h, hitY, this.centers, laneW, colors);
       const shove = this.swipeFx.shove(step);
       const move = shove.x || shove.y ? `translate(${shove.x.toFixed(1)}px, ${shove.y.toFixed(1)}px)` : '';
       if (move !== this.swipeMove) this.canvas.style.transform = this.swipeMove = move;

@@ -79,3 +79,14 @@
 /* Players who turned on Compact keep its slim bar. */
 #app[data-look="flip"][data-screen="play"][data-compact="1"] .topbar { padding: 2px 8px; margin-bottom: 6px; }
 #app:is([data-look="chrome"], [data-look="flip"])[data-screen="play"] .tour-hud { color: #1c1f33; }
+
+/* The streak counter and status chips wear the look too, like the verdict beside them. */
+#app[data-look="grid"] #float-combo { font-family: "Michroma", var(--display); font-weight: 400; letter-spacing: 0; color: transparent; -webkit-text-stroke: 1.4px var(--l0); text-shadow: 0 0 14px color-mix(in srgb, var(--l0) 60%, transparent); }
+#app[data-look="grid"] #float-combo.mile { -webkit-text-stroke-color: #ffe23a; text-shadow: 0 0 16px #ffe23a; }
+#app[data-look="chrome"] #float-combo { font-family: "Bagel Fat One", var(--display); font-weight: 400; letter-spacing: 0; color: #1498c9; -webkit-text-stroke: 6px #fff; paint-order: stroke fill; text-shadow: none; }
+#app[data-look="chrome"] #float-combo.mile { color: #ff3f9d; }
+#app[data-look="flip"] #float-combo { font-family: "VT323", monospace; font-size: 2.6rem; line-height: 1; font-weight: 400; letter-spacing: 0; color: #c3e394; -webkit-text-stroke: 5px #1f3a12; paint-order: stroke fill; text-shadow: none; }
+#app[data-look="flip"] #float-combo.mile { color: #fff; }
+#app:is([data-look="grid"], [data-look="chrome"], [data-look="flip"]) #float-combo.break { -webkit-text-stroke-color: #565c7c; color: #dce4f5; text-shadow: none; }
+#app[data-look="chrome"][data-screen="play"] .auto-badge { border-color: #7d839c; background: linear-gradient(#fff, #cdd2e2); color: #1c1f33; }
+#app[data-look="flip"][data-screen="play"] .auto-badge { border-color: #274717; background: #274717; color: #d5f3a4; }
