@@ -142,6 +142,56 @@ export interface Frame {
   hideNotes?: boolean;
 }
 
+/** Where the dancer stands this frame, for an act sharing her stage. */
+export interface StageScene {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  /** Canvas pixels per drawn pixel. */
+  dpr: number;
+  beatPos: number;
+  now: number;
+  dt: number;
+  /** Calm background or reduced motion: no shaking or flicker. */
+  still: boolean;
+  /** The player's dancer opacity. 0 in Focus mode. */
+  opacity: number;
+  footY: number;
+  size: number;
+}
+
+/** The lanes this frame, after notes and targets are drawn. */
+export interface StageLanes {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  beatPos: number;
+  now: number;
+  dt: number;
+  still: boolean;
+  up: boolean;
+  margin: number;
+  laneW: number;
+  gap: number;
+  noteH: number;
+  colors: readonly string[];
+  visible: readonly Note[];
+  noteY(note: Note): number;
+  trace(x: number, y: number, w: number, h: number): void;
+}
+
+/** A second act on stage (tour mode's Static bosses). It only draws: notes, speed and timing stay the board's own. */
+export interface StageAct {
+  /** Keeps the baked duo art off while someone else shares the stage. */
+  readonly solo: boolean;
+  /** 0: the dancer has the middle. 1: she stands left to make room. */
+  readonly spread: number;
+  behind(scene: StageScene): void;
+  /** Draws the lead herself and returns true, or leaves it to her painted frames. */
+  lead(scene: StageScene, footX: number, alpha: number): boolean;
+  lanes(lanes: StageLanes): void;
+}
+
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
@@ -354,6 +404,9 @@ export class Renderer {
   private duo = new DuoController();
   /** Online versus: no duo partner (an opponent could be the partner). */
   duoDisabled = false;
+  /** Set while a tour song is on stage. */
+  stageAct: StageAct | null = null;
+  private frameDt = 0.016;
   private lastDuoSample: DuoSample | null = null;
   private lastDuoState: DuoFsmState = 'SOLO';
   private lastDuoExitBeat = -10;
@@ -993,6 +1046,7 @@ export class Renderer {
     const ctx = this.ctx;
     const { w, h } = this;
     const step = Number.isFinite(frame.dt) ? frame.dt : 0.016;
+    this.frameDt = step;
     const colors = paletteColors(this.settings.lanePalette);
     const focus = this.settings.focusMode;
     const calm = this.settings.calmBackground || focus;
@@ -1705,6 +1759,16 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (this.stageAct) {
+      const visible: Note[] = [];
+      for (let i = first; i < drawnNotes.length && drawnNotes[i]!.time <= maxTime; i++) if (!drawnNotes[i]!.skipped) visible.push(drawnNotes[i]!);
+      this.stageAct.lanes({
+        ctx, w, h, beatPos, now: frame.now, dt: step, still: calm || reducedMotion, up: scrollDir === 'upscroll', margin, laneW, gap, noteH, colors, visible,
+        noteY: (note) => noteYPosition(hitY, note.time - frame.chartTime, pxPerSec, scrollDir),
+        trace: (x, y, nw, nh) => traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh),
+      });
+    }
+
     this.drawKind(TRAIL);
     this.drawKind(SPARK);
     this.drawKind(RING);
@@ -1969,7 +2033,7 @@ export class Renderer {
     // A selected duo takes priority over alternate outfits and plays its existing duo art.
     const duoPair = this.duoPairFor(this.character);
     // Solo Only: the duo controller never arms, so no partner, ribbons, phase ring or link-up tag.
-    const duoAllowed = !this.duoDisabled && this.settings.duoMode !== 'solo' && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);
+    const duoAllowed = !this.duoDisabled && !this.stageAct?.solo && this.settings.duoMode !== 'solo' && canRunBakedDuo(duoPair, this.leadOutfitIn(duoPair), this.partnerOutfit);
     let duoSample: DuoSample | null = null;
     if (duoPair && duoAllowed) {
       const wantPreload = this.settings.duoMode === 'always' || tier === 'high' || tier === 'peak' || Boolean(syncState?.celebrating);
@@ -2006,6 +2070,14 @@ export class Renderer {
     }
 
     const box = writeDancerBox(w, h, this.dancerBox);
+    const act = this.stageAct;
+    if (act && act.spread > 0) {
+      // Room for two: she steps left and a little back, feet on the same line.
+      const size = box.size * (1 - 0.1 * act.spread);
+      box.y += (box.size - size) * (DANCER_GROUNDED_BASELINE / DANCER_SRC_SIZE);
+      box.x = w / 2 - size / 2 - w * 0.22 * act.spread;
+      box.size = size;
+    }
     const motion = this.motion;
     const ctx = this.ctx;
     const reducedMotion = Boolean(this.reducedMotionQuery?.matches);
@@ -2054,6 +2126,11 @@ export class Renderer {
     const footX = playerBaseX + this.blocking.dx + motion.nudge * massScale + sway;
     const footY = box.y + box.size * foot + this.blocking.dy + motion.drop * massScale - bob - lift;
 
+    const scene: StageScene | null = act
+      ? { ctx, w, h, dpr: this.canvas.width / Math.max(1, w), beatPos, now, dt: this.frameDt, still: calm || reducedMotion, opacity: idolOpacity, footY: box.y + box.size * foot, size: box.size }
+      : null;
+    if (act && scene) act.behind(scene);
+
     // Z2: Duo Transition VFX (Sleek & Subtle 210ms GW2 convergence ribbons + harmonic phase-ring)
     if (duoSample && !focusMode && (duoSample.ribbonProgress > 0.01 || duoSample.ringProgress > 0.01 || duoSample.exitTintAlpha > 0.01)) {
       this.drawDuoTransitionVfx(w, footY, box.size, duoSample, calm);
@@ -2100,7 +2177,8 @@ export class Renderer {
     }
 
     // Z3: Solo dancer (fades smoothly via equal-power soloMix during Duo handoff; skipped at 0% opacity)
-    if (idolOpacity > 0.001 && soloMix > 0.005 && imgA) {
+    const drawnByAct = Boolean(act && scene && soloMix > 0.005 && act.lead(scene, footX, presence * soloMix * idolOpacity));
+    if (!drawnByAct && idolOpacity > 0.001 && soloMix > 0.005 && imgA) {
       const bScale = this.blocking.scale;
       ctx.save();
       ctx.translate(footX, footY);

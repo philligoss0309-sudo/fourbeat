@@ -1,4 +1,4 @@
-import type { CharacterId } from '../characters';
+import { isCharacterId, type CharacterId } from '../characters';
 import type { Difficulty } from '../types';
 import { UPGRADES, isUnlocked, type TourStats, type Upgrade } from './catalog';
 import { parseRun, type TourRun } from './run';
@@ -20,6 +20,10 @@ export interface TourScore {
 export interface TourProfile {
   stats: TourStats;
   wonWith: CharacterId[];
+  /** Headliners whose signal you restored. Each can wear her neon sign on tour. */
+  signs: CharacterId[];
+  /** Dancers currently wearing it. */
+  wearing: CharacterId[];
   boards: Record<Difficulty, TourScore[]>;
   run: TourRun | null;
 }
@@ -27,7 +31,7 @@ export interface TourProfile {
 export const EMPTY_STATS: TourStats = { tours: 0, wins: 0, stopsCleared: 0, bestStop: 0, headliners: 0, perfects: 0, cleanStops: 0 };
 
 export function emptyProfile(): TourProfile {
-  return { stats: { ...EMPTY_STATS }, wonWith: [], boards: { chill: [], normal: [], hard: [] }, run: null };
+  return { stats: { ...EMPTY_STATS }, wonWith: [], signs: [], wearing: [], boards: { chill: [], normal: [], hard: [] }, run: null };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -42,6 +46,8 @@ export function loadProfile(storage: Store | null): TourProfile {
       if (typeof value === 'number' && Number.isFinite(value) && value >= 0) base.stats[key] = value;
     }
     if (Array.isArray(raw.wonWith)) base.wonWith = raw.wonWith.filter((id) => typeof id === 'string');
+    if (Array.isArray(raw.signs)) base.signs = raw.signs.filter(isCharacterId);
+    if (Array.isArray(raw.wearing)) base.wearing = raw.wearing.filter((id) => isCharacterId(id) && base.signs.includes(id));
     for (const key of Object.keys(base.boards) as Difficulty[]) {
       const rows = raw.boards?.[key];
       if (Array.isArray(rows)) base.boards[key] = rows.filter((r) => r && Number.isFinite(r.score)).slice(0, BOARD_SIZE);

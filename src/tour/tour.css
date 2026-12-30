@@ -161,3 +161,23 @@
 .menu-actions > #play-btn { flex: 1 0 100%; }
 .menu-actions > #tour-btn, .menu-actions > #tutorial-btn { flex: 1 1 0; width: auto; min-width: 0; padding: 0 8px; letter-spacing: 0.08em; white-space: nowrap; }
 .menu-actions > #tutorial-btn { flex-grow: 1.6; }
+
+/* Static fights */
+.tour-neon { display: block; width: 100%; height: 100%; }
+.tour-static { display: grid; grid-template-columns: minmax(112px, 32%) 1fr; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid #ff304880; border-radius: 16px; background: #14060ee6; }
+.tour-static[data-plain] { display: block; }
+.tour-static[data-won] { border-color: #ffe56b80; background: #0e0a1ee6; }
+.tour-static .tour-neon { height: clamp(150px, 24vh, 230px); }
+.tour-static > div { display: grid; gap: 8px; line-height: 1.4; }
+.tour-static ul { display: grid; gap: 4px; }
+.tour-static b { color: #ff7d8c; font-family: var(--display); }
+#tour-root blockquote { margin: 0; font-style: italic; color: #f3ecff; }
+#tour-root blockquote::before { content: '\201C'; }
+#tour-root blockquote::after { content: '\201D'; }
+.tour-rival .tour-neon { height: clamp(250px, 40vh, 420px); }
+.tour-rival blockquote { margin-top: 6px !important; }
+.tour-look { grid-template-columns: repeat(2, 1fr); }
+.tour-route li[data-boss] i { border-color: #ff3048; }
+.tour-route li[data-boss][data-state='here'] i { box-shadow: 0 0 0 4px #ff304855; }
+.tour-foes { color: #ff9aa6; }
+@media (min-width: 720px) { .tour-static { grid-template-columns: 210px 1fr; } }

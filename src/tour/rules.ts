@@ -3,6 +3,7 @@ import { BASE_SCORE, scoreMultiplier, type RunRules } from '../game';
 import { mulberry32 } from '../prng';
 import type { Difficulty, JudgementName, Note } from '../types';
 import type { UpgradeId } from './catalog';
+import { HUM_DRAIN, RESTORE_HEAL, type Fight } from './fight';
 
 export type Upgrades = Partial<Record<UpgradeId, number>>;
 
@@ -16,6 +17,8 @@ export interface StopSetup {
   stop: number;
   /** The headliner's twist, or null on ordinary stops. */
   headliner: CharacterId | null;
+  /** The Static fight at this stop, if there is one. */
+  fight?: Fight | null;
   startGroove: number;
   startCombo: number;
   secondWindUsed: boolean;
@@ -44,7 +47,7 @@ export class TourRules implements RunRules {
   readonly startCombo: number;
   shields = 0;
   secondWindUsed: boolean;
-  /** Lane the headliner has claimed, or -1. */
+  /** Lane an enemy or the headliner has claimed, or -1. */
   claimedLane = -1;
   /** Called when an upgrade or power visibly does something. */
   onProc: ((label: string, good: boolean) => void) | null = null;
@@ -81,7 +84,13 @@ export class TourRules implements RunRules {
     return this.s.lead === id;
   }
 
+  /** The headliner's twist lifts once her signal is back. */
+  private get twist(): CharacterId | null {
+    return this.s.fight?.restored ? null : this.s.headliner;
+  }
+
   begin(notes: readonly Note[]): void {
+    this.s.fight?.begin(notes);
     this.rand = mulberry32(this.s.seed);
     this.shields = Math.min(MAX_SHIELDS, this.has('velvet-rope'));
     this.perfects = this.perfectRow = this.hitRow = this.doubles = 0;
@@ -134,12 +143,21 @@ export class TourRules implements RunRules {
     let heal = this.healPerNote * (this.has('steady-hands') && name === 'great' ? 1 : HEAL_SHARE[name]);
     if (perfect && this.power('cadence')) heal *= 2;
     if (this.leads('drifa')) heal *= 0.7;
-    if (this.s.headliner === 'drifa') heal *= 0.5;
-    if (this.s.headliner === 'ginger' && combo < 10) heal = 0;
+    if (this.twist === 'drifa') heal *= 0.5;
+    if (this.twist === 'ginger' && combo < 10) heal = 0;
     if (this.has('no-net')) heal = 0;
     if (name === 'good') {
       if (this.leads('cadence')) heal = -1;
-      if (this.s.headliner === 'cadence') heal = -2;
+      if (this.twist === 'cadence') heal = -2;
+    }
+
+    // --- the Static fight ---
+    const fight = this.s.fight;
+    if (fight) {
+      if (fight.foe?.name === 'Mute' && note.lane === fight.foe.lane) heal = Math.min(heal, 0);
+      const event = fight.hit(note, name);
+      if (event === 'pop' || event === 'restore') points *= 5;
+      if (event === 'restore') heal += RESTORE_HEAL[fight.boss.headliner ? 'headliner' : 'copy'];
     }
 
     // --- bonuses on top ---
@@ -167,6 +185,7 @@ export class TourRules implements RunRules {
     const forgiven = this.power('sage') && this.hitRow >= 20;
     this.perfectRow = 0;
     this.hitRow = 0;
+    this.s.fight?.miss(note);
     if (forgiven) {
       this.proc('Forgiven');
       return { loss: 0, combo };
@@ -184,8 +203,8 @@ export class TourRules implements RunRules {
     if (this.has('hot-lane') && note.lane === this.s.hotLane) loss *= 2;
     if (this.has('double-dare') && this.partners.has(note)) loss *= 1.5;
     if (this.s.headliner && this.has('top-billing')) loss *= 1.25;
-    if (this.s.headliner === 'neon') loss *= 1 + this.progress(note.time);
-    if (this.s.headliner === 'cherry' && note.lane === this.claimedLane) loss *= 2;
+    if (this.twist === 'neon') loss *= 1 + this.progress(note.time);
+    if (note.lane === this.claimedLane) loss *= 2;
     return { loss, combo: this.has('safety-catch') ? Math.floor(combo / 2) : 0 };
   }
 
@@ -198,14 +217,18 @@ export class TourRules implements RunRules {
   }
 
   drain(chartTime: number): number {
-    if (this.s.headliner === 'cherry') {
+    const fight = this.s.fight;
+    fight?.update(chartTime);
+    this.claimedLane = fight?.foe ? fight.claims(chartTime) : -1;
+    if (this.twist === 'cherry' && !fight?.foe) {
       const lane = Math.floor(Math.max(0, chartTime - this.s.start) / 12);
       this.claimedLane = (this.s.seed + lane * 3) % 4;
     }
-    if (this.s.headliner !== 'sage' || chartTime < this.firstNoteAt || chartTime > this.s.end) return 0;
     const last = this.lastDrainAt;
     this.lastDrainAt = chartTime;
-    return last < 0 ? 0 : Math.max(0, Math.min(0.5, chartTime - last)) * 0.35;
+    if (last < 0 || chartTime < this.firstNoteAt || chartTime > this.s.end) return 0;
+    const rate = (this.twist === 'sage' ? 0.35 : 0) + (fight?.foe?.name === 'Hum' ? HUM_DRAIN : 0);
+    return Math.max(0, Math.min(0.5, chartTime - last)) * rate;
   }
 
   rescue(): number {

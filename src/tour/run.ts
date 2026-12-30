@@ -42,6 +42,8 @@ export interface StopResult {
   maxCombo: number;
   misses: number;
   cleared: boolean;
+  /** The Static fight here: won, or she got away. Absent when there was none. */
+  restored?: boolean;
 }
 
 export type Offer = { kind: 'upgrade'; ids: UpgradeId[] } | { kind: 'guest'; ids: CharacterId[] };
@@ -177,6 +179,7 @@ export interface SongOutcome {
   groove: number;
   failed: boolean;
   secondWindUsed: boolean;
+  restored?: boolean;
 }
 
 export interface Healed {
@@ -196,7 +199,7 @@ export function finishSong(run: TourRun, out: SongOutcome, stats: TourStats): { 
     secondWindUsed: out.secondWindUsed,
     results: [
       ...run.results,
-      { trackId: current.trackId, score: out.score, accuracy: out.accuracy, maxCombo: out.maxCombo, misses: out.misses, cleared },
+      { trackId: current.trackId, score: out.score, accuracy: out.accuracy, maxCombo: out.maxCombo, misses: out.misses, cleared, ...(out.restored === undefined ? {} : { restored: out.restored }) },
     ],
   };
   if (!cleared) return { run: { ...next, phase: 'over', won: false, offer: null, groove: 0 }, healed: [] };

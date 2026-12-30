@@ -2,6 +2,9 @@ import './tour.css';
 import type { CharacterId } from '../characters';
 import type { Difficulty, TrackId } from '../types';
 import { hashString } from '../prng';
+import type { StageAct } from '../render';
+import { Fight, bossesFor } from './fight';
+import { TourStage } from './stage';
 import { newlyUnlocked, addToBoard, loadProfile, saveProfile, type TourProfile } from './profile';
 import { TourRules } from './rules';
 import { beginSong, finishSong, leaveSong, newTour, pick, redraw, type Healed, type TourRun } from './run';
@@ -24,6 +27,8 @@ export interface TourHost {
   /** True when this was news. */
   unlockOutfit(id: CharacterId): string | null;
   outfit(id: CharacterId): 'default' | 'alt';
+  /** Share the stage with a Static boss, or clear it with null. */
+  act(act: StageAct | null): void;
   musicFade(level: number): void;
   toast(message: string): void;
   /** Unlock audio inside a tap. */
@@ -45,6 +50,7 @@ export class TourMode {
   private profile: TourProfile;
   private run: TourRun | null = null;
   private rules: TourRules | null = null;
+  private fight: Fight | null = null;
   private view: TourView;
   private healed: Healed[] = [];
   private lastEnd: EndSummary | null = null;
@@ -66,6 +72,7 @@ export class TourMode {
       exit: () => this.exit(),
       home: () => this.home(),
       abandon: () => this.abandon(),
+      wear: (id, on) => this.wear(id, on),
     });
   }
 
@@ -113,6 +120,13 @@ export class TourMode {
     this.showCurrent();
   }
 
+  private wear(id: CharacterId, on: boolean): void {
+    if (!this.profile.signs.includes(id)) return;
+    this.profile.wearing = this.profile.wearing.filter((x) => x !== id);
+    if (on) this.profile.wearing.push(id);
+    saveProfile(this.profile, storage());
+  }
+
   private abandon(): void {
     if (!this.run) return;
     this.setRun({ ...this.run, phase: 'over', won: false, offer: null });
@@ -156,6 +170,17 @@ export class TourMode {
     }
     const stop = run.stops[run.stop]!;
     const last = run.stop === run.stops.length - 1;
+    const seed = hashString(`${run.seed}|song|${run.stop}`) >>> 0;
+    const boss = bossesFor(run)[run.stop] ?? null;
+    const fight = boss ? new Fight(boss, stop.start, stop.end, seed) : null;
+    const stage = new TourStage(run.lead, this.profile.wearing.includes(run.lead), fight);
+    this.fight = fight;
+    if (fight) {
+      fight.onEvent = (event, foe) => {
+        stage.note(event, foe);
+        if (event === 'pop') this.view.proc(`${foe.name} popped`);
+      };
+    }
     this.rules = new TourRules({
       lead: run.lead,
       guest: run.guest,
@@ -169,13 +194,15 @@ export class TourMode {
       secondWindUsed: run.secondWindUsed,
       start: stop.start,
       end: stop.end,
-      seed: hashString(`${run.seed}|song|${run.stop}`) >>> 0,
+      seed,
+      fight,
     });
     this.rules.onProc = (label) => this.view.proc(label);
     this.setRun(beginSong(run));
     this.inSong = true;
     this.view.hide();
-    this.view.startHud(this.run!);
+    this.view.startHud(this.run!, fight);
+    this.host.act(stage);
     this.host.start({ start: stop.start, end: stop.end }, this.rules);
   }
 
@@ -213,7 +240,7 @@ export class TourMode {
       if (before.stop === before.stops.length - 1) stats.wins += 1;
     }
     this.view.addUnlocks(newlyUnlocked(statsBefore, stats));
-    const { run, healed } = finishSong(before, { ...out, secondWindUsed: this.rules.secondWindUsed }, stats);
+    const { run, healed } = finishSong(before, { ...out, secondWindUsed: this.rules.secondWindUsed, ...(this.fight ? { restored: this.fight.restored } : {}) }, stats);
     this.healed = healed;
     this.endSong();
     this.setRun(run);
@@ -233,6 +260,8 @@ export class TourMode {
   private endSong(): void {
     this.inSong = false;
     this.rules = null;
+    this.fight = null;
+    this.host.act(null);
     this.view.endHud();
     this.host.stopSong();
     this.host.musicFade((this.faded = 1));
@@ -271,11 +300,17 @@ export class TourMode {
         rank = placed.rank;
       }
       let outfit: string | null = null;
+      let sign: CharacterId | null = null;
       if (run.won) {
         if (!this.profile.wonWith.includes(run.lead)) this.profile.wonWith.push(run.lead);
         outfit = this.host.unlockOutfit(run.lead);
+        const last = run.results[run.stops.length - 1];
+        if (last?.restored && !this.profile.signs.includes(run.headliner)) {
+          this.profile.signs.push(run.headliner);
+          sign = run.headliner;
+        }
       }
-      this.lastEnd = { rank, outfit, unlocks: this.view.takeUnlocks() };
+      this.lastEnd = { rank, outfit, sign, unlocks: this.view.takeUnlocks() };
       saveProfile(this.profile, storage());
     }
     this.view.showEnd(run, this.lastEnd, this.host.outfit(run.lead));

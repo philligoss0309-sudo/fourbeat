@@ -3749,6 +3749,9 @@ const tourHost: TourHost = {
     renderStreakAndCosmeticsUi();
     return outfit.name;
   },
+  act: (act) => {
+    renderer.stageAct = act;
+  },
   musicFade: (level) => engine.setMusicVolume(visuals.musicVolume * level),
   toast,
   unlockAudio() {

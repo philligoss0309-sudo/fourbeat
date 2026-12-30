@@ -2,6 +2,8 @@ import { CHARACTER_LIST, characterMeta, characterTierFrameSrcs, characterAltTier
 import { trackMeta } from '../tracks';
 import type { Difficulty } from '../types';
 import { DANCER_POWERS, HEADLINERS, KIND_LABEL, UPGRADES, isUnlocked, upgrade, type Upgrade, type UpgradeId } from './catalog';
+import { FIGHT_LINES, FOE_TEXT, bossesFor, type Boss, type Fight } from './fight';
+import { playFigure } from './figure';
 import type { TourProfile } from './profile';
 import type { TourRules } from './rules';
 import { LEAVE_COST, TOUR_STOPS, type Healed, type TourRun } from './run';
@@ -15,11 +17,15 @@ export interface TourActions {
   exit(): void;
   home(): void;
   abandon(): void;
+  /** Put a won neon sign on this dancer for tours, or take it off. */
+  wear(id: CharacterId, on: boolean): void;
 }
 
 export interface EndSummary {
   rank: number;
   outfit: string | null;
+  /** The headliner whose neon sign was just won. */
+  sign: CharacterId | null;
   unlocks: Upgrade[];
 }
 
@@ -50,6 +56,21 @@ function sprite(id: CharacterId, tier: 'neutral' | 'high' | 'peak', outfit: 'def
   return (outfit === 'alt' ? characterAltTierFrameSrcs(id, tier) : characterTierFrameSrcs(id, tier))[0]!;
 }
 
+function neonFigure(id: CharacterId, take: 'static' | 'signs', hold: number, label: string): string {
+  return `<canvas class="tour-neon" data-neon="${id}" data-take="${take}" data-hold="${hold}" role="img" aria-label="${label}"></canvas>`;
+}
+
+/** Who is waiting at this stop, and what her enemies do. */
+function bossNote(boss: Boss): string {
+  const foes = [...new Set(boss.foes)].map((foe) => `<li><b>${foe}</b> ${FOE_TEXT[foe]}</li>`).join('');
+  const rule = `<p>${boss.foes.length > 1 ? 'One at a time, each enemy claims' : 'Her enemy claims'} a lane. Hits in that lane wear it down. Misses there cost double.</p>`;
+  if (boss.headliner) return `<section class="tour-static" data-plain="true"><div>${rule}<ul>${foes}</ul></div></section>`;
+  return `<section class="tour-static">
+      ${neonFigure(boss.id, 'static', 1, `Static ${name(boss.id)}`)}
+      <div><h3>Static ${name(boss.id)}</h3><blockquote>${FIGHT_LINES[boss.id][0]}</blockquote>${rule}<ul>${foes}</ul></div>
+    </section>`;
+}
+
 /** All tour screens, and the small tour strip shown during a song. */
 export class TourView {
   readonly root: HTMLElement;
@@ -65,6 +86,7 @@ export class TourView {
   private screen: 'home' | 'pick' | 'stop' | 'end' = 'home';
   private hudKey = '';
   private hotLane = -1;
+  private fight: Fight | null = null;
 
   constructor(
     private readonly app: HTMLElement,
@@ -105,6 +127,12 @@ export class TourView {
       case 'tab':
         this.tab = value === 'cards' ? 'cards' : 'best';
         if (this.home) this.paintHome(this.home);
+        return;
+      case 'wear':
+        if (this.home) {
+          this.act.wear(this.home.lead, value === 'signs');
+          this.paintHome(this.home);
+        }
         return;
       case 'begin':
         if (this.home) this.act.begin(this.home.lead, this.home.difficulty);
@@ -153,6 +181,9 @@ export class TourView {
     this.root.innerHTML = `<div class="tour-page"><div class="tour-inner">${html}</div></div>`;
     const page = this.root.querySelector<HTMLElement>('.tour-page')!;
     page.scrollTop = top;
+    this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-neon]').forEach((el) => {
+      playFigure(el, el.dataset.neon as CharacterId, el.dataset.take as 'static' | 'signs', Number(el.dataset.hold ?? 1));
+    });
     if (heldKey) this.root.querySelector<HTMLElement>(heldKey)?.focus({ preventScroll: true });
   }
 
@@ -198,12 +229,17 @@ export class TourView {
       </button>`,
     ).join('');
     const body = `
-      <p class="tour-lede">Seven stops, one groove bar. It carries from song to song, and the tour ends when it runs out. Pick an upgrade after every stop, then face the headliner.</p>
+      <p class="tour-lede">Seven stops, one groove bar. It carries from song to song, and the tour ends when it runs out. Static has got to the other dancers: pop its enemies at each stop to restore their signal, pick an upgrade, then face the headliner.</p>
       <div class="tour-cast" role="radiogroup" aria-label="Lead dancer">${cast}</div>
       <section class="tour-power" aria-live="polite">
         <p><b>${name(lead)}&rsquo;s power</b> ${esc(power.power)}</p>
         <p><b>The catch</b> ${esc(power.catch)}</p>
       </section>
+      ${profile.signs.includes(lead)
+        ? `<div class="tour-diffs tour-look" role="radiogroup" aria-label="${name(lead)}&rsquo;s look on tour">
+        ${(['painted', 'signs'] as const).map((l) => `<button type="button" role="radio" aria-checked="${(l === 'signs') === profile.wearing.includes(lead)}" data-act="wear" data-value="${l}">${l === 'signs' ? 'Neon sign' : 'Painted'}</button>`).join('')}
+      </div>`
+        : ''}
       <div class="tour-diffs" role="radiogroup" aria-label="Difficulty">
         ${DIFFS.map((d) => `<button type="button" role="radio" aria-checked="${d === difficulty}" data-act="diff" data-value="${d}">${cap(d)}</button>`).join('')}
       </div>
@@ -238,14 +274,16 @@ export class TourView {
   // ---------------------------------------------------------------- shared pieces
 
   private route(run: TourRun): string {
+    const bosses = bossesFor(run);
+    const last = (i: number): boolean => i === run.stops.length - 1;
     const nodes = run.stops
       .map((stop, i) => {
         const done = run.results[i]?.cleared === true;
         const failed = run.results[i]?.cleared === false;
         const here = run.phase === 'stop' && i === run.stop;
-        const last = i === run.stops.length - 1;
+        const boss = !last(i) && !done && bosses[i];
         const state = done ? 'done' : failed ? 'failed' : here ? 'here' : 'ahead';
-        return `<li data-state="${state}"${last ? ' data-last="true"' : ''}><i>${last ? `<img src="${portraitSrc(run.headliner)}" alt="" />` : i + 1}</i><span>${last ? 'Headliner' : esc(trackMeta(stop.trackId).title)}</span></li>`;
+        return `<li data-state="${state}"${last(i) ? ' data-last="true"' : ''}${boss ? ' data-boss="true"' : ''}><i>${last(i) ? `<img src="${portraitSrc(run.headliner)}" alt="" />` : i + 1}</i><span>${last(i) ? 'Headliner' : esc(trackMeta(stop.trackId).title)}</span></li>`;
       })
       .join('');
     return `<ol class="tour-route" aria-label="Tour route">${nodes}</ol>`;
@@ -278,15 +316,17 @@ export class TourView {
     const rival = run.headliner;
     const twist = HEADLINERS[rival];
     const seconds = Math.round(stop.end - stop.start);
+    const boss = bossesFor(run)[run.stop] ?? null;
     const card = last
       ? `<section class="tour-rival" style="${colors(rival)}">
-          <img src="${sprite(rival, 'peak', 'default')}" alt="${name(rival)}" />
+          ${neonFigure(rival, 'static', 0.98, `${name(rival)}, half taken over by Static`)}
           <div>
             <p class="tour-where">Final stop</p>
             <h3>${name(rival)} headlines</h3>
+            <blockquote>${FIGHT_LINES[rival][0]}</blockquote>
             <p class="tour-song">${esc(meta.title)}, the full song</p>
             <p><b>${esc(twist.name)}</b> ${esc(twist.text)}</p>
-            <p>Every hit here pays 50% more.</p>
+            <p>Every hit here pays 50% more. Static has half of her, so pop all four enemies to restore her signal and end ${esc(twist.name)} early.</p>
           </div>
         </section>`
       : `<section class="tour-next">
@@ -300,6 +340,7 @@ export class TourView {
     const html = `
       ${this.route(run)}
       ${card}
+      ${boss ? bossNote(boss) : ''}
       ${this.groove(run.groove)}
       <div class="tour-actions">
         <button type="button" class="tour-go" data-act="play">Start</button>
@@ -339,6 +380,12 @@ export class TourView {
           <em>${u.rare ? 'Rare ' : ''}${KIND_LABEL[u.kind]}${owned ? ', second copy' : ''}</em><strong>${esc(u.name)}</strong><small>${esc(text)}${lane}</small></button>`;
       })
       .join('');
+    const boss = bossesFor(run)[run.stop];
+    const saved = !boss || result?.restored === undefined
+      ? ''
+      : result.restored
+        ? `<section class="tour-static" data-won="true">${neonFigure(boss.id, 'signs', 0, `${name(boss.id)} with her sign lit`)}<div><h3>${name(boss.id)}&rsquo;s signal restored</h3><blockquote>${FIGHT_LINES[boss.id][1]}</blockquote></div></section>`
+        : `<p class="tour-lede">Static ${name(boss.id)} got away.</p>`;
     const heals = healed.length ? `<p class="tour-heals">${healed.map((h) => `${esc(h.label)} +${h.amount}`).join(', ')}</p>` : '';
     const html = `
       ${this.route(run)}
@@ -351,6 +398,7 @@ export class TourView {
           <div><dt>Misses</dt><dd>${result?.misses ?? 0}</dd></div>
         </dl>
       </section>
+      ${saved}
       ${this.groove(run.groove, Math.max(0, run.groove - gained))}${heals}
       ${this.unlockNote()}
       <h3 class="tour-choose">${guest ? 'Invite a guest dancer' : 'Pick one upgrade'}</h3>
@@ -386,6 +434,12 @@ export class TourView {
       : failedAt
         ? `The groove ran out during ${trackMeta(failedAt.trackId).title}.`
         : `Ended after ${cleared} of ${TOUR_STOPS} stops.`;
+    const restored = run.won ? run.results[run.results.length - 1]?.restored : undefined;
+    const finale = restored === undefined
+      ? ''
+      : restored
+        ? `<section class="tour-static" data-won="true">${neonFigure(run.headliner, 'signs', 0, `${name(run.headliner)} with her sign lit`)}<div><h3>${name(run.headliner)}&rsquo;s signal restored</h3><blockquote>${FIGHT_LINES[run.headliner][1]}</blockquote></div></section>`
+        : `<p class="tour-lede">Static still has ${name(run.headliner)}. Pop all four of her enemies next time to win her neon sign.</p>`;
     const rows = run.results
       .map((r, i) => `<li data-cleared="${r.cleared}"><i>${i + 1}</i><span>${esc(trackMeta(r.trackId).title)}<small>${r.accuracy.toFixed(1)}%, streak ${r.maxCombo}</small></span><b>${num(r.score)}</b></li>`)
       .join('');
@@ -397,10 +451,12 @@ export class TourView {
           <p>${esc(line)}</p>
           <p class="tour-total"><b>${num(run.score)}</b> points</p>
           ${end.rank ? `<p>${end.rank === 1 ? `Your best ${cap(run.difficulty)} tour.` : `Number ${end.rank} of your ${cap(run.difficulty)} tours.`}</p>` : ''}
+          ${end.sign ? `<p class="tour-unlock"><b>${name(end.sign)}&rsquo;s neon sign unlocked</b> She can wear it when she leads a tour.</p>` : ''}
           ${end.outfit ? `<p class="tour-unlock"><b>Outfit unlocked</b> ${esc(end.outfit)}</p>` : ''}
           ${this.unlockNote(end.unlocks)}
         </div>
       </section>
+      ${finale}
       <div class="tour-actions">
         <button type="button" class="tour-go" data-act="home">New tour</button>
         <button type="button" class="tour-quiet" data-act="exit">Back to menu</button>
@@ -412,25 +468,29 @@ export class TourView {
 
   // ---------------------------------------------------------------- during a song
 
-  startHud(run: TourRun): void {
+  startHud(run: TourRun, fight: Fight | null): void {
+    this.fight = fight;
     const last = run.stop === run.stops.length - 1;
     this.app.dataset.tour = '1';
     this.hotLane = run.upgrades['hot-lane'] ? run.hotLane : -1;
     this.hudKey = '';
     this.hud.hidden = false;
-    this.hud.innerHTML = `<b>${last ? `Headliner: ${esc(HEADLINERS[run.headliner].name)}` : `Stop ${run.stop + 1} of ${TOUR_STOPS}`}</b><span class="tour-shields" aria-label="Shields"></span><span class="tour-num"></span>`;
+    this.hud.innerHTML = `<b>${last ? `Headliner: ${esc(HEADLINERS[run.headliner].name)}` : `Stop ${run.stop + 1} of ${TOUR_STOPS}`}</b><span class="tour-foes"></span><span class="tour-shields" aria-label="Shields"></span><span class="tour-num"></span>`;
     const quit = document.querySelector('#pause-quit span');
     if (quit) quit.textContent = `✕ Leave song (costs ${LEAVE_COST} groove)`;
   }
 
   paintHud(groove: number, rules: TourRules): void {
     const shown = Math.ceil(groove);
-    const key = `${shown}|${rules.shields}|${rules.claimedLane}`;
+    const fight = this.fight;
+    const left = fight ? fight.boss.foes.length - fight.popped : 0;
+    const key = `${shown}|${rules.shields}|${rules.claimedLane}|${left}`;
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.app.dataset.tourLow = groove < 25 ? '1' : '0';
     this.hud.querySelector('.tour-num')!.textContent = `Groove ${shown}`;
     this.hud.querySelector('.tour-shields')!.innerHTML = '<i></i>'.repeat(rules.shields);
+    if (fight) this.hud.querySelector('.tour-foes')!.textContent = left ? `${left} ${left > 1 ? 'enemies' : 'enemy'} left` : 'Signal restored';
     this.pads.forEach((pad, lane) => {
       const mark = lane === rules.claimedLane ? 'danger' : lane === this.hotLane ? 'hot' : '';
       if ((pad.dataset.tourLane ?? '') !== mark) pad.dataset.tourLane = mark;
@@ -449,6 +509,7 @@ export class TourView {
   endHud(): void {
     delete this.app.dataset.tour;
     delete this.app.dataset.tourLow;
+    this.fight = null;
     this.hud.hidden = true;
     this.procEl.classList.remove('show');
     for (const pad of this.pads) delete pad.dataset.tourLane;
