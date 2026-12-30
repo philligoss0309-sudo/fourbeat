@@ -2,7 +2,7 @@
  * The player's own music. The files stay in this browser (IndexedDB) and are never sent anywhere.
  * A song here becomes a normal Track, so counts, rewinds, sections, bests and looks all work on it.
  */
-import { isTrackId, type Track } from '../tracks';
+import { BAR_BEATS, barStart, isTrackId, type Track } from '../tracks';
 import type { Accent, TrackId } from '../types';
 import { readCharts, type DrawnCharts } from './chart';
 import { OWN_BPM_MAX, OWN_BPM_MIN } from './tempo';
@@ -68,6 +68,8 @@ export function asTrack(song: OwnSong, audioSrc: string): Track {
     subtitle: song.artist || 'Your song',
     bpm: song.bpm,
     firstBeatOffset: song.offset,
+    // A chart for one of the game's own songs counts from that song's grid, whose bars start elsewhere.
+    barOffset: song.base ? barStart(song.bpm, song.offset, BAR_BEATS[song.base] ?? 0) : song.offset,
     duration: song.duration,
     audioSrc,
     accents: unpackHits(song.hits),

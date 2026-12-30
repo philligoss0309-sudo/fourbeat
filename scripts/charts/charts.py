@@ -56,7 +56,7 @@ def load(id,t):
     D,S=denoise(F); d={k:D[:,i*16:(i+1)*16].ravel() for i,k in enumerate(('low','mid','pres','high'))}
     v=sal(d); rms=s['rms'][:m*16].reshape(m,16).mean(1)
     return dict(v=v,d=d,rms=rms,bars=m,S=S,raw=sal(s)[:m*16],st=60/t['bpm']/4)
-def ks_of(t,N): return [(int(round((a-t['off'])/(60/t['bpm']/4))),int(l)) for a,l in N]
+def ks_of(t,N): return [(int(round((a-t['off'])/(60/t['bpm']/4))),int(l)) for a,l,*_ in N]
 
 # ---- the check: a second onset detector that the writer never sees ----
 def env(id):
@@ -133,10 +133,11 @@ def plan(id,t,g,want_of={},beatlove=1.6):
         out[lv]=on; prev=on
     return out,e
 
-def lanes(id,lv,steps,g,fixed={},keep=()):
-    """Beam search for lanes: alternate hands, follow the brightness of the sound, reuse a figure when the music repeats."""
+def lanes(id,lv,steps,g,fixed={},keep=(),holds={}):
+    """Beam search for lanes: alternate hands, follow the brightness of the sound, reuse a figure when the music repeats.
+    `holds` is {step: length}: notes under one stay out of its lane, and lean to the other hand."""
     st=g['st']; d=g['d']; S=g['S']; ks=sorted(steps); jack=JACK[lv]
-    br=np.log((d['pres']+d['high']+.05)/(d['low']+d['mid']+.05)); br=np.pad(br,(0,64),mode='edge')
+    br=g['br'] if 'br' in g else np.log((d['pres']+d['high']+.05)/(d['low']+d['mid']+.05)); br=np.pad(br,(0,64),mode='edge')
     rh={}
     for k in ks: rh.setdefault(k//16,[]).append(k%16)
     model={}; seen=[]
@@ -146,15 +147,19 @@ def lanes(id,lv,steps,g,fixed={},keep=()):
             root=model.get(c[-1],(c[-1],0,0))[0]; n=1+sum(1 for a in seen if model.get(a,(None,))[0]==root)
             if n<8: model[b]=(root,(0,1,0,2,1,3,0,2)[n],n)     # after eight bars, a new figure
         seen.append(b)
-    paths=[(0.,[])]
+    paths=[(0.,[])]; cover={}
+    for h,m in holds.items():
+        for q in ks:
+            if h<q<h+m+.25/st: cover[q]=ks.index(h)
     for i,k in enumerate(ks):
-        nxt=[]
+        nxt=[]; c0=cover.get(k)
         for c,p in paths:
             cnt=np.bincount(p[-24:],minlength=4) if p else np.zeros(4)
             for l in range(4):
                 if k in fixed and l not in fixed[k]: continue
                 x=c+.12*u(id,lv,k,l)
-                x+=.10*max(0,cnt[l]-len(p[-24:])/4)
+                x+=g.get('even',.10)*max(0,cnt[l]-len(p[-24:])/4)
+                if c0 is not None: x+=50 if l==p[c0] else .8 if (l<2)==(p[c0]<2) else 0
                 if p:
                     q=p[-1]; dt=(k-ks[i-1])*st
                     if l==q:
@@ -167,7 +172,7 @@ def lanes(id,lv,steps,g,fixed={},keep=()):
                     d2=(k-ks[i-2])*st if len(p)>1 else 9
                     if len(p)>1 and p[-2]==l and l!=q and d2<jack: x+=.35
                     if len(p)>3 and p[-2]==l and p[-1]==p[-3] and p[-4]==l: x+=.9 if dt<.3 else .5
-                    if abs(br[k]-br[ks[i-1]])>.35: x+= -.25 if (br[k]>br[ks[i-1]])==(l>q) and l!=q else .1
+                    if abs(br[k]-br[ks[i-1]])>.35: x+=g.get('pull',1)*(-.25 if (br[k]>br[ks[i-1]])==(l>q) and l!=q else .1)
                 m=model.get(k//16)
                 if m:
                     try: j=ks.index(m[0]*16+k%16)
@@ -179,7 +184,7 @@ def lanes(id,lv,steps,g,fixed={},keep=()):
         nxt.sort(key=lambda z:(z[0],))
         paths=[]; seenk=set()
         for x,p,l in nxt:
-            key=(tuple(p[-3:]),l)
+            key=(tuple(p[-3:]),l,p[c0] if c0 is not None else -1)
             if key in seenk: continue
             seenk.add(key); paths.append((x,p+[l]))
             if len(paths)>=48: break

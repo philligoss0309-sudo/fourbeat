@@ -120,7 +120,7 @@ def expert(id,t,g):
     return N,{k:(L[k],m) for k,m in holds.items() if k in L}
 
 def write(D):
-    src=open('src/tracks.ts').read(); rows=[]
+    out={}
     for id,t in D.items():
         g=C.load(id,t); st=g['st']; R={}
         for lv in LV[:3]:
@@ -129,7 +129,14 @@ def write(D):
             H,gone=pick(id,lv,t,g,by,by)
             R[lv]=([n for n in N if n[0] not in gone],{k:(by[k][0],m) for k,m in H.items()})
         R['expert']=expert(id,t,g)
-        print(id,' '.join(f"{lv} {len(R[lv][0])}/{len(R[lv][1])}h" for lv in LV))
+        print(id,' '.join(f"{lv} {len(R[lv][0])}/{len(R[lv][1])}h" for lv in LV)); out[id]=R
+    save(D,out)
+
+def save(D,charts):
+    """Writes {song: {level: (notes as (step, lane), {step: (lane, length)})}} into the game's files."""
+    src=open('src/tracks.ts').read(); rows=[]
+    for id,t in D.items():
+        R=charts[id]; st=15/t['bpm']
         if t['src']=='gen':
             body=[]; hb=[]
             for lv in LV:
