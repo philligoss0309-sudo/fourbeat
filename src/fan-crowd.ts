@@ -113,6 +113,11 @@ interface Atlas {
    * element. Null until loaded, and again once released.
    */
   img: ImageBitmap | HTMLImageElement | null;
+  /**
+   * The atlas cut into its 48 frames, after which the sheet itself is freed. Drawing from the whole
+   * sheet (up to 40 MB decoded) made Chrome flush the stage canvas on the main thread every frame.
+   */
+  cells: ImageBitmap[] | null;
   /** Released: a load still in flight must discard what it gets. */
   released: boolean;
   ready: boolean;
@@ -170,10 +175,11 @@ export class FanCrowd {
     let warmed = 0;
     for (const set of [this.atlases, this.duoAtlases]) {
       for (const [tier, atlas] of set) {
-        if (!atlas.ready || !atlas.img || atlas.warmed) continue;
+        if (!atlas.ready || atlas.warmed) continue;
         try {
           ctx.globalAlpha = 0.01;
-          ctx.drawImage(atlas.img, 0, 0, atlas.img.width, atlas.img.height, 0, 0, 4, 4);
+          if (atlas.cells) for (const cell of atlas.cells) ctx.drawImage(cell, 0, 0, 4, 4);
+          else if (atlas.img) ctx.drawImage(atlas.img, 0, 0, atlas.img.width, atlas.img.height, 0, 0, 4, 4);
           // Rim pass: builds the rim scratch canvases and uploads through the same path the flash uses.
           const layout = FAN_CROWD_LAYOUT[size];
           this.rim(ctx, layout.w, layout.h, 0, size, { atlas, tier }, 0.5, {
@@ -208,7 +214,7 @@ export class FanCrowd {
       this.current = this.previous = null;
       this.fadeStart = -Infinity;
       this.retire(this.atlases);
-      this.atlases = this.load(FAN_CROWD_TIERS, (tier) => fanCrowdAsset(character, size, tier));
+      this.atlases = this.load(FAN_CROWD_TIERS, size, (tier) => fanCrowdAsset(character, size, tier));
     }
     return this.atlases.size === FAN_CROWD_TIERS.length && [...this.atlases.values()].every((a) => a.ready);
   }
@@ -219,7 +225,7 @@ export class FanCrowd {
     if (key === this.duoKey) return;
     this.duoKey = key;
     this.retire(this.duoAtlases);
-    this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
+    this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, size, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
   }
 
   /**
@@ -279,27 +285,33 @@ export class FanCrowd {
       atlas.released = true;
       atlas.ready = false;
       if (atlas.img && 'close' in atlas.img) atlas.img.close();
-      atlas.img = null;
+      if (atlas.cells) for (const cell of atlas.cells) cell.close();
+      atlas.img = atlas.cells = null;
       return false;
     });
   }
 
-  private load(tiers: readonly FanCrowdTier[], asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
+  private load(tiers: readonly FanCrowdTier[], size: FanCrowdSize, asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
     const set = new Map<FanCrowdTier, Atlas>();
     if (typeof Image === 'undefined') return set;
     for (const tier of tiers) {
-      const atlas: Atlas = { img: null, released: false, ready: false, failed: false, warmed: false, settled: Promise.resolve() };
+      const atlas: Atlas = { img: null, cells: null, released: false, ready: false, failed: false, warmed: false, settled: Promise.resolve() };
       const src = this.resolve(asset(tier));
       // An image element's decode() does not cover canvas draws: the first drawImage decoded these
       // large atlases again on the main thread (a visible pause at song start). A bitmap made from
       // the file's bytes is decoded once, off the main thread.
       atlas.settled = loadBitmap(src)
-        .then((bitmap) => {
-          if (atlas.released) bitmap.close();
-          else {
-            atlas.img = bitmap;
-            atlas.ready = true;
+        .then(async (bitmap) => {
+          const cells = atlas.released ? null : await cutFrames(bitmap, FAN_CROWD_LAYOUT[size].crop[tier]);
+          if (atlas.released) {
+            bitmap.close();
+            if (cells) for (const cell of cells) cell.close();
+            return;
           }
+          if (cells) bitmap.close();
+          else atlas.img = bitmap;
+          atlas.cells = cells;
+          atlas.ready = true;
         })
         .catch(() => loadElement(atlas, src));
       set.set(tier, atlas);
@@ -316,25 +328,14 @@ export class FanCrowd {
     layer: Layer,
     alpha: number,
   ): void {
-    if (!layer?.atlas.ready || !layer.atlas.img || alpha <= 0) return;
-    const img = layer.atlas.img;
+    if (!layer?.atlas.ready || alpha <= 0) return;
     const layout = FAN_CROWD_LAYOUT[size];
     const c = layout.crop[layer.tier];
     const sx = w / layout.w;
     const sy = h / layout.h;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.drawImage(
-      img,
-      (frame % FAN_CROWD_COLS) * c.w,
-      Math.floor(frame / FAN_CROWD_COLS) * c.h,
-      c.w,
-      c.h,
-      c.x * sx,
-      c.y * sy,
-      c.w * sx,
-      c.h * sy,
-    );
+    drawCell(ctx, layer.atlas, c, frame, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
   }
 
@@ -353,8 +354,7 @@ export class FanCrowd {
     alpha: number,
     fx: FanCrowdFx,
   ): void {
-    const img = layer?.atlas.ready ? layer.atlas.img : null;
-    if (!layer || !img || alpha <= 0.002 || typeof document === 'undefined') return;
+    if (!layer?.atlas.ready || alpha <= 0.002 || typeof document === 'undefined') return;
     const layout = FAN_CROWD_LAYOUT[size];
     const c = layout.crop[layer.tier];
     const t = ctx.getTransform();
@@ -373,19 +373,17 @@ export class FanCrowd {
     if (this.rimCacheKey !== cacheKey || this.rimLastAtlas !== layer.atlas) {
       const sctx = shape.getContext('2d');
       if (!sctx) return;
-      const cellX = (frame % FAN_CROWD_COLS) * c.w;
-      const cellY = Math.floor(frame / FAN_CROWD_COLS) * c.h;
       // Tinted copy of this frame shifted up, then cut interior directly with destination-out (no rimMask canvas!)
       sctx.setTransform(1, 0, 0, 1, 0, 0);
       sctx.globalCompositeOperation = 'source-over';
       sctx.globalAlpha = 1;
       sctx.clearRect(0, 0, dw, dh);
-      sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, -off, dw, dh);
+      drawCell(sctx, layer.atlas, c, frame, 0, -off, dw, dh);
       sctx.globalCompositeOperation = 'source-in';
       sctx.fillStyle = fx.rimColor;
       sctx.fillRect(0, 0, dw, dh);
       sctx.globalCompositeOperation = 'destination-out';
-      sctx.drawImage(img, cellX, cellY, c.w, c.h, 0, 0, dw, dh);
+      drawCell(sctx, layer.atlas, c, frame, 0, 0, dw, dh);
       sctx.globalCompositeOperation = 'source-over';
       this.rimCacheKey = cacheKey;
       this.rimLastAtlas = layer.atlas;
@@ -401,6 +399,33 @@ export class FanCrowd {
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
+  }
+}
+
+function drawCell(
+  ctx: CanvasRenderingContext2D, atlas: Atlas, c: Rect, frame: number, x: number, y: number, w: number, h: number,
+): void {
+  const cell = atlas.cells?.[frame];
+  if (cell) ctx.drawImage(cell, x, y, w, h);
+  else if (atlas.img) {
+    ctx.drawImage(atlas.img, (frame % FAN_CROWD_COLS) * c.w, Math.floor(frame / FAN_CROWD_COLS) * c.h, c.w, c.h, x, y, w, h);
+  }
+}
+
+/** One bitmap per frame, a row at a time so the copies never bunch up in one tick. Null keeps the whole sheet. */
+async function cutFrames(sheet: ImageBitmap, c: Rect): Promise<ImageBitmap[] | null> {
+  const cells: ImageBitmap[] = [];
+  try {
+    for (let row = 0; row * FAN_CROWD_COLS < FAN_CROWD_FRAMES; row++) {
+      const cuts = Array.from({ length: FAN_CROWD_COLS }, (_, col) =>
+        createImageBitmap(sheet, col * c.w, row * c.h, c.w, c.h));
+      cells.push(...(await Promise.all(cuts)));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return cells;
+  } catch {
+    for (const cell of cells) cell.close();
+    return null;
   }
 }
 
