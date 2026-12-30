@@ -87,6 +87,11 @@ export class TourMode {
     return this.active && !this.view.root.hidden;
   }
 
+  /** Whose lights belong around the open screen. */
+  get stageDancer(): CharacterId {
+    return this.view.host;
+  }
+
   /** The song that belongs to the screen now open, or `picked` before a tour has one. */
   roomMusic(picked: TrackId): Room | null {
     const { run } = this;

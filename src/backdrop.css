@@ -1,0 +1,40 @@
+/* The menu's lights behind Tour, versus, Your songs, results and pause. */
+.stage-lights { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; background: center / cover no-repeat; }
+#split-root[data-lit], #online-root[data-lit], #own-root[data-lit], #tour-root[data-lit] { background: none; }
+#tour-root[data-lit]::before { content: none; }
+[data-lit] [data-frame] { border-color: transparent !important; background: none !important; box-shadow: none !important; }
+[data-lit] :is([data-frame='play'], [data-frame='song'], [data-frame='tour'], [data-frame='small']) { color: #fff !important; text-shadow: 0 1px 5px #000, 0 0 2px #000; }
+
+#tour-root[data-lit] .tour-diffs button[data-frame] { color: #fff !important; }
+#tour-root[data-lit] .tour-dancer:is([data-who='neon'], [data-who='cherry']) { padding-bottom: 40px; }
+#tour-root[data-lit] .tour-diffs { gap: 8px; padding: 0; background: none; }
+#tour-root[data-lit] .tour-go { min-width: 250px; min-height: 68px; font-size: 1.35rem !important; }
+#tour-root[data-lit] .tour-actions { gap: 26px; padding: 6px 0; }
+#tour-root[data-lit] .tour-quiet { min-width: 150px; min-height: 48px; padding: 0 24px; }
+#tour-root[data-lit] .tour-cast { gap: 18px 14px; padding: 8px 6px 12px; }
+#tour-root[data-lit] .tour-dancer { padding-bottom: 24px; }
+#tour-root[data-lit] .tour-dancer img { height: clamp(112px, 17vh, 180px); }
+#tour-root[data-lit] .tour-cards { gap: 20px; padding: 8px 4px; }
+/* A stop whose dancer got her signal back keeps her sign lit. */
+#tour-root .tour-route li[data-sign] i { border-color: var(--c1); background: #0b0816; color: #fff; text-shadow: 0 0 8px var(--c1), 0 0 3px #fff; box-shadow: 0 0 14px var(--c1), inset 0 0 9px var(--c1); animation: sign-hum 4.8s infinite steps(1); }
+#tour-root .tour-route li[data-sign='new'] i { animation: sign-on 1.5s steps(1) both, sign-hum 4.8s 1.5s infinite steps(1); }
+@keyframes sign-on { 0%, 14%, 22%, 41%, 47% { opacity: 0.25; box-shadow: none; } 10%, 18%, 36%, 44%, 60% { opacity: 1; } }
+@keyframes sign-hum { 0%, 91%, 95% { opacity: 1; } 89%, 93% { opacity: 0.72; } }
+@media (prefers-reduced-motion: reduce) { #tour-root .tour-route li[data-sign] i { animation: none; } }
+#tour-root[data-lit] .tour-card:not(.tour-guest) { padding: 22px 24px 20px; min-height: 112px; }
+#tour-root[data-lit] .tour-guest { border: 0; background: none; box-shadow: none; grid-template-columns: 112px 1fr; gap: 20px; }
+#tour-root[data-lit] .tour-bust { width: 112px; height: 124px; }
+
+@media (min-width: 720px) {
+  #tour-root[data-lit] .tour-card:not(.tour-guest) { min-height: 180px; }
+  #tour-root[data-lit] .tour-cards { gap: 38px; padding: 8px 14px; }
+  #tour-root[data-lit] .tour-cards:has(.tour-guest) { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  #tour-root[data-lit] .tour-guest { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  #tour-root[data-lit] .tour-bust { width: 150px; height: 168px; }
+}
+
+@media (min-width: 900px) {
+  /* The page scrolls inside the border, so the lights keep their place beside it. */
+  #tour-root[data-lit] .tour-page { inset: 16px auto; left: 50%; width: min(980px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
+  #own-root[data-lit] { inset: 16px auto; left: 50%; width: min(780px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
+}

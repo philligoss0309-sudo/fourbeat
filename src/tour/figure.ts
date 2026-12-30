@@ -195,6 +195,12 @@ export class NeonFigure {
   }
 }
 
+/** Beats into the music behind the tour screens, so the neon dancers move to it. */
+let roomBeat = (): number => performance.now() / 500;
+export function danceTo(beat: () => number): void {
+  roomBeat = beat;
+}
+
 /** A neon dancer moving on a tour screen, until its canvas leaves the page. */
 export function playFigure(el: HTMLCanvasElement, who: CharacterId, take: Take, hold: number): void {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -214,7 +220,7 @@ export function playFigure(el: HTMLCanvasElement, who: CharacterId, take: Take, 
       }
       ctx.clearRect(0, 0, w, h);
       const tall = Math.min(h * 0.88, w * 1.32);
-      figure.paint({ who, take, hold, beat: still ? 2 : now / 500, still }, tall, now);
+      figure.paint({ who, take, hold, beat: still ? 2 : roomBeat(), still }, tall, now);
       figure.draw(ctx, w / 2, h * 0.96, tall, 1);
     }
     if (!still || last < 0) requestAnimationFrame(tick);

@@ -19,6 +19,8 @@ import { drawnNotes } from './own/chart';
 import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
+import { Backdrop, type Scene } from './backdrop';
+import { danceTo } from './tour/figure';
 import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
@@ -2970,6 +2972,7 @@ function menuBeat(): number {
 /** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
 function menuFrame(now: number, dt: number): void {
   syncRoom(now);
+  backdrop.frame(now, dt, sceneNow());
   if (menuCovered()) return;
   const bpmNow = mode === 'synth' ? trackMeta(trackId).bpm : bpm;
   renderer.render({
@@ -3015,6 +3018,37 @@ function resumeMenuMusic(): void {
   if (!menuMusic || !menuIsFront() || mode !== 'synth' || previewingTrack || document.hidden) return;
   if (engine.ctx?.state !== 'running') return;
   startTrackPreview(trackId);
+}
+
+/** Beats into whatever music is under the open screen, or into a silent count. */
+function roomBeat(): number {
+  const meta = trackMeta(previewingTrack ?? trackId);
+  const at = previewingTrack ? engine.previewTime() : null;
+  return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.firstBeatOffset) * meta.bpm) / 60;
+}
+danceTo(() => Math.max(0, roomBeat()));
+
+const backdrop = new Backdrop({
+  levels: (count) => engine.previewLevels(count),
+  beat: roomBeat,
+  style: () => visuals.noteStyle,
+  lanes: () => laneColors(visuals),
+  still: () => visuals.calmBackground || visuals.focusMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  bust: (id) => resolveAsset(`ui/menu/bust-${id}.webp`),
+  venue: (id) => resolveAsset(`./backdrops/stage-${id}.webp?v=1`),
+});
+
+/** The open screen that borrows the menu's lights, if any. */
+function sceneNow(): Scene | null {
+  if (tour?.overlayOpen) {
+    const { root, stageDancer } = tour;
+    return { root, who: stageDancer, venue: stageDancer, board: root.querySelector('.tour-page') };
+  }
+  if (ownSongs?.isOpen) {
+    const root = must<HTMLElement>('own-root');
+    return { root, who: characterId, venue: characterId, board: root };
+  }
+  return null;
 }
 
 /** The screen that covers the menu, and the song that belongs to it. Null where silence or a song comes next. */
