@@ -1,5 +1,6 @@
 import { syncRosterLayout } from './drifa';
 import { LocalSplit, type SplitHost } from './local/split';
+import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './flow';
 import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
 import { SynthEngine } from './audio';
 import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
@@ -11,13 +12,15 @@ import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
 import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
-import { MENU_COLORS, StageMenu } from './stage-menu';
+import { cycle, MENU_COLORS, songsOf, StageMenu } from './stage-menu';
 import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
 import { chordCountForLane, grooveHalfTime } from './dancer';
 import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
 import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
 import {
+  CALLOUT_LEAD_SEC,
+  COUNTDOWN_STEPS,
   calloutAction,
   calloutDelaySec,
   planResumeCallouts,
@@ -647,8 +650,10 @@ game.onFinish = () => {
     online.localFinished();
     return;
   }
-  if (mode === 'synth') engine.latch();
-  else if (mode === 'soundcloud') sc.pause();
+  if (mode === 'synth') {
+    engine.fadeOutFile(1.4);
+    engine.latch();
+  } else if (mode === 'soundcloud') sc.pause();
   else yt.latchPause();
   showResults();
 };
@@ -733,7 +738,7 @@ input.onDown = (lane) => {
     if (menuIsFront()) stageMenu?.step(lane);
     return;
   }
-  if (game.status !== 'playing' || introHoldActive) return;
+  if (game.status !== 'playing' || introHoldActive || rewinding()) return;
   if (tutorial?.coach?.press(lane)) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
@@ -1044,7 +1049,12 @@ document.addEventListener('visibilitychange', () => {
     if (wizRunning) stopOffsetWizard();
     if (tutorial?.coach?.done) quitToMenu();
     if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
-  } else resumeMenuMusic();
+    if (game.status === 'paused' && mode === 'synth') engine.pause(); // silent while the page is hidden
+  } else {
+    if (game.status === 'paused' && pausedAt !== null) engine.resume();
+    if (screen === 'results') startResultsMusic();
+    resumeMenuMusic();
+  }
 });
 // The first tap on the menu starts its music, unless that tap already started something louder.
 document.addEventListener('click', () => window.setTimeout(resumeMenuMusic, 60));
@@ -1213,6 +1223,12 @@ function currentSongTime(): number {
 function currentChartTime(): number {
   // Lead-in countdown: the song is held at 0:00, so the chart clock reads 0:00 (plus offset)
   // even if a streaming player briefly reports a moved position before it pauses.
+  if (leadIn && leadIn.rewindUntil > performance.now()) {
+    // The notes run back to where the song picks up, then forward with it.
+    const t = 1 - (leadIn.rewindUntil - performance.now()) / (leadIn.rewindUntil - leadIn.startedAt);
+    const eased = t * t * (3 - 2 * t);
+    return leadIn.shownFrom + (leadIn.from - leadIn.shownFrom) * eased + offsetMs / 1000;
+  }
   const held = introHoldActive || (pausedDuringIntroHold && game.status === 'paused');
   if (held && songSection) return songSection.start + offsetMs / 1000;
   if (introHoldActive) return offsetMs / 1000;
@@ -1415,7 +1431,10 @@ function setScreen(next: Screen): void {
   startLoop();
   syncMenuTicker();
   requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
-  if (next === 'menu') resumeMenuMusic();
+  if (next === 'menu') {
+    engine.setPreviewLevel(1); // already playing when coming from the results
+    resumeMenuMusic();
+  }
 }
 
 function setMode(next: Mode): void {
@@ -1652,13 +1671,13 @@ async function loadFromInput(): Promise<void> {
 
 async function onPlay(): Promise<void> {
   if (online?.active || localSplit?.active || tutorial || tour?.active) return;
-  stopTrackPreview();
+  if (mode !== 'synth') stopTrackPreview();
   engine.resume();
   barks.unlock();
   // Start call-outs are scheduled on the song's beat grid by updateStartCallouts() once the run is playing.
   resumeCountdownUntil = 0;
   if (mode === 'synth') {
-    startSynth();
+    startSynth(true);
     return;
   }
   if (mode === 'soundcloud') {
@@ -1740,7 +1759,9 @@ function preloadSelectedTrack(): void {
   engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
-function startSynth(): void {
+/** `countIn` starts over the music that is playing, with the song landing on GO. */
+function startSynth(countIn = false): void {
+  clearFlow();
   resetStartCallouts();
   const track = buildTrack(trackId);
   fetchVocalChart(trackId);
@@ -1771,9 +1792,10 @@ function startSynth(): void {
   syncTracker.reset();
   syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
-  engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
+  if (!countIn) engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
   game.load(notes, { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
-  beginIntroHold();
+  if (countIn) beginCountIn();
+  else beginIntroHold();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   results.hidden = true;
@@ -1870,6 +1892,9 @@ function pauseRun(): void {
   if (online?.inMatch) return;
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
   if (tutorial?.coach?.done) return;
+  // Paused again while still counting back in: keep the original place.
+  const at = leadIn ? leadIn.until : currentSongTime();
+  clearFlow();
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
   stopReadyLineIfPlaying();
@@ -1880,10 +1905,18 @@ function pauseRun(): void {
     pausedDuringIntroHold = true;
     pausedDuringReadyHold = introReadyActive;
     introReadyActive = false;
+    engine.endBed(0);
     holdMediaAtStart();
   }
+  const canRewind = mode === 'synth' && !tutorial && !pausedDuringIntroHold;
   game.status = 'paused';
-  if (mode === 'synth') engine.pause();
+  if (canRewind) {
+    pausedAt = at;
+    if (!engine.muffle(at, pauseLoop(songGrid(), at, songSection?.start ?? 0))) {
+      engine.hold(at);
+      engine.pause();
+    }
+  } else if (mode === 'synth') engine.pause();
   else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
   tour?.checkpoint();
@@ -1901,6 +1934,10 @@ function resumeRun(): void {
   // Unpausing during play speaks "Ready to start?" instead of 3, 2, 1, GO.
   // Unpausing a pause that happened during the opening lead-in is still the beginning of the track, so it keeps 3, 2, 1.
   barks.cancelCallouts();
+  if (pausedAt !== null) {
+    void rewindAndResume();
+    return;
+  }
   resumeCountdownStartedAt = performance.now();
   if (!(pausedDuringIntroHold && !pausedDuringReadyHold) && playReadyLine()) {
     resumeReadyActive = true;
@@ -1950,6 +1987,8 @@ function restartTrack(): void {
     beginTutorialRun();
     return;
   }
+  clearFlow();
+  engine.fadeOutFile(0.3);
   // Still the beginning of the track while the opening lead-in (or its pause) holds the song at 0:00.
   const atBeginning =
     (introHoldActive && !introReadyActive) || (pausedDuringIntroHold && !pausedDuringReadyHold);
@@ -2026,6 +2065,7 @@ function quitToMenu(): void {
     onlineHost.restore();
     return;
   }
+  clearFlow();
   introHoldActive = false;
   resumeCountdownUntil = 0;
   resumeReadyActive = false;
@@ -2033,6 +2073,8 @@ function quitToMenu(): void {
   barks.cancelCallouts();
   stopReadyLineIfPlaying();
   resetStartCallouts();
+  if (screen === 'results' && mode === 'synth' && previewingTrack && previewingTrack !== trackId) selectTrack(previewingTrack);
+  engine.fadeOutFile(0.6);
   game.status = 'idle';
   game.notes = [];
   chartVideoId = '';
@@ -2065,7 +2107,7 @@ function retry(): void {
   resumeCountdownUntil = 0;
   shownAt = -1;
   if (mode === 'synth') {
-    startSynth();
+    startSynth(true);
     return;
   }
   if (mode === 'soundcloud') {
@@ -2094,6 +2136,11 @@ function skip(direction: 1 | -1): void {
 }
 
 function nextFromResults(): void {
+  if (mode === 'synth') {
+    selectTrack(nextSong());
+    startSynth(true);
+    return;
+  }
   if (mode === 'soundcloud') {
     if (!sc.isPlaylist) return;
     results.hidden = true;
@@ -2128,6 +2175,7 @@ function nextFromResults(): void {
 }
 
 function showResults(): void {
+  clearFlow();
   introHoldActive = false;
   resumeCountdownUntil = 0;
   const total = judgedCount(game.score);
@@ -2242,11 +2290,12 @@ function showResults(): void {
     }
     renderStreakAndCosmeticsUi();
   }
-  resultsNext.hidden = !((mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
+  resultsNext.hidden = !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
   results.hidden = false;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   setScreen('results');
+  startResultsMusic();
 }
 
 function syncFeedback(): void {
@@ -2445,7 +2494,7 @@ function stopReadyLineIfPlaying(): void {
   barks.stopLine();
 }
 
-function beginIntroHold(useReadyLine = false): void {
+function beginIntroHold(useReadyLine = false, plan: Kickoff | null = null, zero = { clock: 0, wall: 0 }): void {
   wantSongAssets(); // gamepad starts arrive without a pointer or key event
   // Results releases the duo frames, so reload and warm the session assets again at every run start,
   // and once more on the next frame, when the play screen (and its stage shape) is laid out.
@@ -2460,6 +2509,15 @@ function beginIntroHold(useReadyLine = false): void {
   introHoldStartedAt = performance.now();
   introHoldActive = true;
   introReadyActive = false;
+  startCalloutsSuppressed = true;
+  if (plan) {
+    introHoldUntil = zero.wall + plan.songStart * 1000;
+    engine.endBed(0.12, zero.clock + Math.min(plan.go, plan.songStart) - 0.03);
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), 0, { startAt: zero.clock + plan.songStart });
+    startCount(zero.wall, plan.three, plan.step, true);
+    paintCountdown();
+    return;
+  }
   if (useReadyLine && playReadyLine()) {
     // Restart during play: one "Ready to start?" instead of the 3, 2, 1, GO lead-in.
     introReadyActive = true;
@@ -2482,8 +2540,92 @@ function finishIntroHold(): void {
   introReadyActive = false;
   readyLinePlaying = false;
   if (game.status !== 'playing') return;
+  if (countIn?.songPlanned) return; // already set to start on the beat; the count clears itself
   releaseMediaFromStart();
   countEl.textContent = '';
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the music going: count in over the menu music, rewind out of a pause, and carry on under
+// the results. The timing rules are in flow.ts.
+// ---------------------------------------------------------------------------
+/** The count being shown. Times are on performance.now(). */
+let countIn: { threeAt: number; stepMs: number; songPlanned: boolean } | null = null;
+/** Playing again after a pause, but not yet back at the note where it stopped. */
+let leadIn: { from: number; shownFrom: number; until: number; startedAt: number; rewindUntil: number } | null = null;
+/** Song time to come back to, while paused. */
+let pausedAt: number | null = null;
+let resumeTicket = 0;
+
+function songGrid(): { bpm: number; offset: number } {
+  const meta = trackMeta(trackId);
+  return { bpm: meta.bpm, offset: meta.firstBeatOffset };
+}
+
+function clearFlow(): void {
+  countIn = null;
+  leadIn = null;
+  pausedAt = null;
+  resumeTicket += 1;
+  delete app.dataset.rewind;
+}
+
+/** True until just before the place the player paused: presses there are neither hits nor strays. */
+function rewinding(): boolean {
+  return leadIn !== null && (leadIn.rewindUntil > performance.now() || currentSongTime() < leadIn.until - 0.15);
+}
+
+function startCount(zero: number, threeSec: number, stepSec: number, songPlanned: boolean): void {
+  const spent = (performance.now() - zero) / 1000;
+  countIn = { threeAt: zero + threeSec * 1000, stepMs: stepSec * 1000, songPlanned };
+  COUNTDOWN_STEPS.forEach((step, i) => {
+    barks.scheduleCallout(countdownVocal(step), Math.max(0, threeSec + i * stepSec - CALLOUT_LEAD_SEC[step] - spent));
+  });
+}
+
+/** Menu or results music keeps playing, 3, 2, 1, GO lands on its beat, and the song takes over on GO. */
+function beginCountIn(): void {
+  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const zero = { clock: engine.clock(), wall: performance.now() };
+  const under = previewingTrack ? trackMeta(previewingTrack) : null;
+  const position = under ? engine.carryPreview() : null;
+  if (position === null) engine.stopChorusPreview();
+  previewingTrack = null;
+  syncPreviewButtons();
+  menuEq.sync();
+  const plan = planKickoff(songGrid(), rate, under && position !== null ? { bpm: under.bpm, offset: under.firstBeatOffset, position } : null);
+  beginIntroHold(false, plan, zero);
+}
+
+async function rewindAndResume(): Promise<void> {
+  const ticket = ++resumeTicket;
+  await engine.wake();
+  if (ticket !== resumeTicket || game.status !== 'paused') return;
+  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const back = engine.songTime(); // held where the player paused, or where they jumped to since
+  const plan = planRewind(songGrid(), back, songSection?.start ?? 0, rate);
+  const now = performance.now();
+  const clock = engine.clock();
+  engine.fadeOutFile(plan.songAt);
+  engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), plan.from, { startAt: clock + plan.songAt, openAt: clock + Math.max(plan.go, plan.songAt + 0.4) });
+  if (REWIND_SOUND) engine.playCue(resolveAsset(REWIND_SOUND));
+  pausedAt = null;
+  leadIn = { from: plan.from, shownFrom: back, until: back, startedAt: now, rewindUntil: now + plan.songAt * 1000 };
+  app.dataset.rewind = '1';
+  startCount(now, plan.three, plan.step, true);
+  startCalloutsSuppressed = true;
+  game.status = 'playing';
+}
+
+/** The next of this dancer's songs: it plays under the results and is picked when the menu returns. */
+function nextSong(): TrackId {
+  return cycle(songsOf(trackMeta(trackId).jacket), trackId, 1);
+}
+
+function startResultsMusic(): void {
+  if (!menuMusic || mode !== 'synth' || screen !== 'results' || previewingTrack || document.hidden) return;
+  if (engine.ctx?.state !== 'running') return;
+  startTrackPreview(nextSong(), 0.45, true);
 }
 
 // Start-of-run countdown call-outs (staged timing fix).
@@ -2557,7 +2699,12 @@ function updateStartCallouts(chartTime: number): void {
 
 function paintCountdown(): void {
   let text = '';
-  if (resumeCountdownUntil > 0 && game.status === 'paused') {
+  const since = countIn ? (performance.now() - countIn.threeAt) / 1000 : 0;
+  if (countIn && since > 3 * (countIn.stepMs / 1000) + 0.7) countIn = null;
+  if (countIn && game.status === 'playing') {
+    text = countWord(since, countIn.stepMs / 1000);
+    if (!text && leadIn && leadIn.rewindUntil > performance.now()) text = '◀◀';
+  } else if (resumeCountdownUntil > 0 && game.status === 'paused') {
     const remaining = resumeCountdownUntil - performance.now();
     if (remaining > 0 && !resumeReadyActive) {
       text = resumeCountdownLabel(performance.now() - resumeCountdownStartedAt);
@@ -2617,7 +2764,11 @@ function frame(now: number): void {
   else if (mode === 'soundcloud') sc.poll();
   const chartTime = currentChartTime();
   pollGamepadInput();
-  if (game.status === 'playing') {
+  if (leadIn && leadIn.rewindUntil <= now && currentSongTime() >= leadIn.until) {
+    leadIn = null;
+    delete app.dataset.rewind;
+  }
+  if (game.status === 'playing' && !leadIn) {
     maybeUpgradeDuration();
     if (shouldTriggerAbLoop(abLoop, chartTime)) {
       jumpToLoopA();
@@ -2838,7 +2989,7 @@ function cancelKeybindCapture(): void {
 }
 
 let previewWaiting: (() => void) | null = null;
-function startTrackPreview(id: TrackId): void {
+function startTrackPreview(id: TrackId, level = 1, slowIn = false): void {
   if (previewWaiting) document.removeEventListener('pointerup', previewWaiting);
   previewWaiting = null;
   // A touch counts as permission to play sound only when the finger lifts, and the pads act on the way down.
@@ -2854,7 +3005,7 @@ function startTrackPreview(id: TrackId): void {
   const meta = trackMeta(id);
   const win = CHORUS_PREVIEWS[id];
   previewingTrack = id;
-  engine.startChorusPreview(resolveAsset(meta.audioSrc), win);
+  engine.startChorusPreview(resolveAsset(meta.audioSrc), win, level, slowIn);
   syncPreviewButtons();
   menuEq.sync();
 }

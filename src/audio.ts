@@ -51,6 +51,15 @@ export class SynthEngine {
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private fileSource: AudioBufferSourceNode | null = null;
   private fallback: HTMLAudioElement | null = null;
+  /** Between the song and its volume: a low-pass filter and a level, used by pause and resume. */
+  private tone: { filter: BiquadFilterNode; level: GainNode } | null = null;
+  /** Paused with the song clock held in place, whether the song still sounds or not. */
+  private held = false;
+  /** Menu music that keeps playing into the countdown. */
+  private bed: { source: AudioBufferSourceNode; gain: GainNode } | HTMLAudioElement | null = null;
+  private bedTimer = 0;
+  private previewLevel = 1;
+  private previewTarget = 1;
   private fileState: 'idle' | 'loading' | 'buffer' | 'element' | 'silent' = 'idle';
   private playbackRate: PracticeRate = 1.0;
   private startOffset = 0;
@@ -120,6 +129,7 @@ export class SynthEngine {
     if (next === prev) return;
     const cur = this.running ? this.songTime() : 0;
     this.playbackRate = next;
+    if (this.held) return; // paused: the resume starts the song again at the new rate
     if (this.running && this.currentFileUrl) {
       if (this.fileState === 'element' && this.fallback) {
         this.applyElementPitchRate(this.fallback, next);
@@ -172,11 +182,14 @@ export class SynthEngine {
   }
 
   /** Song-Select 8-bar Chorus Preview with 0.35s fade-in/out respecting musicVolume. Never throws. */
-  startChorusPreview(url: string, win: ChorusPreviewWindow): void {
+  startChorusPreview(url: string, win: ChorusPreviewWindow, level = 1, slowIn = false): void {
     this.stopChorusPreview();
+    this.previewTarget = level;
+    this.previewLevel = slowIn ? 0 : level;
     if (this.musicVolume <= 0) return;
     try {
       const audio = new Audio();
+      this.preloadFile(url); // decoded, it can be placed against the count exactly
       void this.buffers.get(url)?.then((buffer) => {
         if (this.previewAudio === audio) this.previewBuffer = buffer;
       });
@@ -207,7 +220,8 @@ export class SynthEngine {
 
       const tickFade = () => {
         if (this.previewAudio !== audio || !this.previewWindow) return;
-        const maxVol = this.musicVolume / 100;
+        this.previewLevel += Math.max(-0.03, Math.min(0.03, this.previewTarget - this.previewLevel));
+        const maxVol = (this.musicVolume / 100) * this.previewLevel;
         const t = audio.currentTime;
         const { startSec, endSec, fadeSec } = this.previewWindow;
         if (t >= endSec) {
@@ -236,6 +250,183 @@ export class SynthEngine {
   previewTime(): number | null {
     const audio = this.previewAudio;
     return audio && !audio.paused && audio.readyState > 2 ? audio.currentTime : null;
+  }
+
+  /** Glide the menu music to a new level, such as from under the results to full on the menu. */
+  setPreviewLevel(level: number): void {
+    this.previewTarget = level;
+  }
+
+  /**
+   * Hand the menu music to the countdown. It stops looping and, when the song is decoded, moves onto
+   * the audio clock so the count and the next song can be placed against it exactly.
+   * Returns the position being heard now, or null when nothing is playing.
+   */
+  carryPreview(): number | null {
+    const audio = this.previewAudio;
+    const position = this.previewTime();
+    const ctx = this.ctx;
+    if (!audio || position === null || !ctx || ctx.state !== 'running') return null;
+    const buffer = this.previewBuffer;
+    const from = this.previewLevel * (this.musicVolume / 100);
+    this.endBed(0);
+    window.clearInterval(this.previewTimer);
+    this.previewTimer = 0;
+    this.previewAudio = null;
+    this.previewWindow = null;
+    this.previewBuffer = null;
+    if (!buffer || !this.master) {
+      this.bed = audio;
+      audio.volume = Math.max(0, Math.min(1, from));
+      return position;
+    }
+    const at = ctx.currentTime + 0.02;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.9 * from, at + 0.05);
+    gain.gain.linearRampToValueAtTime(0.9 * (this.musicVolume / 100), at + 0.4);
+    source.connect(gain);
+    gain.connect(this.master);
+    this.master.gain.setValueAtTime(0.85, ctx.currentTime);
+    source.start(at, position + 0.02);
+    this.bed = { source, gain };
+    this.fadeElement(audio, 0.07);
+    return position;
+  }
+
+  /** The audio clock. Read it once and place everything against that reading. */
+  clock(): number {
+    return this.ensure().currentTime;
+  }
+
+  /** Fade the carried menu music out over `fade` seconds, now or at a moment on clock(). */
+  endBed(fade: number, at = 0): void {
+    const after = at > 0 ? Math.max(0.001, at - (this.ctx?.currentTime ?? 0)) : 0;
+    const bed = this.bed;
+    window.clearTimeout(this.bedTimer);
+    if (!bed) return;
+    if (bed instanceof HTMLAudioElement) {
+      const end = () => {
+        if (this.bed === bed) this.bed = null;
+        this.fadeElement(bed, fade);
+      };
+      if (after > 0) this.bedTimer = window.setTimeout(end, after * 1000);
+      else end();
+      return;
+    }
+    const now = this.ctx?.currentTime ?? 0;
+    if (after > 0) {
+      bed.gain.gain.setTargetAtTime(0, now + after, Math.max(0.01, fade / 4));
+    } else {
+      bed.gain.gain.cancelScheduledValues(now);
+      bed.gain.gain.setTargetAtTime(0, now, Math.max(0.005, fade / 4));
+    }
+    try {
+      bed.source.stop(now + after + fade + 0.05);
+    } catch {
+      /* already stopped */
+    }
+    if (after <= 0) this.bed = null;
+  }
+
+  private fadeElement(audio: HTMLAudioElement, fade: number): void {
+    const from = audio.volume;
+    const began = performance.now();
+    const done = () => {
+      window.clearInterval(timer);
+      audio.pause();
+      audio.src = '';
+    };
+    const timer = window.setInterval(() => {
+      const left = fade > 0 ? 1 - (performance.now() - began) / (fade * 1000) : 0;
+      if (left > 0) audio.volume = from * left;
+      else done();
+    }, 15);
+  }
+
+  /** Resolves once the audio clock is moving again. */
+  async wake(): Promise<void> {
+    const ctx = this.ensure();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, 400))]);
+  }
+
+  /**
+   * Pause without silence: the song clock stops, while the last bars keep looping behind a low-pass
+   * filter. False when the song is not on the audio graph (practice speeds), so it can only stop.
+   */
+  muffle(at: number, loop: { start: number; end: number }): boolean {
+    const ctx = this.ctx;
+    const source = this.fileSource;
+    if (!ctx || !source || !source.buffer || !this.fileGain || this.fileState !== 'buffer') return false;
+    this.hold(at);
+    source.loopStart = loop.start;
+    source.loopEnd = Math.min(loop.end, source.buffer.duration);
+    source.loop = true;
+    const tone = this.tone ?? this.insertTone(source, 18000);
+    const now = ctx.currentTime;
+    tone.filter.frequency.cancelScheduledValues(now);
+    tone.filter.frequency.setTargetAtTime(420, now, 0.09);
+    tone.level.gain.cancelScheduledValues(now);
+    tone.level.gain.setTargetAtTime(0.5, now, 0.12);
+    return true;
+  }
+
+  /** Hold the song clock where it is, without touching the sound. The next playFile() releases it. */
+  hold(at: number): void {
+    this.latchTime = at;
+    this.latched = true;
+    this.held = true;
+  }
+
+  private insertTone(source: AudioBufferSourceNode, hz: number): { filter: BiquadFilterNode; level: GainNode } {
+    const ctx = this.ctx!;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = hz;
+    filter.Q.value = 0.6;
+    const level = ctx.createGain();
+    try {
+      source.disconnect();
+    } catch {
+      /* not connected yet */
+    }
+    source.connect(filter);
+    filter.connect(level);
+    level.connect(this.fileGain!);
+    return (this.tone = { filter, level });
+  }
+
+  /** Let the song that is playing fade away by itself, whatever starts next. */
+  fadeOutFile(fade: number): void {
+    const ctx = this.ctx;
+    const source = this.fileSource;
+    const gain = this.fileGain;
+    if (!ctx || !source || !gain || this.fileState !== 'buffer') return;
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now, Math.max(0.01, fade / 4));
+    try {
+      source.stop(now + fade);
+    } catch {
+      /* already stopped */
+    }
+    this.sources.delete(source);
+    this.fileSource = null;
+    this.fileGain = null;
+    this.tone = null;
+  }
+
+  /** A one-off sound file at the effects volume, such as a rewind. */
+  playCue(url: string): void {
+    try {
+      const audio = new Audio(url);
+      audio.volume = this.hitsoundVolume / 100;
+      void audio.play().catch(() => {});
+    } catch {
+      /* no audio here */
+    }
   }
 
   private spectrum = new SpectrumReader();
@@ -449,8 +640,10 @@ export class SynthEngine {
    * chart time 0 is the first sample of the file. If decoding is still running,
    * the buffer joins late at the matching offset so notes stay on the music.
    * If decoding fails, an HTMLAudioElement plays the file instead.
+   * `plan.startAt` sets the moment on clock(); `plan.openAt` starts it muffled and has it fully
+   * open by then.
    */
-  playFile(url: string, startOffsetSec = 0): void {
+  playFile(url: string, startOffsetSec = 0, plan: { startAt?: number; openAt?: number } = {}): void {
     const ctx = this.ensure();
     this.haltSound();
     this.latched = false;
@@ -458,29 +651,44 @@ export class SynthEngine {
     this.cursor = 0;
     this.currentFileUrl = url;
     this.startOffset = Math.max(0, startOffsetSec);
-    this.startAt = ctx.currentTime + 0.06;
+    this.startAt = plan.startAt ?? ctx.currentTime + 0.06;
     this.running = true;
     this.generation += 1;
     const generation = this.generation;
     this.fileState = 'loading';
+    const openAt = plan.openAt ?? 0;
+    // An <audio> element cannot be scheduled, so a planned start waits for its moment.
+    const playElement = () => {
+      const wait = plan.startAt === undefined ? 0 : this.startAt - ctx.currentTime;
+      if (wait <= 0.02) this.startElement(url, this.startOffset);
+      else {
+        window.setTimeout(() => {
+          if (generation === this.generation && this.running) this.startElement(url, this.startOffset);
+        }, wait * 1000);
+      }
+    };
     if (this.master) this.master.gain.setValueAtTime(0.85, ctx.currentTime);
     // Practice rate !== 1.0 uses HTMLAudioElement with preservesPitch=true (STUDIO_BIBLE §3.11).
     if (this.playbackRate !== 1.0) {
-      this.startElement(url, this.startOffset);
+      playElement();
       return;
     }
     this.preloadFile(url);
     const job = this.buffers.get(url) ?? Promise.resolve(null);
     void job.then((buffer) => {
       if (generation !== this.generation || !this.running) return;
-      if (buffer) this.startBuffer(buffer, generation, this.startOffset);
-      else this.startElement(url, this.startOffset);
+      if (buffer) this.startBuffer(buffer, generation, this.startOffset, openAt);
+      else playElement();
     });
   }
 
   seekTo(timeSec: number): void {
     const safe = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
     if (!this.currentFileUrl) return;
+    if (this.held) {
+      this.latchTime = safe; // paused: only the place to resume from moves
+      return;
+    }
     if (this.fileState === 'element' && this.fallback) {
       try {
         this.fallback.currentTime = safe;
@@ -497,7 +705,7 @@ export class SynthEngine {
     this.playFile(this.currentFileUrl, safe);
   }
 
-  private startBuffer(buffer: AudioBuffer, generation: number, offsetSec = 0): void {
+  private startBuffer(buffer: AudioBuffer, generation: number, offsetSec = 0, openAt = 0): void {
     const ctx = this.ctx;
     if (!ctx || generation !== this.generation) return;
     const source = ctx.createBufferSource();
@@ -507,6 +715,12 @@ export class SynthEngine {
     this.fileGain = gain;
     source.connect(gain);
     gain.connect(this.master ?? ctx.destination);
+    if (openAt > ctx.currentTime) {
+      const { filter } = this.insertTone(source, 700);
+      const begin = Math.max(ctx.currentTime, this.startAt);
+      filter.frequency.setValueAtTime(700, begin);
+      filter.frequency.exponentialRampToValueAtTime(ctx.sampleRate / 2, openAt); // fully open passes untouched
+    }
     const late = ctx.currentTime - this.startAt;
     const sampleOffset = Math.max(0, offsetSec + Math.max(0, late));
     if (late <= 0) source.start(this.startAt, offsetSec);
@@ -584,6 +798,7 @@ export class SynthEngine {
   }
 
   stop(): void {
+    this.endBed(0.2);
     this.latched = false;
     this.latchTime = 0;
     this.haltSound();
@@ -817,6 +1032,8 @@ export class SynthEngine {
 
   private haltSound(): void {
     this.running = false;
+    this.held = false;
+    this.tone = null;
     if (this.fileSource) {
       try {
         this.fileSource.stop();
