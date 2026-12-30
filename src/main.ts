@@ -16,6 +16,10 @@ import { Run, type JudgeEvent } from './game';
 import { Input, isPauseOverlayTouch } from './input';
 import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
 import { Renderer } from './render';
+import type { EffectHost } from './effects/show';
+import { TourEffects } from './effects/tour';
+import { VersusEffects } from './effects/versus';
+import { songEnd } from './effects/watch';
 import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
 import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
@@ -28,7 +32,7 @@ import { unlockArt, UnlockReveal } from './unlocks';
 import { Backdrop, type Scene } from './backdrop';
 import { danceTo } from './tour/figure';
 import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
-import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
+import { NAME_CALLOUT_SRCS, VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
 import { GradeCalloutShuffle } from './grade-callouts';
 import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
 import {
@@ -1627,7 +1631,7 @@ function save(): void {
 }
 
 function setScreen(next: Screen): void {
-  if (screen === 'menu' && next === 'play') stageMenu?.leave();
+  if (screen === 'menu' && next === 'play') stageMenu?.leave(performance.now(), tour?.active);
   if (screen === 'results' && next === 'menu') {
     stopResultsVictoryLoop(true);
   } else if (screen === 'results' && next === 'play') {
@@ -2693,7 +2697,15 @@ function paintJudge(event: JudgeEvent): void {
     focusMode: visuals.focusMode,
     calmBackground: visuals.calmBackground,
   });
+  if (cheer && louderCheer(cheer)) return;
   if (cheer) showSilentComboCheer(cheer);
+}
+
+/** Versus and Tour have a cut-in with sound of their own. */
+function louderCheer({ milestone }: ComboCheerEvent): boolean {
+  const outfit = equippedOutfitFor(cosmetics, characterId);
+  if (online?.inMatch) return versusFx.cheer(characterId, milestone, outfit);
+  return tour?.inSong === true && tourFx.cheer(characterId, milestone, outfit);
 }
 
 function paintHud(): void {
@@ -3195,6 +3207,7 @@ function frame(now: number): void {
   });
   if (screen === 'play') engine.windUp(slamWindUp(chartTime));
   if (drawStage) comboCutinCanvas.render(now, renderBpm);
+  effectsFrame(now, chartTime);
   stageMenu?.frame(now, dt);
   paintHud();
   if (game.status === 'playing') pulsePads(((chartTime - renderFirstBeat) * renderBpm) / 60);
@@ -4268,7 +4281,41 @@ function speakNames(ids: CharacterId[]): void {
 /** Local versus and Tour load songs the same way, and they do have Expert. */
 type SongHost = Omit<OnlineGameHost, 'prepare'> & { prepare(settings: { trackId: string; difficulty: Difficulty }): Promise<void> };
 
+/** What the versus and Tour effects need from the game. */
+const effectHost: EffectHost = {
+  calm: () => visuals.calmBackground || reducedMotion(),
+  focus: () => visuals.focusMode,
+  sound: (name, side) => engine.effect(name, side),
+  duck: (to, hold) => engine.duck(to, hold),
+  say: (line) => {
+    if (line && visuals.voiceVolume > 0 && !visuals.focusMode) barks.play(line);
+  },
+  broken: (id) => {
+    const src = NAME_CALLOUT_SRCS[id];
+    if (src && barks.enabled) engine.brokenLine(resolveAsset(src), visuals.voiceVolume / 100);
+  },
+};
+const versusFx = new VersusEffects(effectHost);
+const tourFx = new TourEffects(effectHost);
+renderer.backWall = (scene) => {
+  if (online?.inMatch) versusFx.show.wall(scene);
+};
+
+/** Between the notes and the end of a versus song or Tour stop. */
+function effectsFrame(now: number, chartTime: number): void {
+  if (!versusFx.running && !tourFx.show.running) return;
+  if (game.status !== 'playing') {
+    versusFx.show.hide();
+    tourFx.show.hide();
+    return;
+  }
+  const first = trackMeta(trackId).firstBeatOffset;
+  if (tour?.inSong) tour.effects(now, chartTime, songEnd(game.notes), game.bpm, first);
+  else if (online?.inMatch) versusFx.frame(now, chartTime, game.bpm, first, songEnd(game.notes));
+}
+
 const onlineHost: SongHost = {
+  fx: versusFx,
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
   names: speakNames,
@@ -4406,6 +4453,7 @@ const localSplitHost: SplitHost = {
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
   toast,
+  fx: versusFx,
 };
 let localSplit: LocalSplit | null = null;
 const localBtn = must<HTMLButtonElement>('local-btn');
@@ -4497,6 +4545,9 @@ const tourHost: TourHost = {
   },
   musicFade: (level) => engine.setMusicVolume(visuals.musicVolume * level),
   toast,
+  names: speakNames,
+  callout: playVersusCallout,
+  fx: tourFx,
   unlockAudio() {
     engine.unlock();
     engine.resume();

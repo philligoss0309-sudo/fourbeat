@@ -1,6 +1,7 @@
 /** The dancers and their names on screen before a versus match, local or online. */
 import './face-off.css';
 import { characterMeta, type CharacterId } from './characters';
+import { splashTimes } from './effects/times';
 import { dialogueBustSrc } from './story-dialogue';
 
 export interface FaceOffSide {
@@ -10,10 +11,8 @@ export interface FaceOffSide {
   tag?: string;
 }
 
-/** Ginger's recorded line is a whole sentence. */
-const NAME_MS: Partial<Record<CharacterId, number>> = { ginger: 2700 };
-/** Long enough for every name to be said. */
-export const faceOffMs = (picks: readonly CharacterId[]): number => picks.reduce((sum, id) => sum + (NAME_MS[id] ?? 1100), 500);
+/** Long enough for every name to be said, and for the splash to land on both dancers. */
+export const faceOffMs = (picks: readonly CharacterId[]): number => Math.round(splashTimes(picks).part * 1000);
 
 const MARGIN = 1000;
 const WIDTH = 1280;
