@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/moves-by-sound`
 - Started from `dev` at commit: a278b61
-- Status: Patrick played the six-song demo and likes it (2026-12-30: "Like this implementation."). Now on for all 18 songs on this branch.
+- Status: merged into `dev`
   Patrick said yes to merging it with `claude/melody-lanes` and updating the test site (2026-12-30, 13:13 Pacific).
 - Files this touches: `src/moves.ts`, `src/move-cues.ts`, `src/move-demo.ts`, `src/move-demo.css`, `scripts/charts/moves.py` (all new), `src/main.ts`,
   `src/render.ts`, `src/swipe-view.ts`

@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/online-effects`
 - Started from `dev` at commit: 96d1d36, with c151433 merged in
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/online/`, `src/face-off.*` (new, shared), `src/local/split.*`, a few lines of `src/main.ts`
 
 Patrick asked on 2026-12-29 (Pacific) to line online versus up with local versus, then test it many times and fix the bugs.

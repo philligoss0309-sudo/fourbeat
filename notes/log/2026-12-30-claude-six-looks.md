@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/six-looks`
 - Started from `dev` at commit: d86b007
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/looks/`, `menu-frames.ts`, `render.ts`, `backdrop.ts`, `side-lights.ts`, `cloudy-sidebars.ts`, `stage-menu.ts`, `swipe-view.ts`, `visual-feedback-view.ts`, `unlocks.ts`, `main.ts`, `index.html`, `public/sw.js`
 
 ## What changed

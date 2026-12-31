@@ -36,6 +36,7 @@ The split is a default. When Patrick asks one model for something in the other's
 2. `npm ci && npm test && npm run build` must pass. Don't weaken, skip or delete a test to get there.
 3. Fill in your log file: what changed, what you measured, what you couldn't test.
 4. Open a pull request into `dev`, never into `main`. Claude reviews Grok's before they are merged.
+   After it merges, set the log's status to merged and delete the branch.
 5. If the other model should do something next, add it to its `notes/to-...md` file in the same pull request.
 
 If a model runs out of usage, its pushed branch and log file are the handoff. Commit and push after every small step.
@@ -55,17 +56,13 @@ If a model runs out of usage, its pushed branch and log file are the handoff. Co
 - When Patrick is happy with the test site, Patrick releases with a pull request from `dev` into `main`.
 - An urgent fix made on `main` must be merged back into `dev` straight away.
 
-## Under way
-- Claude, branch `claude/optimize-2`: switchable looks (Vector grid first), then playing your own music files, then a chart editor,
-  then a short story for the neon signs and Static in Tour. Touches `src/looks/`, `render.ts`, `main.ts`, `settings.ts`,
-  `stage-menu.ts`, `visual-feedback-view.ts`, `index.html`.
-
 ## Product direction
 - Main game: an original soundtrack. Side mode: players load their own music files.
 - Art: keep the current Y2K sprite style and character designs. Later: one unifying art pass (green fringes) and a reference sheet per character.
 - Marketing: gameplay clips, VTubers, a trailer built on an owned track.
 
 ## Open items
-- The code cites `STUDIO_BIBLE.md`, which isn't in the repo. Grok may have it: see `notes/to-grok.md`.
+- The code cites `STUDIO_BIBLE.md`. It is in Patrick's private repo `fourbeat-studio-docs-backup` and describes the live game of 2026-12-27.
+  Don't copy it here without asking Patrick: this repo is public.
 - Check the ElevenLabs music terms for game use and the plan each track was made on.
 - Check YouTube's API terms before charging money for a build with YouTube mode.

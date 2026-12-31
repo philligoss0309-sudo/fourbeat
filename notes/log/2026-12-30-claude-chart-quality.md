@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/chart-quality`
 - Started from `dev` at commit: c151433
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `public/charts/*.json`, `src/charts.ts` (new), `tracks.ts`, `drifa.ts`, `main.ts` (where a chart is picked),
   `v11.ts` and `v12.ts` (bests and ghosts), `scripts/charts/` (new), `public/sw.js` (cache name v69)
 

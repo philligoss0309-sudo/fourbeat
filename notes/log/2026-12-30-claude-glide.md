@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/glide`
 - Started from `dev` at commit: 123375b
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/swipes.ts`, `src/swipe-view.ts`, `src/game.ts`, `src/input.ts`, `src/holds.ts`, `src/haptics.ts`, `src/audio.ts`, `src/render.ts`, `src/tutorial.ts`, `src/main.ts`, `index.html`
 
 ## What changed

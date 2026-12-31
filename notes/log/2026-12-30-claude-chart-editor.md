@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/chart-editor` (on top of `claude/own-music`)
 - Started from `dev` at commit: 0f684be
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/own/chart.ts`, `src/own/editor.ts` (new), `src/own/view.ts`, `main.ts`, `audio.ts`
 
 ## What changed

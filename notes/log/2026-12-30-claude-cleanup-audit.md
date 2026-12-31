@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/cleanup-audit`
 - Started from `dev` at commit: 96d1d36
-- Status: done, waiting for Patrick
+- Status: merged into `dev`
 - Files this touches: `src/style.css`, `src/main.ts`, `src/audio.ts`, `src/motion.ts`, `src/online/controller.ts`, small removals in ten others
 
 ## What changed

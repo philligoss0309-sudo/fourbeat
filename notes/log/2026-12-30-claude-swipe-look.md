@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/swipe-look`
 - Started from `dev` at commit: e0a31d9
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/swipe-view.ts`, `src/render.ts`, `src/looks/looks.css`, `src/tutorial.ts`, `index.html`
 
 ## What changed

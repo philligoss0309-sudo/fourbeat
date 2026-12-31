@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/tour-balance`
 - Started from `dev` at commit: c151433
-- Status: ready for review; numbers to be checked again once `claude/chart-quality` is in `dev`
+- Status: merged into `dev`
 - Files this touches: `src/tour/rules.ts`, `src/tour/catalog.ts`, `src/tour/tour.test.ts`, `scripts/tour-sim.ts`, `package.json`
 
 ## What changed

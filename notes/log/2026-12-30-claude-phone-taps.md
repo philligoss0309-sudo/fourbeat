@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/phone-taps`
 - Started from `dev` at commit: 27893dd
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `holds.ts`, `game.ts`, `types.ts`, `settings.ts`, `tutorial.ts`, `main.ts`, `index.html`, `public/sw.js` (v82; v81 is
   `claude/feel`, v83 is meant for `claude/swipes`). New: `thumbs.test.ts`
 

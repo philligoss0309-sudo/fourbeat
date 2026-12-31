@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/holds-expert`
 - Started from `dev` at commit c151433, with `claude/chart-quality` (PR 14) merged in. Merge that one first.
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/holds.ts` (new), `game.ts`, `types.ts`, `render.ts`, `main.ts`, `grade.ts`, `v11.ts`, `v12.ts`, `v15.ts`, `chart.ts`,
   `charts.ts`, `tracks.ts`, `drifa.ts`, `tutorial.ts`, `stage-menu.ts`, `index.html`, `own/`, `local/split.ts`, `tour/`, `public/charts/`,
   `scripts/charts/holds.py` (new), `public/sw.js` (cache name v70)

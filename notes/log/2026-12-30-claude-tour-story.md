@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/tour-story` (on top of `claude/chart-editor`)
 - Started from `dev` at commit: 0f684be
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/tour/story.ts` (new), `tour/view.ts`, `tour/controller.ts`, `tour/profile.ts`, `tour/tour.css`
 
 ## What changed

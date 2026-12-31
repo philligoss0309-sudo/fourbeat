@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/sage-gold-eyes`
 - Started from `dev` at commit: 95b1b1b
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: Sage's portrait, menu bust and duo picker bust; `characters.ts`, `sw.js`, `index.html`, `ART_BIBLE.md`, tests that pin versions
 
 ## What changed

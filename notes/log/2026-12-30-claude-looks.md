@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/optimize-2`
 - Started from `dev` at commit: 0f684be
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/looks/` (new), `render.ts`, `main.ts`, `settings.ts`, `stage-menu.ts`, `visual-feedback-view.ts`, `tour/stage.ts`, `index.html`
 
 ## What changed
