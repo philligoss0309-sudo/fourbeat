@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/menu-cleanup`
 - Started from `dev` at commit: c67fd60
-- Status: ready for Grok's audit
+- Status: merged, pull request 51
 - Files this touches: `index.html`, `src/main.ts`, `src/style.css`, `src/menu/`, `src/tour/view.ts`, `src/tour/tour.css`, `src/scores/`, `src/player-charts/view.ts`, `src/app/backup-panel.ts`, `src/battle/mode.ts`, `src/local/split.ts`
 
 ## What changed
