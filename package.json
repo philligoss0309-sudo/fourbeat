@@ -9,6 +9,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run",
     "sim:tour": "vite-node scripts/tour-sim.ts --",
+    "scores:limits": "vite-node scripts/score-limits.ts",
     "relay": "node scripts/versus-relay.mjs",
     "test:iphone": "node scripts/iphone.mjs",
     "test:android": "node scripts/android.mjs"

@@ -6,6 +6,7 @@ import { DUO_PAIR_LIST } from '../versions/v14';
 import { isCharacterId } from '../dancers/characters';
 import { readStored, type OwnId, type OwnSong, type SongShelf } from '../own/songs';
 import type { GradeLetter } from '../rules/types';
+import { carryPlayer } from '../scores/client';
 import { BOARD_SIZE, loadProfile, type TourProfile, type TourScore } from '../tour/profile';
 import { loadPersonalBests, loadSavedPlaylists, loadYtVideoMeta, recordPersonalBest, type PersonalBest, type SavedPlaylist } from '../versions/v11';
 import { daysBetweenDateKeys, loadCosmetics, loadDailyStreak, loadGhostStore, recordGhostReplay, type CosmeticsState, type DailyStreakState, type GhostStore } from '../versions/v12';
@@ -30,6 +31,7 @@ export const BACKED_UP = [
   'fourbeat-sc-meta-v1',
   'fourbeat-sc-playlists-v1',
   'fourbeat-ghost-v1',
+  'fourbeat-scores-v1',
 ] as const;
 /** Sound timing belongs to one device's speakers, the callout keys only shuffle voices, and the last is this feature's own. */
 export const LEFT_OUT = ['fourbeat-timing-setup-v1', 'fourbeat-grade-callouts-v1', 'fourbeat-versus-callouts-v1', 'fourbeat-backup-v1'] as const;
@@ -223,6 +225,7 @@ export function mergeSaves(here: Reader, saves: Saves): Record<string, string> {
   put('fourbeat-sc-meta-v1', () => newest(loadScTrackMeta(here), loadScTrackMeta(from)));
   put('fourbeat-sc-playlists-v1', () => mergePlaylists(playlistsAt(here, 'fourbeat-sc-playlists-v1'), playlistsAt(from, 'fourbeat-sc-playlists-v1')));
   put('fourbeat-ghost-v1', () => mergeGhosts(loadGhostStore(here), loadGhostStore(from)));
+  put('fourbeat-scores-v1', () => carryPlayer(here, from));
   return out;
 }
 

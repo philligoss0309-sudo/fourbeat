@@ -1,5 +1,5 @@
-import { excessStrays } from '../rules/grade';
-import type { Difficulty, GradeLetter, Note, ScoreState, TrackId } from '../rules/types';
+import { liveClearStatus, type ClearStatus } from '../rules/grade';
+import type { Difficulty, GradeLetter, Note, TrackId } from '../rules/types';
 export function clampOffsetMs(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(Math.max(-200, Math.min(200, value)));
@@ -7,7 +7,7 @@ export function clampOffsetMs(value: number): number {
 
 export type HitsoundPreset = 'arcade' | 'rim' | 'wood';
 export type ScrollDirection = 'downscroll' | 'upscroll';
-export type ClearStatus = 'ap' | 'fc' | null;
+export type { ClearStatus };
 export type BeatSubdivision = 'quarter' | 'eighth' | 'sixteenth';
 
 export interface HitsoundSpec {
@@ -244,19 +244,7 @@ export function applyMirrorToNotes(notes: Note[], enabled: boolean): Note[] {
   }));
 }
 
-/**
- * Live AP / FC status badge:
- * - 'ap' while 0 misses and 0 great/good (every judged note is Perfect, or before first miss)
- * - 'fc' when 0 misses and at least one great or good
- * - null once any miss occurs, or a hold is let go early
- */
-export function liveClearStatus(
-  score: Pick<ScoreState, 'perfect' | 'great' | 'good' | 'miss' | 'stray' | 'dropped'>,
-): ClearStatus {
-  if (score.miss > 0 || (score.dropped ?? 0) > 0 || excessStrays(score) > 0) return null;
-  if (score.great > 0 || score.good > 0) return 'fc';
-  return 'ap';
-}
+export { liveClearStatus };
 
 /**
  * Optional Beat-Snap Note Accenting (§3.10, opt-in default OFF):

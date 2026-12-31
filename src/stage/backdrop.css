@@ -1,6 +1,6 @@
 /* The menu's lights behind Tour, versus, Your songs, results and pause. */
 .stage-lights { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; background: center / cover no-repeat; }
-#split-root[data-lit], #battle-root[data-lit], #online-root[data-lit], #own-root[data-lit], #tour-root[data-lit] { background: none; }
+#split-root[data-lit], #battle-root[data-lit], #online-root[data-lit], #own-root[data-lit], #scores-root[data-lit], #tour-root[data-lit] { background: none; }
 #tour-root[data-lit]::before { content: none; }
 [data-lit] [data-panel] { background: none !important; }
 #online-root[data-lit] .ov-canvas { text-shadow: 0 1px 4px #000; }
@@ -38,7 +38,7 @@
 @media (min-width: 900px) {
   /* The page scrolls inside the border, so the lights keep their place beside it. */
   #tour-root[data-lit] .tour-page { inset: 16px auto; left: 50%; width: min(980px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
-  #own-root[data-lit] { inset: 16px auto; left: 50%; width: min(780px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
+  :is(#own-root, #scores-root)[data-lit] { inset: 16px auto; left: 50%; width: min(780px, 78vw); transform: translateX(-50%); border-radius: 22px; scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
 }
 
 #online-root[data-lit][data-view='results'] { background: none; backdrop-filter: none; }

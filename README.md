@@ -29,7 +29,7 @@ npm run test:iphone    # Safari's engine too, if Playwright's WebKit is installe
 npm run test:android
 ```
 
-Online versus needs a relay. `npm run relay` starts a local one; `worker/` is the live one, on Cloudflare.
+Online versus needs a relay. `npm run relay` starts a local one; `worker/` is the live one, on Cloudflare. `npm run dev` in `worker/` also runs the leaderboards, which the plain relay has not.
 
 ## Where things are
 
@@ -44,7 +44,7 @@ Online versus needs a relay. `npm run relay` starts a local one; `worker/` is th
 | `src/versions/` | Older modules named by game version. Still in use; put new code in the folders above |
 | `public/` | Art, music, voices and the offline worker, `sw.js` |
 | `scripts/` | Browser checks, chart tools (`charts/`), the Tour simulator, picture tools |
-| `worker/` | The online versus relay |
+| `worker/` | The online server: versus rooms and the leaderboards |
 | `notes/` | Handoffs, and one log per piece of work |
 
 ## Branches
