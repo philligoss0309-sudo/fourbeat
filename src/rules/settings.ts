@@ -61,6 +61,8 @@ export interface VisualSettings {
   dancerOpacity: number;
   /** Neon backup dancers and phone charms that light up with the streak. */
   neonCrew: boolean;
+  /** Draws as little as possible for weak devices. The player's own Calm Background and crew choices stay as they were. */
+  lite: boolean;
   pip: boolean;
   /** Alternate look of the playing screen. */
   look: LookId;
@@ -128,6 +130,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   duoMode: 'auto',
   dancerOpacity: 1,
   neonCrew: true,
+  lite: false,
   pip: true,
   look: 'stage',
   feel: 'heavy',
@@ -204,6 +207,11 @@ export function laneColors(visuals: Pick<VisualSettings, 'look' | 'lanePalette'>
   return lookLanes(visuals.look, visuals.lanePalette, paletteColors(visuals.lanePalette));
 }
 
+/** The settings to draw with: Lite mode leaves out the moving background, the crowd and the neon crew. */
+export function drawnVisuals(visuals: VisualSettings): VisualSettings {
+  return visuals.lite ? { ...visuals, calmBackground: true, neonCrew: false } : visuals;
+}
+
 export function normalizeVisualSettings(raw: unknown): VisualSettings {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const noteStyle: NoteStyle = obj.noteStyle === 'classic' ? 'classic' : 'character';
@@ -249,6 +257,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
+    lite: obj.lite === true,
     pip: obj.pip !== false,
     look: normalizeLook(obj.look),
     feel: normalizeFeel(obj.feel),
