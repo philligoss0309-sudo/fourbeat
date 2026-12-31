@@ -698,7 +698,8 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
     description: 'Owned every spotlight across all four Fourbeat venues.',
     unlockHint: 'Clear all 4 flagship vocal anthems',
     cssToken: 'encore-headliner',
-    checkUnlock: (s) => isShowcaseTourComplete(s.clearedTracks),
+    // Older versions forgot the vocal songs in the streak save on every visit; the story save kept them.
+    checkUnlock: (s, story) => isShowcaseTourComplete([...s.clearedTracks, ...(story?.clearedTracks ?? [])]),
   },
   {
     id: 'skin-default',
@@ -930,7 +931,7 @@ export function loadDailyStreak(storage: Pick<Storage, 'getItem'> | null = typeo
     const p = JSON.parse(raw) as Partial<DailyStreakState>;
     if (!p || typeof p !== 'object') return { ...EMPTY_STREAK };
     const tracks = Array.isArray(p.clearedTracks)
-      ? (p.clearedTracks.filter((t): t is TrackId => t === 'neon-01' || t === 'neon-02' || t === 'ginger-01' || t === 'ginger-02' || t === 'cherry-01' || t === 'cherry-02' || t === 'sage-01' || t === 'sage-02' || t.startsWith('cadence-') || t.startsWith('drifa-')))
+      ? p.clearedTracks.filter((t): t is TrackId => typeof t === 'string' && /^(neon|ginger|cherry|sage|cadence|drifa)-0[1-3]$/.test(t))
       : [];
     return {
       currentStreak: Math.max(0, Math.round(Number(p.currentStreak) || 0)),

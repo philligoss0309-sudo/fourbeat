@@ -28,6 +28,12 @@ jobs:
       - run: npm run build
         env:
           VITE_VERSUS_RELAY: wss://fourbeat-versus.philligoss0309-9ed.workers.dev
+      # Same step as the test site: every picture keeps its exact pixels, in a smaller file.
+      - name: Shrink the pictures without changing a pixel
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" scripts/shrink-pictures.py dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -2965,7 +2965,8 @@ export class Renderer {
       if (shape) {
         ctx.translate(cx, hitY);
         ctx.scale(shape.scale, shape.scale);
-        if (this.playLook) this.playLook.outline(ctx, lane, -nw / 2, -nh / 2, nw, nh);
+        // Looks that keep the game's own notes trace nothing, and a fill would then cover the board with whatever was drawn last.
+        if (this.playLook?.board) this.playLook.outline(ctx, lane, -nw / 2, -nh / 2, nw, nh);
         else traceNotePath(ctx, this.noteStyle, this.character, -nw / 2, -nh / 2, nw, nh);
         if (shape.fill > 0.01) {
           ctx.globalAlpha = shape.fill * (feel === 'heavy' ? 0.75 : 0.5);

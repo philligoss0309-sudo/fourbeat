@@ -249,7 +249,7 @@ export class LocalSplit {
     const cast = (p: 0 | 1): string =>
       `<section class="sp-cast sp-cast${p + 1}" style="--c:${COLORS[this.picks[p]]}"><h3>PLAYER ${p + 1}</h3><div>${CHARACTER_LIST.map(
         (c) => `<button type="button" data-act="pick:${p}:${c}" data-frame="cast" data-who="${c}" data-bust aria-pressed="${this.picks[p] === c}">${name(c)}</button>`,
-      ).join('')}</div><small>Keys <b>${p === 0 ? 'A S D F' : 'J K L ;'}</b>${this.host.visuals().swipeNotes ? ` Swipe <b>${p === 0 ? '← Q &nbsp; ↑ W &nbsp; → R' : '← U &nbsp; ↑ I &nbsp; → P'}</b>` : ''}</small></section>`;
+      ).join('')}</div><small>Keys&ensp;<b>${p === 0 ? 'A S D F' : 'J K L ;'}</b>${this.host.visuals().swipeNotes ? `&emsp;Swipe&ensp;<b>${p === 0 ? '← Q &nbsp; ↑ W &nbsp; → R' : '← U &nbsp; ↑ I &nbsp; → P'}</b>` : ''}</small></section>`;
     this.canvas.innerHTML = `<header class="sp-title"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p></header>
       ${cast(0)}${cast(1)}<strong class="sp-setup-vs">VS</strong>
       <p class="sp-note">${note}</p>

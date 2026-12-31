@@ -3,10 +3,34 @@ import { BREAK_CAP_PX, CabinetKick, KICK_CAP_PX, ROOMY_SECONDS, isCenter, popSha
 import { Run } from '../rules/game';
 import { normalizeVisualSettings } from '../rules/settings';
 import { canSaveLegitProgress } from '../versions/v12';
+import { LOOKS, createLook, type LookId } from '../looks';
+import { Renderer } from './render';
 
 const pop = { at: 0, judgement: 'perfect', center: true } as const;
 
 describe('hit feel', () => {
+  it('traces the note before filling it white, in every look', () => {
+    for (const id of Object.keys(LOOKS) as LookId[]) {
+      let points = 0;
+      let fills = 0;
+      const calls: Record<string, () => unknown> = {
+        beginPath: () => (points = 0),
+        fill: () => {
+          expect(points, id).toBeGreaterThan(0);
+          fills += 1;
+          points = 0;
+        },
+        createLinearGradient: () => ({ addColorStop: () => undefined }),
+      };
+      for (const draw of ['lineTo', 'arcTo', 'arc', 'rect', 'roundRect', 'quadraticCurveTo', 'bezierCurveTo', 'ellipse']) calls[draw] = () => (points += 1);
+      const ctx = new Proxy({} as Record<string, unknown>, { get: (kept, name: string) => kept[name] ?? calls[name] ?? (() => undefined) });
+      const hit = { at: 0, judgement: 'perfect', center: true };
+      const stage = { ctx, settings: { feel: 'heavy' }, pops: [hit, hit, hit, hit], centers: [40, 120, 200, 280], h: 600, playLook: createLook(id), noteStyle: 'character', character: 'ginger' };
+      const draw = (Renderer.prototype as unknown as { drawPops: (...args: unknown[]) => void }).drawPops;
+      draw.call(stage, 1, 80, 24, 500, false, ['#f00', '#0f0', '#00f', '#ff0'], false);
+      expect(fills, id).toBe(4);
+    }
+  });
   it('starts as Heavy, and Classic adds nothing', () => {
     expect(normalizeVisualSettings({ feel: 'nope' }).feel).toBe('heavy');
     expect(normalizeVisualSettings({ feel: 'classic' }).feel).toBe('classic');
