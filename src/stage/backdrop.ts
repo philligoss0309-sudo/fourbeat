@@ -89,6 +89,7 @@ export class Backdrop {
     delete this.root.dataset.lit;
     this.root = null;
     this.canvas.remove();
+    this.canvas.width = this.canvas.height = 0;
   }
 
   private enter(scene: Scene): void {
@@ -125,7 +126,7 @@ export class Backdrop {
     this.pending += dt;
     this.pace += (dt * 1000 - this.pace) * 0.04;
     this.tick += 1;
-    if (this.pace > SLOW_MS && this.tick % 2) return;
+    if (this.pace > SLOW_MS && this.tick % 2 && this.canvas.width) return;
     const since = Math.min(0.1, this.pending);
     this.pending = 0;
 

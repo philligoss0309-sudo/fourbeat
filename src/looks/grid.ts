@@ -82,7 +82,7 @@ export class GridLook implements PlayLook {
   lane(f: LookFrame, lane: number, x: number, y: number, w: number, h: number, color: string, glow: number): void {
     const { ctx } = f;
     ctx.globalAlpha = Math.min(0.62, 0.13 + glow * 0.45);
-    ctx.drawImage(laneFade(color), x, y, w, h);
+    laneFade(ctx, color, x, y, w, h, f.dpr);
     ctx.globalAlpha = 0.8;
     ctx.fillStyle = '#3b6bff';
     if (lane) ctx.fillRect(x - 4.5, y, 1, h);

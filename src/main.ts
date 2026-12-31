@@ -3165,6 +3165,10 @@ function frame(now: number): void {
   lastNow = now;
   if (screen === 'menu') syncRoom(now);
   backdrop.frame(now, dt, sceneNow());
+  const elsewhere = Boolean(localSplit?.playing || battle?.playing);
+  renderer.rest(elsewhere);
+  // Between songs those modes stand over the menu's lights; in one, nothing of the menu shows.
+  if (elsewhere && !(localSplit?.active ? localSplit.scene : battle?.scene)) stageMenu?.rest();
   if (screen === 'menu') {
     pip.stop();
     menuFrame(now, dt);

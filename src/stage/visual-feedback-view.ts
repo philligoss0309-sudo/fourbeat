@@ -294,10 +294,11 @@ export class VisualFeedback {
     showLayer(this.canvas, false);
   }
 
-  private sizeCanvas(): { w: number; h: number; dpr: number } {
+  private sizeCanvas(needed: boolean): { w: number; h: number; dpr: number } {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!needed) return { w, h, dpr };
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr);
       this.canvas.height = Math.round(h * dpr);
@@ -320,9 +321,12 @@ export class VisualFeedback {
     if (this.lastFrameAt && now - this.lastFrameAt < 500 && feverLayoutMode(window.innerWidth) === 'desktop') this.pacer.add(now - this.lastFrameAt);
     this.lastFrameAt = now;
     this.sideTick += 1;
-    const { w, h, dpr } = this.sizeCanvas();
+    const mode = feverLayoutMode(window.innerWidth);
+    const elapsed = this.feverStart >= 0 ? now - this.feverStart : -1;
+    const env = feverEnvelope(elapsed, prefs);
+    // Phones only draw here while the FEVER words are up, so the canvas gets its pixels then.
+    const { w, h, dpr } = this.sizeCanvas(mode === 'desktop' || (env.visible && !prefs.focusMode));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const mode = feverLayoutMode(w);
     const layoutKey = `${w}x${h}|${screen}|${mode}`;
     if (this.cachedLayoutKey !== layoutKey || !this.cachedStageRect || !this.cachedPadsRect || !this.cachedWords) {
       this.cachedStageRect = rectOf(this.deps.stage, this.lastOffset.y, this.lastOffset.x);
@@ -340,9 +344,8 @@ export class VisualFeedback {
     } else if (this.layerDirty) {
       ctx.clearRect(0, 0, w, h);
     }
-    // Phones only draw here while the FEVER words are up.
     this.layerDirty = mode === 'desktop';
-    showLayer(this.canvas, true);
+    if (mode === 'desktop' || (env.visible && !prefs.focusMode)) showLayer(this.canvas, true);
     const stageRect = this.cachedStageRect;
     const words = this.cachedWords;
 
@@ -448,8 +451,6 @@ export class VisualFeedback {
       });
     }
 
-    const elapsed = this.feverStart >= 0 ? now - this.feverStart : -1;
-    const env = feverEnvelope(elapsed, prefs);
     const feverForStrobe = env;
 
     // Sidebar strobe (staged v4 look): faint underwater copies first, then sharp emblems, faint copies sit over the visualizer bars; FEVER words stay on top.

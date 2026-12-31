@@ -124,11 +124,12 @@ export function discPlate(): HTMLCanvasElement {
   });
 }
 
-/** The clear hub and the pen marks on the label side: the part that shows the disc is turning. */
-function discLabel(): HTMLCanvasElement {
-  return once('label', DISC, DISC, (g) => {
+const HUB = 152;
+/** The clear hub. It is the same all the way round, so it never has to turn. */
+function discHub(): HTMLCanvasElement {
+  return once('hub', HUB, HUB, (g) => {
     const c = DISC / 2;
-    g.translate(c, c);
+    g.translate(HUB / 2, HUB / 2);
     g.beginPath();
     g.arc(0, 0, c * 0.2, 0, TAU);
     g.arc(0, 0, c * 0.085, 0, TAU, true);
@@ -137,11 +138,6 @@ function discLabel(): HTMLCanvasElement {
     g.strokeStyle = '#ffffff88';
     g.lineWidth = 3;
     g.stroke();
-    g.fillStyle = '#dfe5f43c';
-    for (let i = 0; i < 24; i++) {
-      g.rotate(TAU / 24);
-      g.fillRect(-1.5, -c * 0.985, 3, c * (i % 6 ? 0.03 : 0.06));
-    }
   });
 }
 
@@ -155,9 +151,17 @@ function drawDisc(g: G, x: number, y: number, R: number, m: Moment, c: Tones, bu
   g.rotate(m.still ? 0 : sin(m.t * 0.5) * 0.3 + song.bass * 0.22);
   g.drawImage(discPlate(), -R, -R, R * 2, R * 2);
   g.restore();
+  const hub = (R * HUB) / DISC;
+  g.drawImage(discHub(), -hub, -hub, hub * 2, hub * 2);
+  // The pen marks on the label side are what shows the disc turning.
   g.save();
   g.rotate((m.still ? 0 : m.t * 1.4) + skip);
-  g.drawImage(discLabel(), -R, -R, R * 2, R * 2);
+  g.fillStyle = '#dfe5f43c';
+  const mark = R / DISC;
+  for (let i = 0; i < 24; i++) {
+    g.rotate(TAU / 24);
+    g.fillRect(-3 * mark, -R * 0.985, 6 * mark, R * (i % 6 ? 0.03 : 0.06));
+  }
   g.restore();
   if (burn > 0.01) {
     const r0 = R * 0.26;
@@ -221,12 +225,6 @@ class Visualizer {
     }
     g.imageSmoothingEnabled = true;
     g.drawImage(this.now[0], 0, 0, w, h);
-    // Longer streaks draw more, so they sit further back: the notes stay the brightest thing.
-    g.fillStyle = `rgba(7, 3, 22, ${0.06 + m.step * 0.05})`;
-    g.fillRect(0, 0, w, h);
-    // Darker right behind the dancer, so she stays the clearest thing on it.
-    g.fillStyle = rad(g, w / 2, h * 0.5, max(w, h) * 0.42, [0, '#070316a0'], [1, '#07031600']);
-    g.fillRect(0, 0, w, h);
   }
 
   private trace(vh: number, m: Moment, c: Tones, frames: number): void {
@@ -297,8 +295,6 @@ function wax(tone: string): HTMLCanvasElement {
 }
 
 function drawLava(g: G, w: number, h: number, m: Moment, c: Tones): void {
-  g.fillStyle = lin(g, 0, 0, 0, h, [0, blend(c[1], c[2], 0.35)], [0.62, blend(c[0], c[2], 0.3)], [1, blend(c[2], '#0a0418', 0.4)]);
-  g.fillRect(0, 0, w, h);
   const t = m.still ? 3 : m.t;
   const tones = [c[0], c[1], blend(c[0], '#ffffff', 0.4)];
   for (let i = 0; i < 11; i++) {
@@ -469,12 +465,30 @@ export class World {
 
   constructor(readonly id: WorldId) {}
 
+  /** What never moves, under everything else, or false when the moving picture covers the whole stage by itself. */
+  floor(g: G, w: number, h: number, c: Tones): boolean {
+    if (this.id === 'disc') g.fillStyle = lin(g, 0, 0, 0, h, [0, blend(c[2], '#05060d', 0.7)], [0.6, blend(c[2], '#05060d', 0.45)], [1, '#05060d']);
+    else if (this.id === 'flip') g.fillStyle = lin(g, 0, 0, 0, h, [0, blend(c[1], c[2], 0.35)], [0.62, blend(c[0], c[2], 0.3)], [1, blend(c[2], '#0a0418', 0.4)]);
+    else return false;
+    g.fillRect(0, 0, w, h);
+    return true;
+  }
+
+  /** Shade over the moving picture. `step` is the streak's. */
+  shade(g: G, w: number, h: number, step: number): void {
+    if (this.id !== 'player') return;
+    // Longer streaks draw more, so they sit further back: the notes stay the brightest thing.
+    g.fillStyle = `rgba(7, 3, 22, ${0.06 + step * 0.05})`;
+    g.fillRect(0, 0, w, h);
+    // Darker right behind the dancer, so she stays the clearest thing on it.
+    g.fillStyle = rad(g, w / 2, h * 0.5, max(w, h) * 0.42, [0, '#070316a0'], [1, '#07031600']);
+    g.fillRect(0, 0, w, h);
+  }
+
   /** Behind the dancer, over the whole stage. */
   stage(g: G, w: number, h: number, m: Moment, c: Tones): void {
     g.save();
     if (this.id === 'disc') {
-      g.fillStyle = lin(g, 0, 0, 0, h, [0, blend(c[2], '#05060d', 0.7)], [0.6, blend(c[2], '#05060d', 0.45)], [1, '#05060d']);
-      g.fillRect(0, 0, w, h);
       this.settle(m);
       drawDisc(g, w / 2, h * 0.38, min(w * 0.53, h * 0.46), m, c, this.burn);
     } else if (this.id === 'player') this.visualizer.draw(g, w, h, m, c);

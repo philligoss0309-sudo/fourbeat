@@ -205,6 +205,11 @@ export class LocalSplit {
     return this.phase !== 'closed';
   }
 
+  /** From the loading panel to the results: the game's own stage is out of sight and can rest. */
+  get playing(): boolean {
+    return this.phase !== 'closed' && this.phase !== 'setup';
+  }
+
   /** Setup, loading and results: the screens with music of their own. */
   get betweenSongs(): boolean {
     return this.phase === 'setup' || this.phase === 'loading' || this.phase === 'results';
@@ -269,6 +274,11 @@ export class LocalSplit {
     else if (verb === 'skip') this.beginCount();
   }
 
+  private clearSides(): void {
+    for (const side of this.sides) side.renderer.dispose();
+    this.sides = [];
+  }
+
   close(): void {
     if (this.phase === 'closed') return;
     this.session += 1;
@@ -276,7 +286,7 @@ export class LocalSplit {
     this.host.stopCallout();
     this.host.stopCount();
     const prepared = this.chart !== null;
-    this.sides = [];
+    this.clearSides();
     this.chart = null;
     this.phase = 'closed';
     this.host.fx?.clear();
@@ -294,6 +304,7 @@ export class LocalSplit {
     this.matchSeed = `local|${session}|${Date.now()}`;
     this.stopLoop();
     this.phase = 'loading';
+    this.clearSides();
     this.canvas.innerHTML = '<div class="sp-panel"><h2>LOADING…</h2><button type="button" data-act="menu">Menu</button></div>';
     let chart: SplitChart;
     try {

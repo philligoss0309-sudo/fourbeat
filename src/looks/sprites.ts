@@ -37,22 +37,26 @@ export function chevron(g: CanvasRenderingContext2D, lane: number, s: number): v
 }
 
 const fades = new Map<string, HTMLCanvasElement>();
-/** A column that goes from clear at the top to the color at the bottom, stretched to fit. */
-export function laneFade(color: string): HTMLCanvasElement {
-  let c = fades.get(color);
+/** A column that goes from clear at the top to the color at the bottom, painted at its size on screen and copied pixel for pixel. */
+export function laneFade(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number, dpr: number): void {
+  const pw = Math.max(1, Math.round(w * dpr));
+  const ph = Math.max(1, Math.round(h * dpr));
+  const key = `${color}${pw}x${ph}`;
+  let c = fades.get(key);
   if (!c) {
     c = document.createElement('canvas');
-    c.width = 2;
-    c.height = 256;
+    c.width = pw;
+    c.height = ph;
     const g = c.getContext('2d')!;
-    const fade = g.createLinearGradient(0, 0, 0, 230);
+    const fade = g.createLinearGradient(0, 0, 0, (ph * 230) / 256);
     fade.addColorStop(0, `${color}00`);
     fade.addColorStop(1, color);
     g.fillStyle = fade;
-    g.fillRect(0, 0, 2, 256);
-    fades.set(color, c);
+    g.fillRect(0, 0, pw, ph);
+    if (fades.size > 9) fades.delete(fades.keys().next().value!);
+    fades.set(key, c);
   }
-  return c;
+  ctx.drawImage(c, Math.round(x * dpr) / dpr, y, pw / dpr, ph / dpr);
 }
 
 export const MISSED = '#7A8BB0';
