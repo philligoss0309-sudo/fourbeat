@@ -45,3 +45,5 @@
 @media (prefers-reduced-motion: reduce) { .ov-bubble { animation: none; } }
 /* A battle covers the page, so what an online match says has to sit above it. */
 body:has(#battle-root:not([hidden])) :is(.ov-late, .ov-waiting) { z-index: 61; }
+/* Nothing to say while the "Leave?" question is up. */
+body:has(#battle-root:not([hidden]) .bt-paused) .ov-emotes { visibility: hidden; }
