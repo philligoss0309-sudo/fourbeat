@@ -19,7 +19,7 @@
   `worker/shared.ts` holds what it has in common with the leaderboards.
 
 ## Measured
-- `worker/charts-test.mjs` 38 of 38, `scores-test.mjs` 27 of 27, `protocol-test.mjs` as before, all on a local copy of the server.
+- `worker/charts-test.mjs` 38 of 38, `scores-test.mjs` 27 of 27, `protocol-test.mjs` 49 of 49, all on a local copy of the server.
 - Chrome, two players: one made and posted a chart on a phone-sized page, the other played the whole song from the list on a desktop page,
   liked it, came back to the list and reported it.
 
