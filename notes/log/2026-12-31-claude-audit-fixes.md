@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/audit-fixes`
 - Started from `dev` at commit: c0b1a5c
-- Status: ready for review. The live server has none of this until it is updated, which needs Patrick's yes
+- Status: merged into `dev` (pull request 49). The live server has none of this until it is updated, which needs Patrick's yes
 - Files this touches: `worker/`, `src/scores/`, `src/player-charts/`, `src/rules/game.ts` (one getter), `src/app/backup*.ts`, `src/main.ts` (one line), `package.json`, `public/sw.js`
 
 ## What changed, by finding
@@ -18,7 +18,7 @@
 
 ## Left as it is
 - 3, the origin check: a script can send any Origin, so refusing a missing one stops nobody. Local addresses are for testing.
-- 7 is in pull request 48.
+- 7 was fixed by pull request 48.
 - 8 is wrong: `deflate` data ends in a checksum that the browser checks. `backup.test.ts` covers a missing letter. The comment now says where it is.
 - 9: `npm run audit` is meant for documents and art. The tests check behaviour.
 - 10: the first press anywhere already starts the sound (`pointerdown` in `src/main.ts`), before the cut delays the click.
