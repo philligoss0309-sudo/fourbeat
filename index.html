@@ -683,6 +683,15 @@
                     <button id="pause-clear-loop" type="button" class="ghost" disabled>Clear</button>
                   </div>
                 </div>
+                <div class="pause-feel">
+                  <div class="pause-practice-head"><span>Hit Feel</span></div>
+                  <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
+                    <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
+                    <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
+                    <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
+                  </div>
+                  <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
+                </div>
                 <div class="pause-actions">
                   <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
                     <span>&#9654; Resume</span>
@@ -1082,6 +1091,35 @@
                 <button id="ghost-import-btn" type="button">Load</button>
               </div>
               <small id="ghost-active-status" class="vis-subnote">No imported ghost active. Local PB ghosts load automatically.</small>
+            </div>
+
+            <div class="vis-divider"><span>Hit Feel</span></div>
+
+            <div class="vis-group">
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
+                <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
+                <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
+                <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
+              </div>
+              <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head"><span>Board Shake</span></div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Board Shake">
+                <button type="button" role="radio" data-shake="full" aria-checked="true">Full</button>
+                <button type="button" role="radio" data-shake="light" aria-checked="false">Light</button>
+                <button type="button" role="radio" data-shake="off" aria-checked="false">Off</button>
+              </div>
+              <small class="vis-subnote">How far the board moves on hits, misses and swipes. The sound and lights stay.</small>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Roomier Timing</strong>
+                <small>A trial: every hit gets 12 ms more room on each side. Not in Tour or online versus, and these runs save no records.</small>
+              </div>
+              <button id="vis-roomy" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Roomier Timing"><i></i></button>
             </div>
 
             <div class="vis-divider"><span>Touch &amp; Controller</span></div>
