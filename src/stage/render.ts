@@ -72,6 +72,8 @@ import {
 } from '../rules/settings';
 import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdropVerticalAnchor, canRunBakedDuo, canvasFilterSupported, computeBackdropBakeRect, liftBackdropPixels, soloCacheKey } from '../versions/v15';
 const BACKDROP_VIGNETTE_SCALE = 0.45;
+/** One step darkens the darkest corner by less than 2 of 255 levels on the painted stages. */
+const VIGNETTE_STEPS = 64;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from '../versions/v11';
 import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
 import { BEAM_MS, POP_MS, SHAKE_SCALE, isCenter, popShape, targetDip, type Pop } from './feel';
@@ -98,7 +100,7 @@ import {
 import { FLICK_VECTOR, SWIPE_KEY_LABELS, type SwipeKeyLabels } from '../rules/swipes';
 import { SwipeFx, drawMoveCue, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from '../looks';
-import { song } from '../looks/song';
+import { song, streakStep } from '../looks/song';
 import { tonesOf } from '../looks/worlds';
 import { MENU_COLORS } from '../menu/menu-colors';
 import type { NeonCrew } from './neon-crew';
@@ -409,6 +411,9 @@ export class Renderer {
   private cssW = 0;
   private stagePlateKey = '';
   private stagePlate: HTMLCanvasElement | null = null;
+  private veil: HTMLCanvasElement | null = null;
+  private veilKey = '';
+  private readonly edgeSprites = new Map<string, HTMLCanvasElement>();
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
   private zoneMiss = 0;
@@ -477,7 +482,8 @@ export class Renderer {
   private dancerBox: DancerBox = { x: 0, y: 0, size: 0 };
 
   constructor(private canvas: HTMLCanvasElement) {
-    const context = canvas.getContext('2d');
+    // Every frame covers the whole canvas, so the browser never has to blend it with the page under it.
+    const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw new Error('Canvas is unavailable');
     this.ctx = context;
     this.fanCrowd.held = true;
@@ -810,6 +816,25 @@ export class Renderer {
         }
       }
     }
+  }
+
+  /** Holds as little as possible while another screen plays over this stage. */
+  rest(on: boolean): void {
+    this.fanCrowd.rest(on);
+    if (!on || !this.stagePlateKey) return;
+    this.stagePlate = this.veil = null;
+    this.stagePlateKey = '';
+    this.edgeSprites.clear();
+  }
+
+  /** The end of a stage that will not draw again: gives its pictures back now instead of whenever the browser gets to it. */
+  dispose(): void {
+    if (this.preloadWarmTimer) window.clearTimeout(this.preloadWarmTimer);
+    this.fanCrowd.dispose();
+    this.releaseDuoFrames();
+    this.stagePlate = this.veil = this.bakedBackdrop = null;
+    this.edgeSprites.clear();
+    this.canvas.width = this.canvas.height = 0;
   }
 
   releaseDuoFrames(): void {
@@ -1239,12 +1264,34 @@ export class Renderer {
       skinCenterDarken: skinTokens.backdropCenterDarken,
     });
     const backdropSrc = bakedReady && this.bakedBackdrop ? this.bakedBackdrop.canvas : backdropImg;
-    if (vis.drawBackdrop && backdropSrc) {
+    const vignetteAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
+    // Nothing but the edge sheen comes between the plate and the vignette on the plain stage, so the vignette is
+    // painted into the plate, in steps too small to see, instead of being blended over the whole stage every frame.
+    const plateVignette = vis.drawBackdrop && backdropSrc && !dressed && skin !== 'beat-synced' && skin !== 'neon-mode'
+      ? Math.round(vignetteAlpha * VIGNETTE_STEPS) / VIGNETTE_STEPS
+      : 0;
+    // A look with a world of its own covers the painted stage, so the plate holds that world's floor instead, or nothing.
+    const world = dressed?.floor && !focus ? dressed : null;
+    if (world) {
+      const tones = tonesOf(...MENU_COLORS[this.hall]);
+      const plateKey = `${world.id}|${tones.join('')}|${this.canvas.width}x${this.canvas.height}|${w}x${h}`;
+      if (this.stagePlateKey !== plateKey) {
+        this.stagePlateKey = plateKey;
+        const plate = (this.stagePlate ||= document.createElement('canvas'));
+        plate.width = this.canvas.width;
+        plate.height = this.canvas.height;
+        const g = plate.getContext('2d', { alpha: false });
+        g?.setTransform(ctx.getTransform());
+        if (!g || !world.floor!(g, w, h, tones)) this.stagePlate = null;
+      }
+      ctx.globalAlpha = 1;
+      if (this.stagePlate) this.copy(this.stagePlate);
+    } else if (vis.drawBackdrop && backdropSrc) {
       // Base color, backdrop and center shade never move, so they are painted once into a plate
       // and copied 1:1 each frame instead of blending the whole stage three times.
       const cw = this.canvas.width;
       const ch = this.canvas.height;
-      const plateKey = `${this.hall}|${bakedReady}|${cw}x${ch}|${w}x${h}|${baseColor}|${vis.alpha}|${vis.centerDarken}`;
+      const plateKey = `${this.hall}|${bakedReady}|${cw}x${ch}|${w}x${h}|${baseColor}|${vis.alpha}|${vis.centerDarken}|${plateVignette}`;
       if (this.stagePlateKey !== plateKey) {
         const plate = (this.stagePlate ||= document.createElement('canvas'));
         plate.width = cw;
@@ -1272,37 +1319,26 @@ export class Renderer {
           g.globalAlpha = 1;
           g.fillStyle = shade;
           g.fillRect(0, 0, w, h);
+          if (plateVignette > 0) {
+            g.globalAlpha = plateVignette;
+            g.drawImage(this.vignette, 0, 0, w, h);
+          }
           this.stagePlateKey = plateKey;
+          this.edgeSprites.clear();
         }
       }
       ctx.globalAlpha = 1;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (this.stagePlate) ctx.drawImage(this.stagePlate, 0, 0);
-      ctx.restore();
+      if (this.stagePlate) this.copy(this.stagePlate);
       // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
       // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
       const partnerId = duoPartnerFor(this.duoPairFor(this.character), this.character);
       if (duoPartnerRimMix > 0.01 && partnerId) {
         const partnerRim = characterStageIdentity(partnerId).rimAccent;
         const mixAlpha = (vis.animateMotion ? 0.16 + pulse * 0.05 : 0.13) * duoPartnerRimMix;
-        const leftEdge = ctx.createLinearGradient(0, 0, w * 0.22, 0);
-        leftEdge.addColorStop(0, hexFade(partnerRim, mixAlpha));
-        leftEdge.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = leftEdge;
-        ctx.fillRect(0, 0, w * 0.22, h);
-        const rightEdge = ctx.createLinearGradient(w, 0, w * 0.78, 0);
-        rightEdge.addColorStop(0, hexFade(partnerRim, mixAlpha));
-        rightEdge.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = rightEdge;
-        ctx.fillRect(w * 0.78, 0, w * 0.22, h);
+        this.drawEdgeLight('left', partnerRim, mixAlpha, plateVignette);
+        this.drawEdgeLight('right', partnerRim, mixAlpha, plateVignette);
       } else if (vis.animateMotion && pulse > 0.05) {
-        const edgeAlpha = 0.05 + pulse * 0.04;
-        const topBand = ctx.createLinearGradient(0, 0, 0, h * 0.16);
-        topBand.addColorStop(0, hexFade(charStage.rimAccent, edgeAlpha));
-        topBand.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = topBand;
-        ctx.fillRect(0, 0, w, h * 0.16);
+        this.drawEdgeLight('top', charStage.rimAccent, 0.05 + pulse * 0.04, plateVignette);
       }
     } else {
       ctx.globalAlpha = 1;
@@ -1354,9 +1390,9 @@ export class Renderer {
       dressed.backdrop(lf, frame.board ?? 1);
     }
 
-    ctx.globalAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
-    ctx.drawImage(this.vignette, 0, 0, w, h);
     ctx.globalAlpha = 1;
+    if (plateVignette <= 0) this.drawVeil(w, h, vignetteAlpha, world, streakStep(frame.combo ?? 0), frame.board ?? 1);
+    else this.veil = null;
     // Approved background effects behind crowd, dancer, notes and receptors.
     // Solo: only the lead character's own effect. Duo on stage (previous frame's duo mix > 0):
     // both partners' effects together. Existing ring-and-dot fireworks are unchanged.
@@ -1415,6 +1451,7 @@ export class Renderer {
       );
       if (fanCrowdOn) {
         const fanTier = this.crowdDensityShown > 0.01 && look.tier !== 'dismal' ? look.tier : null;
+        this.fanCrowd.keep(fanTier, frame.combo ?? 0, performance.now());
         const mix = fanCrowdWantsMix(frame.combo ?? 0, Boolean(duoNow && duoNow.phase !== null), fanTier);
         // Milestone jump and flash rim on the fan-item crowd, same offset and strength as the old figures.
         const fanScale = this.w / Math.max(1, (this.cssW || this.w));
@@ -2021,6 +2058,73 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.restore(); // closes Z4–Z7 split-res scope
     ctx.restore(); // closes root render() save
+  }
+
+  /** A canvas the size of the stage's own, pixel for pixel. */
+  private copy(sheet: HTMLCanvasElement): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sheet, 0, 0);
+    ctx.restore();
+  }
+
+  /** The vignette over a backdrop that moves, with the look's own shade under it, painted again only when either changes. */
+  private drawVeil(w: number, h: number, alpha: number, world: PlayLook | null, streak: number, playing: number): void {
+    const { width, height } = this.canvas;
+    const edge = Math.round(alpha * VIGNETTE_STEPS) / VIGNETTE_STEPS;
+    const board = Math.round(playing * 32) / 32;
+    const key = `${width}x${height}|${w}x${h}|${edge}${world ? `|${world.id}|${streak}|${board}` : ''}`;
+    if (!this.veil || this.veilKey !== key) {
+      const veil = (this.veil ??= document.createElement('canvas'));
+      veil.width = width;
+      veil.height = height;
+      const g = veil.getContext('2d');
+      if (!g) return;
+      g.setTransform(this.ctx.getTransform());
+      world?.shade?.(g, w, h, streak, board);
+      g.globalAlpha = edge;
+      g.drawImage(this.vignette, 0, 0, w, h);
+      this.veilKey = key;
+    }
+    this.copy(this.veil);
+  }
+
+  /** Soft light along one edge of the stage. Painted once per plate, already darkened by the plate's own vignette. */
+  private drawEdgeLight(edge: 'left' | 'right' | 'top', color: string, alpha: number, vignette: number): void {
+    const { ctx, w, h } = this;
+    const bw = edge === 'top' ? w : w * 0.22;
+    const bh = edge === 'top' ? h * 0.16 : h;
+    const x = edge === 'right' ? w - bw : 0;
+    const key = `${edge}|${color}`;
+    let sprite = this.edgeSprites.get(key);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      const px = this.canvas.width / w;
+      const py = this.canvas.height / h;
+      sprite.width = Math.ceil(bw * px);
+      sprite.height = Math.ceil(bh * py);
+      const g = sprite.getContext('2d');
+      if (!g) return;
+      g.setTransform(px, 0, 0, py, edge === 'right' ? sprite.width - this.canvas.width : 0, 0);
+      const light = edge === 'top' ? g.createLinearGradient(0, 0, 0, bh) : g.createLinearGradient(edge === 'left' ? 0 : w, 0, edge === 'left' ? bw : x, 0);
+      light.addColorStop(0, hexFade(color, 1));
+      light.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = light;
+      g.fillRect(0, 0, w, h);
+      if (vignette > 0) {
+        g.globalCompositeOperation = 'source-atop';
+        g.globalAlpha = vignette;
+        g.drawImage(this.vignette, 0, 0, w, h);
+      }
+      this.edgeSprites.set(key, sprite);
+    }
+    // Pixel for pixel, against the edge it belongs to.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprite, edge === 'right' ? this.canvas.width - sprite.width : 0, 0);
+    ctx.restore();
   }
 
   /** Four lane-colored beams and a wash in the dancer's color. They fade as the board drops in. */

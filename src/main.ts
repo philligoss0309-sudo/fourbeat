@@ -212,6 +212,7 @@ import {
   clampPadSize,
   clampScrollSpeed,
   formatTimeMMSS,
+  drawnVisuals,
   normalizeVisualSettings,
   laneColors,
   scrollSpeedLabel,
@@ -381,6 +382,7 @@ const visRateVal = must<HTMLElement>('vis-rate-val');
 const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
+const visLiteBtn = must<HTMLButtonElement>('vis-lite');
 const visNeonCrewBtn = must<HTMLButtonElement>('vis-neon-crew');
 const visPipBtn = must<HTMLButtonElement>('vis-pip');
 const lookBtns = (Object.keys(LOOKS) as LookId[]).map((id) => {
@@ -415,6 +417,8 @@ const tickerTopTrack = must<HTMLElement>('ticker-top-track');
 const tickerBotTrack = must<HTMLElement>('ticker-bot-track');
 const tickerTopMeter = must<HTMLCanvasElement>('ticker-top-meter');
 const tickerBotMeter = must<HTMLCanvasElement>('ticker-bot-meter');
+/** Lite mode is calm whatever the Calm Background button says. */
+const calmOn = (): boolean => visuals.calmBackground || visuals.lite;
 const shellEl = app.querySelector<HTMLElement>('.shell')!;
 const menuEq = new MenuEqualizers({
   app,
@@ -424,7 +428,7 @@ const menuEq = new MenuEqualizers({
   topMeter: tickerTopMeter,
   botMeter: tickerBotMeter,
   isReducedMotion: () =>
-    Boolean(visuals.calmBackground) ||
+    calmOn() ||
     reducedMotion(),
   isChorusActive: () => previewingTrack !== null,
   chorusBpm: () => (previewingTrack ? trackMeta(previewingTrack).bpm : trackMeta(trackId).bpm),
@@ -460,7 +464,7 @@ const visualFeedback = new VisualFeedback({
   character: () => renderer.hall,
   torn: () => tour?.torn ?? 0,
   prefs: () => ({
-    calmBackground: visuals.calmBackground,
+    calmBackground: calmOn(),
     focusMode: visuals.focusMode,
     reducedMotion: reducedMotion(),
   }),
@@ -1486,9 +1490,9 @@ function closeVisualsModal(): void {
 
 function applyVisualSettings(persist: boolean): void {
   visuals.offsetMs = offsetMs;
-  renderer.setSettings(visuals);
+  renderer.setSettings(drawnVisuals(visuals));
   app.dataset.compact = visuals.compactPlayUi ? '1' : '0';
-  app.dataset.calm = visuals.calmBackground ? '1' : '0';
+  app.dataset.calm = calmOn() ? '1' : '0';
   app.dataset.focus = visuals.focusMode ? '1' : '0';
   menuEq.sync();
   game.noFail = visuals.noFail;
@@ -1590,7 +1594,8 @@ function applyVisualSettings(persist: boolean): void {
   visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
   visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
-  crew.enabled = visuals.neonCrew;
+  crew.enabled = drawnVisuals(visuals).neonCrew;
+  visLiteBtn.setAttribute('aria-checked', String(visuals.lite));
   visPipBtn.setAttribute('aria-checked', String(visuals.pip));
   pip.enabled = visuals.pip && !visuals.focusMode;
   app.dataset.look = visuals.look;
@@ -1657,6 +1662,7 @@ function save(): void {
     duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
     neonCrew: visuals.neonCrew,
+    lite: visuals.lite,
     pip: visuals.pip,
     look: visuals.look,
     feel: visuals.feel,
@@ -2749,7 +2755,7 @@ function paintJudge(event: JudgeEvent): void {
   // Strictly SILENT (zero audio) peripheral character pop-in cheer at 50/100/150/200
   const cheer = comboCheerTracker.onCombo(event.combo, characterId, {
     focusMode: visuals.focusMode,
-    calmBackground: visuals.calmBackground,
+    calmBackground: calmOn(),
   });
   if (cheer && louderCheer(cheer)) return;
   if (cheer) showSilentComboCheer(cheer);
@@ -3132,7 +3138,7 @@ function paintCountdown(): void {
 }
 
 /** Calm Background, Focus Mode or the device's own setting: nothing extra moves. */
-const calmNow = (): boolean => Boolean(visuals.calmBackground || visuals.focusMode) || reducedMotion();
+const calmNow = (): boolean => (calmOn() || visuals.focusMode) || reducedMotion();
 
 let padBeat = -1;
 /** The pads breathe with the song: once a beat, strongest on the first beat of a bar. */
@@ -3165,6 +3171,10 @@ function frame(now: number): void {
   lastNow = now;
   if (screen === 'menu') syncRoom(now);
   backdrop.frame(now, dt, sceneNow());
+  const elsewhere = Boolean(localSplit?.playing || battle?.playing);
+  renderer.rest(elsewhere);
+  // Between songs those modes stand over the menu's lights; in one, nothing of the menu shows.
+  if (elsewhere && !(localSplit?.active ? localSplit.scene : battle?.scene)) stageMenu?.rest();
   if (screen === 'menu') {
     pip.stop();
     menuFrame(now, dt);
@@ -4254,6 +4264,10 @@ visPipBtn.addEventListener('click', () => {
   visuals.pip = !visuals.pip;
   applyVisualSettings(true);
 });
+visLiteBtn.addEventListener('click', () => {
+  visuals.lite = !visuals.lite;
+  applyVisualSettings(true);
+});
 visNeonCrewBtn.addEventListener('click', () => {
   visuals.neonCrew = !visuals.neonCrew;
   applyVisualSettings(true);
@@ -4374,7 +4388,7 @@ function speakNames(ids: CharacterId[]): void {
 
 /** What the versus and Tour effects need from the game. */
 const effectHost: EffectHost = {
-  calm: () => visuals.calmBackground || reducedMotion(),
+  calm: () => calmOn() || reducedMotion(),
   focus: () => visuals.focusMode,
   sound: (name, side) => engine.effect(name, side),
   duck: (to, hold) => engine.duck(to, hold),
@@ -4678,7 +4692,7 @@ const tourHost: TourHost = {
     await onlineHost.prepare({ trackId: stop.trackId, difficulty: stop.difficulty });
     if (ticket !== tourPrepare) return; // left the tour while the song was loading
     if (onlineHeld?.visuals.duoMode === 'solo') visuals.duoMode = 'solo'; // a guest still lends her power
-    renderer.setSettings(visuals);
+    renderer.setSettings(drawnVisuals(visuals));
     const pair = stop.guest ? (DUO_PAIR_LIST.find((id) => duoIncludesCharacter(id, stop.lead) && duoIncludesCharacter(id, stop.guest!)) ?? null) : null;
     duoPick = pair;
     renderer.duoDisabled = pair === null;
@@ -5411,7 +5425,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
     fallbackImg: residentCutinFallbackImg,
     dancerOpacity: visuals.dancerOpacity,
     focusMode: visuals.focusMode,
-    calmBackground: visuals.calmBackground,
+    calmBackground: calmOn(),
     reducedMotion: still,
     compactUpscroll: isCompactUpscroll,
     now: performance.now(),
@@ -5604,7 +5618,7 @@ syncMenuTicker();
   triggerCutinPreview(milestone = 50) {
     const cheer = comboCheerTracker.onCombo(milestone, characterId, {
       focusMode: visuals.focusMode,
-      calmBackground: visuals.calmBackground,
+      calmBackground: calmOn(),
     });
     if (cheer) {
       showSilentComboCheer(cheer);

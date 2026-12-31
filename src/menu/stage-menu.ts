@@ -543,6 +543,12 @@ export class StageMenu {
     return img;
   }
 
+  /** Another screen covers the menu completely. The next `frame` brings it back. */
+  rest(): void {
+    showLayer(this.canvas, false);
+    showLayer(this.stillCanvas, false);
+  }
+
   frame(now: number, dt: number): void {
     const elapsed = now - this.phaseAt;
     if (this.phase === 'rise' && elapsed > RISE_MS) this.phase = 'menu';
@@ -555,7 +561,7 @@ export class StageMenu {
       showLayer(this.stillCanvas, false);
       return;
     }
-    showLayer(this.canvas, true);
+    const fresh = showLayer(this.canvas, true);
     if (this.dirty) this.layout();
     const s = this.deps.state();
     const still = this.still;
@@ -572,7 +578,7 @@ export class StageMenu {
       const [bx, by, bw, bh] = this.board;
       this.shock(bx + bw / 2, by + bh / 2, 0.8);
     }
-    if (rests && this.tick % PACES[this.pacer.step]!.every) return;
+    if (rests && !fresh && this.tick % PACES[this.pacer.step]!.every) return;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -685,7 +691,7 @@ export class StageMenu {
    */
   private paintStill(now: number, s: StageMenuState, still: boolean): void {
     const settled = this.phase === 'menu' && now - this.introAt > this.items.length * 24 + 400;
-    showLayer(this.stillCanvas, settled);
+    if (showLayer(this.stillCanvas, settled)) this.stillKey = '';
     this.stillItems.clear();
     if (!settled) {
       this.stillKey = '';

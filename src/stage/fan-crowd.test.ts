@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FAN_CROWD_CHARACTERS, FAN_CROWD_LAYOUT, FAN_CROWD_TIERS, fanCrowdAsset, fanCrowdFrame, fanCrowdSize, fanCrowdDuoAsset, fanCrowdWantsMix, FAN_CROWD_DUO_TIERS } from './fan-crowd';
-import { DUO_PAIRS, type DuoPairId } from '../versions/v14';
+import { FAN_CROWD_CHARACTERS, FAN_CROWD_LAYOUT, FAN_CROWD_TIERS, fanCrowdAsset, fanCrowdFrame, fanCrowdSize, fanCrowdDuoAsset, fanCrowdWantsMix, FAN_CROWD_DUO_TIERS, FAN_CROWD_MIX_AHEAD, fanCrowdWanted } from './fan-crowd';
+import { DUO_AUTO_MIN_COMBO, DUO_PAIRS, type DuoPairId } from '../versions/v14';
 
 describe('fan-item crowd', () => {
   it('steps 48 frames over four beats, including negative lead-in beats', () => {
@@ -70,5 +70,19 @@ describe('session preload of crowd and duo mix', () => {
     const main = readFileSync('src/main.ts').toString('utf8');
     expect(main).toContain('void renderer.preloadSessionAssets();');
     expect(main).not.toContain('await renderer.preloadSessionAssets()');
+  });
+});
+
+describe('which crowd loops stay unpacked', () => {
+  it('holds every level of the lead and no mix while a streak is far from the duo', () => {
+    expect(fanCrowdWanted('peak', 0, true, false)).toEqual({ lead: ['high', 'peak'], mix: [] });
+    expect(fanCrowdWanted('high', 80, false, false)).toEqual({ lead: FAN_CROWD_TIERS, mix: [] });
+    expect(fanCrowdWanted(null, 0, false, false)).toEqual({ lead: ['neutral', 'high'], mix: [] });
+  });
+  it('unpacks the mix ahead of the 50 streak, and always keeps the lead level that a break falls back to', () => {
+    expect(FAN_CROWD_MIX_AHEAD).toBeLessThan(DUO_AUTO_MIN_COMBO - 20);
+    expect(fanCrowdWanted('peak', 25, true, false)).toEqual({ lead: ['high', 'peak'], mix: ['peak'] });
+    expect(fanCrowdWanted('high', 60, true, true)).toEqual({ lead: ['high'], mix: ['high'] });
+    for (const tier of FAN_CROWD_TIERS) for (const shown of [false, true]) expect(fanCrowdWanted(tier, 60, true, shown).lead).toContain(tier);
   });
 });
