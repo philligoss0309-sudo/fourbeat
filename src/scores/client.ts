@@ -18,17 +18,20 @@ interface Saved {
   name: string;
   /** Has chosen to post. Until then nothing is sent. */
   joined: boolean;
-  /** Public id, known once a run was posted. */
+  /** Public id, known once a run or a chart was posted. */
   id: string;
+  /** Has posted a chart. */
+  author: boolean;
   /** Best run for each board that did not get through. */
   waiting: Record<string, FinishedRun>;
 }
 
 /** Restoring a backup: the player from it posts from here too, unless someone already posts from this device. */
 export function carryPlayer(here: Pick<Storage, 'getItem'>, from: Pick<Storage, 'getItem'>): Saved | null {
-  if (readSaved(here).joined) return null;
+  const mine = readSaved(here);
+  if (mine.joined || mine.author) return null;
   const theirs = readSaved(from);
-  return theirs.joined ? theirs : null;
+  return theirs.joined || theirs.author ? theirs : null;
 }
 
 export class ScoreFailure extends Error {
@@ -49,7 +52,30 @@ function readSaved(store: Pick<Storage, 'getItem'> | null): Saved {
   }
   const key = /^[0-9a-f]{32}$/.test(old.key ?? '') ? old.key! : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const waiting = Object.fromEntries(Object.entries(old.waiting ?? {}).filter(([board, run]) => board.endsWith(`:${CHARTS}`) && typeof run?.log === 'string'));
-  return { key, name: isName(old.name) ? old.name : makeName(), joined: old.joined === true, id: typeof old.id === 'string' ? old.id : '', waiting };
+  return { key, name: isName(old.name) ? old.name : makeName(), joined: old.joined === true, author: old.author === true, id: typeof old.id === 'string' ? old.id : '', waiting };
+}
+
+export const serverUrl = (relay: string): string => relay.replace(/^ws/, 'http').replace(/\/+$/, '');
+
+/** Reads, or sends `body`. Throws a ScoreFailure when there is no useful answer. */
+export async function askServer<T>(url: string, body?: object): Promise<T> {
+  let response: Response;
+  let answer: { error?: ScoreError };
+  try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(8000),
+      ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new ScoreFailure('offline');
+  }
+  try {
+    answer = (await response.json()) as { error?: ScoreError };
+  } catch {
+    throw new ScoreFailure('off'); // a server from before this feature
+  }
+  if (!response.ok) throw new ScoreFailure(answer.error ?? 'off');
+  return answer as T;
 }
 
 export class Scores {
@@ -57,7 +83,7 @@ export class Scores {
   private url: string;
 
   constructor(relay: string, private store: Store | null) {
-    this.url = `${relay.replace(/^ws/, 'http').replace(/\/+$/, '')}/scores`;
+    this.url = `${serverUrl(relay)}/scores`;
     this.saved = readSaved(store);
   }
 
@@ -73,28 +99,28 @@ export class Scores {
     return this.saved.name;
   }
 
+  /** Secret: only for the server. */
+  get key(): string {
+    return this.saved.key;
+  }
+
+  get id(): string {
+    return this.saved.id;
+  }
+
+  /** The server's answer to a chart, a like or a report says who this is. */
+  known(id: string, author = false): void {
+    if (this.saved.id === id && (this.saved.author || !author)) return;
+    this.saved = { ...this.saved, id, author: this.saved.author || author };
+    this.save();
+  }
+
   get joined(): boolean {
     return this.saved.joined;
   }
 
-  private async ask<T>(path: string, body?: object): Promise<T> {
-    let response: Response;
-    let answer: { error?: ScoreError };
-    try {
-      response = await fetch(this.url + path, {
-        signal: AbortSignal.timeout(8000),
-        ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-      });
-    } catch {
-      throw new ScoreFailure('offline');
-    }
-    try {
-      answer = (await response.json()) as { error?: ScoreError };
-    } catch {
-      throw new ScoreFailure('off'); // a server from before the leaderboards
-    }
-    if (!response.ok) throw new ScoreFailure(answer.error ?? 'off');
-    return answer as T;
+  private ask<T>(path: string, body?: object): Promise<T> {
+    return askServer<T>(this.url + path, body);
   }
 
   async board(board: string): Promise<Board> {
@@ -165,7 +191,7 @@ export class Scores {
   /** Takes every score off the boards and stops posting. */
   async leave(): Promise<void> {
     await this.ask('/leave', { key: this.saved.key });
-    this.saved = { ...this.saved, joined: false, id: '', waiting: {} };
+    this.saved = { ...this.saved, joined: false, waiting: {} };
     this.save();
   }
 }

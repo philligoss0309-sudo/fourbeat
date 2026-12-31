@@ -76,6 +76,7 @@ export interface StageMenuDeps {
   openOwn: () => void;
   openBackup: () => void;
   openScores: () => void;
+  openCharts: () => void;
   /** Beat position and tempo of the preview, or of a silent clock when nothing plays. */
   beat: () => number;
   levels: (count: number) => Float32Array | null;
@@ -280,6 +281,7 @@ export class StageMenu {
       case 'own': this.closeSheet(); this.deps.openOwn(); return;
       case 'backup': this.deps.openBackup(); return;
       case 'scores': this.closeSheet(); this.deps.openScores(); return;
+      case 'charts': this.closeSheet(); this.deps.openCharts(); return;
       case 'share': press('share-btn'); return;
       case 'install': press('install-btn'); return;
       case 'online': this.closeSheet(); press('online-btn'); return;

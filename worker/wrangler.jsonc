@@ -1,4 +1,4 @@
-// The online server: versus rooms, one Durable Object each, and the leaderboards in D1. Live: both games use it. Deploy only with Patrick's yes.
+// The online server: versus rooms, one Durable Object each, and the leaderboards and players' charts in D1. Live: both games use it. Deploy only with Patrick's yes.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fourbeat-versus",

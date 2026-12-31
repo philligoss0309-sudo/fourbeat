@@ -406,10 +406,12 @@ export const ROUTES: readonly (readonly [string, string])[] = [
   ['#sm-more [data-act="local"]', 'VERSUS'],
   ['#sm-more [data-act="own"]', 'YOUR SONGS'],
   ['#sm-more [data-act="scores"]', 'TOP SCORES'],
-  ['#tour-root [data-act="exit"], #own-root [data-own="close"], #scores-root [data-scores="close"], #battle-root .bt-page [data-act="menu"], #split-root .sp-back, #online-root [data-act="close"], #results #menu-btn', ''],
+  ['#sm-more [data-act="charts"]', 'PLAYER CHARTS'],
+  ['#charts-root [data-pc="make"]', 'YOUR SONGS'],
+  ['#tour-root [data-act="exit"], #own-root [data-own="close"], #scores-root [data-scores="close"], #charts-root [data-pc="close"], #battle-root .bt-page [data-act="menu"], #split-root .sp-back, #online-root [data-act="close"], #results #menu-btn', ''],
 ];
 /** Pages a key or a controller can close without a button. */
-const PAGES = ['tour-root', 'own-root', 'scores-root', 'battle-root', 'split-root', 'online-root'];
+const PAGES = ['tour-root', 'own-root', 'scores-root', 'charts-root', 'battle-root', 'split-root', 'online-root'];
 /** Cards over the menu. */
 const CARDS: readonly (readonly [string, string])[] = [['visuals-modal', '.visuals-card'], ['cosmetics-modal', '.visuals-card'], ['backup-modal', '.visuals-card'], ['pause-layer', '.pause-card']];
 

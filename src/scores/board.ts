@@ -49,4 +49,6 @@ export interface Posted {
   total: number;
   you: Placed | null;
 }
-export type ScoreError = 'off' | 'bad-request' | 'old-game' | 'bad-run' | 'slow-down';
+export type ScoreError = 'off' | 'bad-request' | 'old-game' | 'bad-run' | 'slow-down'
+  /** Only for players' charts: notes that can't be taken, someone else's notes, a chart that is no longer there. */
+  | 'bad-chart' | 'copy' | 'gone';
