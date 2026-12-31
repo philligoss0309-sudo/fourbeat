@@ -70,7 +70,7 @@ function neonFigure(id: CharacterId, take: 'static' | 'signs', hold: number, lab
 /** Who is waiting at this stop, and what her enemies do. */
 function bossNote(boss: Boss): string {
   const foes = [...new Set(boss.foes)].map((foe) => `<li><b>${foe}</b> ${FOE_TEXT[foe]}</li>`).join('');
-  const rule = `<p>${boss.foes.length > 1 ? 'One at a time, each enemy claims' : 'Her enemy claims'} a lane. Hits in that lane wear it down. Misses there cost double.</p>`;
+  const rule = `<p>${boss.foes.length > 1 ? 'One at a time, each enemy claims' : 'Her enemy claims'} a lane. Hits in that lane wear it down, and so does any Slam. Misses there cost double.</p>`;
   if (boss.headliner) return `<section class="tour-static" data-plain="true"><div>${rule}<ul>${foes}</ul></div></section>`;
   return `<section class="tour-static">
       ${neonFigure(boss.id, 'static', 1, `Static ${name(boss.id)}`)}

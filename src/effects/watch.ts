@@ -80,3 +80,6 @@ export function countdownAt(time: number, end: number, bpm: number): { n: number
   const n = Math.ceil(left);
   return { n, u: n - left, left: left / COUNT_FROM };
 }
+
+/** Fewest milliseconds from one Slam cut-in to the next. */
+export const SLAM_REST_MS = 12_000;

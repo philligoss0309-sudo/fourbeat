@@ -15,11 +15,12 @@ import type { Splash, VersusEffects } from '../effects/versus';
 import { faceOffHtml, faceOffMs } from '../menu/face-off';
 import { chordCountForLane } from '../dancers/dancer';
 import { Run } from '../rules/game';
+import { KeyRoll, StickSwipes, windUpTo, type SwipeDir, type SwipeKeyLabels } from '../rules/swipes';
 import { accuracyOf } from '../rules/grade';
 import { compareStats, decidedBy, tenth, type Decider } from '../online/ranking';
 import { Renderer } from '../stage/render';
 import type { VisualSettings } from '../rules/settings';
-import type { Difficulty, JudgementName, Note } from '../rules/types';
+import type { Difficulty, Flick, JudgementName, Note } from '../rules/types';
 import type { Scene } from '../stage/backdrop';
 
 export interface SplitChart {
@@ -40,6 +41,10 @@ export interface SplitHost {
   pause(): void;
   resume(): void;
   sound(name: JudgementName, lane: number, empty: boolean): void;
+  flick(flick: Flick, chain: number): void;
+  glide(step: number, lane: number): void;
+  /** Dull the song before a Slam, 0 to 1. */
+  windUp(amount: number): void;
   visuals(): VisualSettings;
   /** Both players are done: ease the music out. */
   songOver(): void;
@@ -73,6 +78,23 @@ export function splitKey(code: string): { player: 0 | 1; lane: number } | null {
   return null;
 }
 
+/** Swipes sit on the row above each player's lane keys: the outer two go sideways, the middle two go up. */
+export const SPLIT_SWIPE_KEYS: readonly Readonly<Record<string, SwipeDir>>[] = [
+  { KeyQ: 'left', KeyW: 'up', KeyE: 'up', KeyR: 'right' },
+  { KeyU: 'left', KeyI: 'up', KeyO: 'up', KeyP: 'right' },
+];
+export const SPLIT_SWIPE_LABELS: readonly SwipeKeyLabels[] = [
+  { left: 'Q', up: 'W', right: 'R', slam: 'W' },
+  { left: 'U', up: 'I', right: 'P', slam: 'I' },
+];
+export function splitSwipe(code: string): { player: 0 | 1; dir: SwipeDir } | null {
+  for (const player of [0, 1] as const) {
+    const dir = SPLIT_SWIPE_KEYS[player]![code];
+    if (dir) return { player, dir };
+  }
+  return null;
+}
+
 /** One player's stage. Each side has its own renderer, and a new one holds back its song art until it is armed. */
 export function sideRenderer(canvas: HTMLCanvasElement, visuals: ReturnType<SplitHost['visuals']>, character: CharacterId): Renderer {
   const renderer = new Renderer(canvas);
@@ -102,6 +124,12 @@ interface Side {
   cheered: number;
   cheerUntil: number;
   judgeUntil: number;
+  /** Swipes hit in a row, for their pitch. */
+  chain: number;
+  roll: KeyRoll;
+  sticks: StickSwipes;
+  /** Playing on a controller, so the notes don't name keys. */
+  pad: boolean;
 }
 
  interface Totals {
@@ -221,7 +249,7 @@ export class LocalSplit {
     const cast = (p: 0 | 1): string =>
       `<section class="sp-cast sp-cast${p + 1}" style="--c:${COLORS[this.picks[p]]}"><h3>PLAYER ${p + 1}</h3><div>${CHARACTER_LIST.map(
         (c) => `<button type="button" data-act="pick:${p}:${c}" data-frame="cast" data-who="${c}" data-bust aria-pressed="${this.picks[p] === c}">${name(c)}</button>`,
-      ).join('')}</div><small>Keys <b>${p === 0 ? 'A S D F' : 'J K L ;'}</b></small></section>`;
+      ).join('')}</div><small>Keys <b>${p === 0 ? 'A S D F' : 'J K L ;'}</b>${this.host.visuals().swipeNotes ? ` Swipe <b>${p === 0 ? '← Q &nbsp; ↑ W &nbsp; → R' : '← U &nbsp; ↑ I &nbsp; → P'}</b>` : ''}</small></section>`;
     this.canvas.innerHTML = `<header class="sp-title"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p></header>
       ${cast(0)}${cast(1)}<strong class="sp-setup-vs">VS</strong>
       <p class="sp-note">${note}</p>
@@ -314,7 +342,7 @@ export class LocalSplit {
       renderer.resize();
       const run = new Run();
       run.load(chart.notes.map((n) => ({ ...n, judged: false, skipped: false })), { bpm: chart.bpm, duration: chart.duration, difficulty, mode: 'synth' });
-      return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, holdAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0 };
+      return { character: this.picks[p], run, renderer, pane: el, pressed: [false, false, false, false], shownAt: -1, holdAt: -1, missAt: -1e9, cheered: 0, cheerUntil: 0, judgeUntil: 0, chain: 0, roll: new KeyRoll(), sticks: new StickSwipes(), pad: false };
     });
     this.phase = 'faceoff';
     this.countStart = this.lastNow = performance.now();
@@ -393,6 +421,13 @@ export class LocalSplit {
       this.beginCount();
       return;
     }
+    const swipe = splitSwipe(e.code);
+    if (swipe && down && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (this.phase !== 'play') return;
+      e.preventDefault();
+      if (!e.repeat) this.swipe(this.sides[swipe.player], swipe.dir, true, false);
+      return;
+    }
     const hit = splitKey(e.code);
     if (!hit) return;
     e.preventDefault();
@@ -402,8 +437,36 @@ export class LocalSplit {
     side.pane.querySelector(`[data-lane="${hit.lane}"]`)?.classList.toggle('on', down);
     if (!down || e.repeat || this.phase !== 'play') return;
     const time = this.host.time();
+    side.pad = false;
     if (!side.run.tryHit(hit.lane, time)) side.run.whiff(hit.lane, time);
     this.feedback(side);
+    const rolled = side.roll.press(hit.lane, e.timeStamp);
+    if (rolled) this.swipe(side, rolled, false, false);
+  }
+
+  private swipe(side: Side | undefined, dir: SwipeDir, whole: boolean, pad: boolean): void {
+    if (!side || this.phase !== 'play') return;
+    side.pad = pad;
+    side.run.swipe(dir, this.host.time(), whole);
+    this.feedback(side);
+  }
+
+  /** The sound and picture of a swipe, slam or glide. */
+  private moveFeedback(side: Side, event: NonNullable<Run['lastJudge']>): void {
+    if (event.name === 'miss') { side.chain = 0; return; }
+    const now = performance.now();
+    if (event.glide) {
+      const { i, n, dir } = event.glide;
+      this.host.glide(i, event.lane);
+      if (i < n - 1) return;
+      side.renderer.flick(dir > 0 ? 'right' : 'left', event.lane, now);
+      this.host.flick(dir > 0 ? 'right' : 'left', 1);
+    } else if (event.flick) {
+      side.chain += 1;
+      side.renderer.flick(event.flick, event.lane, now);
+      this.host.flick(event.flick, side.chain);
+      if (event.flick === 'slam') this.host.fx?.slam(this.sides.indexOf(side), side.character);
+    }
   }
 
   private set(side: Side, ref: string, text: string): void {
@@ -437,7 +500,8 @@ export class LocalSplit {
       side.cheered = 0;
     }
     this.host.sound(event.name, event.lane, event.empty);
-    this.set(side, 'judge', event.name.toUpperCase());
+    this.moveFeedback(side, event);
+    this.set(side, 'judge', event.flick === 'slam' && event.name !== 'miss' ? 'SLAM!' : event.name.toUpperCase());
     side.judgeUntil = performance.now() + 450;
     // Silent combo strip under the highway (mockup 02).
     const milestone = [200, 150, 100, 50].find((m) => event.combo >= m) ?? 0;
@@ -488,6 +552,8 @@ export class LocalSplit {
         combo: s.combo,
         ghost: null,
         syncState: null,
+        swipeKeys: side.pad ? false : SPLIT_SWIPE_LABELS[this.sides.indexOf(side)],
+        moveCue: true,
       });
       this.set(side, 'score', num(s.score));
       this.set(side, 'combo', String(s.combo));
@@ -499,6 +565,8 @@ export class LocalSplit {
       side.pane.querySelector<HTMLElement>('[data-ref="cheer"]')!.hidden = !cheering;
       side.pane.classList.toggle('cheering', cheering);
     }
+    // Both play the same chart, so the song dulls for both at once.
+    if (playing) this.host.windUp(windUpTo(this.sides[0]!.run.notes, this.chart.bpm, time));
     const [a, b] = this.sides.map((s) => s.run.score.score) as [number, number];
     const lead = a === b ? 'EVEN' : a > b ? '◀ P1 LEADS' : 'P2 LEADS ▶';
     const leadHtml = `<small>${lead}</small><b>${a === b ? '0' : '+' + num(Math.abs(a - b))}</b><span>ON SCORE</span>`;
@@ -633,6 +701,7 @@ export class LocalSplit {
     side.pressed[lane] = down;
     side.pane.querySelector('[data-lane="' + lane + '"]')?.classList.toggle('on', down);
     if (!down || this.phase !== 'play') return;
+    side.pad = true;
     const time = this.host.time();
     if (!side.run.tryHit(lane, time)) side.run.whiff(lane, time);
     this.feedback(side);
@@ -660,6 +729,8 @@ export class LocalSplit {
         prev[lane] = down;
       }
       this.padPrev[player] = prev;
+      const side = this.sides[player];
+      for (const dir of side?.sticks.poll([pad]) ?? []) this.swipe(side, dir, true, true);
     });
     for (const player of [0, 1] as const) {
       if (active.length > player) continue;

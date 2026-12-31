@@ -4,7 +4,8 @@
  *   npm run sim:tour -- --detail hard   stops, dancers, headliners and upgrades for one difficulty
  *   npm run sim:tour -- --density       notes per second, the source of TRACK_HEAT and USUAL_DENSITY
  * Options: --tours 600 (per row), --players 1,2,3 (notes missed, in percent), --only hard, --loose 1.5 (sloppier timing),
- * --wrong 0.8 (share of misses that hit a wrong lane). Run one difficulty per process to use several cores.
+ * --wrong 0.8 (share of misses that hit a wrong lane), --moves 1.5 (Swipes, Slams and Glides missed that much more often than notes),
+ * --plain (no Swipes, Slams or Glides). Run one difficulty per process to use several cores.
  * The players are guesses. Use this to compare settings, not to promise what real people will score.
  */
 import { readFileSync } from 'node:fs';
@@ -12,6 +13,8 @@ import { CHARACTER_LIST, type CharacterId } from '../src/dancers/characters';
 import { chartFromAccents } from '../src/songs/chart';
 import { builtInNotes } from '../src/songs/charts';
 import { Run } from '../src/rules/game';
+import { placeMoves } from '../src/rules/moves';
+import type { SwipeDir } from '../src/rules/swipes';
 import { mulberry32 } from '../src/rules/prng';
 import { TRACK_LIST, buildTrack } from '../src/songs/tracks';
 import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from '../src/rules/types';
@@ -27,6 +30,10 @@ const option = (name: string): string | undefined => (args.includes(name) ? args
 const WRONG_LANE = Number(option('--wrong') ?? 0.35);
 /** Above 1: sloppier timing for the same number of misses. */
 const LOOSE = Number(option('--loose') ?? 1);
+
+/** How much more often a move is missed than a plain note. */
+const MOVES = Number(option('--moves') ?? 1);
+const PLAIN = args.includes('--plain');
 
 /** Everything unlocked, or a first-time player. */
 const VETERAN: TourStats = { tours: 20, wins: 5, stopsCleared: 60, bestStop: 7, headliners: 8, perfects: 9999, cleanStops: 5 };
@@ -49,9 +56,11 @@ function chartOf(id: TrackId, difficulty: Difficulty): Note[] {
 /** Same cut as startSynth() in main.ts. */
 function sectionNotes(run: TourRun): Note[] {
   const { trackId, start, end } = run.stops[run.stop]!;
-  return chartOf(trackId, run.difficulty)
+  const cut = chartOf(trackId, run.difficulty)
     .filter((n) => n.time >= (start > 0 ? start + 1.4 : 0) && n.time <= end - 0.8)
     .map((n) => ({ time: n.time, lane: n.lane, judged: false, skipped: false, ...(n.hold ? { hold: n.hold } : {}) }));
+  const track = buildTrack(trackId);
+  return PLAIN ? cut : placeMoves(cut, { id: trackId, bpm: track.bpm, firstBeat: track.firstBeatOffset }, run.difficulty);
 }
 
 const density = new Map<Difficulty, number>();
@@ -114,20 +123,25 @@ function playSong(run: TourRun, player: Player, rand: () => number) {
   const notes = sectionNotes(run);
   game.load(notes, { bpm: 120, duration: stop.end, difficulty: run.difficulty, mode: 'synth' });
   const usual = usualDensity(run.difficulty);
-  const presses: { at: number; lane: number; until: number }[] = [];
+  const presses: { at: number; lane: number; until: number; swipe?: SwipeDir; bead?: boolean }[] = [];
   let shaken = 0;
   let from = 0;
   for (let i = 0; i < notes.length; i += 1) {
     const note = notes[i]!;
     while (notes[from]!.time < note.time - 1.5) from += 1;
     const load = (i - from + 1) / 1.5 / usual;
-    const chance = Math.min(0.6, player.miss * 0.8 * load ** 1.5 + shaken);
+    const chance = Math.min(0.6, player.miss * (note.flick || note.glide ? MOVES : 1) * 0.8 * load ** 1.5 + shaken);
     if (rand() < chance) {
       shaken = Math.min(0.3, shaken + 0.15);
       if (rand() < WRONG_LANE) presses.push({ at: note.time, lane: (note.lane + 1 + Math.floor(rand() * 3)) % 4, until: 0 });
       continue;
     }
     shaken *= 0.4;
+    if (note.flick || note.glide) {
+      const swipe: SwipeDir | undefined = note.flick === 'slam' ? 'up' : note.flick;
+      presses.push({ at: note.time + gauss(rand) * player.spread, lane: note.lane, until: 0, ...(swipe ? { swipe } : { bead: true }) });
+      continue;
+    }
     // Holds are let go early a little more often than notes are missed.
     const kept = note.hold && rand() < player.miss * 1.5 ? 0.4 : 1;
     presses.push({ at: note.time + gauss(rand) * player.spread, lane: note.lane, until: note.time + (note.hold ?? 0) * kept });
@@ -139,7 +153,9 @@ function playSong(run: TourRun, player: Player, rand: () => number) {
   for (let t = stop.start; game.status === 'playing' && t < stop.end + 6; t += 1 / 30) {
     while (next < presses.length && presses[next]!.at <= t) {
       const p = presses[next++]!;
-      if (game.tryHit(p.lane, p.at) === null) game.whiff(p.lane, p.at);
+      if (p.swipe) game.swipe(p.swipe, p.at);
+      else if (p.bead) game.touchGlide(p.lane, p.at);
+      else if (game.tryHit(p.lane, p.at) === null) game.whiff(p.lane, p.at);
       until[p.lane] = p.until;
     }
     game.update(t, until.map((end) => end >= t));

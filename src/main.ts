@@ -223,7 +223,7 @@ import {
 } from './rules/settings';
 
 import { ClipRecorder } from './app/clip-recorder';
-import { StickSwipes, placeGlides, placeSwipes } from './rules/swipes';
+import { StickSwipes, placeGlides, placeSwipes, windUpTo } from './rules/swipes';
 import { firstBarStep, hasMoveCues, placeMoves } from './rules/moves';
 import type { MoveDemo, MoveStyle } from './menu/move-demo';
 import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './menu/tutorial';
@@ -2031,20 +2031,17 @@ function preloadSelectedTrack(): void {
   engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
-/** Swipes, slams and glides, in single-player songs only. Tour, versus and the chart editor's test keep plain notes. */
-function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0): Note[] {
-  if (!visuals.swipeNotes || tutorial || chartTest || tour?.active || online?.active || localSplit?.active || battle?.active) return notes;
-  if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror: visuals.mirror }, difficulty);
+/** Swipes, slams and glides. Lessons, the chart editor's test and Battle, which has its own moves, keep plain notes. */
+function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0, mirror = visuals.mirror): Note[] {
+  // Online, everyone in the match plays the same chart, so the match settles it.
+  if (!(online?.active ? online.moves : visuals.swipeNotes) || tutorial || chartTest || battle?.active) return notes;
+  if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
 
 /** 0 to 1 over the two beats before the next Slam, for the song to dull under it. */
 function slamWindUp(chartTime: number): number {
-  const span = 120 / game.bpm;
-  const slam = game.notes.find((note) => note.flick === 'slam' && !note.judged && !note.skipped);
-  if (!slam || game.status !== 'playing' || introHoldActive) return 0;
-  const left = slam.time - chartTime;
-  return left < span && left > -0.2 ? 1 - Math.max(0, left) / span : 0;
+  return game.status !== 'playing' || introHoldActive ? 0 : windUpTo(game.notes, game.bpm, chartTime);
 }
 
 /** Swipes hit in a row, which raises the pitch of each one. */
@@ -2066,10 +2063,10 @@ function startSynth(countIn = false): void {
     : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
   const section = songSection;
   const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track)), visuals.mirror);
+  // A section gets a moment of music before its first note, and none in its fade-out. It is cut before the moves go in, so none is cut in half.
+  const cut = section ? mirrored.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8) : mirrored;
   // Notes drawn by hand stay as they were drawn.
-  let notes = mine && drawn?.length ? mirrored : withSwipes(mirrored, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
-  // A section gets a moment of music before its first note, and none in its fade-out.
-  if (section) notes = notes.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8);
+  let notes = mine && drawn?.length ? cut : withSwipes(cut, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
   if (section) notes = fitHolds(notes, section.end - 0.4);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
@@ -2671,7 +2668,11 @@ function syncFeedback(): void {
     swipeChain += 1;
     renderer.flick(event.flick, event.lane, performance.now());
     engine.flick(event.flick, swipeChain);
-    if (event.flick === 'slam') judgeEl.textContent = 'SLAM!';
+    if (event.flick === 'slam') {
+      judgeEl.textContent = 'SLAM!';
+      if (online?.inMatch) versusFx.slam(0, characterId, equippedOutfitFor(cosmetics, characterId));
+      else if (tour?.inSong) tourFx.slam(characterId, equippedOutfitFor(cosmetics, characterId));
+    }
   }
   renderer.impact(event.lane, event.name, event.groove, event.timingDelta);
   renderer.strike(event.name, event.lane, chords, event.at);
@@ -4509,6 +4510,7 @@ const onlineHost: SongHost = {
     app.dataset.online = '1';
     pauseBtn.textContent = 'Leave match';
   },
+  moves: () => visuals.swipeNotes,
   stats: () => ({
     score: game.score.score,
     accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,
@@ -4565,7 +4567,13 @@ async function prepareVersusSong(id: string, level: Difficulty): Promise<SplitCh
 const localSplitHost: SplitHost = {
   character: () => characterId,
   selection: () => ({ trackId, difficulty, title: trackMeta(trackId).title }),
-  prepare: () => prepareVersusSong(trackId, difficulty),
+  async prepare() {
+    const chart = await prepareVersusSong(trackId, difficulty);
+    return { ...chart, notes: withSwipes(chart.notes, chart.bpm, `synth:${trackId}`, trackMeta(trackId).firstBeatOffset, false) };
+  },
+  flick: (flick, chain) => engine.flick(flick, chain),
+  glide: (step, lane) => engine.glide(step, lane),
+  windUp: (amount) => engine.windUp(amount),
   leaveRoom,
   count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
   stopCount: () => barks.cancelCallouts(),

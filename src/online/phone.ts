@@ -67,7 +67,7 @@ export function phoneRoomHtml(m: RoomModel): string {
   const alone = room.players.length < 2;
   const waiting = room.players.find((p) => !p.ready);
   const hint = m.loading ? m.loadNote || 'Loading the track…'
-    : m.notice || (host ? (alone ? 'Send the link, then keep this page open.' : waiting ? `${waiting.name} is not ready yet.` : 'Everyone is ready.') : self.ready ? 'Waiting for the host to start.' : 'Tap Ready when you are set.');
+    : m.notice || (host ? (alone ? 'Send the link, then keep this page open.' : waiting ? `${waiting.name} is not ready yet.` : `Everyone is ready.${m.moves ?? ''}`) : (self.ready ? 'Waiting for the host to start.' : 'Tap Ready when you are set.') + (m.moves ?? ''));
   const invite =
     `<section class="ph-card ph-invite" data-panel><div><small>Room code</small><p class="ph-code" data-ref="room-code">${room.code}</p></div>` +
     `<div class="ph-invite-go">${btn('invite', 'Invite a friend', 'ph-main', `data-frame="${host && alone ? 'play' : 'tour'}"`)}${btn('copy-link', 'Copy link', 'ph-link')}</div></section>`;

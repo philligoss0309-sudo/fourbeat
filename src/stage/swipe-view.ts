@@ -2,7 +2,7 @@
  * Draws Swipe, Slam and Glide notes and what happens when they are hit. They are made of the regular notes' parts: the same
  * outline (each dancer's, or the look's own), the same material and the same arrows, so all notes read as one set.
  */
-import { FLICK_VECTOR, SWIPE_KEY_LABELS } from '../rules/swipes';
+import { FLICK_VECTOR, type SwipeKeyLabels } from '../rules/swipes';
 import { MISSED } from '../looks/sprites';
 import type { LookId } from '../looks';
 import type { Flick, Note } from '../rules/types';
@@ -171,7 +171,7 @@ function keyCap(kit: NoteKit, text: string, x: number, y: number, color: Fill): 
 }
 
 /** The lane's own note with its arrow breaking out of the edge you swipe toward, and echoes of it behind. */
-export function drawSwipeNote(kit: NoteKit, flick: Flick, lane: number, cx: number, cy: number, w: number, h: number, color: string, gone: boolean, keys: boolean): void {
+export function drawSwipeNote(kit: NoteKit, flick: Flick, lane: number, cx: number, cy: number, w: number, h: number, color: string, gone: boolean, keys: SwipeKeyLabels | null): void {
   const { ctx } = kit;
   const [dx, dy] = FLICK_VECTOR[flick];
   const base = ctx.globalAlpha;
@@ -205,11 +205,11 @@ export function drawSwipeNote(kit: NoteKit, flick: Flick, lane: number, cx: numb
   ctx.globalAlpha = base;
   const tip = half + (dy ? h * 0.3 : Math.min(w * 0.13, h * 0.24));
   strokeArrow(kit, arrow(ctx, cx + dx * tip, cy + dy * tip, dx, dy, wide * 1.2, wide * 0.85), gone ? MISSED : color, line * 1.35);
-  if (keys && !gone) keyCap(kit, SWIPE_KEY_LABELS[flick], cx, cy + h / 2 + 15, color);
+  if (keys && !gone) keyCap(kit, keys[flick], cx, cy + h / 2 + 15, color);
 }
 
 /** All four lanes' notes on one beam, as doubles are, with their arrows pointing up. */
-export function drawSlamNote(kit: NoteKit, centers: readonly number[], cy: number, w: number, h: number, colors: readonly string[], gone: boolean, keys: boolean): void {
+export function drawSlamNote(kit: NoteKit, centers: readonly number[], cy: number, w: number, h: number, colors: readonly string[], gone: boolean, keys: SwipeKeyLabels | null): void {
   const { ctx } = kit;
   const base = ctx.globalAlpha;
   const left = (centers[0] ?? 0) - w / 2;
@@ -231,7 +231,7 @@ export function drawSlamNote(kit: NoteKit, centers: readonly number[], cy: numbe
     ctx.globalAlpha = base;
     strokeArrow(kit, arrow(ctx, cx, cy - h * 0.8, 0, -1, wide * 1.2, wide * 0.85), color, Math.max(3.2, h * 0.12));
   });
-  if (keys && !gone) keyCap(kit, SWIPE_KEY_LABELS.slam, (left + right) / 2, cy + h / 2 + 17, '#ffffff');
+  if (keys && !gone) keyCap(kit, keys.slam, (left + right) / 2, cy + h / 2 + 17, '#ffffff');
 }
 
 /** The tube that ties a glide together, with small arrows running along it the way the finger goes. */

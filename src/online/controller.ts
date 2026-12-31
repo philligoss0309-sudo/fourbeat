@@ -16,7 +16,7 @@ import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { INVITE_HOLD_MS, FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
+import { asset, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, movesNote, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
 import { VERSUS_DICE_REVEAL_MS } from '../sound/versus-callouts';
 
 /** What the game itself has to provide. */
@@ -27,6 +27,8 @@ export interface OnlineGameHost {
   /** Load the song and chart, and switch off assists, ghost and duo for the match. */
   prepare(settings: MatchSettings): Promise<void>;
   start(): void;
+  /** Swipes, Slams and Glides are switched on here. */
+  moves(): boolean;
   stats(): PlayerStats;
   beat(): number;
   /** Leave the play screen and give the player their own settings back. */
@@ -113,6 +115,8 @@ export class OnlineVersus {
   private awake: WakeLockSentinel | null = null;
   private waking = false;
   private notice = '';
+  /** The relay settles whether a match has Swipes, Slams and Glides. Older ones don't, so everyone plays plain notes. */
+  private relayMoves = false;
   private busy = false;
   /** The relay we are in a room on only accepts the first four dancers and their songs. */
   private oldRelay = false;
@@ -194,6 +198,11 @@ export class OnlineVersus {
   }
 
   /** True from Start until this player's results are up. */
+  /** Everyone in this match plays with Swipes, Slams and Glides. */
+  get moves(): boolean {
+    return this.match?.moves === true;
+  }
+
   get inMatch(): boolean {
     return this.view === 'match';
   }
@@ -350,7 +359,7 @@ export class OnlineVersus {
       if (hadFocus) this.codeInput()?.focus();
       this.paintCode();
     } else if (this.view === 'room' && this.room) {
-      this.canvas.innerHTML = (phone ? phoneRoomHtml : roomHtml)({ room: this.room, me: this.me, notice: this.notice, loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
+      this.canvas.innerHTML = (phone ? phoneRoomHtml : roomHtml)({ room: this.room, me: this.me, notice: this.notice, moves: this.relayMoves ? movesNote(this.room, this.me) : '', loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
     } else if (this.view === 'results' && this.room) {
       this.stopAnimations();
       this.canvas.innerHTML = (phone ? phoneResultsHtml : resultsHtml)({ rows: this.rows, me: this.me, host: this.room.hostId === this.me, code: this.room.code, settings: this.match!.settings, matchNo: this.match!.matchNo, notice: this.notice || this.resultNote });
@@ -573,13 +582,13 @@ export class OnlineVersus {
         this.name = makeGuestName();
         break;
       case 'create':
-        return this.enter({ type: 'create', name: this.name, character: this.host.character(), settings: this.settings, content: ownContent(), resume: true });
+        return this.enter({ type: 'create', name: this.name, character: this.host.character(), settings: this.settings, content: ownContent(), resume: true, moves: this.host.moves() });
       case 'join':
         if (this.code.length < CODE_LENGTH) {
           this.error = 'Type all 4 characters.';
           break;
         }
-        return this.enter({ type: 'join', code: this.code, name: this.name, character: this.host.character(), content: ownContent(), resume: true });
+        return this.enter({ type: 'join', code: this.code, name: this.name, character: this.host.character(), content: ownContent(), resume: true, moves: this.host.moves() });
       case 'close':
         this.endSession();
         this.host.setCharacter(this.originalCharacter);
@@ -704,6 +713,7 @@ export class OnlineVersus {
       case 'joined':
         if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
         this.oldRelay = !m.openRoster;
+        this.relayMoves = m.can?.includes('moves') ?? false;
         this.me = m.you;
         this.token = m.token ?? '';
         this.room = m.room;
