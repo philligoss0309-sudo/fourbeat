@@ -13,8 +13,8 @@
   a new name or leave, which deletes their scores from the server.
 - Runs that don't count for a personal best don't count here: practice speed, loops, Auto-Play, No-Fail, Roomier Timing, chart
   tests. Tour, Battle, versus and the player's own songs have no boards.
-- **Names** are made up from lists (TURBO MANGO 42) and the server refuses others, so there is nothing to moderate. The coordinator
-  chose this on 2026-12-31; Patrick can change it.
+- **Names** are made up from lists (TURBO MANGO 42) and the server refuses others, so there is nothing to moderate. Patrick
+  picked these on 2026-12-31.
 - **Faked scores**: the game sends the run's log (`Run.log`: every judgement, hold and stray press), never a score. The server
   works the score out again (`src/scores/log.ts`) and checks the log against the notes of that chart (`limits.ts`). Made-up numbers
   are refused. A program that writes a perfect log, or plays the song, still gets through: no browser game can stop that.
