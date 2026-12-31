@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/leaderboards`
 - Started from `dev` at commit: e50446e
-- Status: ready for review. The live server does not have this yet: see "Going live"
+- Status: merged (pull request 45). The live server does not have this yet: see "Going live"
 - Files this touches: `src/scores/` (new), `worker/`, `src/rules/game.ts` (a run log), `src/rules/scoring.ts` (split out of it),
   `src/rules/grade.ts`, `src/main.ts` (results, one new screen), `src/menu/stage-menu.ts`, `src/menu/cuts.ts`, `index.html`, `public/sw.js`
 

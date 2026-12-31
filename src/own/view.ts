@@ -1,12 +1,11 @@
 /** The "Your songs" screen: add music, check that the beat sits right, play it. */
 import './own.css';
 import { TRACK_LIST, trackMeta, type Track } from '../songs/tracks';
-import { chartFromAccents } from '../songs/chart';
-import type { Difficulty, TrackId } from '../rules/types';
-import { decodeChart, encodeChart, fromNotes, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
+import type { Difficulty, Flick, TrackId } from '../rules/types';
+import { countNotes, decodeChart, encodeChart, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
 import { ChartEditor } from './editor';
 import { envelopes, findShift, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';
-import { barOf, asTrack, MAX_SECONDS, MIN_SECONDS, nameFromFile, packHits, readTag, SongShelf, unpackHits, type OwnId, type OwnSong } from './songs';
+import { asTrack, madeChart, MAX_SECONDS, MIN_SECONDS, nameFromFile, packHits, readTag, SongShelf, type OwnId, type OwnSong } from './songs';
 
 export interface OwnSongsDeps {
   /** Song sound for checking the beat. */
@@ -15,6 +14,8 @@ export interface OwnSongsDeps {
   songTime: () => number;
   click: (songSec: number, strong: boolean) => void;
   tick: (lane: number) => void;
+  /** The sound of a swipe or a slam, for the chart editor. */
+  flick: (flick: Flick) => void;
   unlock: () => void;
   lanes: () => readonly [string, string, string, string];
   keys: () => readonly [string, string, string, string];
@@ -486,7 +487,7 @@ export class OwnSongs {
     box.value = tempo(s.bpm);
     this.root.querySelector('#own-offset')!.textContent = `${s.offset.toFixed(2)} s`;
     this.root.querySelector('[data-own="check"]')!.textContent = this.checking ? 'Stop' : 'Hear it with clicks';
-    const count = LEVELS.map((d) => s.charts?.[d]?.length ?? chartFromAccents(unpackHits(s.hits), d, `synth:${s.id}`, s.bpm, barOf(s)).length);
+    const count = LEVELS.map((d) => countNotes(s.charts?.[d] ?? madeChart(s, d)));
     this.root.querySelector('#own-note')!.textContent = s.steadiness < 0.12
       ? 'This song’s beat is hard to follow. Check that the clicks land on it before you play.'
       : `The clicks should land on the drums. Notes: ${count[0]} on Chill, ${count[1]} on Normal, ${count[2]} on Hard, ${count[3]} on Expert.`;
@@ -587,6 +588,7 @@ export class OwnSongs {
       stop: this.deps.stop,
       songTime: this.deps.songTime,
       tick: this.deps.tick,
+      flick: this.deps.flick,
       unlock: this.deps.unlock,
       lanes: this.deps.lanes,
       keys: this.deps.keys,
@@ -659,7 +661,7 @@ export class OwnSongs {
   }
 
   private async shareChart(song: OwnSong): Promise<void> {
-    const charts = Object.fromEntries(LEVELS.map((level) => [level, song.charts?.[level] ?? fromNotes(chartFromAccents(unpackHits(song.hits), level, `synth:${song.id}`, song.bpm, barOf(song)), song)]));
+    const charts = Object.fromEntries(LEVELS.map((level) => [level, song.charts?.[level] ?? madeChart(song, level)]));
     const code = encodeChart({ title: song.title, artist: song.artist, bpm: song.bpm, offset: song.offset, duration: song.duration, base: song.base, charts });
     const url = `${location.origin}${location.pathname}#chart=${code}`;
     const text = song.base ? `Play my Fourbeat chart: ${song.title}` : `Play my Fourbeat chart for ${song.title}. You need your own copy of the song.`;
@@ -696,7 +698,7 @@ export class OwnSongs {
 
   private offerHtml(s: SharedChart): string {
     const shipped = s.base && (TRACK_LIST as string[]).includes(s.base);
-    const levels = LEVELS.filter((l) => s.charts[l]?.length).map((l) => `${s.charts[l]!.length} notes on ${l[0].toUpperCase()}${l.slice(1)}`).join(', ');
+    const levels = LEVELS.filter((l) => s.charts[l]?.length).map((l) => `${countNotes(s.charts[l]!)} notes on ${l[0].toUpperCase()}${l.slice(1)}`).join(', ');
     return `${this.head('Shared chart', 'Not now', 'decline')}
       <h3 class="own-offer">${esc(s.title)}</h3>
       <p class="own-lede">${esc(s.artist || 'Unknown artist')}, ${clock(s.duration)}, ${Math.round(s.bpm)} BPM. ${levels}.</p>

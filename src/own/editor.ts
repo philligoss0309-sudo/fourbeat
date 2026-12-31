@@ -1,18 +1,20 @@
 /**
  * The chart editor. Notes sit on a scrolling board that reads like the game: the line near the bottom is now, and later
- * notes are higher up. Tap a lane to place or remove a note, or let the song run and play the notes in with the pads.
- * With Holds on, dragging up from a note stretches it. Played in, a pad kept down for a beat or more makes a hold.
+ * notes are higher up. Pick a tool, then tap a lane to place its note, or let the song run and play the notes in with the
+ * pads. A tool may also use a drag: up stretches a hold, and sideways aims a swipe or a glide. Any other drag scrolls.
+ * Played in, a pad kept down for a beat or more makes a hold, and a flick across a pad aims a swipe.
  */
-import { DIFFICULTY_NAME, type Difficulty } from '../rules/types';
-import { fromNotes, hasNote, LEVELS, repeatBar, setHold, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
-import { chartFromAccents } from '../songs/chart';
-import { barOf, unpackHits, type OwnSong } from './songs';
+import { FLICK_VECTOR, SwipeTracker } from '../rules/swipes';
+import { DIFFICULTY_NAME, type Difficulty, type Flick } from '../rules/types';
+import { beads, countNotes, freshNote, glideStep, isFlick, isGlide, lastTick, LEVELS, noteAt, placeNote, repeatBar, setHold, snapTo, tapTool, tickTime, timeTick, TICKS, TOOLS, type DrawnNote, type Tool } from './chart';
+import { madeChart, type OwnSong } from './songs';
 
 export interface EditorDeps {
   play: (from: number, rate: number) => void;
   stop: () => void;
   songTime: () => number;
   tick: (lane: number) => void;
+  flick: (flick: Flick) => void;
   unlock: () => void;
   lanes: () => readonly [string, string, string, string];
   keys: () => readonly [string, string, string, string];
@@ -28,6 +30,15 @@ export interface EditorDeps {
 const SNAPS: Array<[number, string]> = [[1, 'Whole beats'], [2, 'Half beats'], [3, 'Thirds'], [4, 'Quarters'], [6, 'Sixths'], [8, 'Eighths']];
 const SPEEDS = [1, 0.75, 0.5];
 const MARKS = [['kick', '#ff8a3d'], ['snare', '#f4f1ff'], ['hat', '#7fd8ff']] as const;
+const TOOL_NAME: Record<Tool, string> = { tap: 'Tap', hold: 'Hold', swipe: 'Swipe', slam: 'Slam', glide: 'Glide' };
+/** Shown over the board when a tool is picked. */
+const TOOL_HINT: Record<Tool, string> = {
+  tap: 'Tap a lane to place a note. Tap any note to remove it.',
+  hold: 'Drag up from a note to stretch it into a hold.',
+  swipe: 'Tap a lane to place a swipe. Tap it again to turn it, or drag it sideways.',
+  slam: 'Tap a line to place a slam across all four lanes. Tap it again to remove it.',
+  glide: 'Drag sideways from the first lane to the last. A smaller snap makes a quicker glide.',
+};
 const TAP_PX = 9;
 const MAP_W = 26;
 
@@ -54,8 +65,10 @@ export class ChartEditor {
   private w = 0;
   private h = 0;
   private watcher: ResizeObserver;
-  /** Holds is on: a drag that starts in a lane stretches a note instead of scrolling. */
-  private stretch = false;
+  private tool: Tool = 'tap';
+  private hint = 0;
+  /** The path of each finger on a pad, to tell which way it flicks. */
+  private flicks = new Map<number, { track: SwipeTracker; lane: number; tick: number | null }>();
   /** Notes being played in right now, by lane: where they start. */
   private down4: Array<number | null> = [null, null, null, null];
   private pull: { tick: number; lane: number; before: DrawnNote[] } | null = null;
@@ -70,8 +83,14 @@ export class ChartEditor {
     root.querySelector('.ed')!.addEventListener('click', this.onClick);
     root.querySelector('.ed')!.addEventListener('change', this.onChange);
     for (const pad of root.querySelectorAll<HTMLElement>('.ed-pads button')) {
-      pad.addEventListener('pointerdown', (event) => { event.preventDefault(); this.hit(Number(pad.dataset.lane)); });
-      for (const up of ['pointerup', 'pointercancel', 'pointerleave']) pad.addEventListener(up, () => this.lift(Number(pad.dataset.lane)));
+      const lane = Number(pad.dataset.lane);
+      pad.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        pad.setPointerCapture(event.pointerId); // a flick may leave the pad
+        this.flicks.set(event.pointerId, { track: new SwipeTracker(event.timeStamp, event.clientX, event.clientY), lane, tick: this.hit(lane) });
+      });
+      pad.addEventListener('pointermove', (event) => this.aimPad(event));
+      for (const up of ['pointerup', 'pointercancel'] as const) pad.addEventListener(up, (event) => { this.flicks.delete(event.pointerId); this.lift(lane); });
     }
     this.canvas.addEventListener('pointerdown', this.down);
     this.canvas.addEventListener('pointermove', this.move);
@@ -88,6 +107,7 @@ export class ChartEditor {
 
   destroy(): void {
     this.stop();
+    clearTimeout(this.hint);
     cancelAnimationFrame(this.raf);
     this.watcher.disconnect();
     window.removeEventListener('keydown', this.onKey);
@@ -107,6 +127,7 @@ export class ChartEditor {
       </header>
       <p class="ed-info"><span id="ed-time"></span><span id="ed-count"></span></p>
       <div class="ed-board"><canvas aria-label="Notes over time"></canvas>
+        <p class="ed-hint" id="ed-hint" role="status" hidden></p>
         <div class="ed-more" id="ed-more" hidden>
           <button type="button" data-ed="repeat">Repeat the last bar</button>
           <button type="button" data-ed="closer">Zoom in</button>
@@ -115,17 +136,17 @@ export class ChartEditor {
           <button type="button" data-ed="auto">Use Fourbeat’s notes</button>
           <button type="button" data-ed="clear">Clear this level</button>
           <button type="button" data-ed="share">Share the chart</button>
-          <p>Turn on Holds, then drag up from a note to make it a hold. While the song plays, keep a pad down to play one in.</p>
-          <p>Space plays and stops. The arrow keys step through the song. Ctrl Z undoes.</p>
+          <p>While the song plays, keep a pad down to play in a hold. With Swipe picked, flick across a pad to aim it.</p>
+          <p class="ed-keys">Space plays and stops. The arrow keys step through the song. Ctrl Z undoes. 1 to 5 pick a tool.</p>
         </div>
       </div>
+      <div class="ed-kinds" role="group" aria-label="Note to place">${TOOLS.map((t) => `<button type="button" data-ed="tool" data-tool="${t}">${TOOL_NAME[t]}</button>`).join('')}</div>
       <div class="ed-tools">
         <button type="button" class="ed-play" data-ed="play">Play</button>
         <button type="button" data-ed="undo">Undo</button>
         <button type="button" data-ed="redo">Redo</button>
-        <button type="button" data-ed="holds" aria-pressed="false">Holds</button>
-        <label><select id="ed-snap" aria-label="Notes snap to">${SNAPS.map(([n, name]) => `<option value="${n}"${n === this.snap ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
         <button type="button" data-ed="speed" aria-label="Playback speed">1×</button>
+        <label><select id="ed-snap" aria-label="Notes snap to">${SNAPS.map(([n, name]) => `<option value="${n}"${n === this.snap ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
         <button type="button" data-ed="more" aria-expanded="false" aria-controls="ed-more">More</button>
       </div>
       <div class="ed-pads">${['←', '↓', '↑', '→'].map((a, i) => `<button type="button" data-lane="${i}" aria-label="Lane ${i + 1}"><span>${a}</span><small></small></button>`).join('')}</div>
@@ -135,7 +156,7 @@ export class ChartEditor {
   // ---- notes -------------------------------------------------------------------------------
 
   private made(level: Difficulty): DrawnNote[] {
-    return fromNotes(chartFromAccents(unpackHits(this.song.hits), level, `synth:${this.song.id}`, this.song.bpm, barOf(this.song)), this.song);
+    return madeChart(this.song, level);
   }
 
   private load(level: Difficulty): void {
@@ -180,28 +201,59 @@ export class ChartEditor {
     return t >= 0 && t < this.song.duration - 0.3;
   }
 
-  private toggle(tick: number, lane: number): void {
-    if (!this.legal(tick)) return;
-    this.change(toggleNote(this.chart, tick, lane));
-    if (hasNote(this.chart, tick, lane)) this.deps.tick(lane);
-    this.flash[lane] = performance.now();
+  private get runStep(): number {
+    return glideStep(this.song.bpm, this.grid);
   }
 
-  /** A pad: while the song runs it plays a note in, otherwise it places or removes one on the line. */
-  private hit(lane: number): void {
+  private fits(note: DrawnNote): boolean {
+    return this.legal(note[0]) && this.legal(lastTick(note));
+  }
+
+  /** One tap with the tool in hand. */
+  private use(tick: number, lane: number): void {
+    const chart = tapTool(this.chart, this.tool, tick, lane, this.runStep);
+    const note = noteAt(chart, tick, lane);
+    this.flash[lane] = performance.now();
+    this.queue();
+    if (!this.legal(tick) || (note && !this.fits(note))) return;
+    this.change(chart);
+    if (note) this.sound(note);
+  }
+
+  private sound(note: DrawnNote): void {
+    this.deps.tick(note[1]);
+    if (isFlick(note[2])) this.deps.flick(note[2]);
+  }
+
+  /** A pad: while the song runs it plays a note in, otherwise it works on the line like a tap. Returns the place it worked on. */
+  private hit(lane: number): number | null {
     this.deps.unlock();
     this.flash[lane] = performance.now();
     if (!this.playing) {
-      this.toggle(snapTo(Math.round(timeTick(this.song, this.at)), this.grid), lane);
-      return;
+      const tick = snapTo(Math.round(timeTick(this.song, this.at)), this.grid);
+      this.use(tick, lane);
+      return tick;
     }
     const tick = snapTo(timeTick(this.song, this.deps.songTime() + this.deps.late()), this.grid);
-    if (this.legal(tick) && !hasNote(this.chart, tick, lane)) {
-      this.change(toggleNote(this.chart, tick, lane));
-      this.deps.tick(lane);
-      this.down4[lane] = tick;
-    }
+    const note = freshNote(this.tool, tick, lane, this.runStep);
+    const plain = this.tool === 'tap' || this.tool === 'hold';
     this.queue();
+    // Playing in never takes the place of a slam or a glide, or of a note that is already there.
+    const taken = this.chart.some((n) => n[0] <= lastTick(note) && lastTick(n) >= tick && (n[2] === 'slam' || isGlide(n[2]) || (plain && n[0] === tick && n[1] === lane)));
+    if (taken || !this.fits(note)) return null;
+    this.change(placeNote(this.chart, note));
+    this.sound(note);
+    if (plain) this.down4[lane] = tick;
+    return tick;
+  }
+
+  /** A flick across a pad turns the swipe it just placed. Together they are one step to undo. */
+  private aimPad(event: PointerEvent): void {
+    const pad = this.flicks.get(event.pointerId);
+    if (!pad || this.tool !== 'swipe') return;
+    const dir = pad.track.move(event.timeStamp, event.clientX, event.clientY);
+    if (!dir || pad.tick === null || !this.legal(pad.tick)) return;
+    this.put(placeNote(this.chart, freshNote('swipe', pad.tick, pad.lane, 0, dir)));
   }
 
   /** A pad let go. Kept down for a beat or more, the note it played in becomes a hold. */
@@ -292,9 +344,13 @@ export class ChartEditor {
       const tick = timeTick(this.song, this.at);
       // Each note clicks as it crosses the line. A jump back or a long pause never fires a burst.
       if (tick - this.lastTick < TICKS && tick > this.lastTick) {
-        for (const [t, lane] of this.chart) {
-          if (t > tick) break;
-          if (t > this.lastTick) { this.deps.tick(lane); this.flash[lane] = performance.now(); }
+        for (const note of this.chart) {
+          if (note[0] > tick) break;
+          for (const [t, lane] of beads(note)) {
+            if (t > tick || t <= this.lastTick) continue;
+            this.sound([t, lane, isFlick(note[2]) ? note[2] : undefined]);
+            for (const l of note[2] === 'slam' ? [0, 1, 2, 3] : [lane]) this.flash[l] = performance.now();
+          }
         }
       }
       this.lastTick = tick;
@@ -368,11 +424,11 @@ export class ChartEditor {
     if (this.hover && !this.playing) {
       const [tick, lane] = this.hover;
       ctx.globalAlpha = 0.35;
-      this.note(x0 + lane * lw, this.y(tick), lw, nh, colors[lane]);
+      this.note(noteAt(this.chart, tick, lane) ?? freshNote(this.tool, tick, lane, this.runStep), x0, lw, nh, colors);
       ctx.globalAlpha = 1;
     }
     for (const [tick, lane, hold] of this.chart) {
-      if (!hold || tick + hold < bottom) continue;
+      if (typeof hold !== 'number' || tick + hold < bottom) continue;
       if (tick > top) break;
       const y = this.y(tick + hold);
       const x = x0 + lane * lw + lw * 0.3;
@@ -383,10 +439,10 @@ export class ChartEditor {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x0 + lane * lw + lw * 0.18, y - 2, lw * 0.64, 4);
     }
-    for (const [tick, lane] of this.chart) {
-      if (tick < bottom - TICKS) continue;
-      if (tick > top + TICKS) break;
-      this.note(x0 + lane * lw, this.y(tick), lw, nh, colors[lane]);
+    for (const note of this.chart) {
+      if (lastTick(note) < bottom - TICKS) continue;
+      if (note[0] > top + TICKS) break;
+      this.note(note, x0, lw, nh, colors);
     }
 
     for (let i = 0; i < 4; i++) {
@@ -407,7 +463,7 @@ export class ChartEditor {
     ctx.fillRect(mx, 0, mw, h);
     const cells = Math.max(20, Math.floor(h / 4));
     const busy = new Uint16Array(cells);
-    for (const [tick] of this.chart) busy[Math.max(0, Math.min(cells - 1, Math.floor((tickTime(song, tick) / song.duration) * cells)))] += 1;
+    for (const note of this.chart) for (const [tick] of beads(note)) busy[Math.max(0, Math.min(cells - 1, Math.floor((tickTime(song, tick) / song.duration) * cells)))] += 1;
     const most = Math.max(4, ...busy);
     ctx.fillStyle = '#2ee9ff';
     busy.forEach((n, i) => { if (n) ctx.fillRect(mx, h - ((i + 1) / cells) * h, (mw * n) / most, h / cells - 1); });
@@ -417,14 +473,78 @@ export class ChartEditor {
     this.root.querySelector('#ed-time')!.textContent = `${Math.floor(this.at / 60)}:${(this.at % 60).toFixed(1).padStart(4, '0')}, bar ${Math.max(1, Math.floor(timeTick(song, this.at) / (TICKS * 4) + 0.001) + 1)}`;
   }
 
-  private note(x: number, y: number, w: number, h: number, color: string): void {
+  /** A note, with arrows on the moves that show the way to go. */
+  private note(note: DrawnNote, x0: number, lw: number, h: number, colors: readonly string[]): void {
+    const { ctx } = this;
+    const [tick, lane, extra] = note;
+    const mid = (l: number): number => x0 + (l + 0.5) * lw;
+    const y = this.y(tick);
+    if (extra === 'slam') {
+      const fill = ctx.createLinearGradient(mid(0), 0, mid(3), 0);
+      colors.forEach((c, i) => fill.addColorStop(i / 3, c));
+      this.bar(x0, y, lw * 4, h, fill);
+      for (let l = 0; l < 4; l++) this.arrow(mid(l), y, 'slam', lw);
+      return;
+    }
+    if (isGlide(extra)) {
+      const run = beads(note);
+      const [endTick, endLane] = run[run.length - 1]!;
+      const fill = ctx.createLinearGradient(mid(lane), 0, mid(endLane), 0);
+      run.forEach(([, l], i) => fill.addColorStop(i / (run.length - 1), colors[l]));
+      ctx.lineCap = 'round';
+      for (const [width, style] of [[h * 0.5 + 5, '#ffffff'], [h * 0.5 + 1, fill]] as const) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(mid(lane), y);
+        ctx.lineTo(mid(endLane), this.y(endTick));
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      run.forEach(([t, l], i) => {
+        const w = i ? lw * 0.5 : lw * 0.8;
+        this.bar(mid(l) - w / 2, this.y(t), w, h, colors[l]);
+        this.arrow(mid(l), this.y(t), extra.to > lane ? 'right' : 'left', lw * (i ? 0.7 : 1));
+      });
+      return;
+    }
+    this.bar(x0 + lane * lw, y, lw, h, colors[lane]);
+    if (isFlick(extra)) this.arrow(mid(lane), y, extra, lw);
+    else {
+      ctx.fillStyle = '#ffffffb0';
+      ctx.fillRect(x0 + lane * lw + 12, y - 1, lw - 24, 2);
+    }
+  }
+
+  private bar(x: number, y: number, w: number, h: number, fill: string | CanvasGradient): void {
     const { ctx } = this;
     ctx.beginPath();
     ctx.roundRect(x + 4, y - h / 2, w - 8, h, Math.min(8, h / 2));
-    ctx.fillStyle = color;
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.fillStyle = '#ffffffb0';
-    ctx.fillRect(x + 12, y - 1, w - 24, 2);
+  }
+
+  /** Two arrowheads, dark under white so they read on every lane colour and past the note's edge. */
+  private arrow(x: number, y: number, flick: Flick, lw: number): void {
+    const { ctx } = this;
+    const [dx, dy] = FLICK_VECTOR[flick];
+    const size = Math.min(9, lw * 0.14);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const at of [-size * 0.1, size]) {
+      const tx = x + dx * at;
+      const ty = y + dy * at;
+      ctx.moveTo(tx - dx * size - dy * size, ty - dy * size + dx * size);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(tx - dx * size + dy * size, ty - dy * size - dx * size);
+    }
+    for (const [width, style] of [[6, '#120c24'], [2.6, '#ffffff']] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
   }
 
   /** Buttons and labels. */
@@ -432,14 +552,14 @@ export class ChartEditor {
     const set = (sel: string, run: (el: HTMLButtonElement) => void): void => this.root.querySelectorAll<HTMLButtonElement>(sel).forEach(run);
     set('[data-ed="level"]', (el) => el.setAttribute('aria-pressed', String(el.dataset.level === this.level)));
     set('[data-ed="play"]', (el) => { el.textContent = this.playing ? 'Stop' : 'Play'; });
-    set('[data-ed="holds"]', (el) => el.setAttribute('aria-pressed', String(this.stretch)));
+    set('[data-ed="tool"]', (el) => el.setAttribute('aria-pressed', String(el.dataset.tool === this.tool)));
     set('[data-ed="undo"]', (el) => { el.disabled = !this.undo.length; });
     set('[data-ed="redo"]', (el) => { el.disabled = !this.redo.length; });
     set('[data-ed="speed"]', (el) => { el.textContent = `${this.speed}×`; });
     set('[data-ed="clear"]', (el) => { el.textContent = 'Clear this level'; });
     set('[data-ed="auto"]', (el) => { el.disabled = !this.own; });
     this.sure = false;
-    this.root.querySelector('#ed-count')!.textContent = `${this.chart.length} notes${this.own ? '' : ', made by Fourbeat'}`;
+    this.root.querySelector('#ed-count')!.textContent = `${countNotes(this.chart)} notes${this.own ? '' : ', made by Fourbeat'}`;
     this.root.querySelector('#ed-copy')!.innerHTML = `<option value="">Choose</option>${LEVELS.filter((l) => l !== this.level).map((l) => `<option value="${l}">${DIFFICULTY_NAME[l]}</option>`).join('')}`;
     const keys = this.deps.keys();
     const colors = this.deps.lanes();
@@ -459,11 +579,28 @@ export class ChartEditor {
     const tick = timeTick(this.song, this.at + (this.line - (event.clientY - r.top)) / this.perSec);
     // A tap on a note picks that note, even one that sits between the lines of the current snap.
     const reach = Math.max(this.grid / 2, (12 / this.perSec) * (this.song.bpm / 60) * TICKS);
-    let near: DrawnNote | null = null;
-    for (const n of this.chart) if (n[1] === lane && Math.abs(n[0] - tick) <= reach && (!near || Math.abs(n[0] - tick) < Math.abs(near[0] - tick))) near = n;
+    let near: number | null = null;
+    for (const n of this.chart) for (const [t, l] of beads(n)) {
+      if ((l === lane || n[2] === 'slam') && Math.abs(t - tick) <= reach && (near === null || Math.abs(t - tick) < Math.abs(near - tick))) near = t;
+    }
     const snapped = snapTo(tick, this.grid);
-    if (near && Math.abs(near[0] - tick) <= Math.abs(snapped - tick) + 0.5) return [near[0], near[1]];
+    if (near !== null && Math.abs(near - tick) <= Math.abs(snapped - tick) + 0.5) return [near, lane];
     return [snapped, lane];
+  }
+
+  /** What a sideways drag from the note at `pull` makes of it, with the finger at `x`. */
+  private aimed({ tick, lane, before }: NonNullable<ChartEditor['pull']>, x: number, dx: number): DrawnNote[] {
+    const on = noteAt(before, tick, lane);
+    const [at, from] = on && on[2] !== 'slam' ? on : [tick, lane];
+    let aim: Flick | number = dx < 0 ? 'left' : 'right';
+    if (this.tool === 'glide') {
+      const r = this.canvas.getBoundingClientRect();
+      aim = Math.max(0, Math.min(3, Math.floor((x - r.left - 34) / this.laneW)));
+      if (aim === from) aim = from + (dx < 0 ? -1 : 1);
+      if (aim < 0 || aim > 3) return before;
+    }
+    const note = freshNote(this.tool, at, from, this.runStep, aim);
+    return this.fits(note) ? placeNote(on ? before.filter((n) => n !== on) : before, note) : before;
   }
 
   private mapSeek(event: PointerEvent): void {
@@ -474,13 +611,14 @@ export class ChartEditor {
   private down = (event: PointerEvent): void => {
     if (event.button > 0 || this.touch) return;
     this.closeMore();
+    this.say('');
     const r = this.canvas.getBoundingClientRect();
     const map = event.clientX - r.left > this.w - MAP_W - 2;
     this.canvas.setPointerCapture(event.pointerId);
     this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY, at: this.at, moved: map, map, lastY: event.clientY, lastT: performance.now() };
     this.glide = 0;
     if (map) this.mapSeek(event);
-    else if (this.stretch && !this.playing) {
+    else if (this.tool !== 'tap' && this.tool !== 'slam' && !this.playing) {
       const spot = this.spot(event);
       if (spot) this.pull = { tick: spot[0], lane: spot[1], before: this.chart };
     }
@@ -498,19 +636,32 @@ export class ChartEditor {
     if (event.pointerId !== t.id) return;
     if (t.map) { this.mapSeek(event); return; }
     const dy = event.clientY - t.y;
+    const dx = event.clientX - t.x;
+    if (this.pull && this.tool !== 'hold') {
+      if (!t.moved && Math.hypot(dx, dy) < TAP_PX) return;
+      if (t.moved || Math.abs(dx) > Math.abs(dy)) {
+        t.moved = true;
+        this.chart = this.aimed(this.pull, event.clientX, dx);
+        this.queue();
+        return;
+      }
+      this.pull = null; // up or down scrolls
+    }
     if (this.pull) {
       if (!t.moved && Math.abs(dy) < TAP_PX) return;
       t.moved = true;
-      const { tick, lane, before } = this.pull;
+      const { before } = this.pull;
+      const on = noteAt(before, this.pull.tick, this.pull.lane);
+      const [tick, lane] = on ?? [this.pull.tick, this.pull.lane];
       if (!this.legal(tick)) return;
       const r = this.canvas.getBoundingClientRect();
       const end = snapTo(timeTick(this.song, this.at + (this.line - (event.clientY - r.top)) / this.perSec), this.grid);
-      const base = hasNote(before, tick, lane) ? before : toggleNote(before, tick, lane);
+      const base = on ? before : placeNote(before, [tick, lane]);
       this.chart = setHold(base, tick, lane, this.legal(end) ? end - tick : 0);
       this.queue();
       return;
     }
-    if (!t.moved && Math.hypot(dy, event.clientX - t.x) < TAP_PX) return;
+    if (!t.moved && Math.hypot(dy, dx) < TAP_PX) return;
     if (!t.moved) { t.moved = true; this.stop(); t.at = this.at; t.y = event.clientY; return; }
     const now = performance.now();
     this.glide = ((event.clientY - t.lastY) / this.perSec / Math.max(4, now - t.lastT)) * 1000;
@@ -530,7 +681,7 @@ export class ChartEditor {
       this.glide = 0;
       this.deps.unlock();
       const spot = this.spot(event);
-      if (spot) this.toggle(spot[0], spot[1]);
+      if (spot) this.use(spot[0], spot[1]);
       return;
     }
     if (performance.now() - t.lastT > 80) this.glide = 0;
@@ -547,6 +698,22 @@ export class ChartEditor {
   private scale(by: number): void {
     this.zoom = Math.max(0.4, Math.min(4, this.zoom * by));
     this.queue();
+  }
+
+  private pick(tool: Tool): void {
+    this.endPull();
+    this.tool = tool;
+    this.say(TOOL_HINT[tool]);
+    this.sync();
+  }
+
+  /** A line of help over the board, until the board is touched or it has had time to be read. */
+  private say(text: string): void {
+    const el = this.root.querySelector<HTMLElement>('#ed-hint')!;
+    clearTimeout(this.hint);
+    el.textContent = text;
+    el.hidden = !text;
+    if (text) this.hint = window.setTimeout(() => this.say(''), 7000);
   }
 
   private closeMore(): boolean {
@@ -584,7 +751,7 @@ export class ChartEditor {
         if (this.playing) this.seek(this.deps.songTime());
         this.sync();
         return;
-      case 'holds': this.stretch = !this.stretch; this.sync(); return;
+      case 'tool': this.pick(btn.dataset.tool as Tool); return;
       case 'more': {
         if (this.closeMore()) return;
         this.root.querySelector<HTMLElement>('#ed-more')!.hidden = false;
@@ -629,6 +796,7 @@ export class ChartEditor {
     const lane = this.deps.keys().findIndex((k) => k.toLowerCase() === key);
     const step = (60 / this.song.bpm) * (key === 'pageup' || key === 'pagedown' ? 4 : 1 / this.snap);
     if (lane >= 0) { if (!event.repeat) this.hit(lane); }
+    else if (TOOLS[Number(key) - 1]) this.pick(TOOLS[Number(key) - 1]!);
     else if (key === ' ') { if (!event.repeat) { if (this.playing) this.stop(); else this.start(); } }
     else if (key === 'arrowup' || key === 'arrowright' || key === 'pageup') this.seek(this.near() + step);
     else if (key === 'arrowdown' || key === 'arrowleft' || key === 'pagedown') this.seek(this.near() - step);
