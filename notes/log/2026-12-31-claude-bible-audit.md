@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/bible-audit`
 - Started from `dev` at commit: c0b1a5c
-- Status: ready for review
+- Status: merged, pull request 48
 - Files this touches: `GAME_BIBLE.md`, `notes/AUDIT.md`, `scripts/audit.mjs` (all new), `STUDIO_NOTES.md`, `AGENTS.md`, `README.md`,
   `notes/`, `package.json`, `.github/workflows/check.yml`. Nothing in the game.
 
