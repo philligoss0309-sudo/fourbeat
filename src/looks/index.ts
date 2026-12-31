@@ -93,7 +93,13 @@ export interface PlayLook {
   readonly board: boolean;
   /** Its hit effects replace the usual shards instead of joining them. */
   readonly ownSparks: boolean;
-  /** Behind the crowd and dancer, over the painted stage. `playing` is 0 while the stage is the menu. */
+  /**
+   * A look that hides the painted stage has both of these. They hardly ever change, so the renderer paints each
+   * once and copies it: `floor` goes under the backdrop (false when the backdrop needs none), `shade` over it.
+   */
+  floor?(g: CanvasRenderingContext2D, w: number, h: number, tones: Tones): boolean;
+  shade?(g: CanvasRenderingContext2D, w: number, h: number, step: number, playing: number): void;
+  /** Behind the crowd and dancer, over the painted stage or the look's own floor. `playing` is 0 while the stage is the menu. */
   backdrop(f: LookFrame, playing: number): void;
   lane(f: LookFrame, lane: number, x: number, y: number, w: number, h: number, color: string, glow: number): void;
   note(f: LookFrame, n: LookNote): void;

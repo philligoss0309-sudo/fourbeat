@@ -1,7 +1,7 @@
 import type { JudgementName } from '../rules/types';
 import { LookClock, type LookFrame, type LookNote, type LookTarget, type PlayLook } from './index';
 import { trackingLoss } from './miss';
-import { World } from './worlds';
+import { World, type Tones } from './worlds';
 import { MISSED, Sprites, chevron, laneFade } from './sprites';
 
 const TAU = Math.PI * 2;
@@ -40,14 +40,26 @@ abstract class ShinyLook implements PlayLook {
   protected abstract bit(ctx: CanvasRenderingContext2D, b: Bit): void;
 
   private readonly clock = new LookClock();
-  private world: World | null = null;
+  private made: World | null = null;
 
-  backdrop(f: LookFrame, playing: number): void {
-    (this.world ??= new World(this.id)).stage(f.ctx, f.w, f.h, this.clock.read(f), f.tones);
-    f.ctx.globalAlpha = 0.22 * playing;
-    f.ctx.fillStyle = '#030206';
-    f.ctx.fillRect(0, 0, f.w, f.h);
-    f.ctx.globalAlpha = 1;
+  private get world(): World {
+    return (this.made ??= new World(this.id));
+  }
+
+  backdrop(f: LookFrame): void {
+    this.world.stage(f.ctx, f.w, f.h, this.clock.read(f), f.tones);
+  }
+
+  floor(g: CanvasRenderingContext2D, w: number, h: number, tones: Tones): boolean {
+    return this.world.floor(g, w, h, tones);
+  }
+
+  shade(g: CanvasRenderingContext2D, w: number, h: number, step: number, playing: number): void {
+    this.world.shade(g, w, h, step);
+    g.globalAlpha = 0.22 * playing;
+    g.fillStyle = '#030206';
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = 1;
   }
 
   lane(f: LookFrame, _lane: number, x: number, y: number, w: number, h: number, color: string, glow: number): void {
@@ -56,7 +68,7 @@ abstract class ShinyLook implements PlayLook {
     ctx.fillStyle = '#030206';
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = Math.min(0.6, 0.12 + glow * 0.45);
-    ctx.drawImage(laneFade(color), x, y, w, h);
+    laneFade(ctx, color, x, y, w, h, f.dpr);
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x, y, 1, h);

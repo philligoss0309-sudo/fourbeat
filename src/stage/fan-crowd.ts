@@ -457,7 +457,12 @@ export class FanCrowd {
     ctx.clip();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = Math.min(1, alpha);
-    ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
+    // On whole pixels: stretching the shape by part of a pixel would cost more than the rest of the rim.
+    const at = ctx.getTransform();
+    if (at.b === 0 && at.c === 0) {
+      ctx.setTransform(1, 0, 0, 1, Math.round(at.a * c.x * sx + at.e), Math.round(at.d * c.y * sy + at.f));
+      ctx.drawImage(shape, 0, 0);
+    } else ctx.drawImage(shape, c.x * sx, c.y * sy, c.w * sx, c.h * sy);
     ctx.restore();
   }
 }

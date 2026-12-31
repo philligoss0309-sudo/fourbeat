@@ -100,7 +100,7 @@ import {
 import { FLICK_VECTOR, SWIPE_KEY_LABELS, type SwipeKeyLabels } from '../rules/swipes';
 import { SwipeFx, drawMoveCue, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from '../looks';
-import { song } from '../looks/song';
+import { song, streakStep } from '../looks/song';
 import { tonesOf } from '../looks/worlds';
 import { MENU_COLORS } from '../menu/menu-colors';
 import type { NeonCrew } from './neon-crew';
@@ -411,6 +411,8 @@ export class Renderer {
   private cssW = 0;
   private stagePlateKey = '';
   private stagePlate: HTMLCanvasElement | null = null;
+  private veil: HTMLCanvasElement | null = null;
+  private veilKey = '';
   private readonly edgeSprites = new Map<string, HTMLCanvasElement>();
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
@@ -1249,7 +1251,23 @@ export class Renderer {
     const plateVignette = vis.drawBackdrop && backdropSrc && !dressed && skin !== 'beat-synced' && skin !== 'neon-mode'
       ? Math.round(vignetteAlpha * VIGNETTE_STEPS) / VIGNETTE_STEPS
       : 0;
-    if (vis.drawBackdrop && backdropSrc) {
+    // A look with a world of its own covers the painted stage, so the plate holds that world's floor instead, or nothing.
+    const world = dressed?.floor && !focus ? dressed : null;
+    if (world) {
+      const tones = tonesOf(...MENU_COLORS[this.hall]);
+      const plateKey = `${world.id}|${tones.join('')}|${this.canvas.width}x${this.canvas.height}|${w}x${h}`;
+      if (this.stagePlateKey !== plateKey) {
+        this.stagePlateKey = plateKey;
+        const plate = (this.stagePlate ||= document.createElement('canvas'));
+        plate.width = this.canvas.width;
+        plate.height = this.canvas.height;
+        const g = plate.getContext('2d', { alpha: false });
+        g?.setTransform(ctx.getTransform());
+        if (!g || !world.floor!(g, w, h, tones)) this.stagePlate = null;
+      }
+      ctx.globalAlpha = 1;
+      if (this.stagePlate) this.copy(this.stagePlate);
+    } else if (vis.drawBackdrop && backdropSrc) {
       // Base color, backdrop and center shade never move, so they are painted once into a plate
       // and copied 1:1 each frame instead of blending the whole stage three times.
       const cw = this.canvas.width;
@@ -1291,10 +1309,7 @@ export class Renderer {
         }
       }
       ctx.globalAlpha = 1;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (this.stagePlate) ctx.drawImage(this.stagePlate, 0, 0);
-      ctx.restore();
+      if (this.stagePlate) this.copy(this.stagePlate);
       // Z0c: Beat-locked peripheral edge sheen (suppressed in calmBackground & prefers-reduced-motion)
       // + 210 ms partner rim-light edge crossfade during Duo choreography (§1.7)
       const partnerId = duoPartnerFor(this.duoPairFor(this.character), this.character);
@@ -1356,11 +1371,9 @@ export class Renderer {
       dressed.backdrop(lf, frame.board ?? 1);
     }
 
-    if (plateVignette <= 0) {
-      ctx.globalAlpha = vignetteAlpha;
-      ctx.drawImage(this.vignette, 0, 0, w, h);
-    }
     ctx.globalAlpha = 1;
+    if (plateVignette <= 0) this.drawVeil(w, h, vignetteAlpha, world, streakStep(frame.combo ?? 0), frame.board ?? 1);
+    else this.veil = null;
     // Approved background effects behind crowd, dancer, notes and receptors.
     // Solo: only the lead character's own effect. Duo on stage (previous frame's duo mix > 0):
     // both partners' effects together. Existing ring-and-dot fireworks are unchanged.
@@ -2026,6 +2039,36 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.restore(); // closes Z4–Z7 split-res scope
     ctx.restore(); // closes root render() save
+  }
+
+  /** A canvas the size of the stage's own, pixel for pixel. */
+  private copy(sheet: HTMLCanvasElement): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sheet, 0, 0);
+    ctx.restore();
+  }
+
+  /** The vignette over a backdrop that moves, with the look's own shade under it, painted again only when either changes. */
+  private drawVeil(w: number, h: number, alpha: number, world: PlayLook | null, streak: number, playing: number): void {
+    const { width, height } = this.canvas;
+    const edge = Math.round(alpha * VIGNETTE_STEPS) / VIGNETTE_STEPS;
+    const board = Math.round(playing * 32) / 32;
+    const key = `${width}x${height}|${w}x${h}|${edge}${world ? `|${world.id}|${streak}|${board}` : ''}`;
+    if (!this.veil || this.veilKey !== key) {
+      const veil = (this.veil ??= document.createElement('canvas'));
+      veil.width = width;
+      veil.height = height;
+      const g = veil.getContext('2d');
+      if (!g) return;
+      g.setTransform(this.ctx.getTransform());
+      world?.shade?.(g, w, h, streak, board);
+      g.globalAlpha = edge;
+      g.drawImage(this.vignette, 0, 0, w, h);
+      this.veilKey = key;
+    }
+    this.copy(this.veil);
   }
 
   /** Soft light along one edge of the stage. Painted once per plate, already darkened by the plate's own vignette. */
