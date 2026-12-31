@@ -1,8 +1,8 @@
-/* Options and Unlocks: a heading with Done, a row of tabs, one page at a time. */
+/* Options and Unlocks: a heading with Done, a row of tabs, one page at a time. Backup shares the heading. */
 .tabbed-card { height: min(90dvh, 760px); }
-.tabbed-card .visuals-head { padding: 12px 14px 12px 18px; }
-.tabbed-card .visuals-head h2 { font: 800 22px var(--display); letter-spacing: 0; text-transform: none; }
-.tabbed-card .visuals-head button { min-height: 42px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--l0); background: rgba(46, 233, 255, 0.16); font: 700 15px var(--display); letter-spacing: 0; text-transform: none; }
+.visuals-card .visuals-head { padding: 12px 14px 12px 18px; }
+.visuals-card .visuals-head h2 { font: 800 22px var(--display); letter-spacing: 0; text-transform: none; }
+.visuals-card .visuals-head button { min-height: 42px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--l0); background: rgba(46, 233, 255, 0.16); font: 700 15px var(--display); letter-spacing: 0; text-transform: none; }
 .card-tabs { flex: none; display: flex; gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); }
 .card-tabs button { position: relative; flex: 1 1 auto; min-height: 44px; padding: 0 5px; border: 1.5px solid transparent; border-radius: 11px; background: none; color: #cfc6ea; font: 600 14px var(--body); white-space: nowrap; }
 .card-tabs button[aria-selected="true"] { border-color: var(--l0); background: color-mix(in srgb, var(--l0) 20%, #0a0716); color: #fff; }

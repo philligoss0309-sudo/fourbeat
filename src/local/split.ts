@@ -258,7 +258,7 @@ export class LocalSplit {
     this.canvas.innerHTML = `<header class="sp-title"><h2>LOCAL VERSUS</h2><p>${sel.title} · ${sel.difficulty.toUpperCase()}</p></header>
       ${cast(0)}${cast(1)}<strong class="sp-setup-vs">VS</strong>
       <p class="sp-note">${note}</p>
-      <button type="button" class="sp-main sp-start" data-frame="play" data-act="start">START</button><button type="button" class="sp-back" data-frame="small" data-act="menu">Menu</button>`;
+      <button type="button" class="sp-main sp-start" data-frame="play" data-act="start">START</button><button type="button" class="sp-back" data-frame="small" data-act="menu">Back to menu</button>`;
   }
 
   private async act(act: string): Promise<void> {
@@ -305,7 +305,7 @@ export class LocalSplit {
     this.stopLoop();
     this.phase = 'loading';
     this.clearSides();
-    this.canvas.innerHTML = '<div class="sp-panel"><h2>LOADING…</h2><button type="button" data-act="menu">Menu</button></div>';
+    this.canvas.innerHTML = '<div class="sp-panel"><h2>LOADING…</h2><button type="button" data-act="menu">Back to menu</button></div>';
     let chart: SplitChart;
     try {
       chart = await this.host.prepare();
@@ -406,7 +406,7 @@ export class LocalSplit {
       this.sides.forEach((s) => s.pressed.fill(false));
       const panel = document.createElement('div');
       panel.className = 'sp-panel sp-paused';
-      panel.innerHTML = '<h2>PAUSED</h2><button type="button" class="sp-main" data-act="resume">Resume</button><button type="button" data-act="menu">Menu</button>';
+      panel.innerHTML = '<h2>PAUSED</h2><button type="button" class="sp-main" data-act="resume">Resume</button><button type="button" data-act="menu">Back to menu</button>';
       this.canvas.append(panel);
     } else if (!paused && this.phase === 'paused') {
       this.canvas.querySelector('.sp-paused')?.remove();
@@ -635,7 +635,7 @@ export class LocalSplit {
       ${card(order[0]!, 0)}${card(order[1]!, 1)}
       ${view.dice ? `<div class="sp-dice"><small>${view.dice.rounds > 1 ? 'DICE RE-ROLL!' : 'DICE ROLL!'}</small><span>${order.map((p) => dieHtml(view.dice!.faces[`p${p + 1}`]!, COLORS[this.sides[p]!.character])).join('')}</span></div>` : ''}
       ${view.badge ? `<div class="sp-margin"><small>WINS BY</small><b>${view.badge}</b><small>${view.unit}</small></div>` : ''}
-      <button type="button" class="sp-main" data-frame="play" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-frame="small" data-act="menu">Menu</button>`;
+      <button type="button" class="sp-main" data-frame="play" data-act="rematch">REMATCH</button><button type="button" class="sp-menu" data-frame="small" data-act="menu">Back to menu</button>`;
     this.placed = [this.sides[order[0]!]!.character, this.sides[order[1]!]!.character];
     this.root.dataset.over = '1';
     this.canvas.append(veil);

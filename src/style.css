@@ -1504,20 +1504,6 @@ button:focus-visible, input:focus-visible {
   font-size: 0.76rem;
   color: var(--muted);
 }
-#visuals-close,
-#backup-close,
-#cosmetics-close {
-  min-height: 36px;
-  padding: 0 20px;
-  border-radius: 10px;
-  border: 1px solid rgba(46, 233, 255, 0.5);
-  background: linear-gradient(180deg, rgba(46, 233, 255, 0.22), rgba(46, 233, 255, 0.08));
-  color: #ffffff;
-  font-family: var(--display);
-  font-size: 0.8rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
 
 /* Mockup 04: Compress Non-Play UI During Play (Compact Play UI) */
 #app[data-screen="play"][data-compact="1"] .shell {

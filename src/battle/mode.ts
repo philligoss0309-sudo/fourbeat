@@ -221,7 +221,7 @@ export class BattleMode {
       <ul class="bt-attacks">${ATTACK_LIST.map((id) => `<li>${arrowSvg(ATTACKS[id].move)}<span><b>${ATTACKS[id].name}</b><small>${ATTACKS[id].what}</small></span></li>`).join('')}</ul>
       <div class="bt-levels" role="group" aria-label="Difficulty">${DIFFICULTIES.map((d) => `<button type="button" data-act="level:${d}" data-frame="small" aria-pressed="${d === this.level}">${LEVEL_NAME[d]}</button>`).join('')}</div>
       <p class="bt-note" role="alert">${note}</p>
-      <div class="bt-row"><button type="button" class="bt-main" data-act="start" data-frame="play">Start</button><button type="button" data-act="menu" data-frame="small">Menu</button></div>
+      <div class="bt-row"><button type="button" class="bt-main" data-act="start" data-frame="play">Start</button><button type="button" data-act="menu" data-frame="small">Back to menu</button></div>
       <p class="bt-help bt-mouse">Lanes ${this.laneLabels().join(' ')}. Swipes: ${(['left', 'up', 'down', 'right'] as const).map((m) => `${MOVE_LABEL[m]} ${m}`).join(', ')}.</p></div>`;
   }
 
@@ -281,7 +281,7 @@ export class BattleMode {
     this.host.stopCallout();
     this.stop();
     this.phase = 'loading';
-    this.root.innerHTML = '<div class="bt-page bt-loading"><h2>Loading</h2><button type="button" data-act="menu" data-frame="small">Menu</button></div>';
+    this.root.innerHTML = '<div class="bt-page bt-loading"><h2>Loading</h2><button type="button" data-act="menu" data-frame="small">Back to menu</button></div>';
     let chart: SplitChart;
     try {
       chart = await this.host.prepare(BAREFOOT.trackId, this.level);
@@ -497,7 +497,7 @@ export class BattleMode {
     };
     this.root.innerHTML = `<div class="bt-page bt-results"><header><h2>${winner === null ? 'Dead even' : winner === YOU ? 'You win' : `${nameOf(rival)} wins`}</h2></header>
       <div class="bt-cards">${card(YOU)}${card(RIVAL)}</div>
-      <div class="bt-row"><button type="button" class="bt-main" data-act="start" data-frame="play">Rematch</button><button type="button" data-act="menu" data-frame="small">Menu</button></div></div>`;
+      <div class="bt-row"><button type="button" class="bt-main" data-act="start" data-frame="play">Rematch</button><button type="button" data-act="menu" data-frame="small">Back to menu</button></div></div>`;
     if (winner !== null) this.host.callout(you, winner === YOU ? 'win' : 'loss', 0);
     if (reducedMotion()) return;
     const loop = (img: HTMLImageElement, frames: string[], times: number[], i = 0): void => {
