@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANE_PALETTES, laneColors, normalizeVisualSettings } from '../settings';
+import { LANE_PALETTES, laneColors, normalizeVisualSettings } from '../rules/settings';
 import { LOOKS, createLook, normalizeLook, type LookId } from './index';
 import { Mesh } from './mesh';
 import { bandsOf, song, streakStep } from './song';

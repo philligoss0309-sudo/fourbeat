@@ -5,9 +5,9 @@
  * All positions are in beats from the song's first bar line. An attack only changes what a player sees: notes, their
  * speed and their timing never move.
  */
-import { Run, type RunRules } from '../game';
-import type { Move } from '../swipes';
-import type { Difficulty, JudgementName, Note, TrackId } from '../types';
+import { Run, type RunRules } from '../rules/game';
+import type { Move } from '../rules/swipes';
+import type { Difficulty, JudgementName, Note, TrackId } from '../rules/types';
 
 export type Seat = 0 | 1;
 export const YOU: Seat = 0;

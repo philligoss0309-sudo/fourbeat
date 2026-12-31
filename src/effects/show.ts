@@ -4,9 +4,9 @@
  * the lanes, or in the band above them on a phone.
  */
 import './effects.css';
-import type { BarkName } from '../barks';
-import type { CharacterId, OutfitId } from '../characters';
-import type { StageScene } from '../render';
+import type { BarkName } from '../sound/barks';
+import type { CharacterId, OutfitId } from '../dancers/characters';
+import type { StageScene } from '../stage/render';
 import type { FoeId } from '../tour/fight';
 import { ArtShelf } from './art';
 import type { Box } from './paint';

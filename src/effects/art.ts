@@ -1,6 +1,6 @@
 /** Colours, crops and pictures for the versus and Tour effects. All of it is the game's own art. */
-import { characterTierFrameSrcs, cutinStripCandidates, LOSS_VERSION, versionedAsset, victoryFrameSrcs, type CharacterId, type OutfitId } from '../characters';
-import { dialogueBustSrc } from '../story-dialogue';
+import { characterTierFrameSrcs, cutinStripCandidates, LOSS_VERSION, versionedAsset, victoryFrameSrcs, type CharacterId, type OutfitId } from '../dancers/characters';
+import { dialogueBustSrc } from '../dancers/story-dialogue';
 
 export const INK = '#07050f';
 export const CREAM = '#fffaf0';

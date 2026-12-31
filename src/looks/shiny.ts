@@ -1,4 +1,4 @@
-import type { JudgementName } from '../types';
+import type { JudgementName } from '../rules/types';
 import { LookClock, type LookFrame, type LookNote, type LookTarget, type PlayLook } from './index';
 import { trackingLoss } from './miss';
 import { World } from './worlds';

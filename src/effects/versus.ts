@@ -1,6 +1,6 @@
 /** Versus, online and on one computer: the opening splash, what the scores set off during the song, and the result. */
-import { characterHypeVocal, characterPeakVocal, countdownVocal } from '../barks';
-import type { CharacterId, OutfitId } from '../characters';
+import { characterHypeVocal, characterPeakVocal, countdownVocal } from '../sound/barks';
+import type { CharacterId, OutfitId } from '../dancers/characters';
 import { DEEP, GOLD, LAST_RED } from './art';
 import { EFFECT_CHOICES } from './choices';
 import { Moment } from './moment';

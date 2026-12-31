@@ -1,5 +1,5 @@
-import { isCharacterId, type CharacterId } from '../characters';
-import type { Difficulty } from '../types';
+import { isCharacterId, type CharacterId } from '../dancers/characters';
+import type { Difficulty } from '../rules/types';
 import { UPGRADES, isUnlocked, type TourStats, type Upgrade } from './catalog';
 import { parseRun, type TourRun } from './run';
 

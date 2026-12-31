@@ -2,7 +2,7 @@
  * The same effects refitted for Tour. Static's panels are torn and red; hers are clean slants.
  * Static is the game's own neon line art, never a repainted dancer.
  */
-import type { CharacterId } from '../characters';
+import type { CharacterId } from '../dancers/characters';
 import type { FoeId } from '../tour/fight';
 import { FOE_IDS } from '../tour/fight';
 import { NeonFigure } from '../tour/figure';

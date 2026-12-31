@@ -1,7 +1,7 @@
 /** The versus effects themselves: opening splash, cut-ins, callouts, lead change, last count and the results stamp. */
-import type { CharacterId, OutfitId } from '../characters';
-import { characterMeta } from '../characters';
-import { drawChevron, traceNotePath } from '../render';
+import type { CharacterId, OutfitId } from '../dancers/characters';
+import { characterMeta } from '../dancers/characters';
+import { drawChevron, traceNotePath } from '../stage/render';
 import { AIM, ArtShelf, CREAM, EYES, FACE, GOLD, INK, LANES, PALETTE, TOP, type Picture } from './art';
 
 export type Pen = CanvasRenderingContext2D;

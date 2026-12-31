@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartFromAccents } from '../chart';
+import { chartFromAccents } from '../songs/chart';
 import { envelopes, findShift, musicEnd, readSong } from './tempo';
 
 const RATE = 11025;

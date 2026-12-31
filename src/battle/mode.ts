@@ -3,25 +3,25 @@
  * The rules are in `rules.ts`, what an attack looks like on a board is in `act.ts`.
  */
 import './battle.css';
-import type { Scene } from '../backdrop';
-import { characterMeta, versionedAsset, victoryFrameSrcs, LOSS_VERSION, type CharacterId } from '../characters';
-import { chordCountForLane } from '../dancer';
-import { StickSwipes, KeyRoll, SWIPE_KEYS, SwipeTracker, type Move } from '../swipes';
-import { accuracyOf, judgedCount } from '../grade';
-import { padButtonNames, shake, type InputDevice } from '../haptics';
-import { slideLane } from '../input';
-import { reducedMotion } from '../motion';
+import type { Scene } from '../stage/backdrop';
+import { characterMeta, versionedAsset, victoryFrameSrcs, LOSS_VERSION, type CharacterId } from '../dancers/characters';
+import { chordCountForLane } from '../dancers/dancer';
+import { StickSwipes, KeyRoll, SWIPE_KEYS, SwipeTracker, type Move } from '../rules/swipes';
+import { accuracyOf, judgedCount } from '../rules/grade';
+import { padButtonNames, shake, type InputDevice } from '../rules/haptics';
+import { slideLane } from '../rules/input';
+import { reducedMotion } from '../stage/motion';
 import { COLORS } from '../online/view';
 import { sideRenderer, type SplitChart } from '../local/split';
-import { laneColors, type VisualSettings } from '../settings';
-import { dialogueBustSrc } from '../story-dialogue';
+import { laneColors, type VisualSettings } from '../rules/settings';
+import { dialogueBustSrc } from '../dancers/story-dialogue';
 import { live } from '../tour/neon/cast';
 import { drawFoe } from '../tour/neon/takes';
-import { trackMeta } from '../tracks';
-import { DIFFICULTIES, type Difficulty, type Flick, type JudgementName } from '../types';
-import { formatKeyLabel, laneForStageX, normalizeKeyToken } from '../v11';
-import { GAMEPAD_LANE_BUTTONS } from '../v12';
-import type { Renderer } from '../render';
+import { trackMeta } from '../songs/tracks';
+import { DIFFICULTIES, type Difficulty, type Flick, type JudgementName } from '../rules/types';
+import { formatKeyLabel, laneForStageX, normalizeKeyToken } from '../versions/v11';
+import { GAMEPAD_LANE_BUTTONS } from '../versions/v12';
+import type { Renderer } from '../stage/render';
 import { ACID, BattleAct, DOWN_KEY, RED } from './act';
 import { ATTACKS, ATTACK_LIST, BAREFOOT, Battle, RIVAL, THROW, YOU, other, type AttackId, type BattleEvent, type Seat, type Throw } from './rules';
 

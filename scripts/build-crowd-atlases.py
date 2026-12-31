@@ -2,7 +2,7 @@
 """Packs the 48-frame animated crowd overlays into static WebP atlases.
 
 WebKit's drawImage shows only one frame of an animated WebP, so the game draws
-cells from a static sheet instead. Crop rects must match src/fan-crowd.ts.
+cells from a static sheet instead. Crop rects must match src/stage/fan-crowd.ts.
 
 Usage: python3 scripts/build-crowd-atlases.py <overlays-dir> [out-dir] [duo-overlays-dir]
 """

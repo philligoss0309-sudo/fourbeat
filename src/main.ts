@@ -1,44 +1,44 @@
-import './site'; // first: decides where saves live
-import { syncRosterLayout } from './drifa';
+import './app/site'; // first: decides where saves live
+import { syncRosterLayout } from './dancers/drifa';
 import { BattleMode } from './battle/mode';
 import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
-import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './flow';
-import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
-import { canVibrate, padButtonNames, shake, type InputDevice } from './haptics';
-import { TimingSetup, timingSetupSeen } from './timing-setup';
-import { SynthEngine } from './audio';
-import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
-import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
-import { fitHolds, forThumbs, playsByTouch, shareThumbs, thinDoubles } from './holds';
-import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
-import { builtInNotes } from './charts';
-import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
-import { Run, type JudgeEvent } from './game';
-import { Input, isPauseOverlayTouch } from './input';
-import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
-import { Renderer } from './render';
+import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './rules/flow';
+import { MenuFocus, MenuNavPoller, type NavScope } from './rules/gamepad-nav';
+import { canVibrate, padButtonNames, shake, type InputDevice } from './rules/haptics';
+import { TimingSetup, timingSetupSeen } from './rules/timing-setup';
+import { SynthEngine } from './sound/audio';
+import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './songs/bpm-lookup';
+import { BpmSuggestionPanel, type ImportedSong } from './songs/bpm-panel';
+import { fitHolds, forThumbs, playsByTouch, shareThumbs, thinDoubles } from './rules/holds';
+import { chartFromAccents, clampDuration, generateYoutubeChart } from './songs/chart';
+import { builtInNotes } from './songs/charts';
+import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './rules/grade';
+import { Run, type JudgeEvent } from './rules/game';
+import { Input, isPauseOverlayTouch } from './rules/input';
+import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './songs/parseUrl';
+import { Renderer } from './stage/render';
 import type { EffectHost } from './effects/show';
 import { TourEffects } from './effects/tour';
 import { VersusEffects } from './effects/versus';
 import { songEnd } from './effects/watch';
-import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './tracks';
+import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './songs/tracks';
 import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
-import { MENU_COLORS } from './menu-colors';
+import { MENU_COLORS } from './menu/menu-colors';
 import { buddyLine, streakLine } from './looks/extras';
 import { bandsOf, song as lookSong } from './looks/song';
-import { cycle, songsOf, StageMenu } from './stage-menu';
-import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './types';
-import { chordCountForLane, grooveHalfTime } from './dancer';
-import { reducedMotion } from './motion';
-import { unlockArt, UnlockReveal } from './unlocks';
-import { Backdrop, type Scene } from './backdrop';
+import { cycle, songsOf, StageMenu } from './menu/stage-menu';
+import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './rules/types';
+import { chordCountForLane, grooveHalfTime } from './dancers/dancer';
+import { reducedMotion } from './stage/motion';
+import { unlockArt, UnlockReveal } from './menu/unlocks';
+import { Backdrop, type Scene } from './stage/backdrop';
 import { danceTo } from './tour/figure';
-import { OPEN_TONE, ROOM_SOUND, type Room } from './room-music';
-import { NAME_CALLOUT_SRCS, VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
-import { GradeCalloutShuffle } from './grade-callouts';
-import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
+import { OPEN_TONE, ROOM_SOUND, type Room } from './sound/room-music';
+import { NAME_CALLOUT_SRCS, VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './sound/barks';
+import { GradeCalloutShuffle } from './sound/grade-callouts';
+import { VersusCalloutShuffle, type VersusResult } from './sound/versus-callouts';
 import {
   CALLOUT_LEAD_SEC,
   COUNTDOWN_STEPS,
@@ -53,7 +53,7 @@ import {
   resumeCountdownLabel,
   resumeCountdownTotalMs,
   type StartCallout,
-} from './callouts';
+} from './sound/callouts';
 import { ALT_OUTFITS,
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
@@ -63,10 +63,10 @@ import { ALT_OUTFITS,
   portraitSrc,
   victoryFrameSrcs,
   type CharacterId,
- type OutfitId, } from './characters';
-import { visualTier } from './visual';
-import { YouTubePlayer } from './youtube';
-import { SoundCloudPlayer } from './soundcloud';
+ type OutfitId, } from './dancers/characters';
+import { visualTier } from './rules/visual';
+import { YouTubePlayer } from './songs/youtube';
+import { SoundCloudPlayer } from './songs/soundcloud';
 import {
   ComboCheerTracker,
   STORY_BEATS,
@@ -94,9 +94,9 @@ import {
   type ScTrackMeta,
   type StoryBeat,
   type StoryProgressState,
-} from './v13_1';
-import { mountFriendActions } from './pwa';
-import { installZoomGuard } from './zoom';
+} from './versions/v13_1';
+import { mountFriendActions } from './app/pwa';
+import { installZoomGuard } from './app/zoom';
 import { OnlineVersus, type OnlineGameHost } from './online/controller';
 import { inviteCode } from './online/invite';
 import { relayUrl } from './online/transport';
@@ -129,28 +129,28 @@ import {
   type SavedPlaylist,
   type ScrollDirection,
   type YtVideoMeta,
-} from './v11';
-import { IDOL_PROFILES } from './profiles';
-import { createStoryDialogue } from './story-dialogue';
-import { menuLineVocal, storyLineVocal } from './vocal-set';
-import { clampDancerOpacity } from './settings';
-import { DUO_PAIRS, DUO_PAIR_LIST, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
-import { duoBarColors, duoPickerHtml } from './duo-picker';
-import { CutinCanvasRenderer } from './cutin-canvas';
-import { settleWithin } from './fan-crowd';
-import { judgeDisplayText } from './judge-label';
+} from './versions/v11';
+import { IDOL_PROFILES } from './dancers/profiles';
+import { createStoryDialogue } from './dancers/story-dialogue';
+import { menuLineVocal, storyLineVocal } from './sound/vocal-set';
+import { clampDancerOpacity } from './rules/settings';
+import { DUO_PAIRS, DUO_PAIR_LIST, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './versions/v14';
+import { duoBarColors, duoPickerHtml } from './dancers/duo-picker';
+import { CutinCanvasRenderer } from './stage/cutin-canvas';
+import { settleWithin } from './stage/fan-crowd';
+import { judgeDisplayText } from './stage/judge-label';
 import { LOOKS, type LookId } from './looks';
 import './looks/looks.css';
-import { NeonCrew } from './neon-crew';
-import { VisualFeedback } from './visual-feedback-view';
-import { MenuEqualizers, menuTickerCopy } from './menu-equalizers';
+import { NeonCrew } from './stage/neon-crew';
+import { VisualFeedback } from './stage/visual-feedback-view';
+import { MenuEqualizers, menuTickerCopy } from './menu/menu-equalizers';
 import {
   duoLinkUpBannerFor,
   parseVocalChartNotes,
   resultsVictoryQuip,
   shouldFireResultsPeakVocal,
   type VocalChartFileRaw,
-} from './v15';
+} from './versions/v15';
 import {
   COSMETIC_CATALOG,
   EMPTY_AB_LOOP,
@@ -196,11 +196,11 @@ import {
   type GhostSample,
   type GhostStore,
   type PracticeRate,
-} from './v12';
+} from './versions/v12';
 import {
   SyncGhostTracker,
   boardSkinIdFromCosmeticId,
-} from './v14';
+} from './versions/v14';
 import {
   DEFAULT_VISUAL_SETTINGS,
   clampLaneDim,
@@ -217,13 +217,13 @@ import {
   type MissFeedbackMode,
   type NoteStyle,
   type VisualSettings,
-} from './settings';
+} from './rules/settings';
 
-import { ClipRecorder } from './clip-recorder';
-import { StickSwipes, placeGlides, placeSwipes } from './swipes';
-import { firstBarStep, hasMoveCues, placeMoves } from './moves';
-import type { MoveDemo, MoveStyle } from './move-demo';
-import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './tutorial';
+import { ClipRecorder } from './app/clip-recorder';
+import { StickSwipes, placeGlides, placeSwipes } from './rules/swipes';
+import { firstBarStep, hasMoveCues, placeMoves } from './rules/moves';
+import type { MoveDemo, MoveStyle } from './menu/move-demo';
+import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './menu/tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
 /** Tour mode plays part of a song. Null everywhere else, which means the whole song. */
@@ -4649,7 +4649,7 @@ function leaveMoveTrial(accuracy: number | null): void {
 }
 
 if (import.meta.env.VITE_MOVE_DEMO) {
-  void import('./move-demo').then(({ MoveDemo: Demo }) => {
+  void import('./menu/move-demo').then(({ MoveDemo: Demo }) => {
     moveDemo = new Demo({
       title: (id) => trackMeta(id).title,
       timing: (done) => {

@@ -2,8 +2,8 @@
  * Hand-drawn charts. A note is a tick and a lane, counted from the first beat, so changing a song's tempo or first beat
  * carries the notes along. 24 ticks to a beat fit halves, thirds, quarters, sixths and eighths exactly.
  */
-import { fitHolds } from '../holds';
-import { DIFFICULTIES, type Difficulty, type Note } from '../types';
+import { fitHolds } from '../rules/holds';
+import { DIFFICULTIES, type Difficulty, type Note } from '../rules/types';
 
 export const TICKS = 24;
 export const LEVELS = DIFFICULTIES;

@@ -1,8 +1,8 @@
-import type { CharacterId } from '../characters';
-import { BASE_SCORE, scoreMultiplier, type RunRules } from '../game';
-import { HOLD_BASE } from '../holds';
-import { mulberry32 } from '../prng';
-import type { Difficulty, JudgementName, Note } from '../types';
+import type { CharacterId } from '../dancers/characters';
+import { BASE_SCORE, scoreMultiplier, type RunRules } from '../rules/game';
+import { HOLD_BASE } from '../rules/holds';
+import { mulberry32 } from '../rules/prng';
+import type { Difficulty, JudgementName, Note } from '../rules/types';
 import type { UpgradeId } from './catalog';
 import { HUM_DRAIN, RESTORE_HEAL, type Fight } from './fight';
 

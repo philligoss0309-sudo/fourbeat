@@ -1,9 +1,9 @@
 import { it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { TRACK_LIST, buildTrack } from '../../src/tracks';
-import { chartFromAccents } from '../../src/chart';
-import { builtInNotes } from '../../src/charts';
-import { parseVocalChartNotes } from '../../src/v15';
+import { TRACK_LIST, buildTrack } from '../../src/songs/tracks';
+import { chartFromAccents } from '../../src/songs/chart';
+import { builtInNotes } from '../../src/songs/charts';
+import { parseVocalChartNotes } from '../../src/versions/v15';
 
 /** Writes every built-in chart, as the game plays it, to $CHARTS_OUT. */
 it('dumps the charts', () => {

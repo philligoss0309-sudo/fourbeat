@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/repo-docs`
 - Started from `dev` at commit: c12cdd1
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `README.md`, `STUDIO_NOTES.md`, `notes/`, `scripts/smoke.mjs`, `scripts/iphone.mjs`, `scripts/android.mjs`, a comment in `worker/wrangler.jsonc`
 
 ## What changed

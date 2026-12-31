@@ -3,12 +3,12 @@
  * phone.css for one column (upright) or two (sideways), where the desktop canvas would be too small to read.
  */
 import './phone.css';
-import { dieHtml } from '../dice';
-import { CHARACTER_LIST, jacketSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../characters';
-import { TRACK_LIST, trackMeta } from '../tracks';
-import type { TrackId } from '../types';
+import { dieHtml } from '../menu/dice';
+import { CHARACTER_LIST, jacketSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../dancers/characters';
+import { TRACK_LIST, trackMeta } from '../songs/tracks';
+import type { TrackId } from '../rules/types';
 import type { LivePlayer } from './hud';
-import { dialogueBustSrc } from '../story-dialogue';
+import { dialogueBustSrc } from '../dancers/story-dialogue';
 import type { MatchInfo, MatchSettings, ResultRow, RoomPlayer } from './protocol';
 import { compareStats, decidedBy, tenth } from './ranking';
 import { MAX_PLAYERS } from './room';

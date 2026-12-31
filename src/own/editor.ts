@@ -3,9 +3,9 @@
  * notes are higher up. Tap a lane to place or remove a note, or let the song run and play the notes in with the pads.
  * With Holds on, dragging up from a note stretches it. Played in, a pad kept down for a beat or more makes a hold.
  */
-import { DIFFICULTY_NAME, type Difficulty } from '../types';
+import { DIFFICULTY_NAME, type Difficulty } from '../rules/types';
 import { fromNotes, hasNote, LEVELS, repeatBar, setHold, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
-import { chartFromAccents } from '../chart';
+import { chartFromAccents } from '../songs/chart';
 import { barOf, unpackHits, type OwnSong } from './songs';
 
 export interface EditorDeps {

@@ -1,5 +1,5 @@
-import { characterMeta, type CharacterId } from '../characters';
-import type { StageAct, StageLanes, StageScene } from '../render';
+import { characterMeta, type CharacterId } from '../dancers/characters';
+import type { StageAct, StageLanes, StageScene } from '../stage/render';
 import { NeonFigure } from './figure';
 import type { Fight, FightEvent, LiveFoe } from './fight';
 import { drawFoe } from './neon/takes';

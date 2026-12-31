@@ -1,11 +1,11 @@
-import { dieHtml } from '../dice';
+import { dieHtml } from '../menu/dice';
 /** Lobby and results screens, laid out on the 1280x800 canvas of the approved desktop mockups. */
-import { CHARACTER_LIST, LOSS_VERSION, characterMeta, isCharacterId, jacketSrc, portraitSrc, victoryFrameSrcs } from '../characters';
-import { TRACK_LIST, trackMeta } from '../tracks';
-import type { CharacterId } from '../characters';
-import type { TrackId } from '../types';
+import { CHARACTER_LIST, LOSS_VERSION, characterMeta, isCharacterId, jacketSrc, portraitSrc, victoryFrameSrcs } from '../dancers/characters';
+import { TRACK_LIST, trackMeta } from '../songs/tracks';
+import type { CharacterId } from '../dancers/characters';
+import type { TrackId } from '../rules/types';
 import { BASELINE_CONTENT, MAX_PLAYERS } from './room';
-import { faceOffHtml } from '../face-off';
+import { faceOffHtml } from '../menu/face-off';
 import type { ContentList, MatchInfo, MatchSettings, ResultRow, RoomPlayer, RoomState } from './protocol';
 import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled } from './ranking';
 

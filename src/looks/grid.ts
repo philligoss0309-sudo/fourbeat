@@ -1,4 +1,4 @@
-import type { JudgementName } from '../types';
+import type { JudgementName } from '../rules/types';
 import type { LookFrame, LookNote, LookTarget, PlayLook, Rect } from './index';
 import { Mesh } from './mesh';
 import { MISSED, Sprites, chevron, laneFade } from './sprites';

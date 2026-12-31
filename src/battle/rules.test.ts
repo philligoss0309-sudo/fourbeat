@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { builtInNotes } from '../charts';
-import { SwipeTracker, StickSwipes } from '../swipes';
-import { buildTrack, trackMeta } from '../tracks';
-import { DIFFICULTIES, type Difficulty } from '../types';
+import { builtInNotes } from '../songs/charts';
+import { SwipeTracker, StickSwipes } from '../rules/swipes';
+import { buildTrack, trackMeta } from '../songs/tracks';
+import { DIFFICULTIES, type Difficulty } from '../rules/types';
 import { ATTACKS, ATTACK_LIST, BAREFOOT, Battle, BLOCK_WINDOW, RIVAL, THROW, TURN, YOU, attackFor, partsOf, type AttackId, type BattleEvent } from './rules';
 
 const meta = trackMeta(BAREFOOT.trackId);

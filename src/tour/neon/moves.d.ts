@@ -1,4 +1,4 @@
-import type { CharacterId } from '../../characters';
+import type { CharacterId } from '../../dancers/characters';
 export interface Dance { half: 0 | 1 }
 export interface Pose { dx: number }
 export const DANCERS: Record<CharacterId, Dance>;
