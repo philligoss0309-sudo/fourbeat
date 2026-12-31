@@ -167,7 +167,10 @@ export class Emotes {
     }
     if (this.phone) {
       const r = rect(mine ? '.ph-hud' : `.ph-rival[data-opp="${name}"]`);
-      return r && { x: mine ? r.right - 80 : r.left + 80, y: r.top + r.height / 2 };
+      if (!r) return null;
+      // On its side the rivals fill a narrow column, so this player's own line goes under them.
+      if (mine && window.innerWidth > window.innerHeight) return { x: r.left + 80, y: r.bottom + 32 };
+      return { x: mine ? r.right - 80 : r.left + 80, y: r.top + r.height / 2 };
     }
     if (!mine) return middle(rect(`.ov-opp[data-opp="${name}"]`));
     const r = rect('#stage');
