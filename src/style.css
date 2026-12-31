@@ -2101,7 +2101,7 @@ button:focus-visible, input:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.pause-practice {
+.pause-practice, .pause-feel {
   margin: 10px 0 12px;
   padding: 10px;
   border-radius: 12px;
@@ -2109,6 +2109,9 @@ button:focus-visible, input:focus-visible {
   border: 1px solid rgba(255, 210, 63, 0.28);
   text-align: left;
 }
+
+.pause-feel { border-color: rgba(46, 233, 255, 0.28); }
+.pause-feel .feel-about { display: block; min-height: 2.6em; margin-top: 6px; }
 
 .pause-practice-head {
   display: flex;
@@ -2120,6 +2123,8 @@ button:focus-visible, input:focus-visible {
   color: #ffd23f;
   margin-bottom: 7px;
 }
+
+.pause-feel .pause-practice-head { color: #2ee9ff; }
 
 .pause-loop-status {
   color: #cfd8f3;
@@ -3686,6 +3691,7 @@ html.gp-nav :focus:not(.gp-focus) {
 #app[data-screen="play"][data-tutorial="1"] .pads { display: grid; }
 #app[data-screen="play"][data-tutorial="1"] .groove { display: block !important; }
 #app[data-tutorial="1"] .pause-practice,
+#app[data-tutorial="1"] .pause-feel,
 #app[data-tutorial="1"] .pause-progress,
 #app[data-tutorial="1"] .practice-bar,
 #app[data-tutorial="1"] #practice-badge,

@@ -6,6 +6,7 @@
  * comets and side fields never move with the cabinet jostle.
  */
 import { TEAR_STRIP, tear } from './side-lights';
+import { CabinetKick, SHAKE_SCALE, type FeelId, type ShakeLevel } from './feel';
 import { showLayer } from './layer';
 import { Pacer } from '../rules/pace';
 import type { CharacterId } from '../dancers/characters';
@@ -56,6 +57,8 @@ export interface VisualFeedbackDeps {
   crew: NeonCrew;
   /** The look being played, for its share of the gutters. */
   look: () => PlayLook | null;
+  feel: () => FeelId;
+  shake: () => ShakeLevel;
   /** 0 to 1: how much of the show a Static boss holds. */
   torn?: () => number;
 }
@@ -126,6 +129,7 @@ export class VisualFeedback {
   private hitKickAt = -1;
   private hitStrength = 0;
   private lastCombo = 0;
+  private kick = new CabinetKick();
   private venue: VenueSides;
   private strobe: SidebarStrobe;
   private cloudy = new CloudySidebars();
@@ -165,7 +169,7 @@ export class VisualFeedback {
     this.wordImg.src = deps.resolveAsset(FEVER_WORD_ASSET);
     this.visualizerHook = makeVisualizerHook(
       () => {
-        const st = this.cachedStageRect ?? rectOf(this.deps.stage, this.lastOffset.y);
+        const st = this.cachedStageRect ?? rectOf(this.deps.stage, this.lastOffset.y, this.lastOffset.x);
         return cutinRect(st);
       },
       deps.resolveAsset,
@@ -184,7 +188,8 @@ export class VisualFeedback {
     this.visualizerHook = hook;
   }
 
-  onJudge(ev: { name: string; combo: number; broken: number }, chartTime: number, bpm: number, firstBeat: number, now: number): void {
+  onJudge(ev: { name: string; combo: number; broken: number }, chartTime: number, bpm: number, firstBeat: number, now: number, chord = false): void {
+    this.kick.onJudge(this.deps.feel(), ev, chord, now);
     if (ev.name === 'miss') {
       if (ev.broken > 0 || ev.combo === 0) this.onBreak();
       return;
@@ -221,6 +226,7 @@ export class VisualFeedback {
     this.milestoneKickAt = -1;
     this.crowdJumpAt = -1;
     this.hitKickAt = -1;
+    this.kick.reset();
     this.lastCombo = 0;
     this.clearCabinet();
     this.clearLayer();
@@ -256,6 +262,12 @@ export class VisualFeedback {
       hitElapsedMs: this.hitKickAt >= 0 ? f.now - this.hitKickAt : -1,
       hitStrength: this.hitStrength,
     });
+    if (active && !motionSuppressed(prefs) && this.deps.feel() === 'heavy') {
+      const kick = this.kick.offset(f.now);
+      const much = SHAKE_SCALE[this.deps.shake()];
+      off.x += kick.x * much;
+      off.y += kick.y * much;
+    }
     this.applyCabinet(off);
     this.crowdJump = crowdJumpPx(this.crowdJumpAt >= 0 ? f.now - this.crowdJumpAt : -1, prefs);
     this.drawLayer(f.now, active, prefs, groovePhase, f.tier, f.chartTime, f.bpm);
@@ -313,8 +325,8 @@ export class VisualFeedback {
     const mode = feverLayoutMode(w);
     const layoutKey = `${w}x${h}|${screen}|${mode}`;
     if (this.cachedLayoutKey !== layoutKey || !this.cachedStageRect || !this.cachedPadsRect || !this.cachedWords) {
-      this.cachedStageRect = rectOf(this.deps.stage, this.lastOffset.y);
-      this.cachedPadsRect = rectOf(this.deps.pads, this.lastOffset.y);
+      this.cachedStageRect = rectOf(this.deps.stage, this.lastOffset.y, this.lastOffset.x);
+      this.cachedPadsRect = rectOf(this.deps.pads, this.lastOffset.y, this.lastOffset.x);
       this.cachedLayoutKey = layoutKey;
       this.cachedWords = this.layoutWords(mode, w, h, this.cachedStageRect, this.cachedPadsRect);
       ctx.clearRect(0, 0, w, h);
@@ -495,7 +507,6 @@ export class VisualFeedback {
     };
     void FEVER_HOLD_MS;
     void FEVER_FADE_MS;
-    void motionSuppressed;
   }
 
   telemetry: Record<string, unknown> | null = null;
@@ -606,9 +617,9 @@ export interface VisualizerHookInput {
 }
 export type VisualizerHook = (input: VisualizerHookInput) => void;
 
-function rectOf(el: Element, dy = 0): Rect {
+function rectOf(el: Element, dy = 0, dx = 0): Rect {
   const b = el.getBoundingClientRect();
-  return { left: b.left, top: b.top - dy, right: b.right, bottom: b.bottom - dy };
+  return { left: b.left - dx, top: b.top - dy, right: b.right - dx, bottom: b.bottom - dy };
 }
 
 /** Desktop cut-in box, from the cut-in renderer's telemetry when available, else the spec estimate. */

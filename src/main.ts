@@ -30,6 +30,7 @@ import { buddyLine, streakLine } from './looks/extras';
 import { bandsOf, song as lookSong } from './looks/song';
 import { cycle, songsOf, StageMenu } from './menu/stage-menu';
 import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './rules/types';
+import { FEELS, isCenter, normalizeFeel, normalizeShake } from './stage/feel';
 import { chordCountForLane, grooveHalfTime } from './dancers/dancer';
 import { reducedMotion } from './stage/motion';
 import { unlockArt, UnlockReveal } from './menu/unlocks';
@@ -370,6 +371,10 @@ const pauseSetA = must<HTMLButtonElement>('pause-set-a');
 const pauseSetB = must<HTMLButtonElement>('pause-set-b');
 const pauseJumpA = must<HTMLButtonElement>('pause-jump-a');
 const pauseClearLoop = must<HTMLButtonElement>('pause-clear-loop');
+const feelBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-feel]')];
+const shakeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-shake]')];
+const feelAbout = [...document.querySelectorAll<HTMLElement>('.feel-about')];
+const visRoomyBtn = must<HTMLButtonElement>('vis-roomy');
 const pauseRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-practice-rate]')];
 const visRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-vis-rate]')];
 const visRateVal = must<HTMLElement>('vis-rate-val');
@@ -463,6 +468,8 @@ const visualFeedback = new VisualFeedback({
   mode: () => mode,
   crew,
   look: () => renderer.playLook,
+  feel: () => visuals.feel,
+  shake: () => visuals.shake,
 });
 const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
@@ -950,6 +957,24 @@ visHapticsBtn.addEventListener('click', () => {
   visuals.haptics = !visuals.haptics;
   applyVisualSettings(true);
   if (visuals.haptics) shake('touch', 'perfect', 0, []);
+});
+for (const btn of feelBtns) {
+  btn.addEventListener('click', () => {
+    visuals.feel = normalizeFeel(btn.dataset.feel);
+    applyVisualSettings(true);
+    // The sound clock stands still while paused, so a sample would only blurt out on resume.
+    if (game.status !== 'paused' && !visuals.bluetoothMute) engine.accent('perfect', 1, false, { center: true });
+  });
+}
+for (const btn of shakeBtns) {
+  btn.addEventListener('click', () => {
+    visuals.shake = normalizeShake(btn.dataset.shake);
+    applyVisualSettings(true);
+  });
+}
+visRoomyBtn.addEventListener('click', () => {
+  visuals.roomyTiming = !visuals.roomyTiming;
+  applyVisualSettings(true);
 });
 visLaneSlideBtn.addEventListener('click', () => {
   visuals.laneSlide = !visuals.laneSlide;
@@ -1467,6 +1492,8 @@ function applyVisualSettings(persist: boolean): void {
   app.dataset.focus = visuals.focusMode ? '1' : '0';
   menuEq.sync();
   game.noFail = visuals.noFail;
+  game.roomy = visuals.roomyTiming && !onlineHeld;
+  engine.feel = visuals.feel;
   assistBadge.hidden = !visuals.noFail;
   engine.setBluetoothMute(visuals.bluetoothMute);
   engine.setHitsoundPreset(visuals.hitsoundPreset);
@@ -1511,6 +1538,10 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of missFeedbackBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
   }
+  for (const btn of feelBtns) btn.setAttribute('aria-checked', String(btn.dataset.feel === visuals.feel));
+  for (const btn of shakeBtns) btn.setAttribute('aria-checked', String(btn.dataset.shake === visuals.shake));
+  for (const el of feelAbout) el.textContent = FEELS[visuals.feel].about;
+  visRoomyBtn.setAttribute('aria-checked', String(visuals.roomyTiming));
   visHapticsBtn.setAttribute('aria-checked', String(visuals.haptics));
   visSwipeNotesBtn.setAttribute('aria-checked', String(visuals.swipeNotes));
   visLaneSlideBtn.setAttribute('aria-checked', String(visuals.laneSlide));
@@ -1575,7 +1606,7 @@ function applyVisualSettings(persist: boolean): void {
     if (pair) renderer.ensureDuoFrameSet(pair);
   }
   autoBadge.hidden = !visuals.autoPlay;
-  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail }))) {
+  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming }))) {
     runUsedNonLegit = true;
   }
   syncPracticeUi();
@@ -1628,6 +1659,9 @@ function save(): void {
     neonCrew: visuals.neonCrew,
     pip: visuals.pip,
     look: visuals.look,
+    feel: visuals.feel,
+    shake: visuals.shake,
+    roomyTiming: visuals.roomyTiming,
     haptics: visuals.haptics,
     laneSlide: visuals.laneSlide,
     swipeNotes: visuals.swipeNotes,
@@ -1948,7 +1982,7 @@ async function onPlay(): Promise<void> {
   roundStartedAt = performance.now();
   ghostSamples = [];
   lastGhostSampleSec = -1;
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   renderer.resetRun();
   swipeChain = 0;
   syncTracker.reset();
@@ -2052,7 +2086,7 @@ function startSynth(countIn = false): void {
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
   scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
-  runUsedNonLegit = chartTest !== null || !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  runUsedNonLegit = chartTest !== null || !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
@@ -2086,7 +2120,7 @@ function beginChart(videoId: string): void {
   lastGhostSampleSec = -1;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   yt.setPlaybackRate(visuals.practiceRate);
   game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'youtube' });
 }
@@ -2110,7 +2144,7 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'soundcloud' });
 }
 
@@ -2467,7 +2501,7 @@ function showResults(): void {
   const holds = (game.score.held ?? 0) + (game.score.dropped ?? 0);
   resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}${game.score.stray ? ` · Stray ${game.score.stray}` : ''}${holds ? ` · Holds ${game.score.held ?? 0}/${holds}` : ''}`;
   renderer.releaseDuoFrames();
-  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail });
+  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;
   const quip = resultsVictoryQuip(characterId, letter, clearForVictory);
   resultsVictoryQuipEl.textContent = quip.text;
@@ -2492,6 +2526,7 @@ function showResults(): void {
     if (chartTest) reasons.push('Chart test');
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
     if (visuals.noFail) reasons.push('No-Fail / Assist');
+    if (visuals.roomyTiming) reasons.push('Roomier Timing');
     if (isPracticeActive(visuals.practiceRate, abLoop)) reasons.push('Practice Mode');
     resultsModeNote.textContent = `${reasons.join(' + ') || 'Practice'} run — PB, Streak & Unlocks unchanged.`;
     resultsModeNote.hidden = false;
@@ -2604,7 +2639,8 @@ function syncHold(): void {
   zipOutComboCheer();
   comboCheerTracker.onBreak();
   floatCombo.textContent = '';
-  engine.accent('miss', event.lane, true);
+  engine.accent('miss', event.lane, true, { broken: event.broken > 0 });
+  if (visuals.feel === 'heavy') engine.dullSong(event.broken > 0);
 }
 
 function syncFeedback(): void {
@@ -2612,12 +2648,14 @@ function syncFeedback(): void {
   const event = game.lastJudge;
   if (!event || event.at === shownAt) return;
   shownAt = event.at;
+  const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   visualFeedback.onJudge(
     event,
     currentChartTime(),
     game.bpm,
     mode === 'synth' ? trackMeta(trackId).barOffset : 0,
     performance.now(),
+    chords > 1,
   );
   paintJudge(event);
   if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : [], event.glide ? 'glide' : event.flick);
@@ -2635,8 +2673,7 @@ function syncFeedback(): void {
     engine.flick(event.flick, swipeChain);
     if (event.flick === 'slam') judgeEl.textContent = 'SLAM!';
   }
-  renderer.impact(event.lane, event.name, event.groove);
-  const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
+  renderer.impact(event.lane, event.name, event.groove, event.timingDelta);
   renderer.strike(event.name, event.lane, chords, event.at);
   renderer.noteResult(event.name, event.broken, event.at);
   if (event.name === 'miss') {
@@ -2645,9 +2682,12 @@ function syncFeedback(): void {
     syncTracker.recordMiss();
     zipOutComboCheer();
   }
-  if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
-  else {
-    engine.accent(event.name, event.lane, false);
+  if (event.name === 'miss') {
+    engine.accent('miss', event.lane, event.empty, { broken: event.broken > 0 });
+    // An empty press can come often, and the song should not keep dipping under it.
+    if (visuals.feel === 'heavy' && (!event.empty || event.broken > 0)) engine.dullSong(event.broken > 0);
+  } else {
+    engine.accent(event.name, event.lane, false, { center: isCenter(event.name, event.timingDelta), chord: chords > 1 });
     if (
       shouldPlayCharacterSting({
         enabled: visuals.characterStings,
@@ -4304,7 +4344,7 @@ let onlineHeld: {
   mode: Mode;
   trackId: TrackId;
   difficulty: Difficulty;
-  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'showGhost' | 'duoMode'>;
+  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'roomyTiming' | 'showGhost' | 'duoMode'>;
   abLoop: AbLoop;
 } | null = null;
 
@@ -4434,15 +4474,17 @@ const onlineHost: SongHost = {
         autoPlay: visuals.autoPlay,
         practiceRate: visuals.practiceRate,
         noFail: visuals.noFail,
+        roomyTiming: visuals.roomyTiming,
         showGhost: visuals.showGhost,
         duoMode: visuals.duoMode,
       },
       abLoop,
     };
     onlineHeld = held;
-    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, showGhost: false, duoMode: 'auto' });
+    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, roomyTiming: false, showGhost: false, duoMode: 'auto' });
     abLoop = { ...EMPTY_AB_LOOP };
     game.noFail = false;
+    game.roomy = false;
     renderer.duoDisabled = true;
     if (!roomNow()) stopTrackPreview();
     const id = normalizeTrackId(settings.trackId);
@@ -4484,6 +4526,7 @@ const onlineHost: SongHost = {
     Object.assign(visuals, held.visuals);
     abLoop = held.abLoop;
     game.noFail = held.visuals.noFail;
+    game.roomy = held.visuals.roomyTiming;
     renderer.duoDisabled = false;
     selectTrack(held.trackId);
     setDifficulty(held.difficulty);

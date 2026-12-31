@@ -1,6 +1,7 @@
 import type { Difficulty, Flick, GlidePart, JudgementName, Mode, Note, ScoreState, Windows } from './types';
 import type { HitSample } from '../versions/v12';
 import { WINDOWS, emptyScore } from './types';
+import { ROOMY_SECONDS } from '../stage/feel';
 import { HOLD_BASE, HOLD_GROOVE, DROP_GROOVE, HOLD_SLIP, HOLD_TAIL, noteEnd } from './holds';
 import { flickTakes, flickWindows, GLIDE_EARLY, GLIDE_LATE, type SwipeDir } from './swipes';
 
@@ -136,6 +137,8 @@ export class Run {
   lastJudge: JudgeEvent | null = null;
   onFinish: (() => void) | null = null;
   noFail = false;
+  /** Trial of wider windows. Never applies under `rules`, so Tour keeps its balance. */
+  roomy = false;
   hitSamples: HitSample[] = [];
   /** Tour mode only. Null everywhere else. */
   rules: RunRules | null = null;
@@ -227,7 +230,9 @@ export class Run {
   }
 
   windows(): Windows {
-    return windowsFor(this.mode, this.difficulty);
+    const w = windowsFor(this.mode, this.difficulty);
+    if (!this.roomy || this.rules) return w;
+    return { perfect: w.perfect + ROOMY_SECONDS, great: w.great + ROOMY_SECONDS, good: w.good + ROOMY_SECONDS };
   }
 
   private windowsOf(note: Note): Windows {
