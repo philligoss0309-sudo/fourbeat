@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/release-check`
 - Started from `dev` at commit: 460f4dd
-- Status: ready for review
+- Status: merged (pull request 36) and live (pull request 37)
 - Files this touches: `src/versions/v12.ts`, `src/stage/render.ts`, `src/looks/worlds.ts`, `src/style.css`, `src/local/split.ts`, `index.html`, `.github/workflows/pages.yml`, `public/sw.js` (v97)
 
 ## What changed

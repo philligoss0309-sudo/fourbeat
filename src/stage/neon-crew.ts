@@ -19,6 +19,9 @@ const BODY = { hip: [300, 480] as const };
 const MIN_GUTTER = 150;
 /** Above this average frame time the neon is repainted half as often, until the next song. The game itself keeps its rate. */
 const SLOW_FRAME_S = 0.0195;
+/** So does this many missed frames within about a second. */
+const LATE_FRAME_S = 0.026;
+const LATE_FRAMES = 8;
 const CHARM_W = 150;
 const CHARM_H = 150;
 const CHARM_FOOT = 132;
@@ -123,12 +126,14 @@ export class NeonCrew {
   private f: CrewFrame | null = null;
   private frameTime = 1 / 60;
   private slow = false;
+  private late = 0;
 
   /** A new song brings the next faces forward. */
   nextSong(): void {
     this.turn += 1;
     this.power = 0;
     this.slow = false;
+    this.late = 0;
     this.frameTime = 1 / 60;
   }
 
@@ -141,7 +146,9 @@ export class NeonCrew {
     this.tick += 1;
     // Long gaps are pauses and hitches, not a slow device.
     if (f.dt > 0 && f.dt < 0.1) this.frameTime += (f.dt - this.frameTime) * 0.02;
-    if (this.frameTime > SLOW_FRAME_S) this.slow = true;
+    // Moments of stutter count too, though the average hides them.
+    this.late = this.late * 0.985 + (f.dt > LATE_FRAME_S && f.dt < 0.1 ? 1 : 0);
+    if (this.frameTime > SLOW_FRAME_S || this.late > LATE_FRAMES) this.slow = true;
     const key = `${f.lead}|${f.partner}|${this.turn}`;
     if (key !== this.castKey) {
       this.castKey = key;

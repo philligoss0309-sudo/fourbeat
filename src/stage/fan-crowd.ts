@@ -1,6 +1,7 @@
 import type { CharacterId } from '../dancers/characters';
 import { DUO_AUTO_MIN_COMBO, type DuoPairId } from '../versions/v14';
 import type { VisualTier } from '../rules/visual';
+import { unpackOffThread } from './off-thread';
 
 /**
  * Fan-item crowd (glow sticks plus each character's items; duo play adds a pair mix at a 50 streak).
@@ -388,19 +389,15 @@ export class FanCrowd {
     const crop = FAN_CROWD_LAYOUT[this.size].crop[atlas.tier];
     // An image element's decode() does not cover canvas draws: the first drawImage decoded these
     // large atlases again on the main thread (a visible pause at song start). A bitmap made from
-    // the file's bytes is decoded once, off the main thread.
-    atlas.settled = loadBitmap(atlas.file, async (bitmap) => {
-        const cells = dropped() ? null : await cutFrames(bitmap, crop);
-        if (dropped()) {
-          bitmap.close();
-          if (cells) for (const cell of cells) cell.close();
-          return;
-        }
-        if (cells) bitmap.close();
-        else atlas.img = bitmap;
-        atlas.cells = cells;
+    // the file's bytes is decoded once, in a worker because Safari would do it on the main thread.
+    atlas.settled = loadCells(atlas.file, crop, dropped)
+      .then((got) => {
+        if (!got) return;
+        if (dropped()) return got.forEach((bitmap) => bitmap.close());
+        if (got.length > 1) atlas.cells = got;
+        else atlas.img = got[0]!;
         atlas.ready = true;
-      }, dropped)
+      })
       .catch(() => loadElement(atlas, atlas.src));
   }
 
@@ -542,15 +539,24 @@ function download(src: string): Promise<Blob> | null {
 }
 
 /**
- * Decodes off the main thread, then hands the sheet to `use`. Rejects where unsupported
- * or on any failure. Files download side by side, but only one sheet is decoded at a time: a phone
- * used to hold all five (up to 40 MB each) at once, on top of the frames cut from them.
+ * One bitmap per frame, or just the whole sheet where cutting fails. Null when it was dropped before its turn.
+ * Rejects where unsupported or on any failure. Files download side by side, but only one sheet is unpacked at a time:
+ * a phone used to hold all five (up to 40 MB each) at once, on top of the frames cut from them.
  */
-function loadBitmap(file: Promise<Blob> | null, use: (sheet: ImageBitmap) => Promise<void>, dropped: () => boolean): Promise<void> {
+function loadCells(file: Promise<Blob> | null, crop: Rect, dropped: () => boolean): Promise<ImageBitmap[] | null> {
   if (!file) return Promise.reject(new Error('no bitmap decode'));
   return file.then((blob) => {
     const turn = sheetQueue.then(async () => {
-      if (!dropped()) await use(await createImageBitmap(blob));
+      if (dropped()) return null;
+      const cuts = Array.from({ length: FAN_CROWD_FRAMES }, (_, i) =>
+        ({ x: (i % FAN_CROWD_COLS) * crop.w, y: Math.floor(i / FAN_CROWD_COLS) * crop.h, w: crop.w, h: crop.h }));
+      const away = await unpackOffThread(blob, cuts);
+      if (away) return away;
+      const sheet = await createImageBitmap(blob);
+      const cells = await cutFrames(sheet, crop);
+      if (!cells) return [sheet];
+      sheet.close();
+      return cells;
     });
     sheetQueue = turn.catch(() => undefined);
     return turn;

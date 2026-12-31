@@ -1,3 +1,5 @@
+import { pictureOffThread } from './off-thread';
+
 /**
  * Approved Blender firework bursts for Neon / Prism Arena: three bursts (upper-left,
  * upper-right, mid-right), each rise, flash, bloom, spread, fade. The five frames are the
@@ -42,15 +44,16 @@ export function neonBurstActive(character: string): boolean {
   return character === 'neon';
 }
 
-let frames: HTMLImageElement[] | null = null;
-function loadFrames(): HTMLImageElement[] {
+type Burst = ImageBitmap | HTMLImageElement;
+let frames: (Burst | null)[] | null = null;
+/** Unpacked in the worker before the song, so no burst has to wait for it. */
+export function loadNeonBursts(): (Burst | null)[] {
   if (frames) return frames;
+  const kept: (Burst | null)[] = (frames = [null, null, null, null, null]);
   const base = new URL(import.meta.env.BASE_URL || './', window.location.href);
-  frames = [1, 2, 3, 4, 5].map((i) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = new URL(`fx/neon-burst-${i}.webp`, base).href;
-    return img;
+  kept.forEach((_, i) => {
+    const src = new URL(`fx/neon-burst-${i + 1}.webp`, base).href;
+    void pictureOffThread(src).then((img) => { kept[i] = img; });
   });
   return frames;
 }
@@ -64,8 +67,8 @@ export function drawNeonBursts(ctx: CanvasRenderingContext2D, w: number, h: numb
   for (const b of NEON_BURSTS) {
     const k = neonBurstFrame(seconds + b.timeOffset);
     if (k < 0) continue;
-    const img = loadFrames()[k]!;
-    if (!img.complete || img.naturalWidth < 2) continue;
+    const img = loadNeonBursts()[k];
+    if (!img) continue;
     ctx.drawImage(img, (NEON_BURST_CROP.x + b.dx) * sx, (NEON_BURST_CROP.y + b.dy) * sy, NEON_BURST_CROP.w * sx, NEON_BURST_CROP.h * sy);
   }
   ctx.restore();

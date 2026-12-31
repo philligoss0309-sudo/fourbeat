@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/lite-mode`
 - Started from `dev` at commit: f39f4f5 (the optimization pass, pull request 38)
-- Status: ready for review
+- Status: merged (pull request 39) and live (pull request 40)
 - Files this touches: `src/rules/settings.ts`, `src/rules/lite.test.ts`, `src/main.ts`, `index.html`, `public/sw.js` (cache v99)
 
 ## What changed
