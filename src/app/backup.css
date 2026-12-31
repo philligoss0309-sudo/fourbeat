@@ -1,0 +1,19 @@
+/* Back up progress: the same card as Options and Unlocks. */
+.bk-text { margin: 0; font-size: 0.9rem; line-height: 1.45; color: #d9d2ee; }
+.bk-bad { color: #ffb4c4; }
+.bk-part { display: grid; gap: 10px; padding: 14px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 16px; background: rgba(14, 10, 30, 0.6); }
+.bk-part[hidden], .bk-part [hidden] { display: none; }
+.bk-part h3 { margin: 0; font: 700 1rem var(--display); outline: none; }
+.bk-part .vis-subnote { margin: 0; font-size: 0.78rem; line-height: 1.4; color: #b9c4e2; }
+.bk-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bk-list li { padding: 5px 10px; border-radius: 999px; background: rgba(46, 233, 255, 0.13); color: #e9f9ff; font-size: 0.82rem; }
+.bk-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.9rem; }
+.bk-check input { width: 22px; height: 22px; accent-color: #38f2a8; }
+.bk-part button { min-height: 46px; padding: 0 16px; border-radius: 14px; font: 700 0.95rem var(--display); color: #fff; cursor: pointer; }
+.bk-part .bk-main { border: 0; background: linear-gradient(135deg, #ffe56a, #38f2a8); color: #120c24; }
+.bk-part .bk-side { border: 1px solid rgba(46, 233, 255, 0.5); background: #0b2a36; }
+.bk-part button:disabled { opacity: 0.5; cursor: default; }
+.bk-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.bk-code input, #backup-made-code { box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 12px; background: #0e0a1e; color: #fff; font: 600 1rem var(--body); user-select: text; -webkit-user-select: text; }
+#backup-made-code { padding: 10px 12px; font-size: 0.8rem; resize: none; }
+#backup-modal :is(button, input, textarea):focus-visible { outline: 3px solid #ffe56b; outline-offset: 2px; }

@@ -74,6 +74,7 @@ export interface StageMenuDeps {
   ownSongs: () => TrackId[];
   pickOwn: (track: TrackId) => void;
   openOwn: () => void;
+  openBackup: () => void;
   /** Beat position and tempo of the preview, or of a silent clock when nothing plays. */
   beat: () => number;
   levels: (count: number) => Float32Array | null;
@@ -276,6 +277,7 @@ export class StageMenu {
         document.querySelector('.visuals-card')?.scrollTo(0, 0);
         return;
       case 'own': this.closeSheet(); this.deps.openOwn(); return;
+      case 'backup': this.deps.openBackup(); return;
       case 'share': press('share-btn'); return;
       case 'install': press('install-btn'); return;
       case 'online': this.closeSheet(); press('online-btn'); return;

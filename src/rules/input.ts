@@ -8,7 +8,7 @@ const ARROW_FALLBACK: Record<string, number> = {
   arrowright: 3,
 };
 
-export const SCROLLABLE_OVERLAY_SELECTOR = '#pause-layer, .pause-layer, .pause-overlay, .pause-card, #visuals-modal, #cosmetics-modal, #results, .results-card';
+export const SCROLLABLE_OVERLAY_SELECTOR = '#pause-layer, .pause-layer, .pause-overlay, .pause-card, #visuals-modal, #cosmetics-modal, #backup-modal, #results, .results-card';
 const INTERACTIVE_SELECTOR =
   'button, a, input, select, textarea, label, [role="button"], [role="switch"], .overlay, .topbar, .yt-card, .pads, ' +
   SCROLLABLE_OVERLAY_SELECTOR;
