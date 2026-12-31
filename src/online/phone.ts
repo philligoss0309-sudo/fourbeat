@@ -5,14 +5,14 @@
 import './phone.css';
 import { dieHtml } from '../menu/dice';
 import { CHARACTER_LIST, jacketSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../dancers/characters';
-import { TRACK_LIST, trackMeta } from '../songs/tracks';
+import { trackMeta } from '../songs/tracks';
 import type { TrackId } from '../rules/types';
 import type { LivePlayer } from './hud';
 import { dialogueBustSrc } from '../dancers/story-dialogue';
 import type { MatchInfo, MatchSettings, ResultRow, RoomPlayer } from './protocol';
 import { compareStats, decidedBy, tenth } from './ranking';
 import { MAX_PLAYERS } from './room';
-import { asset, charName, COLORS, DIFFICULTY_LABEL, lossSrc, num, onOldRelay, settleMatch, type EntryModel, type ResultsModel, type RoomModel } from './view';
+import { asset, charName, COLORS, DIFFICULTY_LABEL, levelButtons, lossSrc, modeButtons, num, onOldRelay, seatsFor, settleMatch, songsFor, type Can, type EntryModel, type ResultsModel, type RoomModel } from './view';
 
 /** True where the 1280x800 desktop canvas would shrink past reading. Tablets and computers keep it. */
 export const phoneSized = (width: number, height: number): boolean => Math.min(width / 1280, height / 800) < 0.72;
@@ -27,7 +27,7 @@ function song(s: MatchSettings, change: boolean): string {
   const t = trackMeta(s.trackId as TrackId);
   const inner =
     `<img class="ph-jacket" alt="" src="${asset(jacketSrc(t.jacket as CharacterId))}">` +
-    `<span class="ph-song-copy"><b>${t.title}</b><small>${Math.round(t.bpm)} BPM · ${DIFFICULTY_LABEL[s.difficulty]}</small></span>`;
+    `<span class="ph-song-copy"><b>${t.title}</b><small>${Math.round(t.bpm)} BPM · ${DIFFICULTY_LABEL[s.difficulty]}${s.mode === 'battle' ? ' · Battle' : ''}</small></span>`;
   return change ? `<button type="button" class="ph-song" data-act="picker">${inner}<em>Change</em></button>` : `<div class="ph-song">${inner}<em>Host picks</em></div>`;
 }
 
@@ -71,7 +71,7 @@ export function phoneRoomHtml(m: RoomModel): string {
   const invite =
     `<section class="ph-card ph-invite" data-panel><div><small>Room code</small><p class="ph-code" data-ref="room-code">${room.code}</p></div>` +
     `<div class="ph-invite-go">${btn('invite', 'Invite a friend', 'ph-main', `data-frame="${host && alone ? 'play' : 'tour'}"`)}${btn('copy-link', 'Copy link', 'ph-link')}</div></section>`;
-  const spots = room.players.map((p) => seat(p, m)).join('') + (room.players.length < MAX_PLAYERS ? seat(undefined, m) : '');
+  const spots = room.players.map((p) => seat(p, m)).join('') + (room.players.length < seatsFor(room.settings) ? seat(undefined, m) : '');
   const go = host
     ? btn('start', 'Start match', 'ph-main', `data-frame="play" ${m.loading ? 'disabled' : ''} ${alone ? 'aria-disabled="true"' : ''}`)
     : btn('ready', self.ready ? '✓ Ready' : 'Ready', 'ph-main', `data-frame="${self.ready ? 'tour' : 'play'}" data-tint="#38f2a8" aria-pressed="${self.ready}" ${m.loading ? 'disabled' : ''}`);
@@ -88,14 +88,13 @@ export function phoneDancersHtml(current: CharacterId, oldRelay = false): string
   return `<div class="ph-sheet" data-ref="dancers"><h3>Your dancer</h3><div class="ph-dancers">${list}</div>${btn('dancer', 'Done', 'ph-link')}</div>`;
 }
 
-export function phonePickerHtml(s: MatchSettings, oldRelay = false): string {
-  const levels = (['chill', 'normal', 'hard'] as const).map((d) => `<button type="button" data-act="diff:${d}" aria-pressed="${d === s.difficulty}">${DIFFICULTY_LABEL[d]}</button>`).join('');
-  const songs = TRACK_LIST.map((id) => {
+export function phonePickerHtml(s: MatchSettings, oldRelay = false, can: Can = null): string {
+  const songs = songsFor(s).map((id) => {
     const t = trackMeta(id);
     const off = oldRelay && !onOldRelay('tracks', id);
     return `<button type="button" data-act="track:${id}" aria-pressed="${id === s.trackId}"><img alt="" loading="lazy" src="${asset(jacketSrc(t.jacket as CharacterId))}"><span><b>${t.title}</b><small>${Math.round(t.bpm)} BPM${t.vocal ? ' · Vocal' : ''}${off ? ' · Needs server update' : ''}</small></span></button>`;
   }).join('');
-  return `<div class="ph-sheet"><h3>Song and difficulty</h3><div class="ph-levels">${levels}</div><div class="ph-songs" data-ref="songs">${songs}</div>${btn('picker-done', 'Done', 'ph-main', 'data-frame="play"')}</div>`;
+  return `<div class="ph-sheet"><h3>Mode, song and difficulty</h3><div class="ph-modes">${modeButtons(s, can)}</div><div class="ph-levels">${levelButtons(s, can)}</div><div class="ph-songs" data-ref="songs">${songs}</div>${btn('picker-done', 'Done', 'ph-main', 'data-frame="play"')}</div>`;
 }
 
 const DNF = { disconnected: 'Disconnected', timeout: 'Did not finish' } as const;

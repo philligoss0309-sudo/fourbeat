@@ -1,9 +1,11 @@
 /**
- * Battle mode against the computer: the setup, the match and the results, on phones and desktops.
+ * Battle mode: the match on phones and desktops, and the setup and results of a match against the computer.
+ * Online, the lobby and results are the online screens' (`src/online/`), and this only plays the match.
  * The rules are in `rules.ts`, what an attack looks like on a board is in `act.ts`.
  */
 import './battle.css';
 import type { Scene } from '../stage/backdrop';
+import type { BattleWire, PlayerStats } from '../online/protocol';
 import { characterMeta, versionedAsset, victoryFrameSrcs, LOSS_VERSION, type CharacterId } from '../dancers/characters';
 import { chordCountForLane } from '../dancers/dancer';
 import { StickSwipes, KeyRoll, SWIPE_KEYS, SwipeTracker, type Move } from '../rules/swipes';
@@ -23,6 +25,7 @@ import { formatKeyLabel, laneForStageX, normalizeKeyToken } from '../versions/v1
 import { GAMEPAD_LANE_BUTTONS } from '../versions/v12';
 import type { Renderer } from '../stage/render';
 import { ACID, BattleAct, DOWN_KEY, RED } from './act';
+import { readNews, type BattleNews } from './link';
 import { ATTACKS, ATTACK_LIST, BAREFOOT, Battle, RIVAL, THROW, YOU, other, type AttackId, type BattleEvent, type Seat, type Throw } from './rules';
 
 export interface BattleHost {
@@ -35,6 +38,11 @@ export interface BattleHost {
   time(): number;
   pause(): void;
   resume(): void;
+  /** Online only: the song goes on without a screen that slept, and this catches up. */
+  seek(time: number): void;
+  wake(): Promise<void>;
+  /** Seconds `time` runs ahead of the song itself, from the player's timing setting. */
+  offset(): number;
   hit(name: JudgementName, lane: number, empty: boolean): void;
   flick(flick: Flick, chain: number): void;
   cue(name: 'pick' | 'launch' | 'tick' | 'block' | 'land', step?: number): void;
@@ -47,7 +55,23 @@ export interface BattleHost {
   leaveRoom(): void;
 }
 
-type Phase = 'closed' | 'setup' | 'loading' | 'play' | 'paused' | 'results';
+/** A battle against a person, as the online screens set it up. */
+export interface OnlineBattle {
+  level: Difficulty;
+  you: CharacterId;
+  rival: CharacterId;
+  rivalName: string;
+  /** This player has the first turn. */
+  first: boolean;
+  /** Seconds the match has already been running. */
+  late: number;
+  send(events: BattleWire[]): void;
+  /** This player's match is over. */
+  over(): void;
+  leave(): void;
+}
+
+type Phase = 'closed' | 'setup' | 'loading' | 'play' | 'paused' | 'results' | 'waiting';
 type Pad = { connected: boolean; id?: string; index?: number; axes?: readonly number[]; buttons: readonly { pressed: boolean; value?: number }[] };
 
 /** Move keys, in their physical places. B sits under the hands, below the lanes. */
@@ -56,6 +80,10 @@ const MOVE_LABEL: Readonly<Record<Move, string>> = { left: 'A', up: 'Space', dow
 const LEVEL_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 const LOSS_TIMING = [800, 800, 900, 1100, 900, 1800];
 const STAGE_FADE = 11;
+/** Online, a song this far from where it should be, in seconds, is put right. */
+const DRIFT = 0.4;
+/** The relay takes at most this many events in one message. */
+const EVENTS_PER_MESSAGE = 32;
 
 const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
 const nameOf = (id: CharacterId): string => characterMeta(id).name;
@@ -117,6 +145,12 @@ export class BattleMode {
   private roll = new KeyRoll();
   private sticks = new StickSwipes();
   private padStart = true;
+  private online: OnlineBattle | null = null;
+  private outbox: BattleNews[] = [];
+  /** Online: when the song passed which point, by the clock on the wall. */
+  private anchor = { wall: 0, time: 0 };
+  private driftSince = 0;
+  private rivalGoneAt = 0;
 
   constructor(private readonly host: BattleHost) {
     this.root.id = 'battle-root';
@@ -133,16 +167,18 @@ export class BattleMode {
     window.addEventListener('blur', () => this.release());
     window.addEventListener('resize', () => this.layout());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.phase === 'play') this.setPaused(true);
+      if (this.online) {
+        if (!document.hidden && this.phase === 'play') void this.host.wake().then(() => this.keepTime(performance.now(), true));
+      } else if (document.hidden && this.phase === 'play') this.setPaused(true);
     });
   }
 
   get active(): boolean {
     return this.phase !== 'closed';
   }
-  /** Setup, loading, pause and results take the menu's controller focus. */
+  /** Setup, loading, pause, results and the question about leaving take the menu's controller focus. */
   get inMatch(): boolean {
-    return this.phase === 'play';
+    return this.phase === 'play' && !(this.online && this.root.querySelector('.bt-paused'));
   }
   get betweenSongs(): boolean {
     return this.phase === 'setup' || this.phase === 'loading' || this.phase === 'results';
@@ -195,10 +231,14 @@ export class BattleMode {
     else if (act === 'menu') this.close();
     else if (act === 'pause') this.setPaused(true);
     else if (act === 'resume') this.setPaused(false);
+    else if (act === 'ask-leave') this.askToLeave(true);
+    else if (act === 'stay') this.askToLeave(false);
+    else if (act === 'leave') this.online?.leave();
   };
 
   /** Escape, or a controller's B. */
   back(): void {
+    if (this.online) return this.askToLeave(!this.root.querySelector('.bt-paused'));
     if (this.phase === 'play') this.setPaused(true);
     else if (this.phase === 'paused') this.setPaused(false);
     else this.close();
@@ -209,7 +249,9 @@ export class BattleMode {
     this.session += 1;
     this.stop();
     this.host.stopCallout();
-    const prepared = this.chart !== null;
+    const prepared = this.chart !== null && !this.online;
+    this.online = null;
+    this.outbox = [];
     this.chart = null;
     this.battle = null;
     this.phase = 'closed';
@@ -252,20 +294,136 @@ export class BattleMode {
     this.begin(chart);
   }
 
+  // ---------- online ----------
+
+  /** The song and chart, loaded while the online screens show who is playing. */
+  async prepareOnline(level: Difficulty): Promise<void> {
+    this.close();
+    const session = ++this.session;
+    const chart = await this.host.prepare(BAREFOOT.trackId, level);
+    if (session === this.session) this.chart = chart;
+  }
+
+  startOnline(match: OnlineBattle): void {
+    const { chart } = this;
+    if (!chart) return;
+    this.stop();
+    this.online = match;
+    this.outbox = [];
+    this.rivalGoneAt = this.driftSince = 0;
+    this.level = match.level;
+    this.who = [match.you, match.rival];
+    this.root.hidden = false;
+    this.begin(chart);
+  }
+
+  /** What the other player's game sent. */
+  hear(events: readonly BattleWire[]): void {
+    if (!this.online || !this.battle) return;
+    for (const event of events) {
+      const news = readNews(event);
+      if (news) this.battle.hear(news);
+    }
+  }
+
+  /** The other player's score, as their own game has it. */
+  hearScore(score: number): void {
+    if (this.online) this.battle?.hearScore(score);
+  }
+
+  /** One of the two connections is back, so say again what the other game may have missed. */
+  retell(): void {
+    if (!this.online) return;
+    this.battle?.retell();
+    this.flush();
+  }
+
+  rivalAway(away: boolean): void {
+    if (!this.online) return;
+    const label = this.root.querySelector<HTMLElement>(`.bt-id[data-side="${RIVAL}"] small`);
+    if (label) label.textContent = away ? 'Reconnecting' : this.online.rivalName;
+  }
+
+  /** The other player left for good, so there is nobody to take turns with. */
+  rivalLeft(): void {
+    if (!this.online || this.phase !== 'play' || this.rivalGoneAt) return;
+    this.rivalGoneAt = performance.now();
+    this.say(`${this.online.rivalName} left`, 'The battle is yours', ACID, 2400);
+  }
+
+  /** Nothing is drawn while the page is hidden, but the match goes on. */
+  stepHidden(): void {
+    if (!this.online || this.phase !== 'play' || !document.hidden) return;
+    this.battle?.step(this.expected());
+    this.flush();
+    if (this.battle?.over) this.endOnline();
+  }
+
+  stats(): PlayerStats {
+    const score = this.battle?.players[YOU].run.score;
+    if (!score) return { score: 0, accuracy: 0, combo: 0, maxCombo: 0, groove: 60 };
+    return { score: score.score, accuracy: judgedCount(score) ? accuracyOf(score) : 0, combo: score.combo, maxCombo: score.maxCombo, groove: score.groove };
+  }
+
+  private flush(): void {
+    while (this.outbox.length) this.online?.send(this.outbox.splice(0, EVENTS_PER_MESSAGE) as BattleWire[]);
+  }
+
+  private expected(): number {
+    return this.anchor.time + (Date.now() - this.anchor.wall) / 1000;
+  }
+
+  /** Both players have to hear the same bar, so a song that stalled jumps to where it should be. */
+  private keepTime(now: number, atOnce = false): void {
+    if (!this.online || this.phase !== 'play' || document.hidden) return;
+    const expected = this.expected();
+    if (Math.abs(expected - this.host.time()) < DRIFT) this.driftSince = 0;
+    else if (!atOnce && !this.driftSince) this.driftSince = now;
+    else if (atOnce || now - this.driftSince > 700) {
+      this.driftSince = 0;
+      this.host.seek(expected - this.host.offset());
+    }
+  }
+
+  private endOnline(): void {
+    if (this.phase !== 'play') return;
+    this.askToLeave(false);
+    this.phase = 'waiting';
+    this.release();
+    cancelAnimationFrame(this.raf);
+    this.host.songOver();
+    this.online?.over();
+  }
+
+  /** An online match can't pause, so it plays on behind the question. */
+  private askToLeave(open: boolean): void {
+    this.root.querySelector('.bt-paused')?.remove();
+    if (!open || (this.phase !== 'play' && this.phase !== 'waiting')) return;
+    this.release();
+    const panel = document.createElement('div');
+    panel.className = 'bt-paused';
+    panel.innerHTML = '<div><h2>Leave?</h2><p>The battle goes on, and leaving gives it away.</p><button type="button" class="bt-main" data-act="stay">Keep playing</button><button type="button" data-act="leave">Leave</button></div>';
+    this.root.append(panel);
+  }
+
   private laneLabels(): string[] {
     return this.host.visuals().keybinds.map((key) => formatKeyLabel(key));
   }
 
   private begin(chart: SplitChart): void {
     const visuals = this.host.visuals();
-    const battle = new Battle({ form: BAREFOOT, notes: chart.notes, bpm: chart.bpm, barOffset: chart.firstBeatOffset, difficulty: this.level });
+    const { online } = this;
+    const battle = new Battle({
+      form: BAREFOOT, notes: chart.notes, bpm: chart.bpm, barOffset: chart.firstBeatOffset, difficulty: this.level,
+      ...(online ? { first: online.first ? YOU : RIVAL, remote: { tell: (news: BattleNews) => void this.outbox.push(news) } } : {}),
+    });
     this.battle = battle;
     battle.onEvent = (event) => this.react(event);
     const labels = this.laneLabels();
-    const head = (seat: Seat): string => `<div class="bt-id" data-side="${seat}" style="--c:${COLORS[this.who[seat]]}"><img alt="" src="${dialogueBustSrc(this.who[seat])}"><span><em data-ref="chip" hidden></em><small>${seat === YOU ? 'You' : 'Computer'}</small><b data-ref="score">0</b></span></div>`;
+    const head = (seat: Seat): string => `<div class="bt-id" data-side="${seat}" style="--c:${COLORS[this.who[seat]]}"><img alt="" src="${dialogueBustSrc(this.who[seat])}"><span><em data-ref="chip" hidden></em><small>${seat === YOU ? 'You' : online ? online.rivalName : 'Computer'}</small><b data-ref="score">0</b></span></div>`;
     const board = (seat: Seat): string =>
       `<section class="bt-board" data-seat="${seat}" style="--c:${COLORS[this.who[seat]]}"><div class="bt-tilt"><canvas></canvas></div><div class="bt-judge"></div><div class="bt-pads">${laneColors(visuals).map((c, i) => `<i style="--l:${c}"><b>${seat === YOU ? labels[i] : ''}</b><s>${'←↓↑→'[i]}</s></i>`).join('')}</div></section>`;
-    this.root.innerHTML = `<div class="bt-match"><header class="bt-hud">${head(YOU)}<button type="button" data-act="pause" aria-label="Pause">❚❚</button>${head(RIVAL)}
+    this.root.innerHTML = `<div class="bt-match"><header class="bt-hud">${head(YOU)}${online ? '<button type="button" data-act="ask-leave">Leave</button>' : '<button type="button" data-act="pause" aria-label="Pause">❚❚</button>'}${head(RIVAL)}
       <div class="bt-tug" aria-hidden="true"><i></i></div><div class="bt-map" aria-hidden="true">${battle.parts.map((p) => `<span data-who="${p.who ?? ''}" style="flex:${p.name === 'turn' ? 1 : 3};--c:${p.who === null ? ACID : COLORS[this.who[p.who]]}">${p.name === 'quiet' ? 'Throw' : p.name === 'drop' ? 'Drop' : ''}</span>`).join('')}</div></header>
       <div class="bt-view">${board(YOU)}${board(RIVAL)}<div class="bt-pick" role="group" aria-label="Pick an attack">${ATTACK_LIST.map((id) => `<button type="button" data-attack="${id}">${arrowSvg(ATTACKS[id].move)}<b>${ATTACKS[id].name}</b><small class="bt-mouse">${MOVE_LABEL[ATTACKS[id].move]}</small></button>`).join('')}</div>
       <canvas class="bt-peek" hidden></canvas></div>
@@ -285,9 +443,15 @@ export class BattleMode {
     this.beat = BAREFOOT.lead;
     this.layout();
     this.host.leaveRoom();
-    this.host.play(battle.timeOf(BAREFOOT.lead));
-    this.host.names([...this.who]);
-    this.say(nameOf(this.who[YOU]), `against ${nameOf(this.who[RIVAL])}`, COLORS[this.who[YOU]], 2600);
+    const from = battle.timeOf(BAREFOOT.lead) + (online?.late ?? 0);
+    this.host.play(from);
+    this.anchor = { wall: Date.now(), time: from + this.host.offset() };
+    // Online the names were spoken with the opening splash.
+    if (online) this.say(online.first ? 'You go first' : `${online.rivalName} goes first`, online.first ? 'Play two bars, then swipe the board over' : 'Watch, then answer', COLORS[this.who[online.first ? YOU : RIVAL]], 2600);
+    else {
+      this.host.names([...this.who]);
+      this.say(nameOf(this.who[YOU]), `against ${nameOf(this.who[RIVAL])}`, COLORS[this.who[YOU]], 2600);
+    }
     this.lastNow = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -410,7 +574,11 @@ export class BattleMode {
     const time = this.host.time();
     const beat = (this.beat = battle.beatOf(time));
     battle.step(time);
-    if (battle.over) return this.showResults();
+    if (this.online) {
+      this.flush();
+      this.keepTime(now);
+      if (battle.over || (this.rivalGoneAt && now - this.rivalGoneAt > 2400)) return this.endOnline();
+    } else if (battle.over) return this.showResults();
     const visuals = this.host.visuals();
     const still = visuals.calmBackground || visuals.focusMode || reducedMotion();
     const ease = 1 - Math.exp(-dt * STAGE_FADE);
@@ -529,14 +697,14 @@ export class BattleMode {
       if (event.flick) {
         board.chain += 1;
         renderer.flick(event.flick, event.lane, now);
-        this.host.flick(event.flick, board.chain);
+        if (mine || !this.online) this.host.flick(event.flick, board.chain);
         if (event.flick === 'slam') {
           this.jolt = reducedMotion() || this.host.visuals().calmBackground ? 0 : 1;
           this.burst(this.point(board.seat, 0.8), laneColors(this.host.visuals()), 50);
         }
       }
-      // The rival's notes are heard softer than yours.
-      this.host.hit(mine ? event.name : 'good', event.lane, false);
+      // The rival's notes are heard softer than yours. From another screen they arrive a little late, so they are only seen.
+      if (mine || !this.online) this.host.hit(mine ? event.name : 'good', event.lane, false);
     }
     renderer.impact(event.lane, event.name, event.groove);
     renderer.strike(event.name, event.lane, event.name === 'miss' ? 1 : chordCountForLane(run.notes, event.lane), event.at);
@@ -715,7 +883,7 @@ export class BattleMode {
     if (this.phase === 'closed') return;
     e.stopPropagation(); // the single-player keys stay off while a battle is open
     const down = e.type === 'keydown';
-    if (e.code === 'Escape' || (e.code === 'KeyP' && (this.phase === 'play' || this.phase === 'paused'))) {
+    if (e.code === 'Escape' || (e.code === 'KeyP' && !this.online && (this.phase === 'play' || this.phase === 'paused'))) {
       e.preventDefault();
       if (down && !e.repeat) this.back();
       return;
@@ -799,7 +967,8 @@ export class BattleMode {
     const start = Boolean(pad?.buttons[9]?.pressed);
     if (start && !this.padStart) {
       this.padStart = true;
-      this.setPaused(true);
+      if (this.online) this.back();
+      else this.setPaused(true);
       return;
     }
     this.padStart = start;

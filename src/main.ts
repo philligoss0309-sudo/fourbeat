@@ -4316,9 +4316,6 @@ function speakNames(ids: CharacterId[]): void {
   if (barks.enabled && visuals.voiceVolume > 0) barks.playSequence(ids.map(characterNameVocal));
 }
 
-/** Local versus and Tour load songs the same way, and they do have Expert. */
-type SongHost = Omit<OnlineGameHost, 'prepare'> & { prepare(settings: { trackId: string; difficulty: Difficulty }): Promise<void> };
-
 /** What the versus and Tour effects need from the game. */
 const effectHost: EffectHost = {
   calm: () => visuals.calmBackground || reducedMotion(),
@@ -4352,7 +4349,7 @@ function effectsFrame(now: number, chartTime: number): void {
   else if (online?.inMatch) versusFx.frame(now, chartTime, game.bpm, first, songEnd(game.notes));
 }
 
-const onlineHost: SongHost = {
+const onlineHost: OnlineGameHost = {
   fx: versusFx,
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
@@ -4367,8 +4364,21 @@ const onlineHost: SongHost = {
   stopReadyLine() {
     if (performance.now() - readyLineAt < 2000) barks.stopLine();
   },
-  // The online server only knows three levels until it is updated.
-  selection: () => ({ trackId, difficulty: difficulty === 'expert' ? 'hard' : difficulty }),
+  selection: () => ({ trackId, difficulty }),
+  focus: () => visuals.focusMode,
+  laneKeys: () => visuals.keybinds,
+  battle: {
+    prepare: (settings) => battle!.prepareOnline(settings.difficulty),
+    start: (match) => battle!.startOnline(match),
+    hear: (events) => battle!.hear(events),
+    hearScore: (score) => battle!.hearScore(score),
+    retell: () => battle!.retell(),
+    rivalAway: (away) => battle!.rivalAway(away),
+    rivalLeft: () => battle!.rivalLeft(),
+    stepHidden: () => battle!.stepHidden(),
+    stats: () => battle!.stats(),
+    close: () => battle?.close(),
+  },
   character: () => characterId,
   setCharacter: (id) => selectCharacter(id, true),
   async prepare(settings) {
@@ -4523,6 +4533,9 @@ battle = new BattleMode({
   time: localSplitHost.time,
   pause: localSplitHost.pause,
   resume: localSplitHost.resume,
+  seek: (time) => engine.seekTo(time),
+  wake: () => engine.wake(),
+  offset: () => offsetMs / 1000,
   hit: localSplitHost.sound,
   flick: (flick, chain) => engine.flick(flick, chain),
   cue: (name, step) => engine.battle(name, step),

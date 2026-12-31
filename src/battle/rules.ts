@@ -7,6 +7,7 @@
  */
 import { Run, type RunRules } from '../rules/game';
 import type { Move } from '../rules/swipes';
+import type { BattleNews } from './link';
 import type { Difficulty, JudgementName, Note, TrackId } from '../rules/types';
 
 export type Seat = 0 | 1;
@@ -45,6 +46,8 @@ export interface BattleForm {
 }
 /** Barefoot Drift: its drums stop for bars 25 to 32. */
 export const BAREFOOT: BattleForm = { trackId: 'sage-02', lead: 24, trade: 32, quiet: 96, drop: 128, finish: 160 };
+/** The songs a battle can be played on, by track id. */
+export const BATTLE_FORMS: Readonly<Record<string, BattleForm>> = { [BAREFOOT.trackId]: BAREFOOT };
 export const TURN = 8;
 /** The match is over this many beats after the last slam. */
 export const TAIL = 4;
@@ -55,9 +58,9 @@ const HAND_CLEAR = 0.6;
 export const THROW = { aim: 2, launch: 8, show: 10.4, open: 12, land: 16 } as const;
 
 export interface Part { from: number; to: number; who: Seat | null; name: 'turn' | 'quiet' | 'drop' }
-export function partsOf(form: BattleForm): Part[] {
+export function partsOf(form: BattleForm, first: Seat = YOU): Part[] {
   const parts: Part[] = [];
-  for (let at = form.trade, i = 0; at < form.quiet; at += TURN, i += 1) parts.push({ from: at, to: at + TURN, who: (i % 2) as Seat, name: 'turn' });
+  for (let at = form.trade, i = 0; at < form.quiet; at += TURN, i += 1) parts.push({ from: at, to: at + TURN, who: i % 2 ? other(first) : first, name: 'turn' });
   parts.push({ from: form.quiet, to: form.drop, who: null, name: 'quiet' }, { from: form.drop, to: form.finish + TAIL, who: null, name: 'drop' });
   return parts;
 }
@@ -128,7 +131,19 @@ export interface BattleSetup {
   barOffset: number;
   difficulty: Difficulty;
   random?: () => number;
+  /** Who has the first turn. */
+  first?: Seat;
+  /** The rival is a person at another screen: nothing they do is made up here, it all arrives through `hear`. */
+  remote?: { tell(news: BattleNews): void };
 }
+/** Points this far apart are still an equal trade, because rounding the notes' shares can leave a point or two. */
+const EVEN_TRADE = 10;
+/** How long, in beats, the player who decides waits for the other one's trade. */
+const TRADE_WAIT = 2;
+/** A rival's score that stays different for this long, in seconds, is corrected. News in flight explains anything shorter. */
+const SCORE_PATIENCE = 1.5;
+/** A throw has to arrive this many beats before it lands. */
+const LATEST_THROW = 2;
 
 export class Battle {
   readonly players: readonly [Player, Player] = [new Player(YOU), new Player(RIVAL)];
@@ -142,10 +157,16 @@ export class Battle {
   private readonly said = new Set<string>();
   private readonly plans = new Map<Note, number | null>();
   private readonly quietNotes: Note[] = [];
+  private told = 0;
+  /** Everything but notes, in case the other player missed it. */
+  private readonly log: BattleNews[] = [];
+  private rivalTrade: number | null = null;
+  private scoreOffAt: number | null = null;
+  private clock = 0;
 
   constructor(readonly setup: BattleSetup) {
     this.random = setup.random ?? Math.random;
-    this.parts = partsOf(setup.form);
+    this.parts = partsOf(setup.form, setup.first);
     const { form } = setup;
     const chart = setup.notes.map((note) => ({ note, beat: this.beatOf(note.time) }));
     let last = -Infinity;
@@ -195,7 +216,7 @@ export class Battle {
   }
   /** The attack coming at a player, from the moment it is thrown. */
   incoming(seat: Seat, beat: number): Throw | null {
-    return this.throws.find((t) => t.to === seat && !t.result && beat >= t.at + THROW.launch) ?? null;
+    return this.throws.find((t) => t.to === seat && !t.result && beat >= t.at + THROW.launch && beat < t.land + (t.attack ? 3 : 0)) ?? null;
   }
 
   press(seat: Seat, lane: number, time: number): JudgementName | null {
@@ -241,12 +262,14 @@ export class Battle {
     const { form } = this.setup;
     const beat = this.beatOf(time);
     for (const part of this.parts) if (part.who !== null) this.once(`turn${part.from}`, beat, part.from - 1.8, { type: 'turn', who: part.who });
-    if (beat >= form.quiet - 1 && this.leader === null) this.openQuiet();
+    if (beat >= form.quiet - 1 && this.leader === null) this.decideLeader(beat);
     for (const t of this.throws) this.stepThrow(t, beat, time);
     this.once('drop', beat, form.drop + 1.2, { type: 'drop' });
-    this.playRival(time, beat);
+    const { remote } = this.setup;
+    if (!remote) this.playRival(time, beat);
+    this.clock = time;
     for (const player of this.players) {
-      player.run.update(time);
+      if (!remote || player.seat === YOU) player.run.update(time);
       for (const part of this.parts) {
         if (part.who !== player.seat || beat < part.from + HAND_OFF - 1 || this.said.has(`hand${part.from}`)) continue;
         const at = this.timeOf(part.from + HAND_OFF);
@@ -255,6 +278,7 @@ export class Battle {
         this.onEvent({ type: 'hand', by: player.seat });
       }
     }
+    if (remote) this.tellNotes();
     if (beat >= form.finish + TAIL) this.finish();
   }
 
@@ -265,12 +289,82 @@ export class Battle {
     if (beat < at + 3) this.onEvent(event);
   }
 
-  private openQuiet(): void {
-    const { form } = this.setup;
+  /** Against the computer it is settled here. Between two people, whoever had the first turn settles it for both. */
+  private decideLeader(beat: number): void {
+    const { form, remote, first = YOU } = this.setup;
     const [you, rival] = this.players;
-    for (const p of this.players) p.trade = p.score;
-    // Rounding the notes' shares can leave a point or two between equal turns.
-    this.leader = rival.trade > you.trade + 10 ? RIVAL : YOU;
+    if (!remote) return this.openQuiet(rival.score > you.score + EVEN_TRADE ? RIVAL : YOU);
+    if (!this.said.has('trade')) {
+      this.said.add('trade');
+      this.tell({ k: 'trade', v: you.score });
+      you.trade = you.score;
+    }
+    if (first !== YOU || (this.rivalTrade === null && beat < form.quiet - 1 + TRADE_WAIT)) return;
+    const theirs = this.rivalTrade ?? rival.score;
+    // Going second is the harder seat, so an equal trade is theirs.
+    const leader = you.trade > theirs + EVEN_TRADE ? YOU : RIVAL;
+    this.tell({ k: 'lead', mine: leader === YOU });
+    this.openQuiet(leader);
+  }
+
+  private tell(news: BattleNews): void {
+    if (news.k !== 'note') this.log.push(news);
+    this.setup.remote?.tell(news);
+  }
+
+  private tellNotes(): void {
+    const { hitSamples } = this.players[YOU].run;
+    for (; this.told < hitSamples.length; this.told += 1) {
+      const { time, lane, judgement } = hitSamples[this.told]!;
+      this.tell({ k: 'note', t: Math.round(time * 1000), l: lane, j: judgement });
+    }
+  }
+
+  /** Says everything that decides the match again, after either connection was lost. Hearing it twice changes nothing. */
+  retell(): void {
+    for (const news of this.log) this.setup.remote?.tell(news);
+  }
+
+  /** News from the other player's game. */
+  hear(news: BattleNews): void {
+    if (!this.setup.remote || this.over) return;
+    const { run } = this.players[RIVAL];
+    if (news.k === 'note') {
+      // Their passing swipe points at this player's board, so on this screen it sits in another lane.
+      const note = run.notes.find((n) => !n.judged && Math.abs(n.time * 1000 - news.t) < 1 && (n.flick || n.lane === news.l));
+      if (note) run.settle(note, news.j);
+    } else if (news.k === 'trade') this.rivalTrade ??= this.players[RIVAL].trade = news.v;
+    else if (news.k === 'lead') {
+      if (this.leader === null && this.setup.first === RIVAL) this.openQuiet(news.mine ? RIVAL : YOU);
+    } else {
+      const t = this.throws[news.n];
+      if (!t || t.result) return;
+      if (news.k === 'throw') {
+        // Too late to be seen coming is too late to land.
+        if (t.by === RIVAL && this.beatOf(this.clock) < t.land - LATEST_THROW) t.attack ??= news.a;
+      } else if (t.to === RIVAL) {
+        t.attack = news.a;
+        if (news.r === 'landed') this.land(t);
+        else this.block(t, news.r === 'returned');
+      }
+    }
+  }
+
+  /** What the other game says its player's score is. Lost notes make the two differ for good, news on its way only for a moment. */
+  hearScore(score: number): void {
+    const { run } = this.players[RIVAL];
+    if (run.score.score === score) this.scoreOffAt = null;
+    else if (this.scoreOffAt === null) this.scoreOffAt = this.clock;
+    else if (this.clock - this.scoreOffAt > SCORE_PATIENCE) {
+      run.score.score = score;
+      this.scoreOffAt = null;
+    }
+  }
+
+  private openQuiet(leader: Seat): void {
+    const { form } = this.setup;
+    if (!this.setup.remote) for (const p of this.players) p.trade = p.score;
+    this.leader = leader;
     const half = (form.drop - form.quiet) / 2;
     this.throws = [this.leader, other(this.leader)].map((by, i) => ({ by, to: other(by), at: form.quiet + i * half, land: form.quiet + i * half + THROW.land, attack: null, result: null }));
     // Whoever is about to be thrown at still has the song's few quiet notes to play.
@@ -290,16 +384,24 @@ export class Battle {
 
   private stepThrow(t: Throw, beat: number, time: number): void {
     this.once(`aim${t.at}`, beat, t.at + THROW.aim, { type: 'aim', by: t.by });
-    if (!t.attack && beat >= t.at + (t.by === RIVAL ? 5 : THROW.launch)) {
+    const { remote } = this.setup;
+    if (!t.attack && !(remote && t.by === RIVAL) && beat >= t.at + (t.by === YOU ? THROW.launch : 5)) {
       // No swipe in time throws Static.
       t.attack = t.by === RIVAL ? ATTACK_LIST[Math.floor(this.random() * ATTACK_LIST.length)]! : 'static';
       this.onEvent({ type: 'pick', by: t.by, attack: t.attack });
     }
+    if (remote && t.by === YOU && beat >= t.at + THROW.launch && !this.said.has(`tell${t.at}`)) {
+      this.said.add(`tell${t.at}`);
+      this.tell({ k: 'throw', n: this.throws.indexOf(t), a: t.attack! });
+    }
+    // Online an attack that has not arrived yet can't be shown, and one that never does can't land.
+    if (!t.attack) return;
     this.once(`launch${t.at}`, beat, t.at + THROW.launch, { type: 'launch', throw: t });
     this.once(`open${t.at}`, beat, t.at + THROW.open, { type: 'open', throw: t });
     for (let step = 0; step < 4; step += 1) this.once(`tick${t.at + step}`, beat, t.at + THROW.open + step, { type: 'tick', step });
     if (t.result) return;
     const off = time - this.timeOf(t.land);
+    if (t.to === RIVAL && remote) return; // their game says how it ended
     if (t.to === RIVAL && off >= 0) {
       const skill = RIVAL_SKILL[this.setup.difficulty];
       const roll = this.random();
@@ -314,6 +416,7 @@ export class Battle {
     player.blocks += 1;
     player.run.score.score += POINTS.block * (perfect ? 2 : 1);
     if (perfect) this.load(this.players[t.by], t.attack!, TURN);
+    this.tellEnd(t);
     this.onEvent({ type: 'block', throw: t });
   }
 
@@ -323,7 +426,12 @@ export class Battle {
     thrower.landed += 1;
     thrower.run.score.score += POINTS.landed;
     this.load(this.players[t.to], t.attack!, t.by === this.leader ? 2 * TURN : TURN);
+    this.tellEnd(t);
     this.onEvent({ type: 'land', throw: t });
+  }
+
+  private tellEnd(t: Throw): void {
+    if (this.setup.remote && t.to === YOU) this.tell({ k: 'end', n: this.throws.indexOf(t), a: t.attack!, r: t.result! });
   }
 
   /** What got through waits for the drop. Two on the same player run one after the other. */
