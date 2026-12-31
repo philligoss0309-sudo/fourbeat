@@ -61,6 +61,7 @@ export interface VisualSettings {
   dancerOpacity: number;
   /** Neon backup dancers and phone charms that light up with the streak. */
   neonCrew: boolean;
+  pip: boolean;
   /** Alternate look of the playing screen. */
   look: LookId;
   /** How hits and misses look, sound and shake. Never changes scoring. */
@@ -127,6 +128,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   duoMode: 'auto',
   dancerOpacity: 1,
   neonCrew: true,
+  pip: true,
   look: 'stage',
   feel: 'heavy',
   shake: 'full',
@@ -247,6 +249,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
+    pip: obj.pip !== false,
     look: normalizeLook(obj.look),
     feel: normalizeFeel(obj.feel),
     shake: normalizeShake(obj.shake),

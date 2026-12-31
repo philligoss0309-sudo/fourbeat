@@ -1,5 +1,10 @@
 .fx-layer, .fx-moment { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .fx-layer { z-index: 36; }
+.pip-window { position: fixed; z-index: 37; pointer-events: none; will-change: transform, opacity; }
+.pip-window[hidden] { display: none; }
+/* On a phone the window opens over accuracy and the badges. Score and combo stay. */
+.hud .stat:nth-child(3), .hud-badges { transition: opacity 0.18s; }
+#app[data-pip="1"] .hud :is(.stat:nth-child(3), .hud-badges) { opacity: 0; }
 .fx-moment { z-index: 65; }
 .fx-moment.under { position: absolute; z-index: 0; }
 .fx-moment[data-skip] { pointer-events: auto; cursor: pointer; touch-action: manipulation; }

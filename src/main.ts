@@ -142,6 +142,8 @@ import { settleWithin } from './stage/fan-crowd';
 import { judgeDisplayText } from './stage/judge-label';
 import { LOOKS, type LookId } from './looks';
 import './looks/looks.css';
+import { PipWindow } from './effects/pip';
+import { placePip, type PipSpot } from './effects/pip-place';
 import { NeonCrew } from './stage/neon-crew';
 import { VisualFeedback } from './stage/visual-feedback-view';
 import { MenuEqualizers, menuTickerCopy } from './menu/menu-equalizers';
@@ -380,6 +382,7 @@ const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
 const visNeonCrewBtn = must<HTMLButtonElement>('vis-neon-crew');
+const visPipBtn = must<HTMLButtonElement>('vis-pip');
 const lookBtns = (Object.keys(LOOKS) as LookId[]).map((id) => {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -448,6 +451,7 @@ function syncMenuTicker(): void {
   stageMenu?.sync();
 }
 const crew = new NeonCrew();
+const pip = new PipWindow((id) => resolveAsset(`./backdrops/stage-${id}.webp?v=1`));
 const visualFeedback = new VisualFeedback({
   app,
   stage,
@@ -1587,6 +1591,8 @@ function applyVisualSettings(persist: boolean): void {
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
   visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
   crew.enabled = visuals.neonCrew;
+  visPipBtn.setAttribute('aria-checked', String(visuals.pip));
+  pip.enabled = visuals.pip && !visuals.focusMode;
   app.dataset.look = visuals.look;
   document.documentElement.dataset.look = visuals.look; // Tour, versus and Battle live outside the app
   must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
@@ -1651,6 +1657,7 @@ function save(): void {
     duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
     neonCrew: visuals.neonCrew,
+    pip: visuals.pip,
     look: visuals.look,
     feel: visuals.feel,
     shake: visuals.shake,
@@ -2745,6 +2752,8 @@ function paintJudge(event: JudgeEvent): void {
   });
   if (cheer && louderCheer(cheer)) return;
   if (cheer) showSilentComboCheer(cheer);
+  // The cut-in first, then the camera stays on her.
+  if (cheer) pip.show('cam', { who: characterId, outfit: equippedOutfitFor(cosmetics, characterId) }, cheer.durationMs / 1000);
 }
 
 /** Versus and Tour have a cut-in with sound of their own. */
@@ -3156,6 +3165,7 @@ function frame(now: number): void {
   if (screen === 'menu') syncRoom(now);
   backdrop.frame(now, dt, sceneNow());
   if (screen === 'menu') {
+    pip.stop();
     menuFrame(now, dt);
     requestAnimationFrame(frame);
     return;
@@ -3272,6 +3282,7 @@ function frame(now: number): void {
   if (screen === 'play') engine.windUp(slamWindUp(chartTime));
   if (drawStage) comboCutinCanvas.render(now, renderBpm);
   effectsFrame(now, chartTime);
+  pipFrame(now, dt, chartTime, renderBpm, renderFirstBeat);
   stageMenu?.frame(now, dt);
   paintHud();
   if (game.status === 'playing') pulsePads(((chartTime - renderFirstBeat) * renderBpm) / 60);
@@ -4238,6 +4249,10 @@ visShowGhostBtn.addEventListener('click', () => {
   visuals.showGhost = !visuals.showGhost;
   applyVisualSettings(true);
 });
+visPipBtn.addEventListener('click', () => {
+  visuals.pip = !visuals.pip;
+  applyVisualSettings(true);
+});
 visNeonCrewBtn.addEventListener('click', () => {
   visuals.neonCrew = !visuals.neonCrew;
   applyVisualSettings(true);
@@ -4372,6 +4387,10 @@ const effectHost: EffectHost = {
     const src = NAME_CALLOUT_SRCS[id];
     if (src && barks.enabled) engine.brokenLine(resolveAsset(src), visuals.voiceVolume / 100);
   },
+  window: (channel, cast, delay) => {
+    if (channel === 'static') pip.hijack(cast);
+    else if (cast) pip.show(channel, cast, delay);
+  },
 };
 const versusFx = new VersusEffects(effectHost);
 const tourFx = new TourEffects(effectHost);
@@ -4390,6 +4409,40 @@ function effectsFrame(now: number, chartTime: number): void {
   const first = trackMeta(trackId).firstBeatOffset;
   if (tour?.inSong) tour.effects(now, chartTime, songEnd(game.notes), game.bpm, first);
   else if (online?.inMatch) versusFx.frame(now, chartTime, game.bpm, first, songEnd(game.notes));
+}
+
+/** The free part of the row above the board on a phone, and the rival's panel beside it on a wide screen. */
+function pipSpot(): PipSpot | null {
+  const board = stage.getBoundingClientRect();
+  const under = [...document.querySelectorAll<HTMLElement>('.ph-hud, .tour-hud')].filter((el) => el.offsetParent !== null).map((el) => el.getBoundingClientRect().top);
+  return placePip({
+    view: window.innerWidth,
+    board,
+    floor: online?.panelTops[1] ?? null,
+    row: { left: 16 + comboEl.parentElement!.getBoundingClientRect().right, right: must<HTMLElement>('pause-btn').getBoundingClientRect().left, bottom: Math.min(board.top, ...under) },
+  });
+}
+
+function pipFrame(now: number, dt: number, chartTime: number, beatBpm: number, first: number): void {
+  crew.ceiling = pip.ceiling;
+  const row = pip.inRow ? '1' : '0';
+  if (app.dataset.pip !== row) app.dataset.pip = row;
+  if (game.status !== 'playing') {
+    if (game.status === 'paused') pip.rest();
+    else pip.stop();
+    return;
+  }
+  pip.frame({
+    now,
+    dt,
+    beat: ((chartTime - first) * beatBpm) / 60,
+    combo: game.score.combo,
+    look: visuals.look,
+    still: effectHost.calm(),
+    taken: versusFx.show.taken || tourFx.show.taken || comboCutinCanvas.isActive,
+    spot: pipSpot,
+    pose: () => renderer.poseNow,
+  });
 }
 
 const onlineHost: SongHost = {
@@ -5482,6 +5535,7 @@ syncMenuTicker();
 // Read-only runtime telemetry for live WebKit & automated QA verification
 (window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {
   crew,
+  pip,
   get visualFeedback() {
     return {
       sideEvery: visualFeedback.sideEvery,
