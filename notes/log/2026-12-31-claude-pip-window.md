@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/pip-window`
 - Started from `dev` at commit: 99eb04d, then merged 4772f2e (pull request 32)
-- Status: ready for review
+- Status: merged into `dev` (pull request 33)
 - Files this touches: `src/effects/` (new `pip.ts`, `pip-place.ts`), `src/tour/fight.ts`, `src/tour/controller.ts`, `src/stage/neon-crew.ts`, `src/stage/render.ts`, `src/rules/settings.ts`, `src/main.ts`, `index.html`, the cache name
 
 ## What changed

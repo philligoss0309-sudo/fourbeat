@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run",
+    "audit": "node scripts/audit.mjs",
     "sim:tour": "vite-node scripts/tour-sim.ts --",
     "scores:limits": "vite-node scripts/score-limits.ts",
     "relay": "node scripts/versus-relay.mjs",

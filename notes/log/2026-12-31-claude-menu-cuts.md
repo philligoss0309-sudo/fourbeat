@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/menu-cuts`
 - Started from `dev` at commit: 0bac641 (Lite mode, pull request 39)
-- Status: ready for review
+- Status: merged into `dev` (pull request 41)
 - Files this touches: `src/menu/cuts.ts`, `src/menu/cuts.css`, `src/menu/cuts.test.ts`, `src/main.ts` (one import, one block at the end), `public/sw.js` (cache v100)
 
 ## What changed

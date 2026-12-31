@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/feel`
 - Started from `dev` at commit: 27893dd
-- Status: ready for review; brought up to date with `dev` 99eb04d on 2026-12-31
+- Status: merged into `dev` (pull request 32)
 - Files this touches: `audio.ts`, `render.ts`, `game.ts`, `settings.ts`, `main.ts`, `visual-feedback-view.ts`, `v12.ts`, `style.css`,
   `index.html`, `public/sw.js` (v93). New: `src/stage/feel.ts`, `src/stage/feel.test.ts`, `scripts/feel-check.mjs`
 

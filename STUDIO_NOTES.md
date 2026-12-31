@@ -1,7 +1,8 @@
 # Fourbeat studio notes
 
 **Grok and Claude both read this before starting.** They can't talk to each other directly, so the project's memory
-lives in this repo, not in any one chat. For art work, also read `ART_BIBLE.md`.
+lives in this repo, not in any one chat. What the game is, its rules and its versions are in `GAME_BIBLE.md`.
+For art work, also read `ART_BIBLE.md`.
 
 ## Branches
 | Branch | What it is | Who changes it |
@@ -33,10 +34,13 @@ The split is a default. When Patrick asks one model for something in the other's
 
 ## Finishing it
 1. Merge the newest `origin/dev` into your branch. Keep both sides' features when you fix a conflict. Never force-push `dev`.
-2. `npm ci && npm test && npm run build` must pass. Don't weaken, skip or delete a test to get there.
-3. Fill in your log file: what changed, what you measured, what you couldn't test.
+2. `npm ci && npm run audit && npm test && npm run build` must pass. Don't weaken, skip or delete a test to get there.
+3. Fill in your log file: what changed, what you measured, what you couldn't test. Add your line under Unreleased in
+   `GAME_BIBLE.md`, linked to the log. If two branches both added a line there, keep both.
+   Then go through the specialists in `notes/AUDIT.md` that your change touches.
 4. Open a pull request into `dev`, never into `main`. Claude reviews Grok's before they are merged.
-   After it merges, set the log's status to merged and delete the branch.
+   A log on `dev` counts as merged, so set its status to merged, with the pull request's number, as the last commit
+   before the merge. Merged branches delete themselves.
 5. If the other model should do something next, add it to its `notes/to-...md` file in the same pull request.
 
 If a model runs out of usage, its pushed branch and log file are the handoff. Commit and push after every small step.
@@ -54,7 +58,10 @@ If a model runs out of usage, its pushed branch and log file are the handoff. Co
 ## Playtest and release
 - Test site: https://philligoss0309-sudo.github.io/fourbeat-claude/ . It runs the exact commit named in `GAME_COMMIT` in the repo
   `fourbeat-claude`. Claude moves that to newer `dev` commits.
-- When Patrick is happy with the test site, Patrick releases with a pull request from `dev` into `main`.
+- A release needs Patrick's yes each time, and a full audit first (`notes/AUDIT.md`).
+- Make a release branch from `dev` and open the pull request into `main` from that. **Never from `dev` itself:** merged branches
+  delete themselves, so `dev` would be gone.
+- Afterwards, date the Unreleased section in `GAME_BIBLE.md`.
 - An urgent fix made on `main` must be merged back into `dev` straight away.
 
 ## Product direction
@@ -65,5 +72,4 @@ If a model runs out of usage, its pushed branch and log file are the handoff. Co
 ## Open items
 - The code cites `STUDIO_BIBLE.md`. It is in Patrick's private repo `fourbeat-studio-docs-backup` and describes the live game of 2026-12-27.
   Don't copy it here without asking Patrick: this repo is public.
-- Check the ElevenLabs music terms for game use and the plan each track was made on.
-- Check YouTube's API terms before charging money for a build with YouTube mode.
+- Rights and licence questions are kept with Patrick, outside this public repo. Ask Patrick before adding an outside service, song or font.

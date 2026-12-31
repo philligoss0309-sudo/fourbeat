@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/progress-backup`
 - Started from `dev` at commit: e50446e
-- Status: ready for review
+- Status: merged into `dev` (pull request 43)
 - Files this touches: `src/app/backup.ts`, `backup-panel.ts`, `backup.css` (new); small hooks in `index.html`, `src/main.ts`, `src/menu/stage-menu.ts`, `src/menu/cuts.ts`, `src/own/view.ts`, `src/rules/input.ts`, `src/app/zoom.ts`, `src/style.css`, `src/versions/v12.ts`; cache v102
 
 ## What changed

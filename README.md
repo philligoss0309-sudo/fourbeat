@@ -17,6 +17,7 @@ A four-lane rhythm game for the browser, on phones and computers.
 ```bash
 npm ci
 npm run dev        # http://localhost:5173
+npm run audit      # do the documents, art and code agree?
 npm test           # unit tests
 npm run build      # type check, then write dist/
 ```
@@ -45,9 +46,9 @@ Online versus needs a relay. `npm run relay` starts a local one; `worker/` is th
 | `public/` | Art, music, voices and the offline worker, `sw.js` |
 | `scripts/` | Browser checks, chart tools (`charts/`), the Tour simulator, picture tools |
 | `worker/` | The online server: versus rooms and the leaderboards |
-| `notes/` | Handoffs, and one log per piece of work |
+| `notes/` | Handoffs, the merge audit, and one log per piece of work |
 
 ## Branches
 
 `main` is the live game: a push there publishes it. New work goes into `dev` by pull request.
-Read `STUDIO_NOTES.md` before changing anything, and `ART_BIBLE.md` before making art.
+`GAME_BIBLE.md` says what the game is and lists every version. Read `STUDIO_NOTES.md` before changing anything, and `ART_BIBLE.md` before making art.

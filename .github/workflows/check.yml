@@ -1,6 +1,6 @@
 name: Check
 
-# Tests and builds shared work. It never publishes anything.
+# Audits, tests and builds shared work. It never publishes anything.
 on:
   push:
     branches: [dev]
@@ -24,5 +24,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run audit
       - run: npm test
       - run: npm run build

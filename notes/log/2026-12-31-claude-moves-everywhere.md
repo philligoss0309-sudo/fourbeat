@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/moves-everywhere`
 - Started from `dev` at commit: 99eb04d. Includes `dev` up to bbd9943 and the relay commit 79a4904 from `claude/online-battle`.
-- Status: ready for review
+- Status: merged into `dev` (pull request 34)
 - Files this touches: `src/main.ts`, `src/rules/swipes.ts`, `src/rules/moves.ts`, `src/tour/rules.ts`, `src/tour/fight.ts`, `src/local/split.ts`, `src/effects/`, `src/online/controller.ts`, `src/online/view.ts`, `src/online/phone.ts`, `scripts/tour-sim.ts`
 
 ## What changed

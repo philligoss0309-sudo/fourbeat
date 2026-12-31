@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/src-folders`
 - Started from `dev` at commit: 875f316
-- Status: ready for review
+- Status: merged into `dev` (pull request 31)
 - Files this touches: 156 files moved within `src/`, plus every import that names them, `scripts/`, README and notes
 
 ## What changed
