@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/online-battle`
 - Started from `dev` at commit: 99eb04d; holds `dev` up to 8c9fb6c (picture-in-picture, special moves)
-- Status: ready for review
+- Status: merged
 - Files this touches: `src/online/`, `src/battle/`, `worker/`, `src/main.ts`, `src/effects/sounds.ts`, `src/rules/game.ts`, `public/sw.js` (v96)
 
 ## What changed
@@ -17,7 +17,7 @@
   with an older game in it stays off Battle and Expert, and an older game gets the settings it always got.
 
 ## Measured
-- `worker/protocol-test.mjs`: 49 of 49 on a local copy of the relay, 11 of them new.
+- `worker/protocol-test.mjs`: 49 of 49 on a local copy of the relay and on the live one, 11 of them new.
 - Chromium, two pages, local relay: Battles at 1280x800 against 390x844 end with the same scores, throws and judgements on both,
   also after five seconds without a connection and in a rematch. Leaving gives the other player the win.
 - Three players on Expert, with special moves, to the results: same table on all three.
@@ -32,5 +32,6 @@
 - An equal first trade gives the first throw to whoever went second. The rival's hits are seen, not heard.
 - The four emote lines. A battle's results use the usual online results page.
 
-## Next step, if someone else picks this up
-- Deploy the relay before a game build that holds this branch is published.
+## The live relay
+Updated 2026-12-31 on Patrick's yes, one update for Battle, emotes, Expert and special moves. Version
+ffd268ce-2ef8-462f-8981-457e314878b7; the one before, to go back to, is 99fe1026-662d-42f9-9935-77a4f7c3c362.
