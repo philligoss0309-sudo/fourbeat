@@ -75,8 +75,9 @@ describe('session preload of crowd and duo mix', () => {
 
 describe('which crowd loops stay unpacked', () => {
   it('holds every level of the lead and no mix while a streak is far from the duo', () => {
-    expect(fanCrowdWanted('peak', 0, true, false)).toEqual({ lead: FAN_CROWD_TIERS, mix: [] });
-    expect(fanCrowdWanted('peak', 80, false, false)).toEqual({ lead: FAN_CROWD_TIERS, mix: [] });
+    expect(fanCrowdWanted('peak', 0, true, false)).toEqual({ lead: ['high', 'peak'], mix: [] });
+    expect(fanCrowdWanted('high', 80, false, false)).toEqual({ lead: FAN_CROWD_TIERS, mix: [] });
+    expect(fanCrowdWanted(null, 0, false, false)).toEqual({ lead: ['neutral', 'high'], mix: [] });
   });
   it('unpacks the mix ahead of the 50 streak, and always keeps the lead level that a break falls back to', () => {
     expect(FAN_CROWD_MIX_AHEAD).toBeLessThan(DUO_AUTO_MIN_COMBO - 20);

@@ -818,6 +818,25 @@ export class Renderer {
     }
   }
 
+  /** Holds as little as possible while another screen plays over this stage. */
+  rest(on: boolean): void {
+    this.fanCrowd.rest(on);
+    if (!on || !this.stagePlateKey) return;
+    this.stagePlate = this.veil = null;
+    this.stagePlateKey = '';
+    this.edgeSprites.clear();
+  }
+
+  /** The end of a stage that will not draw again: gives its pictures back now instead of whenever the browser gets to it. */
+  dispose(): void {
+    if (this.preloadWarmTimer) window.clearTimeout(this.preloadWarmTimer);
+    this.fanCrowd.dispose();
+    this.releaseDuoFrames();
+    this.stagePlate = this.veil = this.bakedBackdrop = null;
+    this.edgeSprites.clear();
+    this.canvas.width = this.canvas.height = 0;
+  }
+
   releaseDuoFrames(): void {
     for (const [oldId, oldSet] of this.duoFrameSets.entries()) {
       for (const img of [...oldSet.in, ...oldSet.loop, ...oldSet.out]) img.src = '';

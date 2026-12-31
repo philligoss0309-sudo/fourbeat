@@ -102,11 +102,11 @@ export const FAN_CROWD_SPARE_MS = 6000;
 
 /**
  * The loops worth holding unpacked right now. All five of a duo run are 160 MB on a phone, so the lead keeps
- * every level only while the mix is far off, and just the level on screen once the mix is up.
+ * the level on screen and the ones a step away (groove never skips a level), and just the first once the mix is up.
  */
 export function fanCrowdWanted(tier: FanCrowdTier | null, combo: number, duo: boolean, mixShown: boolean): { lead: readonly FanCrowdTier[]; mix: readonly FanCrowdTier[] } {
-  if (!duo || combo < FAN_CROWD_MIX_AHEAD) return { lead: FAN_CROWD_TIERS, mix: [] };
   const now = tier ?? 'neutral';
+  if (!duo || combo < FAN_CROWD_MIX_AHEAD) return { lead: FAN_CROWD_TIERS.filter((t) => t === now || t === 'high' || now === 'high'), mix: [] };
   return {
     lead: mixShown ? [now] : FAN_CROWD_TIERS.filter((t) => t === now || t !== 'neutral'),
     mix: [now === 'peak' ? 'peak' : 'high'],
@@ -160,6 +160,8 @@ type Layer = { atlas: Atlas; tier: FanCrowdTier } | null;
 export class FanCrowd {
   /** Set until the first tap: the menu then uses the drawn figures instead of loading the atlases. */
   held = false;
+  /** Another screen has taken over, so nothing stays unpacked. */
+  private resting = false;
   private key = '';
   private size: FanCrowdSize = 'phone';
   /** Every level of this lead was ready once. After that a missing one is only waiting to be unpacked again. */
@@ -248,7 +250,7 @@ export class FanCrowd {
       this.fadeStart = -Infinity;
       this.retire(this.atlases);
       this.atlases = this.load(FAN_CROWD_TIERS, (tier) => fanCrowdAsset(character, size, tier));
-      for (const atlas of this.atlases.values()) this.unpack(atlas);
+      if (!this.resting) for (const atlas of this.atlases.values()) this.unpack(atlas);
     }
     if (!this.complete) this.complete = this.atlases.size === FAN_CROWD_TIERS.length && [...this.atlases.values()].every((a) => a.ready);
     return this.complete;
@@ -262,6 +264,29 @@ export class FanCrowd {
     this.duoKey = key;
     this.retire(this.duoAtlases);
     this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
+  }
+
+  /** Lets go of every unpacked loop while another screen covers this stage, and unpacks the lead's again before it returns. */
+  rest(on: boolean): void {
+    if (on === this.resting) return;
+    this.resting = on;
+    if (on) {
+      this.current = this.previous = null;
+      this.sweep();
+      for (const set of [this.atlases, this.duoAtlases]) for (const atlas of set.values()) if (atlas.file) shut(atlas);
+    } else for (const atlas of this.atlases.values()) if (!atlas.open && !atlas.failed) this.unpack(atlas);
+  }
+
+  /** Lets go of everything for good. */
+  dispose(): void {
+    this.held = true;
+    this.current = this.previous = null;
+    this.retire(this.atlases);
+    this.retire(this.duoAtlases);
+    this.atlases = new Map();
+    this.duoAtlases = new Map();
+    this.key = this.duoKey = '';
+    this.complete = false;
   }
 
   /** Once per frame before `draw`: unpacks what the moment needs and lets go of what it doesn't. */
@@ -299,8 +324,8 @@ export class FanCrowd {
     const duo = mix && tier ? this.duoAtlases.get(tier) : undefined;
     const lead = tier ? this.atlases.get(tier) : undefined;
     const atlas = duo?.ready ? duo : lead;
-    // A level that is still being unpacked leaves the last one up for a moment.
-    const next: Layer = tier && atlas ? (!atlas.ready && this.current?.atlas.ready ? this.current : { atlas, tier }) : null;
+    // A level that is still being unpacked leaves the last one up for a moment, and fades in once it is there.
+    const next: Layer = !tier || !atlas ? null : atlas.ready ? { atlas, tier } : this.current?.atlas.ready ? this.current : null;
     if (next?.atlas !== this.current?.atlas) {
       this.previous = this.current;
       this.current = next;

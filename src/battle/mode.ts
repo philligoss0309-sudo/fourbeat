@@ -177,6 +177,10 @@ export class BattleMode {
     return this.phase !== 'closed';
   }
   /** Setup, loading, pause, results and the question about leaving take the menu's controller focus. */
+  /** From the loading page to the results: the game's own stage is out of sight and can rest. */
+  get playing(): boolean {
+    return this.phase !== 'closed' && this.phase !== 'setup';
+  }
   get inMatch(): boolean {
     return this.phase === 'play' && !(this.online && this.root.querySelector('.bt-paused'));
   }
@@ -265,6 +269,7 @@ export class BattleMode {
     this.raf = 0;
     this.timers.forEach((t) => window.clearTimeout(t));
     this.timers = [];
+    for (const board of this.boards) board.renderer.dispose();
     this.boards = [];
     this.fx = [];
     this.release();
