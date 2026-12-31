@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_LIST } from '../characters';
-import { faceOffMs } from '../face-off';
+import { CHARACTER_LIST } from '../dancers/characters';
+import { faceOffMs } from '../menu/face-off';
 import { softCurve, EFFECT_CEILING } from './sounds';
 import { splashTimes } from './times';
 import { countdownAt, countStep, COUNT_FROM, LeadWatch, songEnd, StreakWatch } from './watch';

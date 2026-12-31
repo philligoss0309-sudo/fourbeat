@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_LIST } from '../characters';
-import { Run } from '../game';
-import type { Note } from '../types';
+import { CHARACTER_LIST } from '../dancers/characters';
+import { Run } from '../rules/game';
+import type { Note } from '../rules/types';
 import { FOES_PER_STOP, FOE_GRACE, Fight, bossesFor, type FoeId } from './fight';
 import { emptyProfile, loadProfile, saveProfile } from './profile';
 import { TourRules, type StopSetup } from './rules';

@@ -1,8 +1,8 @@
 """
 Listens to a song and writes, for each 16th step, how well a Slam and a Swipe would sit there and which way the melody is going.
-src/moves.ts reads these to place the moves. Run from the repo root, after dumping the charts (see holds.py):
+src/rules/moves.ts reads these to place the moves. Run from the repo root, after dumping the charts (see holds.py):
 
-    python scripts/charts/moves.py <dump.json>    # rewrites src/move-cues.ts
+    python scripts/charts/moves.py <dump.json>    # rewrites src/rules/move-cues.ts
 """
 import glob,json,sys
 import numpy as np,librosa
@@ -50,7 +50,7 @@ if __name__=='__main__':
     for id in D:
         c,drops=cues(id,D[id]); print(id,'drops (bar, size)',drops)
         out.append(f"  '{id}': {{\n"+''.join(f"    {k}: {v!r},\n" for k,v in c.items())+'  },')
-    open('src/move-cues.ts','w').write("""/** Written by scripts/charts/moves.py from the audio. One character per 16th step, counted from the first beat. */
+    open('src/rules/move-cues.ts','w').write("""/** Written by scripts/charts/moves.py from the audio. One character per 16th step, counted from the first beat. */
 import type { TrackId } from './types';
 
 export interface MoveCues {

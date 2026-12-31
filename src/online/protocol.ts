@@ -9,7 +9,7 @@ export interface ContentList {
   characters: string[];
   tracks: string[];
 }
-import type { CharacterId } from '../characters';
+import type { CharacterId } from '../dancers/characters';
 export type OnlineDifficulty = 'chill' | 'normal' | 'hard';
 
 export interface MatchSettings {

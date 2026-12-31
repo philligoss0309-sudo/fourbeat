@@ -1,6 +1,6 @@
-import { CHARACTER_LIST, type CharacterId } from '../characters';
-import { hashString, mulberry32 } from '../prng';
-import type { JudgementName, Note } from '../types';
+import { CHARACTER_LIST, type CharacterId } from '../dancers/characters';
+import { hashString, mulberry32 } from '../rules/prng';
+import type { JudgementName, Note } from '../rules/types';
 
 /**
  * Static fights. A Static copy of a dancer turns up at most stops and sends out small enemies, one at a time.

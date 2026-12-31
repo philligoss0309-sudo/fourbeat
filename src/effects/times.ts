@@ -1,4 +1,4 @@
-import type { CharacterId } from '../characters';
+import type { CharacterId } from '../dancers/characters';
 import type { SplashTimes } from './paint';
 
 /** How long each recorded name runs, in seconds. Ginger's is a whole sentence. */

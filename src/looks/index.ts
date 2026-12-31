@@ -2,8 +2,8 @@
  * Alternate looks for the playing screen. 'stage' is the game's own look and has no code here.
  * A look draws its own lanes, notes, targets and hit effects; timing, speed and the dancer never change.
  */
-import type { LanePaletteId } from '../settings';
-import type { JudgementName } from '../types';
+import type { LanePaletteId } from '../rules/settings';
+import type { JudgementName } from '../rules/types';
 import { streakStep } from './song';
 import { ChromeLook, FlipLook } from './shiny';
 import { GridLook } from './grid';

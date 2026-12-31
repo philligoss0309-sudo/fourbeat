@@ -1,7 +1,7 @@
-import { CHARACTER_LIST, isCharacterId, type CharacterId } from '../characters';
-import { hashString, mulberry32 } from '../prng';
-import { TRACK_LIST, isTrackId, trackMeta } from '../tracks';
-import { DIFFICULTIES, type Difficulty, type TrackId } from '../types';
+import { CHARACTER_LIST, isCharacterId, type CharacterId } from '../dancers/characters';
+import { hashString, mulberry32 } from '../rules/prng';
+import { TRACK_LIST, isTrackId, trackMeta } from '../songs/tracks';
+import { DIFFICULTIES, type Difficulty, type TrackId } from '../rules/types';
 import { UPGRADES, isUnlocked, isUpgradeId, type TourStats, type UpgradeId } from './catalog';
 import type { Upgrades } from './rules';
 

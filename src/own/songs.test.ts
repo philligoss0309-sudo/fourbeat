@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asTrack, dropStrays, isOwnId, nameFromFile, packHits, readStored, readTag, unpackHits, type OwnSong } from './songs';
-import { buildTrack, isTrackId, setOwnTracks, trackMeta } from '../tracks';
-import type { TrackId } from '../types';
+import { buildTrack, isTrackId, setOwnTracks, trackMeta } from '../songs/tracks';
+import type { TrackId } from '../rules/types';
 
 const song: OwnSong = {
   v: 1, id: 'own:abc', title: 'Night Drive', artist: 'Someone', file: 'a.mp3', size: 9, duration: 100, bpm: 120, offset: 0.4,

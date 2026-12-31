@@ -3,24 +3,24 @@
  * Follows /workspace/fourbeat-v16-impl/local-versus/SPEC.md (rev2 gameplay, rev7 results) on a 1280x800 canvas.
  * Setup, countdown and pause panels are not mocked: they are temporary placeholders, listed in FEATURES.md.
  */
-import { reducedMotion } from '../motion';
-import { GAMEPAD_LANE_BUTTONS } from '../v12';
-import { buttonDown, connectedPads, nextFocusIndex, type NavDir, type NavPadLike } from '../gamepad-nav';
-import { dieHtml, rollDice, type DiceRoll } from '../dice';
-import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
+import { reducedMotion } from '../stage/motion';
+import { GAMEPAD_LANE_BUTTONS } from '../versions/v12';
+import { buttonDown, connectedPads, nextFocusIndex, type NavDir, type NavPadLike } from '../rules/gamepad-nav';
+import { dieHtml, rollDice, type DiceRoll } from '../menu/dice';
+import { VERSUS_DICE_REVEAL_MS } from '../sound/versus-callouts';
 import './split.css';
-import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, LOSS_VERSION, type CharacterId } from '../characters';
+import { characterMeta, victoryFrameSrcs, versionedAsset, CHARACTER_LIST, LOSS_VERSION, type CharacterId } from '../dancers/characters';
 import { songEnd } from '../effects/watch';
 import type { Splash, VersusEffects } from '../effects/versus';
-import { faceOffHtml, faceOffMs } from '../face-off';
-import { chordCountForLane } from '../dancer';
-import { Run } from '../game';
-import { accuracyOf } from '../grade';
+import { faceOffHtml, faceOffMs } from '../menu/face-off';
+import { chordCountForLane } from '../dancers/dancer';
+import { Run } from '../rules/game';
+import { accuracyOf } from '../rules/grade';
 import { compareStats, decidedBy, tenth, type Decider } from '../online/ranking';
-import { Renderer } from '../render';
-import type { VisualSettings } from '../settings';
-import type { Difficulty, JudgementName, Note } from '../types';
-import type { Scene } from '../backdrop';
+import { Renderer } from '../stage/render';
+import type { VisualSettings } from '../rules/settings';
+import type { Difficulty, JudgementName, Note } from '../rules/types';
+import type { Scene } from '../stage/backdrop';
 
 export interface SplitChart {
   title: string;

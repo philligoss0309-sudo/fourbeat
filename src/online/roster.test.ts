@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_LIST } from '../characters';
-import { TRACK_LIST } from '../tracks';
+import { CHARACTER_LIST } from '../dancers/characters';
+import { TRACK_LIST } from '../songs/tracks';
 import type { ClientMessage, ContentList, ServerMessage } from './protocol';
 import { BASELINE_CONTENT, RoomHub } from './room';
 import { canShow, COLORS, dancerMenuHtml, ownContent, pickerHtml } from './view';

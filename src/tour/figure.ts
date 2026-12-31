@@ -1,5 +1,5 @@
-import { reducedMotion } from '../motion';
-import type { CharacterId } from '../characters';
+import { reducedMotion } from '../stage/motion';
+import type { CharacterId } from '../dancers/characters';
 import { live } from './neon/cast';
 import { DANCERS, bend, poseAt, setDt } from './neon/moves';
 import { drawDancer, type Take } from './neon/takes';

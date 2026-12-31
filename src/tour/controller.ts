@@ -1,12 +1,12 @@
 import { openChapters, type StoryProgress } from './story';
 import './tour.css';
-import type { Room } from '../room-music';
-import type { CharacterId } from '../characters';
-import type { Difficulty, TrackId } from '../types';
-import { hashString } from '../prng';
-import type { StageAct } from '../render';
+import type { Room } from '../sound/room-music';
+import type { CharacterId } from '../dancers/characters';
+import type { Difficulty, TrackId } from '../rules/types';
+import { hashString } from '../rules/prng';
+import type { StageAct } from '../stage/render';
 import type { TourEffects } from '../effects/tour';
-import { trackMeta } from '../tracks';
+import { trackMeta } from '../songs/tracks';
 import { Fight, bossesFor, type Boss } from './fight';
 import { TourStage } from './stage';
 import { newlyUnlocked, addToBoard, loadProfile, saveProfile, type TourProfile } from './profile';

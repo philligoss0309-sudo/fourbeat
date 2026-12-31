@@ -5,8 +5,8 @@
  * One character per 16th step from the first beat, one group per bar. Each is a hex number whose bits are the lanes:
  * 1, 2, 4 and 8 are lanes 1 to 4, and 5 is lanes 1 and 3 together.
  */
-import { fitHolds } from './holds';
-import type { Difficulty, Note, TrackId } from './types';
+import { fitHolds } from '../rules/holds';
+import type { Difficulty, Note, TrackId } from '../rules/types';
 
 const CHARTS: Partial<Record<TrackId, Partial<Record<Difficulty, string>>>> = {
 /*CHARTS*/

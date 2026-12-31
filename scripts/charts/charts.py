@@ -3,7 +3,7 @@ Checks the built-in songs' note charts against the music, and writes new ones. R
 
     npx vitest run --config scripts/charts/dump.config.ts     # every chart as the game plays it -> $CHARTS_OUT
     python scripts/charts/charts.py audit <dump.json>
-    python scripts/charts/charts.py write <dump.json>          # rewrites public/charts, src/charts.ts
+    python scripts/charts/charts.py write <dump.json>          # rewrites public/charts, src/songs/charts.ts
 
 Needs numpy and librosa. The result is the same every time. `write` starts from the charts in the dump, so to repeat
 the 2026-12-30 rewrite, dump commit c151433 first. A second pass over its own output changes charts again.
@@ -281,7 +281,7 @@ def write(D):
     save(D,report)
 
 def save(D,report):
-    src=open('src/tracks.ts').read(); rows=[]
+    src=open('src/songs/tracks.ts').read(); rows=[]
     for id,t in D.items():
         if t['src']=='gen':
             body=[]
@@ -307,9 +307,9 @@ def save(D,report):
             m=pat.search(src,at); src=src[:m.start()]+f"      {key}: {{ noteCount: {len(out)}, holdCount: {holds}, nps: {nps} }}"+src[m.end():]
         open(path,'w').write(json.dumps(c,indent=2,ensure_ascii=False))
         if id.startswith('drifa'):
-            f=open('src/drifa.ts').read(); at=f.index('chartMd5',f.index(f"id: '{id}',\n")); 
-            f=f[:at]+re.sub(r"'[0-9a-f]{32}'","'"+hashlib.md5(open(path,'rb').read()).hexdigest()+"'",f[at:],count=1); open('src/drifa.ts','w').write(f)
-    open('src/tracks.ts','w').write(src)
-    open('src/charts.ts','w').write(open('scripts/charts/charts.ts.head').read().replace('/*CHARTS*/','\n'.join(rows)))
+            f=open('src/dancers/drifa.ts').read(); at=f.index('chartMd5',f.index(f"id: '{id}',\n")); 
+            f=f[:at]+re.sub(r"'[0-9a-f]{32}'","'"+hashlib.md5(open(path,'rb').read()).hexdigest()+"'",f[at:],count=1); open('src/dancers/drifa.ts','w').write(f)
+    open('src/songs/tracks.ts','w').write(src)
+    open('src/songs/charts.ts','w').write(open('scripts/charts/charts.ts.head').read().replace('/*CHARTS*/','\n'.join(rows)))
 if __name__=='__main__':
     D=json.load(open(sys.argv[2])); {'audit':audit,'write':write}[sys.argv[1]](D)

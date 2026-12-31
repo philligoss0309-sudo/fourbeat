@@ -48,7 +48,8 @@ If a model runs out of usage, its pushed branch and log file are the handoff. Co
 4. Claim nothing unmeasured. Say what you couldn't test.
 5. A change to cached files needs the cache name in `public/sw.js` raised. Several tests hard-code it: search `fourbeat-shell-v`.
 6. No keys, tokens or passwords in the repo. It is public.
-7. Don't deploy the online versus relay in `worker/` without Patrick's yes.
+7. New files go in a folder under `src/`, with their test beside them. The README lists the folders.
+8. Don't deploy the online versus relay in `worker/` without Patrick's yes.
 
 ## Playtest and release
 - Test site: https://philligoss0309-sudo.github.io/fourbeat-claude/ . It runs the exact commit named in `GAME_COMMIT` in the repo

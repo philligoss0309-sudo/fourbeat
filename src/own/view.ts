@@ -1,8 +1,8 @@
 /** The "Your songs" screen: add music, check that the beat sits right, play it. */
 import './own.css';
-import { TRACK_LIST, trackMeta, type Track } from '../tracks';
-import { chartFromAccents } from '../chart';
-import type { Difficulty, TrackId } from '../types';
+import { TRACK_LIST, trackMeta, type Track } from '../songs/tracks';
+import { chartFromAccents } from '../songs/chart';
+import type { Difficulty, TrackId } from '../rules/types';
 import { decodeChart, encodeChart, fromNotes, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
 import { ChartEditor } from './editor';
 import { envelopes, findShift, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';

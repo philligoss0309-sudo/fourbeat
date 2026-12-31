@@ -1,6 +1,6 @@
 /** Draws what a battle adds to one board: the attack coming in, and the one that got through. Notes keep their place. */
-import type { StageAct, StageLanes } from '../render';
-import { drawSwipeNote, type NoteKit } from '../swipe-view';
+import type { StageAct, StageLanes } from '../stage/render';
+import { drawSwipeNote, type NoteKit } from '../stage/swipe-view';
 import { live } from '../tour/neon/cast';
 import { drawFoe } from '../tour/neon/takes';
 import type { LookId } from '../looks';

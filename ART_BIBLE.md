@@ -22,7 +22,7 @@ tiers plus the portraits. The other frames and alternate outfits haven't been re
 | high | lively | wider stance, bigger arms | light accents |
 | peak | all out | biggest silhouette | character's signature effects |
 
-## Cast (colours from `src/characters.ts`)
+## Cast (colours from `src/dancers/characters.ts`)
 ### Neon (lead) `#b07cff` `#2ee9ff` `#ff3d8a`
 Purple-to-cyan twin tails, headphones, triangle hair clips, purple eyes. Cropped navy jacket with neon piping, crop top,
 pleated skirt, fingerless gloves, tall platform boots. Bright, welcoming.

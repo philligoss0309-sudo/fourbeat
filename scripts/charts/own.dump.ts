@@ -2,8 +2,8 @@ import { it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { readSong } from '../../src/own/tempo';
-import { chartFromAccents } from '../../src/chart';
-import { BAR_BEATS, barStart } from '../../src/tracks';
+import { chartFromAccents } from '../../src/songs/chart';
+import { BAR_BEATS, barStart } from '../../src/songs/tracks';
 
 /** The game reads players' files at 11,025 Hz, so this does too. Runs the built-in songs through the path that players' own files take, and writes those charts to $OWN_OUT. */
 it('charts the built-in songs as if they were a player\'s own', async () => {

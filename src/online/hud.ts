@@ -1,6 +1,6 @@
 /** In-match opponent panels in the side gutters. Nothing is drawn over the cabinet. */
-import { characterTierFrameSrcs, FRAME_TIERS } from '../characters';
-import { visualTier } from '../visual';
+import { characterTierFrameSrcs, FRAME_TIERS } from '../dancers/characters';
+import { visualTier } from '../rules/visual';
 import type { PlayerStats, RoomPlayer } from './protocol';
 import { compareStats } from './ranking';
 import { phoneSized, phoneStripHtml } from './phone';

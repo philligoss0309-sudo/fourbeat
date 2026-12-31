@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { VisualSettings } from '../settings';
-import { faceOffMs } from '../face-off';
+import type { VisualSettings } from '../rules/settings';
+import { faceOffMs } from '../menu/face-off';
 import { SPLIT_KEYS, resultsView, sideRenderer, splitKey } from './split';
 
 const calls = vi.hoisted(() => [] as string[]);
-vi.mock('../render', () => ({
+vi.mock('../stage/render', () => ({
   Renderer: class {
     duoDisabled = false;
     setSettings(): void {}

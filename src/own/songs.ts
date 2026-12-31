@@ -2,8 +2,8 @@
  * The player's own music. The files stay in this browser (IndexedDB) and are never sent anywhere.
  * A song here becomes a normal Track, so counts, rewinds, sections, bests and looks all work on it.
  */
-import { BAR_BEATS, barStart, isTrackId, type Track } from '../tracks';
-import type { Accent, TrackId } from '../types';
+import { BAR_BEATS, barStart, isTrackId, type Track } from '../songs/tracks';
+import type { Accent, TrackId } from '../rules/types';
 import { readCharts, type DrawnCharts } from './chart';
 import { OWN_BPM_MAX, OWN_BPM_MIN } from './tempo';
 

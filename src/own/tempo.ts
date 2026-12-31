@@ -4,7 +4,7 @@
  * Everything here is plain arithmetic on samples, so it can be tested without a browser. It hands control back every
  * few milliseconds, so a phone keeps drawing while a song is being read.
  */
-import type { Accent } from '../types';
+import type { Accent } from '../rules/types';
 
 export interface SongReading {
   bpm: number;

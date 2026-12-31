@@ -1,7 +1,7 @@
 /** Tour: the stop's opening against Static, its enemies, her lines, a low groove, Second Wind, the last chance and the result. */
-import { characterHypeVocal, countdownVocal } from '../barks';
-import type { CharacterId, OutfitId } from '../characters';
-import type { StageScene } from '../render';
+import { characterHypeVocal, countdownVocal } from '../sound/barks';
+import type { CharacterId, OutfitId } from '../dancers/characters';
+import type { StageScene } from '../stage/render';
 import { FIGHT_LINES, FOE_TEXT, type Boss, type FightEvent, type FoeId } from '../tour/fight';
 import { DEEP, LAST_RED } from './art';
 import { EFFECT_CHOICES } from './choices';

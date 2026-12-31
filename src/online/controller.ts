@@ -1,23 +1,23 @@
 /** Online versus flow: lobby, synchronised start, live panels, results. */
-import { reducedMotion } from '../motion';
+import { reducedMotion } from '../stage/motion';
 import './online.css';
-import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
-import type { CharacterId } from '../characters';
+import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../dancers/characters';
+import type { CharacterId } from '../dancers/characters';
 import type { Splash, VersusEffects, VersusPlayer } from '../effects/versus';
-import type { Scene } from '../backdrop';
-import type { Room } from '../room-music';
-import type { TrackId } from '../types';
-import { trackMeta } from '../tracks';
+import type { Scene } from '../stage/backdrop';
+import type { Room } from '../sound/room-music';
+import type { TrackId } from '../rules/types';
+import { trackMeta } from '../songs/tracks';
 import { inviteText, inviteUrl } from './invite';
 import { phoneDancersHtml, phoneEntryHtml, phoneFaceHtml, phoneJoiningHtml, phonePickerHtml, phoneResultsHtml, phoneRoomHtml, phoneSized } from './phone';
-import { faceOffMs } from '../face-off';
+import { faceOffMs } from '../menu/face-off';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { INVITE_HOLD_MS, FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
 import { asset, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
-import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
+import { VERSUS_DICE_REVEAL_MS } from '../sound/versus-callouts';
 
 /** What the game itself has to provide. */
 export interface OnlineGameHost {
