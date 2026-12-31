@@ -149,7 +149,16 @@ export class VersusEffects {
     if (show.fuse) return flash();
     show.line(0.35, flash, true);
     const word = comeback && mine ? 'COMEBACK' : this.shared ? 'TAKES\nTHE LEAD' : `${shout(who)}\nLEADS`;
+    this.ring(i);
     show.call(word, DEEP[who], { board: this.shared ? i : undefined, voice: comeback && mine ? characterPeakVocal(who) : null });
+  }
+
+  /** Online, whoever took the lead or lost it to you calls. Two players on one screen have no spare room. */
+  private ring(i: number): void {
+    if (this.shared) return;
+    const best = this.players.reduce((top, p, k, all) => (k && !p.gone && p.score > (all[top]?.score ?? -1) ? k : top), 0);
+    const rival = this.players[i || best];
+    if (rival && (i || best)) this.host.window('call', { who: rival.who, outfit: rival.outfit, ahead: i > 0 }, 1.3);
   }
 
   private streak(i: number, count: number): void {
@@ -169,6 +178,7 @@ export class VersusEffects {
     const me = this.players[0];
     this.players = [{ who, score: me?.score ?? 0, combo: count, accuracy: me?.accuracy ?? 0, gone: false, outfit }, ...this.players.slice(1)];
     this.streak(0, count);
+    this.host.window('cam', { who, outfit }, 0.9);
     return true;
   }
 

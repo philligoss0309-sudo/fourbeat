@@ -118,3 +118,30 @@ describe('neon signs', () => {
     expect(loadProfile(store)).toMatchObject({ signs: ['cherry'], wearing: ['cherry'] });
   });
 });
+
+describe('the warning before an enemy', () => {
+  it('names the lane the enemy then takes, and only shortly before it does', () => {
+    for (let lead = 1; lead < 6; lead += 1) {
+      const { fight, run } = setup(['Mute', 'Clip', 'Hum']);
+      let warned = -1;
+      let from = 0;
+      let arrivals = 0;
+      fight.onEvent = (e) => {
+        if (e !== 'arrive') return;
+        arrivals += 1;
+        expect(fight.foe!.lane).toBe(warned);
+        expect(fight.foe!.since - from).toBeLessThan(lead + 0.3);
+        warned = -1;
+      };
+      for (const n of run.notes) {
+        const next = fight.warning(n.time, lead);
+        if (next && warned < 0) from = n.time;
+        if (next) warned = next.lane;
+        run.tryHit(n.lane, n.time);
+        run.update(n.time + 0.01);
+        if (fight.foe) expect(fight.warning(n.time, lead)).toBeNull();
+      }
+      expect(arrivals).toBe(3);
+    }
+  });
+});

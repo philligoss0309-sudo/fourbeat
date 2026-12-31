@@ -60,6 +60,7 @@ export interface VisualSettings {
   dancerOpacity: number;
   /** Neon backup dancers and phone charms that light up with the streak. */
   neonCrew: boolean;
+  pip: boolean;
   /** Alternate look of the playing screen. */
   look: LookId;
   // Controls
@@ -120,6 +121,7 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   duoMode: 'auto',
   dancerOpacity: 1,
   neonCrew: true,
+  pip: true,
   look: 'stage',
   haptics: true,
   laneSlide: true,
@@ -237,6 +239,7 @@ export function normalizeVisualSettings(raw: unknown): VisualSettings {
     duoMode: normalizeDuoMode(obj.duoMode, (obj as { duoShowcase?: unknown }).duoShowcase),
     dancerOpacity: typeof obj.dancerOpacity === 'number' ? clampDancerOpacity(obj.dancerOpacity) : DEFAULT_VISUAL_SETTINGS.dancerOpacity,
     neonCrew: obj.neonCrew !== false,
+    pip: obj.pip !== false,
     look: normalizeLook(obj.look),
     haptics: obj.haptics !== false,
     laneSlide: obj.laneSlide !== false,

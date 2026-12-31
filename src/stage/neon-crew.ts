@@ -108,6 +108,8 @@ export class NeonCrew {
   private gutter = false;
   /** Top edges of panels in the left and right gutters, for the dancers to stand on. Null: the ground. */
   floors: readonly [number | null, number | null] = [null, null];
+  /** Something hangs in the right gutter down to `y`, so that dancer makes room below it. `u` is how far it has opened. */
+  ceiling: { y: number; u: number } | null = null;
   private readonly dancers = [new NeonFigure(), new NeonFigure()] as const;
   private readonly charms = [new Charm(), new Charm(), new Charm(), new Charm()] as const;
   private readonly around = new GlowSheet();
@@ -161,7 +163,12 @@ export class NeonCrew {
     const turn = Math.floor(step) % 2;
     if (Number.isInteger(step)) this.dancers[turn]!.paint({ who: this.cast[turn]!, take, hold: 0, beat: f.beat, still: f.still }, tall * dpr, f.now);
     // A raised floor leaves less height, so she shrinks to fit above it.
-    this.dancers.forEach((d, i) => d.draw(ctx, x[i]!, foot[i]!, Math.min(tall, foot[i]! * 0.8), alpha));
+    this.dancers.forEach((d, i) => {
+      const full = Math.min(tall, foot[i]! * 0.8);
+      const roof = i && this.gutter ? this.ceiling : null;
+      const low = roof ? Math.min(full, (foot[i]! - roof.y) * 0.92) : full;
+      d.draw(ctx, x[i]!, foot[i]!, Math.max(1, full + (low - full) * (roof?.u ?? 0)), alpha);
+    });
   }
 
   private hang(ctx: CanvasRenderingContext2D, spots: readonly { x: number; strap: number }[], top: number, s: number, dpr: number, alpha: number): void {
