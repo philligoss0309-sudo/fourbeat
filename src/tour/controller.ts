@@ -288,7 +288,9 @@ export class TourMode {
     const stop = this.run?.stops[this.run.stop];
     if (!this.inSong || !stop) return;
     const left = this.fight ? this.fight.boss.foes.length - this.fight.popped : 0;
-    this.host.fx?.frame(now, { time, start: stop.start, end, bpm, first, groove: this.host.outcome().groove, left });
+    // Eight beats is two bars: long enough to look, short enough to matter.
+    const warning = this.fight?.warning(time, (8 * 60) / bpm) ?? null;
+    this.host.fx?.frame(now, { warning, time, start: stop.start, end, bpm, first, groove: this.host.outcome().groove, left });
   }
 
   /** Remember the groove when the page may be about to go away. */

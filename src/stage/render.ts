@@ -382,6 +382,8 @@ function freshSpark(): Spark {
 }
 
 export class Renderer {
+  /** The dancer's picture on stage this frame, for the picture-in-picture camera. */
+  poseNow: HTMLImageElement | null = null;
   private ctx: CanvasRenderingContext2D;
   private aurora: HTMLCanvasElement;
   private vignette: HTMLCanvasElement;
@@ -2331,6 +2333,7 @@ export class Renderer {
     const frameAlphaA = cs.alphaA;
     const frameAlphaB = cs.alphaB;
     const imgA = activeTier[cs.frameA];
+    this.poseNow = imgA?.complete && imgA.naturalWidth > 1 ? imgA : null;
     const imgB = activeTier[cs.frameB];
     if (!imgA || !imgA.complete || imgA.naturalWidth < 2) return;
 
