@@ -1,9 +1,12 @@
 import type { Difficulty, Flick, GlidePart, JudgementName, Mode, Note, ScoreState, Windows } from './types';
 import type { HitSample } from '../versions/v12';
 import { WINDOWS, emptyScore } from './types';
+import { BASE_SCORE, GROOVE_DELTA, scoreMultiplier } from './scoring';
 import { ROOMY_SECONDS } from '../stage/feel';
 import { HOLD_BASE, HOLD_GROOVE, DROP_GROOVE, HOLD_SLIP, HOLD_TAIL, noteEnd } from './holds';
 import { flickTakes, flickWindows, GLIDE_EARLY, GLIDE_LATE, type SwipeDir } from './swipes';
+
+export { BASE_SCORE, scoreMultiplier };
 
 export function windowsFor(mode: Mode, difficulty: Difficulty): Windows {
   const base = WINDOWS[difficulty];
@@ -76,29 +79,10 @@ export interface HoldEvent {
   groove: number;
 }
 
-const GROOVE_DELTA: Record<JudgementName, number> = {
-  perfect: 9,
-  great: 5,
-  good: 2,
-  miss: -24,
-};
-
-export function scoreMultiplier(combo: number, groove: number): number {
-  const comboMult = 1 + Math.min(Math.max(0, combo), 200) / 200;
-  const fever = 0.82 + Math.max(0, Math.min(100, groove)) / 100 * 0.58;
-  return comboMult * fever;
-}
-
 function milestoneOf(combo: number): number {
   if (combo === 10 || combo === 25 || combo === 50 || combo === 100) return combo;
   return 0;
 }
-
-export const BASE_SCORE: Record<Exclude<JudgementName, 'miss'>, number> = {
-  perfect: 1000,
-  great: 700,
-  good: 400,
-};
 
 /** The song keeps playing this long after the last note, and the results follow 0.75 s later. */
 export const TAIL_SECONDS = 3.25;
@@ -124,6 +108,10 @@ function clearNote(note: Note): void {
   note.held = undefined;
 }
 
+/** One judged note in the run's log: its judgement, what it pays when that is more than one note, and `t` for a hold's tail. */
+export const noteToken = (note: Note, name: JudgementName): string => `${LOG_LETTER[name]}${note.worth ?? ''}${note.tail ? 't' : ''}`;
+const LOG_LETTER: Record<JudgementName, string> = { perfect: 'p', great: 'g', good: 'o', miss: 'm' };
+
 export class Run {
   notes: Note[] = [];
   score: ScoreState = emptyScore();
@@ -140,6 +128,8 @@ export class Run {
   /** Trial of wider windows. Never applies under `rules`, so Tour keeps its balance. */
   roomy = false;
   hitSamples: HitSample[] = [];
+  /** Everything that moved the score, in order. `src/scores/log.ts` works the score out again from it. */
+  log: string[] = [];
   /** Tour mode only. Null everywhere else. */
   rules: RunRules | null = null;
   /** The groove ran out under `rules`, which ends the run early. */
@@ -164,6 +154,7 @@ export class Run {
     this.mode = opts.mode;
     this.lastJudge = null;
     this.hitSamples = [];
+    this.log = [];
     this.applyRulesStart();
     this.status = 'playing';
   }
@@ -211,6 +202,7 @@ export class Run {
     this.duration = this.songLength; // lessons come and go, and the song loops under them
     this.cursor = 0;
     this.hitSamples = [];
+    this.log = [];
   }
 
   /** Reset the current chart to 0:00 in place without regenerating notes or reloading source media. */
@@ -220,6 +212,7 @@ export class Run {
     this.cursor = 0;
     this.lastJudge = null;
     this.hitSamples = [];
+    this.log = [];
     for (const note of this.notes) {
       note.judged = false;
       note.skipped = false;
@@ -290,6 +283,7 @@ export class Run {
     hold.note.held = done ? 'done' : 'dropped';
     const s = this.score;
     let broken = 0;
+    this.log.push(done ? 'H' : 'D');
     if (done) {
       s.held = (s.held ?? 0) + 1;
       this.payHold(hold.note);
@@ -433,7 +427,10 @@ export class Run {
     const hit = this.tryHit(lane, chartTime);
     if (!hit && this.nearFlick(chartTime)) return null;
     const first = this.notes.find((note) => !note.skipped);
-    if (!hit && this.status === 'playing' && first && chartTime >= first.time - 0.15) this.score.stray = (this.score.stray ?? 0) + 1;
+    if (!hit && this.status === 'playing' && first && chartTime >= first.time - 0.15) {
+      this.score.stray = (this.score.stray ?? 0) + 1;
+      this.log.push('S');
+    }
     return hit;
   }
 
@@ -458,6 +455,7 @@ export class Run {
         note.time > chartTime - windows.good - 0.05 &&
         note.time < chartTime + 0.3,
     );
+    this.log.push(aimed ? 'S' : 'W');
     if (aimed) return;
     let broken = this.score.combo >= 8 ? this.score.combo : 0;
     if (this.rules) {
@@ -523,6 +521,7 @@ export class Run {
     this.score = emptyScore();
     this.lastJudge = null;
     this.hitSamples = [];
+    this.log = [];
     const cutoff = chartTime - this.windows().good;
     for (const note of this.notes) {
       clearNote(note);
@@ -565,6 +564,7 @@ export class Run {
       judgement: name,
       lane: note.lane,
     });
+    this.log.push(noteToken(note, name));
     const previous = this.score.combo;
     if (this.rules) {
       if (name === 'miss') {

@@ -1,4 +1,4 @@
-// Online versus relay: one Durable Object per room. Live: both games use it. Deploy only with Patrick's yes.
+// The online server: versus rooms, one Durable Object each, and the leaderboards in D1. Live: both games use it. Deploy only with Patrick's yes.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fourbeat-versus",
@@ -9,6 +9,9 @@
   },
   // SQLite-backed classes are the only kind the Workers Free plan allows.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VersusRoom"] }],
+  // Leaderboards. Without this database the server answers "off" and versus goes on as usual.
+  "d1_databases": [{ "binding": "SCORES", "database_name": "fourbeat-scores", "database_id": "local-until-created", "migrations_dir": "migrations" }],
+  "ratelimits": [{ "name": "SCORES_LIMIT", "namespace_id": "4001", "simple": { "limit": 60, "period": 60 } }],
   "vars": {
     // Web pages allowed to open a room, comma separated. localhost and LAN addresses are always allowed.
     "ALLOWED_ORIGINS": "https://philligoss0309-sudo.github.io"
