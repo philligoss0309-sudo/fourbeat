@@ -10,7 +10,7 @@ import { shout, STAMP_AT, type SplashTimes } from './paint';
 import { EffectShow, type EffectHost } from './show';
 import type { StopLook } from './static-paint';
 import { splashTimes } from './times';
-import { countdownAt, countStep, COUNT_FROM } from './watch';
+import { countdownAt, countStep, COUNT_FROM, SLAM_REST_MS } from './watch';
 
 const LOW = 25;
 const QUOTE_S = 3;
@@ -34,6 +34,7 @@ export class TourEffects {
   private counted = 0;
   private beaten = -1;
   private calledAt = -Infinity;
+  private slammedAt = -Infinity;
   private moment: Moment | null = null;
 
   constructor(private readonly host: EffectHost) {
@@ -78,6 +79,7 @@ export class TourEffects {
     this.restored = this.spoke = this.warned = false;
     this.counted = 0;
     this.beaten = -1;
+    this.slammedAt = -Infinity;
     this.show.fx.headliner = boss?.headliner ?? false;
     this.moment?.moveTo(mount);
     this.show.start(mount, () => [board()]);
@@ -151,6 +153,14 @@ export class TourEffects {
     if (!hit || now - this.calledAt < 9000) return;
     this.calledAt = now;
     show.call(hit[1], hit[2]);
+  }
+
+  /** A Slam landed. Songs full of them only cut in now and then. */
+  slam(who: CharacterId, outfit: OutfitId): void {
+    const now = performance.now();
+    if (!this.show.running || this.show.fuse?.n || EFFECT_CHOICES.streak !== 'slash' || now - this.slammedAt < SLAM_REST_MS) return;
+    this.slammedAt = now;
+    this.show.slam({ side: 0, who, word: 'SLAM!', outfit });
   }
 
   /** My combo cheer. False leaves it to the game's silent pop-in. */

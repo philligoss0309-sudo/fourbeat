@@ -159,6 +159,13 @@ export class EffectShow {
     });
   }
 
+  /** The Slam has a sound of its own already, and its picture has to land with it or not at all. */
+  slam(cut: Cut): void {
+    if (!this.open || performance.now() < this.busy || this.queue.length) return;
+    this.busy = performance.now() + 900;
+    this.show('cut', 0.85, cut);
+  }
+
   /** Once per frame while the song plays. */
   tick(now: number): void {
     if (!this.open) return;

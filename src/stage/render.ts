@@ -149,7 +149,7 @@ export interface Frame {
   /** Countdown note hold: skip drawing falling notes / double bridges while the lead-in countdown plays. */
   hideNotes?: boolean;
   /** Name the key on each Swipe and Slam note. */
-  swipeKeys?: boolean;
+  swipeKeys?: boolean | SwipeKeyLabels;
   /** Light up where a move will land, from one beat before. */
   moveCue?: boolean;
   /** Menu only: how far the board (lanes, grid, receptors) has dropped in. 0 is out of view, 1 (default) is in play. */
@@ -1619,6 +1619,7 @@ export class Renderer {
         } else traceNotePath(ctx, this.noteStyle, this.character, x, y, nw, nh);
       },
     };
+    const swipeCaps = frame.swipeKeys === true ? SWIPE_KEY_LABELS : frame.swipeKeys || null;
     if (frame.moveCue) {
       const beat = 60 / Math.max(1, frame.bpm);
       for (let i = first; i < drawnNotes.length; i++) {
@@ -1660,8 +1661,8 @@ export class Renderer {
       }
       if (note.flick) {
         ctx.globalAlpha = note.judged ? Math.max(0, 1 - age / 0.18) : look.note;
-        if (note.flick === 'slam') drawSlamNote(kit, this.centers, y + noteH / 2, laneW - 6, noteH - 2, colors, note.judged, Boolean(frame.swipeKeys));
-        else drawSwipeNote(kit, note.flick, note.lane, x + laneW / 2, y + noteH / 2, laneW - 6, noteH - 2, color, note.judged, Boolean(frame.swipeKeys));
+        if (note.flick === 'slam') drawSlamNote(kit, this.centers, y + noteH / 2, laneW - 6, noteH - 2, colors, note.judged, swipeCaps);
+        else drawSwipeNote(kit, note.flick, note.lane, x + laneW / 2, y + noteH / 2, laneW - 6, noteH - 2, color, note.judged, swipeCaps);
         continue;
       }
       const nx = x + 3;

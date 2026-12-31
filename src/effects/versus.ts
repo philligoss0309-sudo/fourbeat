@@ -7,7 +7,7 @@ import { Moment } from './moment';
 import { Fx, shout, STAMP_AT, type ResultRowLook, type SplashTimes } from './paint';
 import { EffectShow, type EffectHost } from './show';
 import { PART_S, splashTimes } from './times';
-import { countdownAt, countStep, COUNT_FROM, LeadWatch, StreakWatch } from './watch';
+import { countdownAt, countStep, COUNT_FROM, LeadWatch, SLAM_REST_MS, StreakWatch } from './watch';
 
 const RESULT_S = 3.4;
 
@@ -51,6 +51,7 @@ export class VersusEffects {
   private readonly fx: Fx;
   private lead = new LeadWatch();
   private streaks: StreakWatch[] = [];
+  private slammed: number[] = [];
   /** Two players share the screen, so nobody is "you". */
   private shared = false;
   private players: readonly VersusPlayer[] = [];
@@ -115,6 +116,7 @@ export class VersusEffects {
     this.shared = shared;
     this.lead = new LeadWatch();
     this.streaks = [];
+    this.slammed = [];
     this.players = [];
     this.close = this.warned = false;
     this.counted = 0;
@@ -161,6 +163,14 @@ export class VersusEffects {
     if (count !== 100) return;
     if (p.accuracy >= 100) this.show.call('PERFECT\nRUN', '#7a35d8', { board: this.shared ? i : undefined });
     else if (i === 0 && !this.shared) this.show.call('ON\nFIRE', DEEP[p.who], { voice: characterHypeVocal(p.who) });
+  }
+
+  /** A Slam landed on board `i`. Songs full of them only cut in now and then. */
+  slam(i: number, who: CharacterId, outfit?: OutfitId): void {
+    const now = performance.now();
+    if (!this.running || this.show.fuse || EFFECT_CHOICES.streak !== 'slash' || now - (this.slammed[i] ?? -Infinity) < SLAM_REST_MS) return;
+    this.slammed[i] = now;
+    this.show.slam({ side: this.shared ? (i as 0 | 1) : 0, who, word: 'SLAM!', outfit, board: this.shared ? i : undefined });
   }
 
   /** My combo cheer online. False leaves it to the game's silent pop-in. */
