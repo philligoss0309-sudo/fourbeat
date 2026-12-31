@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boardKey, type Posted } from './board';
-import { Scores, type FinishedRun } from './client';
+import { carryPlayer, Scores, type FinishedRun } from './client';
 
 const store = (): Pick<Storage, 'getItem' | 'setItem'> => {
   const map = new Map<string, string>();
@@ -36,6 +36,17 @@ describe('posting scores', () => {
     await second.board(boardKey('neon-01', 'hard'));
     await second.board(boardKey('neon-01', 'hard'));
     expect(sent(net)).toEqual(['log500']);
+  });
+
+  it('moves to another device in a backup, without replacing a player there', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(posted)));
+    const [old, fresh, used] = [store(), store(), store()];
+    const player = new Scores('ws://x', old);
+    expect(carryPlayer(fresh, old)).toBeNull(); // never posted, so there is nobody to move
+    await player.post(run(1));
+    await new Scores('ws://x', used).post(run(2));
+    expect(carryPlayer(fresh, old)).toMatchObject({ name: player.name, joined: true });
+    expect(carryPlayer(used, old)).toBeNull();
   });
 
   it('drops a run the server refuses, and treats an older server as switched off', async () => {

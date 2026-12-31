@@ -24,6 +24,13 @@ interface Saved {
   waiting: Record<string, FinishedRun>;
 }
 
+/** Restoring a backup: the player from it posts from here too, unless someone already posts from this device. */
+export function carryPlayer(here: Pick<Storage, 'getItem'>, from: Pick<Storage, 'getItem'>): Saved | null {
+  if (readSaved(here).joined) return null;
+  const theirs = readSaved(from);
+  return theirs.joined ? theirs : null;
+}
+
 export class ScoreFailure extends Error {
   constructor(readonly why: ScoreError | 'offline') {
     super(why);
@@ -32,25 +39,26 @@ export class ScoreFailure extends Error {
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+/** The save, checked. A new player when there is none. */
+function readSaved(store: Pick<Storage, 'getItem'> | null): Saved {
+  let old: Partial<Saved> = {};
+  try {
+    old = (JSON.parse(store?.getItem(SAVE) ?? '{}') ?? {}) as Partial<Saved>;
+  } catch {
+    /* start fresh */
+  }
+  const key = /^[0-9a-f]{32}$/.test(old.key ?? '') ? old.key! : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const waiting = Object.fromEntries(Object.entries(old.waiting ?? {}).filter(([board, run]) => board.endsWith(`:${CHARTS}`) && typeof run?.log === 'string'));
+  return { key, name: isName(old.name) ? old.name : makeName(), joined: old.joined === true, id: typeof old.id === 'string' ? old.id : '', waiting };
+}
+
 export class Scores {
   private saved: Saved;
   private url: string;
 
   constructor(relay: string, private store: Store | null) {
     this.url = `${relay.replace(/^ws/, 'http').replace(/\/+$/, '')}/scores`;
-    this.saved = this.load();
-  }
-
-  private load(): Saved {
-    let old: Partial<Saved> = {};
-    try {
-      old = (JSON.parse(this.store?.getItem(SAVE) ?? '{}') ?? {}) as Partial<Saved>;
-    } catch {
-      /* start fresh */
-    }
-    const key = /^[0-9a-f]{32}$/.test(old.key ?? '') ? old.key! : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const waiting = Object.fromEntries(Object.entries(old.waiting ?? {}).filter(([board, run]) => board.endsWith(`:${CHARTS}`) && typeof run?.log === 'string'));
-    return { key, name: isName(old.name) ? old.name : makeName(), joined: old.joined === true, id: typeof old.id === 'string' ? old.id : '', waiting };
+    this.saved = readSaved(store);
   }
 
   private save(): void {

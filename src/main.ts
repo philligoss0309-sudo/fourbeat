@@ -22,6 +22,7 @@ import { TourEffects } from './effects/tour';
 import { VersusEffects } from './effects/versus';
 import { songEnd } from './effects/watch';
 import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './songs/tracks';
+import { BackupPanel } from './app/backup-panel';
 import { OwnSongs } from './own/view';
 import { isOwnId } from './own/songs';
 import { drawnNotes } from './own/chart';
@@ -1358,6 +1359,13 @@ window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       ownSongs.back();
+    }
+    return;
+  }
+  if (backupPanel?.isOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      backupPanel.close();
     }
     return;
   }
@@ -3334,7 +3342,7 @@ function frame(now: number): void {
 
 /** True when the menu itself takes keys and pads: nothing is open over it. */
 function menuIsFront(): boolean {
-  return screen === 'menu' && !menuCovered() && !tutorial && visualsModal.hidden && cosmeticsModal.hidden && storyDialogueRoot.hidden;
+  return screen === 'menu' && !menuCovered() && !tutorial && visualsModal.hidden && cosmeticsModal.hidden && !backupPanel?.isOpen && storyDialogueRoot.hidden;
 }
 
 function menuCovered(): boolean {
@@ -3718,6 +3726,7 @@ function stopOffsetWizard(): void {
 }
 
 let ownSongs: OwnSongs | null = null;
+let backupPanel: BackupPanel | null = null;
 let scoresPage: ScoresPage | null = null;
 let scoreLine: ScoreLine | null = null;
 /** Playing a chart from the editor. Leaving the song goes back there. */
@@ -4962,6 +4971,7 @@ stageMenu = new StageMenu({
     if (tutorial || online?.active || localSplit?.active || battle?.active) return;
     ownSongs?.open();
   },
+  openBackup: () => backupPanel?.open(),
   openScores: () => {
     if (tutorial || online?.active || localSplit?.active || battle?.active) return;
     scoresPage?.open(trackId, difficulty);
@@ -4975,6 +4985,7 @@ stageMenu = new StageMenu({
 });
 /** One of the player's own files is being heard, so the room keeps quiet. */
 let ownPlaying = false;
+backupPanel = new BackupPanel(app, { toast });
 ownSongs = new OwnSongs(ownRoot, {
   play: (url, from, rate = 1) => {
     ownPlaying = true;
@@ -5810,6 +5821,7 @@ function gpScope(): NavScope | null {
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
   if (tour?.overlayOpen) return { kind: 'tour', root: tour.root };
   if (!cosmeticsModal.hidden) return { kind: 'cosmetics', root: cosmeticsModal };
+  if (backupPanel?.isOpen) return { kind: 'cosmetics', root: backupPanel.root };
   const onlineRoot = document.getElementById('online-root');
   if (online?.active && onlineRoot && !onlineRoot.hidden) return { kind: 'online', root: onlineRoot };
   if (online?.inMatch) return null;
@@ -5841,7 +5853,8 @@ function gpBack(scope: NavScope): void {
       closeVisualsModal();
       return;
     case 'cosmetics':
-      cosmeticsClose.click();
+      if (backupPanel?.isOpen) backupPanel.close();
+      else cosmeticsClose.click();
       return;
     case 'tour':
       tour?.back();

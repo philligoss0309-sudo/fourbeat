@@ -411,7 +411,7 @@ export const ROUTES: readonly (readonly [string, string])[] = [
 /** Pages a key or a controller can close without a button. */
 const PAGES = ['tour-root', 'own-root', 'scores-root', 'battle-root', 'split-root', 'online-root'];
 /** Cards over the menu. */
-const CARDS: readonly (readonly [string, string])[] = [['visuals-modal', '.visuals-card'], ['cosmetics-modal', '.visuals-card'], ['pause-layer', '.pause-card']];
+const CARDS: readonly (readonly [string, string])[] = [['visuals-modal', '.visuals-card'], ['cosmetics-modal', '.visuals-card'], ['backup-modal', '.visuals-card'], ['pause-layer', '.pause-card']];
 
 /** Puts the cuts between the game's own buttons and what they do, without the buttons knowing. */
 export function wireCuts(cuts: MenuCuts, app: HTMLElement): void {

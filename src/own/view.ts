@@ -87,6 +87,8 @@ interface Heard {
 export class OwnSongs {
   private shelf = new SongShelf();
   private songs: OwnSong[] = [];
+  /** Songs from a backup that came without their music. They return once the same file is added. */
+  private waiting: OwnSong[] = [];
   private urls = new Map<string, string>();
   private heard: Heard | null = null;
   private detail: OwnId | null = null;
@@ -141,7 +143,10 @@ export class OwnSongs {
       const songs = await this.shelf.all();
       for (const song of songs) {
         const file = song.base ? null : await this.shelf.file(song.id);
-        if (!file && !song.base) continue;
+        if (!file && !song.base) {
+          this.waiting.push(song);
+          continue;
+        }
         this.urls.set(song.id, file ? URL.createObjectURL(file) : this.deps.shipped(song.base!));
         this.songs.push(song.base ? onSongGrid(song, song.base) : song);
       }
@@ -216,6 +221,14 @@ export class OwnSongs {
         this.deps.toast(`${twin.title} is already here.`);
         continue;
       }
+      const known = this.waiting.find((s) => s.file === file.name && s.size === file.size);
+      if (known) {
+        last = known;
+        added += 1;
+        this.waiting = this.waiting.filter((s) => s !== known);
+        await this.keep(known, new Blob([await file.arrayBuffer()], { type: file.type || 'audio/mpeg' }));
+        continue;
+      }
       this.detail = null;
       this.setBusy(`${count}Reading ${file.name}`, 0);
       try {
@@ -272,7 +285,7 @@ export class OwnSongs {
     return song;
   }
 
-  private async keep(song: OwnSong, copy: Blob | null, env: Envelopes): Promise<void> {
+  private async keep(song: OwnSong, copy: Blob | null, env?: Envelopes): Promise<void> {
     try {
       if (copy) await this.shelf.add(song, copy);
       else await this.shelf.save(song);
@@ -280,7 +293,7 @@ export class OwnSongs {
       this.deps.toast('This browser has no room to keep the song. It will be gone when you close the game.');
     }
     void navigator.storage?.persist?.().catch(() => false);
-    this.heard = { id: song.id, envelopes: env, duration: song.duration };
+    if (env) this.heard = { id: song.id, envelopes: env, duration: song.duration };
     this.urls.set(song.id, copy ? URL.createObjectURL(copy) : this.deps.shipped(song.base!));
     this.songs.push(song);
     this.share();
@@ -421,6 +434,7 @@ export class OwnSongs {
       ${this.head('Your songs', 'Back to menu', 'close')}
       <p class="own-lede">Pick music files from this device. Fourbeat finds the beat and makes the notes. Files stay on this device and work offline.</p>
       <button type="button" class="own-go" data-own="add">Add songs</button>
+      ${this.waiting.length ? `<p class="own-lede">Your backup came without the music for ${this.waiting.map((s) => esc(s.file || s.title)).join(', ')}. Add the same ${this.waiting.length === 1 ? 'file' : 'files'} again and your notes come back.</p>` : ''}
       ${rows ? `<ul class="own-list">${rows}</ul>` : ''}
       <label class="own-remix">Make your own chart for a Fourbeat song
         <select id="own-base"><option value="">Choose a song</option>${TRACK_LIST.map((id) => `<option value="${id}">${esc(trackMeta(id).title)}</option>`).join('')}</select>
