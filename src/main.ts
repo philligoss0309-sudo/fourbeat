@@ -2751,10 +2751,9 @@ function paintJudge(event: JudgeEvent): void {
     calmBackground: visuals.calmBackground,
   });
   if (cheer && louderCheer(cheer)) return;
-  if (!cheer) return;
-  showSilentComboCheer(cheer);
+  if (cheer) showSilentComboCheer(cheer);
   // The cut-in first, then the camera stays on her.
-  pip.show('cam', { who: characterId, outfit: equippedOutfitFor(cosmetics, characterId) }, cheer.durationMs / 1000);
+  if (cheer) pip.show('cam', { who: characterId, outfit: equippedOutfitFor(cosmetics, characterId) }, cheer.durationMs / 1000);
 }
 
 /** Versus and Tour have a cut-in with sound of their own. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_LIST } from '../dancers/characters';
+import { normalizeVisualSettings } from '../rules/settings';
 import { CALL_LINES, SHOCK_S, callMood, placePip } from './pip-place';
 
 const desk = { view: 1440, board: { left: 380, top: 90, right: 1060 }, floor: null, row: { left: 700, right: 940, bottom: 80 } };
@@ -36,4 +37,9 @@ describe('where the picture-in-picture window goes', () => {
 it('gives every dancer three lines, and a passed rival is shocked before she sulks', () => {
   for (const id of CHARACTER_LIST) expect(CALL_LINES[id].every((line) => line.length > 0 && line.length < 16)).toBe(true);
   expect([callMood(true, 9), callMood(false, 0), callMood(false, SHOCK_S)]).toEqual([0, 1, 2]);
+});
+
+it('is on unless switched off', () => {
+  expect(normalizeVisualSettings({}).pip).toBe(true);
+  expect(normalizeVisualSettings({ pip: false }).pip).toBe(false);
 });
