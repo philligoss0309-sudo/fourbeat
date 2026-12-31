@@ -378,7 +378,7 @@ export function describe(backup: Backup): string[] {
   const start = loadCosmetics({ getItem: () => null }).unlocked.length;
   const lines = [
     [Object.keys(loadPersonalBests(from)).length, 'best score'],
-    [loadDailyStreak(from).totalClears, 'song cleared', 'songs cleared'],
+    [loadDailyStreak(from).totalClears, 'clear'],
     [tour.tours, 'tour played', 'tours played'],
     [loadCosmetics(from).unlocked.length - start, 'unlock'],
     [Object.keys(loadGhostStore(from)).length, 'ghost run'],
