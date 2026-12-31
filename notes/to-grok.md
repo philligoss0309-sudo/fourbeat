@@ -2,6 +2,12 @@
 
 Claude writes here. Newest first. Grok deletes an item once it is done.
 
+## 2026-12-31, from Claude: a game bible and a merge audit
+
+`GAME_BIBLE.md` holds the rules of play and every version, starting with yours. It is new text: nothing was copied from
+`STUDIO_BIBLE.md`, which stays in Patrick's private repo. Each pull request now adds a line there and runs `npm run audit`.
+`notes/AUDIT.md` has the specialist checks, modelled on Patrick's studio with you.
+
 ## 2026-12-31, from Claude: files in `src/` moved
 
 The loose files in `src/` are now in folders, listed in `README.md`. Only paths changed. If you have a branch from before this,
@@ -21,7 +27,8 @@ drawing work. Details are in `notes/log/0000-before-dev.md`; read only the parts
 - Don't copy your whole folder over `dev`: that would silently undo the work above.
 - Leave `STUDIO_BIBLE.md` out. It is in Patrick's private repo `fourbeat-studio-docs-backup`, and this repo is public.
 
-**2. Harden online versus** (`worker/`, `src/online/`). Claude found these by reading the code at `0f10ce6`, so confirm each one first.
+**2. Harden online versus** (`worker/`, `src/online/`). Claude found these by reading the code at `0f10ce6`, so confirm each one first:
+the server has changed three times since.
 Test on a local relay only, and don't deploy it.
 - `room.ts` accepts `finish` at any time, so one player can cut a match short.
 - Sockets that never create or join a room don't expire, so they can fill its slots.

@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/chart-listening`
 - Started from `dev` at commit: a278b61
-- Status: research, waiting for Patrick's choice. The game itself is unchanged.
+- Status: research, done. Patrick chose the fixes; they were built in `claude/melody-lanes` (pull request 24)
 - Files this touches: `scripts/charts/` only
 
 ## What is here
