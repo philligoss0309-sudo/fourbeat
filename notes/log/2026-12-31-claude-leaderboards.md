@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/leaderboards`
 - Started from `dev` at commit: e50446e
-- Status: merged (pull request 45). The live server does not have this yet: see "Going live"
+- Status: merged (pull request 45); live on the server since 2026-12-31 (Patrick's yes, 07:48 Pacific), Worker version 25b694af
 - Files this touches: `src/scores/` (new), `worker/`, `src/rules/game.ts` (a run log), `src/rules/scoring.ts` (split out of it),
   `src/rules/grade.ts`, `src/main.ts` (results, one new screen), `src/menu/stage-menu.ts`, `src/menu/cuts.ts`, `index.html`, `public/sw.js`
 
@@ -34,14 +34,14 @@ server **before** the game goes out, or it answers "old-game" to every run.
   board shows the same score. One was posted without a connection and arrived later. New name and leaving work.
 
 ## Not tested
-- The live server, real phones, Safari, Firefox.
+- Real phones, Safari, Firefox.
 
-## Going live (needs Patrick's yes)
+## Going live (done 2026-12-31 with player charts)
 1. Create the D1 database `fourbeat-scores` and run `worker/migrations/0001_scores.sql`. Put its id in `worker/wrangler.jsonc`.
 2. Upload the Worker with two more bindings: `SCORES` (d1) and `SCORES_LIMIT` (ratelimit, namespace 4001, 60 per 60 s).
 3. `node worker/scores-test.mjs` with `SCORES=https://...` and `LIVE=1`, and the versus test.
 
-Until then the game says the leaderboards aren't available, and keeps scores to post later.
+Before that the game said the leaderboards aren't available, and kept scores to post later.
 
 ## Looking after the boards
 - Hide a player: `UPDATE players SET hidden = 1 WHERE id = ...`. Find the id: `SELECT p.id, p.name, s.score, s.log FROM scores s JOIN

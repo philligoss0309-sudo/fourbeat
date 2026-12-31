@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/shared-charts`
 - Started from `dev` at commit: 3010133
-- Status: merged into `dev`. The live server does not have this yet: see "Going live"
+- Status: merged into `dev` (pull request 46); live on the server since 2026-12-31 (Patrick's yes, 07:48 Pacific), Worker version 25b694af. The live game does not have it yet
 - Files this touches: `src/player-charts/` (new), `worker/`, `src/own/view.ts`, `src/scores/client.ts`, `src/main.ts`, `src/menu/`, `index.html`, `public/sw.js`
 
 ## What changed
@@ -14,7 +14,7 @@
 - Nothing typed is ever sent or stored. A chart shows its song and the maker's arcade name (the leaderboard player, without joining the boards).
   The server reads every note and writes the chart out again itself, with the title taken out.
 - Three players reporting a chart hide it until the owner has looked. Its maker still sees it, marked. Reposting doesn't bring it back.
-  **This moderation is Claude's recommendation; Patrick was asked and had not answered when this was written.**
+  Patrick picked this moderation on 2026-12-31.
 - Server: `/charts` in `worker/charts.ts`, two tables in the leaderboards' database (`migrations/0002_charts.sql`), no new binding.
   `worker/shared.ts` holds what it has in common with the leaderboards.
 
@@ -24,11 +24,14 @@
   liked it, came back to the list and reported it.
 
 ## Not tested
-- The live server, real phones, Safari, Firefox, a controller on the new page.
+- Real phones, Safari, Firefox, a controller on the new page.
 - Reports count players, and a player is only a key in a browser. One person clearing their browser could report three times. The limit on writes
   slows that down, and a chart marked `ok` can't be hidden by reports.
 
-## Going live (needs Patrick's yes)
+## Going live (done 2026-12-31, together with the leaderboards)
+On the live server: charts 38 of 38, leaderboards 26 of 26, versus 49 of 49, and a chart posted, played and removed from the test site in Chrome.
+The test rows were deleted. The steps were:
+
 The leaderboards' steps come first (`2026-12-31-claude-leaderboards.md`). Then, or together with them:
 1. Run `worker/migrations/0002_charts.sql` on `fourbeat-scores`. **Before** the upload: "Leave the boards" reads the new table.
 2. Upload the Worker. Bindings stay as they are for the leaderboards.
