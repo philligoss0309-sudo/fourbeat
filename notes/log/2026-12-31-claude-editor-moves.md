@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/editor-moves`
 - Started from `dev` at commit: e50446e
-- Status: ready for review
+- Status: merged into `dev` (pull request 44)
 - Files this touches: `src/own/chart.ts`, `editor.ts`, `view.ts`, `songs.ts`, `own.css`, `src/versions/v11.ts` (mirror), `src/main.ts`, cache name
 
 ## What changed
