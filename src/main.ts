@@ -29,6 +29,7 @@ import { MENU_COLORS } from './menu/menu-colors';
 import { buddyLine, streakLine } from './looks/extras';
 import { bandsOf, song as lookSong } from './looks/song';
 import { cycle, songsOf, StageMenu } from './menu/stage-menu';
+import { MenuCuts, wireCuts } from './menu/cuts';
 import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './rules/types';
 import { FEELS, isCenter, normalizeFeel, normalizeShake } from './stage/feel';
 import { chordCountForLane, grooveHalfTime } from './dancers/dancer';
@@ -5911,3 +5912,15 @@ const clipRecorder = new ClipRecorder({
 for (const type of ['pointerdown', 'keydown'] as const) {
   document.addEventListener(type, wantSongAssets, { capture: true, once: true });
 }
+
+const menuCuts = new MenuCuts({
+  who: () => characterId,
+  outfit: () => equippedOutfitFor(cosmetics, characterId),
+  look: () => visuals.look,
+  lanes: () => laneColors(visuals),
+  still: calmNow,
+  sound: (name, side) => engine.effect(name, side),
+});
+wireCuts(menuCuts, app);
+menuCuts.warm();
+(window as unknown as { __fourbeatCuts?: MenuCuts }).__fourbeatCuts = menuCuts; // scripted checks
