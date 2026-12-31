@@ -1185,13 +1185,6 @@ button:focus-visible, input:focus-visible {
   box-shadow: 0 0 36px rgba(46, 233, 255, 0.12), 0 24px 64px rgba(0, 0, 0, 0.6);
   text-align: left;
 }
-/* Short screens: Resume, Restart and Quit come before practice and hit feel, so nobody has to scroll to play on. */
-@media (max-height: 700px) {
-  .pause-card { display: flex; flex-direction: column; }
-  .pause-card > * { flex: none; }
-  .pause-practice, .pause-feel { order: 1; }
-  .pause-practice { margin-top: 12px; }
-}
 .pause-head {
   display: flex;
   align-items: center;
@@ -1510,20 +1503,6 @@ button:focus-visible, input:focus-visible {
   border-top: 1px solid var(--line);
   font-size: 0.76rem;
   color: var(--muted);
-}
-#visuals-close,
-#backup-close,
-#cosmetics-close {
-  min-height: 36px;
-  padding: 0 20px;
-  border-radius: 10px;
-  border: 1px solid rgba(46, 233, 255, 0.5);
-  background: linear-gradient(180deg, rgba(46, 233, 255, 0.22), rgba(46, 233, 255, 0.08));
-  color: #ffffff;
-  font-family: var(--display);
-  font-size: 0.8rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 /* Mockup 04: Compress Non-Play UI During Play (Compact Play UI) */

@@ -237,6 +237,8 @@ export class StageMenu {
     const fresh = this.available('tutorial-new');
     byId('sm-new').hidden = !fresh;
     byId('sm-dot').hidden = !fresh && !this.available('cosmetics-new-dot');
+    byId('sm-unlocks-dot').hidden = !this.available('cosmetics-new-dot');
+    byId('sm-versus-about').textContent = this.available('local-btn') ? 'Online, against the computer or side by side' : 'Online or against the computer';
     for (const tile of byId('sm-more').querySelectorAll<HTMLElement>('[data-needs]')) tile.hidden = !this.available(tile.dataset.needs!);
     byId('sm-streak').textContent = byId('streak-pill').textContent;
     byId('sm-title').textContent = byId('equipped-title-pill').textContent;
@@ -273,11 +275,6 @@ export class StageMenu {
       case 'howto': this.closeSheet(); press('tutorial-btn'); return;
       case 'unlocks': press('cosmetics-btn'); return;
       case 'options': press('visuals-btn'); return;
-      case 'look':
-        press('visuals-btn');
-        document.querySelector('.visuals-body')?.scrollTo(0, 0);
-        document.querySelector('.visuals-card')?.scrollTo(0, 0);
-        return;
       case 'own': this.closeSheet(); this.deps.openOwn(); return;
       case 'backup': this.deps.openBackup(); return;
       case 'scores': this.closeSheet(); this.deps.openScores(); return;
