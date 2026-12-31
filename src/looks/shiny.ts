@@ -1,9 +1,10 @@
-import type { JudgementName } from '../types';
-import type { LookFrame, LookNote, LookTarget, PlayLook, Rect } from './index';
+import type { JudgementName } from '../rules/types';
+import { LookClock, type LookFrame, type LookNote, type LookTarget, type PlayLook } from './index';
+import { trackingLoss } from './miss';
+import { World } from './worlds';
 import { MISSED, Sprites, chevron, laneFade } from './sprites';
 
 const TAU = Math.PI * 2;
-const METAL = [[0, '#ffffff'], [0.22, '#8a8fa3'], [0.45, '#f8f8ff'], [0.7, '#6f7488'], [1, '#eef0f8']] as const;
 
 interface Bit {
   x: number;
@@ -24,10 +25,10 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, tu
   ctx.fill();
 }
 
-/** What Chrome and Flip phone share: glossy notes on dark lanes, and the side visuals inside two framed windows. */
+/** What Chrome video and Candy phone share: glossy notes on dark lanes over a world of their own. */
 abstract class ShinyLook implements PlayLook {
   abstract readonly id: 'chrome' | 'flip';
-  readonly window = 16;
+  readonly board = true;
   readonly ownSparks = true;
   private readonly sprites = new Sprites();
   protected readonly bits: Bit[] = [];
@@ -37,10 +38,13 @@ abstract class ShinyLook implements PlayLook {
   protected abstract corner(h: number): number;
   protected abstract arrow(g: CanvasRenderingContext2D, lane: number, h: number): void;
   protected abstract bit(ctx: CanvasRenderingContext2D, b: Bit): void;
-  protected abstract border(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, side: number): void;
+
+  private readonly clock = new LookClock();
+  private world: World | null = null;
 
   backdrop(f: LookFrame, playing: number): void {
-    f.ctx.globalAlpha = 0.5 * playing;
+    (this.world ??= new World(this.id)).stage(f.ctx, f.w, f.h, this.clock.read(f), f.tones);
+    f.ctx.globalAlpha = 0.22 * playing;
     f.ctx.fillStyle = '#030206';
     f.ctx.fillRect(0, 0, f.w, f.h);
     f.ctx.globalAlpha = 1;
@@ -48,7 +52,7 @@ abstract class ShinyLook implements PlayLook {
 
   lane(f: LookFrame, _lane: number, x: number, y: number, w: number, h: number, color: string, glow: number): void {
     const { ctx } = f;
-    ctx.globalAlpha = 0.42;
+    ctx.globalAlpha = 0.36;
     ctx.fillStyle = '#030206';
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = Math.min(0.6, 0.12 + glow * 0.45);
@@ -177,32 +181,13 @@ abstract class ShinyLook implements PlayLook {
     ctx.restore();
   }
 
-  sideBack(ctx: CanvasRenderingContext2D, view: { w: number; h: number }, stage: Rect): void {
-    ctx.fillStyle = '#07050f';
-    for (const [x, y, w, h] of windows(view, stage, this.window)) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 14);
-      ctx.fill();
-    }
-  }
+  sideBack(): void {}
 
-  sideFront(ctx: CanvasRenderingContext2D, view: { w: number; h: number }, stage: Rect): void {
-    windows(view, stage, this.window).forEach(([x, y, w, h], side) => this.border(ctx, x, y, w, h, side));
-    ctx.globalAlpha = 1;
-  }
+  sideFront(): void {}
 
   clear(): void {
     this.bits.length = 0;
   }
-}
-
-/** The two gutters as framed windows: x, y, width, height. Too narrow a gutter gets none. */
-export function windows(view: { w: number; h: number }, stage: Rect, inset: number): [number, number, number, number][] {
-  const h = view.h - inset * 2;
-  const left = stage.left - inset * 2;
-  const right = view.w - stage.right - inset * 2;
-  if (Math.min(left, right) < 80) return [];
-  return [[inset, inset, left, h], [stage.right + inset, inset, right, h]];
 }
 
 export class ChromeLook extends ShinyLook {
@@ -224,21 +209,8 @@ export class ChromeLook extends ShinyLook {
     star(ctx, b.x, b.y, 4 + 8 * b.t, b.turn);
   }
 
-  protected border(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-    const metal = ctx.createLinearGradient(x, y, x + w, y + h);
-    for (const [at, color] of METAL) metal.addColorStop(at, color);
-    ctx.strokeStyle = metal;
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 16);
-    ctx.stroke();
-    ctx.strokeStyle = '#33374e';
-    ctx.lineWidth = 1.2;
-    for (const out of [0, 8]) {
-      ctx.beginPath();
-      ctx.roundRect(x + 1.5 - out, y + 1.5 - out, w - 3 + out * 2, h - 3 + out * 2, 12 + out);
-      ctx.stroke();
-    }
+  damage(f: LookFrame): void {
+    trackingLoss(f);
   }
 }
 
@@ -263,27 +235,5 @@ export class FlipLook extends ShinyLook {
   /** Square dots that snap to a coarse grid, like an old phone screen. */
   protected bit(ctx: CanvasRenderingContext2D, b: Bit): void {
     ctx.fillRect(Math.round(b.x / 4) * 4, Math.round(b.y / 4) * 4, 7, 7);
-  }
-
-  protected border(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, side: number): void {
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 14);
-    ctx.stroke();
-    ctx.strokeStyle = '#e77aa8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x - 5, y - 5, w + 10, h + 10, 18);
-    ctx.stroke();
-    ctx.fillStyle = '#f0344f';
-    ctx.beginPath();
-    ctx.roundRect(x + 14, y + h - 40, 68, 26, 5);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '21px VT323, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('● LIVE', x + 21, y + h - 21);
-    ctx.fillText(`CAM ${side + 1}`, x + 94, y + h - 21);
   }
 }

@@ -1,9 +1,9 @@
 import { CHAPTERS, openChapters, unreadChapters } from './story';
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_LIST } from '../characters';
-import { Run } from '../game';
-import { TRACK_LIST, trackMeta } from '../tracks';
-import type { Note } from '../types';
+import { CHARACTER_LIST } from '../dancers/characters';
+import { Run } from '../rules/game';
+import { TRACK_LIST, trackMeta } from '../songs/tracks';
+import type { Note } from '../rules/types';
 import { UPGRADES } from './catalog';
 import { addToBoard, emptyProfile, loadProfile, newlyUnlocked, saveProfile, type TourScore } from './profile';
 import { TourRules, missCost, missScale, type StopSetup } from './rules';

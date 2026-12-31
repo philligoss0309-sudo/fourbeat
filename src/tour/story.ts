@@ -1,4 +1,4 @@
-import type { CharacterId } from '../characters';
+import type { CharacterId } from '../dancers/characters';
 
 /**
  * Why Static is on tour, and what the neon signs are. Six short chapters on the Tour screen.

@@ -8,18 +8,18 @@
  * The players are guesses. Use this to compare settings, not to promise what real people will score.
  */
 import { readFileSync } from 'node:fs';
-import { CHARACTER_LIST, type CharacterId } from '../src/characters';
-import { chartFromAccents } from '../src/chart';
-import { builtInNotes } from '../src/charts';
-import { Run } from '../src/game';
-import { mulberry32 } from '../src/prng';
-import { TRACK_LIST, buildTrack } from '../src/tracks';
-import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from '../src/types';
+import { CHARACTER_LIST, type CharacterId } from '../src/dancers/characters';
+import { chartFromAccents } from '../src/songs/chart';
+import { builtInNotes } from '../src/songs/charts';
+import { Run } from '../src/rules/game';
+import { mulberry32 } from '../src/rules/prng';
+import { TRACK_LIST, buildTrack } from '../src/songs/tracks';
+import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from '../src/rules/types';
 import { UPGRADES, type TourStats, type UpgradeId } from '../src/tour/catalog';
 import { Fight, bossesFor } from '../src/tour/fight';
 import { TourRules } from '../src/tour/rules';
 import { beginSong, finishSong, newTour, pick, type TourRun } from '../src/tour/run';
-import { parseVocalChartNotes } from '../src/v15';
+import { parseVocalChartNotes } from '../src/versions/v15';
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);

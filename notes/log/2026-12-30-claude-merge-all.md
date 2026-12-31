@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/merge-all`
 - Started from `dev` at commit: c151433
-- Status: merged
+- Status: merged into `dev`
 - Files this touches: everything pull requests 10 to 17 touch
 
 Patrick asked on 2026-12-30: "Merge and push together".

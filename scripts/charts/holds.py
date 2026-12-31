@@ -2,7 +2,7 @@
 Writes Expert, and the hold notes of every level, on top of the charts that charts.py wrote. Run from the repo root:
 
     npx vitest run --config scripts/charts/dump.config.ts     # every chart as the game plays it -> $CHARTS_OUT
-    python scripts/charts/holds.py write <dump.json>          # rewrites public/charts and src/charts.ts
+    python scripts/charts/holds.py write <dump.json>          # rewrites public/charts and src/songs/charts.ts
     python scripts/charts/holds.py audit <dump.json>
 
 A hold sits where the music holds: on a note where a new tone starts and rings on. Chill, Normal and Hard keep every note
@@ -120,7 +120,7 @@ def expert(id,t,g):
     return N,{k:(L[k],m) for k,m in holds.items() if k in L}
 
 def write(D):
-    src=open('src/tracks.ts').read(); rows=[]
+    out={}
     for id,t in D.items():
         g=C.load(id,t); st=g['st']; R={}
         for lv in LV[:3]:
@@ -129,7 +129,14 @@ def write(D):
             H,gone=pick(id,lv,t,g,by,by)
             R[lv]=([n for n in N if n[0] not in gone],{k:(by[k][0],m) for k,m in H.items()})
         R['expert']=expert(id,t,g)
-        print(id,' '.join(f"{lv} {len(R[lv][0])}/{len(R[lv][1])}h" for lv in LV))
+        print(id,' '.join(f"{lv} {len(R[lv][0])}/{len(R[lv][1])}h" for lv in LV)); out[id]=R
+    save(D,out)
+
+def save(D,charts):
+    """Writes {song: {level: (notes as (step, lane), {step: (lane, length)})}} into the game's files."""
+    src=open('src/songs/tracks.ts').read(); rows=[]
+    for id,t in D.items():
+        R=charts[id]; st=15/t['bpm']
         if t['src']=='gen':
             body=[]; hb=[]
             for lv in LV:
@@ -151,12 +158,12 @@ def write(D):
             src=src[:m.start()]+f"      {key}: {{ noteCount: {len(out)}, holdCount: {len(H)}, nps: {nps} }}"+src[m.end():]
         open(path,'w').write(json.dumps(c,indent=2,ensure_ascii=False))
         if id.startswith('drifa'):
-            f=open('src/drifa.ts').read(); at=f.index('chartMd5',f.index(f"id: '{id}',\n"))
-            f=f[:at]+re.sub(r"'[0-9a-f]{32}'","'"+hashlib.md5(open(path,'rb').read()).hexdigest()+"'",f[at:],count=1); open('src/drifa.ts','w').write(f)
-    open('src/tracks.ts','w').write(src)
+            f=open('src/dancers/drifa.ts').read(); at=f.index('chartMd5',f.index(f"id: '{id}',\n"))
+            f=f[:at]+re.sub(r"'[0-9a-f]{32}'","'"+hashlib.md5(open(path,'rb').read()).hexdigest()+"'",f[at:],count=1); open('src/dancers/drifa.ts','w').write(f)
+    open('src/songs/tracks.ts','w').write(src)
     head=open('scripts/charts/charts.ts.head').read()
     head=head.replace('/*CHARTS*/','\n'.join(f"  '{i}': {{\n{b}\n  }}," for i,b,_ in rows)).replace('/*HOLDS*/','\n'.join(f"  '{i}': {{\n{h}\n  }}," for i,_,h in rows))
-    open('src/charts.ts','w').write(head)
+    open('src/songs/charts.ts','w').write(head)
 
 def audit(D):
     for id,t in D.items():

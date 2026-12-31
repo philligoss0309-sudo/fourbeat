@@ -1,7 +1,7 @@
-import { CHARACTER_LIST, characterMeta, characterTierFrameSrcs, characterAltTierFrameSrcs, jacketThumbSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../characters';
-import { trackMeta } from '../tracks';
-import { dialogueBustSrc } from '../story-dialogue';
-import { DIFFICULTIES, type Difficulty } from '../types';
+import { CHARACTER_LIST, characterMeta, characterTierFrameSrcs, characterAltTierFrameSrcs, jacketThumbSrc, portraitSrc, victoryFrameSrcs, type CharacterId } from '../dancers/characters';
+import { trackMeta } from '../songs/tracks';
+import { dialogueBustSrc } from '../dancers/story-dialogue';
+import { DIFFICULTIES, type Difficulty } from '../rules/types';
 import { DANCER_POWERS, HEADLINERS, KIND_LABEL, UPGRADES, isUnlocked, upgrade, type Upgrade, type UpgradeId } from './catalog';
 import { FIGHT_LINES, FOE_TEXT, bossesFor, type Boss, type Fight } from './fight';
 import { playFigure } from './figure';

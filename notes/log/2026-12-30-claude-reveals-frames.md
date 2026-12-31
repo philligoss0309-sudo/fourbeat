@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/reveals-and-frames`
 - Started from `dev` at commit: c151433
-- Status: done, waiting for Patrick
+- Status: merged into `dev`
 - Files this touches: `src/unlocks.ts`, `src/unlocks.css`, `src/menu-frames.ts`, `src/backdrop.ts`, `src/stage-menu.ts`, `src/tour/view.ts`, `src/tour/tour.css`, `src/main.ts`
 
 The last two items of the art and audio notes that need no painted art or recordings.

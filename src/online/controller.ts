@@ -1,22 +1,23 @@
 /** Online versus flow: lobby, synchronised start, live panels, results. */
-import { reducedMotion } from '../motion';
+import { reducedMotion } from '../stage/motion';
 import './online.css';
-import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../characters';
-import type { CharacterId } from '../characters';
-import type { Scene } from '../backdrop';
-import type { Room } from '../room-music';
-import type { TrackId } from '../types';
-import { trackMeta } from '../tracks';
+import { characterTierFrameSrcs, FRAME_TIERS, victoryFrameSrcs } from '../dancers/characters';
+import type { CharacterId } from '../dancers/characters';
+import type { Splash, VersusEffects, VersusPlayer } from '../effects/versus';
+import type { Scene } from '../stage/backdrop';
+import type { Room } from '../sound/room-music';
+import type { TrackId } from '../rules/types';
+import { trackMeta } from '../songs/tracks';
 import { inviteText, inviteUrl } from './invite';
 import { phoneDancersHtml, phoneEntryHtml, phoneFaceHtml, phoneJoiningHtml, phonePickerHtml, phoneResultsHtml, phoneRoomHtml, phoneSized } from './phone';
-import { faceOffMs } from '../face-off';
+import { faceOffMs } from '../menu/face-off';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
 import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
 import { INVITE_HOLD_MS, FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
-import { VERSUS_DICE_REVEAL_MS } from '../versus-callouts';
+import { asset, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
+import { VERSUS_DICE_REVEAL_MS } from '../sound/versus-callouts';
 
 /** What the game itself has to provide. */
 export interface OnlineGameHost {
@@ -42,6 +43,8 @@ export interface OnlineGameHost {
   /** Cut it off if it is still speaking. */
   stopReadyLine(): void;
   toast(message: string): void;
+  /** Splash, streaks, lead changes, last count and the result stamp. */
+  fx?: VersusEffects;
 }
 
 type View = 'closed' | 'entry' | 'room' | 'match' | 'results';
@@ -131,6 +134,8 @@ export class OnlineVersus {
   /** The face-off on screen while the song loads, and when every name has been said. */
   private face: { matchNo: number; until: number } | null = null;
   private faceTimer = 0;
+  /** The drawn opening, for two players. Three or four keep the plain columns. */
+  private splash: Splash | null = null;
   private animations: number[] = [];
   private goTimer = 0;
   private hud = new Hud();
@@ -270,6 +275,7 @@ export class OnlineVersus {
     this.root.hidden = view === 'closed' || view === 'match';
     this.root.dataset.view = view;
     if (view !== 'match') {
+      this.host.fx?.end();
       this.hud.hide();
       this.waiting.hidden = true;
       this.late.hidden = true;
@@ -361,13 +367,33 @@ export class OnlineVersus {
     const { match, face } = this;
     if (!match || !face) return;
     if (!this.canvas.querySelector(`[data-face="${face.matchNo}"]`)) this.canvas.innerHTML = (this.phone ? phoneFaceHtml : faceHtml)(match, this.me);
+    if (!this.splash) this.startSplash(match);
     const note = this.canvas.querySelector<HTMLElement>('[data-ref="face-note"]')!;
     const waiting = performance.now() >= face.until;
     note.textContent = this.loadNote || (!waiting ? '' : this.songReady ? 'Waiting for the others to load…' : 'Loading the track…');
   }
 
+  private startSplash(match: MatchInfo): void {
+    const { fx } = this.host;
+    const me = match.players.find((p) => p.id === this.me);
+    const rival = match.players.find((p) => p.id !== this.me);
+    if (!fx || !me || !rival || match.players.length !== 2) return;
+    const song = trackMeta(match.settings.trackId as TrackId);
+    this.splash = fx.splash(this.root, {
+      you: me.character,
+      rival: rival.character,
+      tags: [`${me.name} · You`, rival.name],
+      tape: `${song.title}   ${Math.round(song.bpm)} BPM   ${DIFFICULTY_LABEL[match.settings.difficulty]}`,
+      spoken: [...new Set([me.character, rival.character])],
+      foot: this.phone ? 36 : window.innerHeight * 0.09,
+      under: true,
+    });
+  }
+
   private endFace(): void {
     window.clearTimeout(this.faceTimer);
+    this.splash?.stop();
+    this.splash = null;
     this.face = null;
   }
 
@@ -668,6 +694,8 @@ export class OnlineVersus {
     this.prepared = null;
     this.busy = false;
     this.notice = '';
+    this.endFace();
+    this.host.fx?.clear();
     this.host.restore();
   }
 
@@ -832,9 +860,15 @@ export class OnlineVersus {
     // A connection lost just before the start comes back during the song, so start with the others.
     if (!this.match || (!this.transport && !this.reconnecting)) return;
     window.clearTimeout(this.loadTimer);
+    this.splash?.part(document.body);
+    this.splash = null;
     this.show('match');
     this.warnIfLate();
     this.host.start();
+    this.host.fx?.begin(document.body, () => {
+      const stage = document.getElementById('stage');
+      return stage ? [stage.getBoundingClientRect()] : [];
+    }, false);
     window.clearInterval(this.ticker);
     this.ticker = window.setInterval(() => this.tick(), PROGRESS_MS);
     this.tick();
@@ -848,6 +882,11 @@ export class OnlineVersus {
       this.send({ type: 'progress', stats: self.stats });
     }
     this.hud.update([...this.live.values()], this.me, this.room.code, this.host.beat());
+    const { fx } = this.host;
+    if (!fx || !self) return;
+    const seen = (p: LivePlayer): VersusPlayer => ({ who: p.player.character, score: p.stats.score, combo: p.stats.combo, accuracy: p.stats.accuracy, gone: p.gone });
+    fx.show.floors = this.hud.tops;
+    fx.update([seen(self), ...[...this.live.values()].filter((p) => p !== self).map(seen)]);
   }
 
   localFinished(): void {
@@ -885,7 +924,23 @@ export class OnlineVersus {
     if (!mine || settled.rows.length < 2) return;
     this.calledOut = key;
     const result = settled.rows[0]!.id === this.me ? 'win' : 'loss';
-    this.host.callout(mine.character, result, settled.dice ? VERSUS_DICE_REVEAL_MS : 0);
+    this.host.callout(mine.character, result, settled.dice ? VERSUS_DICE_REVEAL_MS : this.stamp(settled.rows));
+  }
+
+  /** The winner takes the screen before the results page. A full tie leaves the news to the dice. Returns how long the line should wait. */
+  private stamp(rows: readonly ResultRow[]): number {
+    const [first] = rows;
+    const last = rows[rows.length - 1]!;
+    const place = rows.findIndex((r) => r.id === this.me);
+    if (!first || !this.host.fx) return 0;
+    const landed = this.host.fx.result(this.root, {
+      win: place === 0,
+      winner: first.character,
+      loser: last.dnf ? null : last.character,
+      rows: rows.map((r, i) => ({ label: `${r.name}${r.id === this.me ? ' · You' : ''}`, value: r.stats.score, who: r.character, first: i === 0 })),
+      stamp: place === 0 ? 'YOU WIN' : rows.length === 2 ? 'YOU LOSE' : `${['1ST', '2ND', '3RD', '4TH'][place]} PLACE`,
+    });
+    return landed && landed * 1000 + 600;
   }
 
   private watchPhase(): void {

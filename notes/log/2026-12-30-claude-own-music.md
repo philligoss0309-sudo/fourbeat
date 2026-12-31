@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/own-music` (on top of `claude/optimize-2`, the looks)
 - Started from `dev` at commit: 0f684be
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/own/` (new), `main.ts`, `stage-menu.ts`, `tracks.ts`, `audio.ts`, `index.html`
 
 ## What changed

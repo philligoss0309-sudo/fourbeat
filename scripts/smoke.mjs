@@ -33,8 +33,9 @@ const title = await page.locator('h1').innerText();
 if (!/fourbeat/i.test(title)) throw new Error(`Unexpected title: ${title}`);
 await page.screenshot({ path: `${shots}/menu-desktop.png` });
 
-await page.click('#play-btn');
+await page.click('#sm-play');
 await page.waitForFunction(() => window.__fourbeat.status === 'playing' && window.__fourbeat.noteCount > 20);
+await page.waitForFunction(() => window.__fourbeat.songTime > 0.1); // the countdown runs first
 
 const started = await page.evaluate(() => ({ time: window.__fourbeat.songTime, audio: window.__fourbeat.audio }));
 await page.waitForTimeout(900);
@@ -49,15 +50,19 @@ if (afterMisses.miss < 1) throw new Error(`Expected auto-misses, got ${JSON.stri
 
 const hit = await page.evaluate(async () => {
   const fb = window.__fourbeat;
-  const note = fb.nextNote();
-  if (!note) return { ok: false, reason: 'no-note', score: fb.score };
   const keys = ['d', 'f', 'j', 'k'];
-  const delay = Math.max(0, (note.time - fb.chartTime) * 1000 - 30);
-  await new Promise((resolve) => setTimeout(resolve, delay));
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: keys[note.lane], bubbles: true, cancelable: true }));
-  window.dispatchEvent(new KeyboardEvent('keyup', { key: keys[note.lane], bubbles: true, cancelable: true }));
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  return { ok: true, delay, lane: note.lane, score: fb.score };
+  // Swipes, slams and glides aren't played by a press, so a few notes may pass before one counts.
+  for (let i = 0; i < 12; i++) {
+    const note = fb.nextNote();
+    if (!note) return { ok: false, reason: 'no-note', score: fb.score };
+    while (fb.chartTime < note.time - 0.005 && fb.status === 'playing') await new Promise((resolve) => setTimeout(resolve, 4));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: keys[note.lane], bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: keys[note.lane], bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const score = fb.score;
+    if (score.perfect + score.great + score.good > 0) return { ok: true, tries: i + 1, lane: note.lane, score };
+  }
+  return { ok: false, reason: 'no-hit', score: fb.score };
 });
 if (!hit.ok || hit.score.perfect + hit.score.great + hit.score.good < 1) {
   throw new Error(`Timed hit failed: ${JSON.stringify(hit)}`);
@@ -72,10 +77,11 @@ await page.keyboard.up('KeyK');
 if (!pressed[0] || !pressed[3]) throw new Error(`Keyboard lanes not held: ${pressed.join(',')}`);
 
 await page.screenshot({ path: `${shots}/instant-play.png` });
-await page.click('#quit-btn');
+await page.click('#pause-btn');
+await page.click('#pause-quit');
 await page.waitForFunction(() => document.getElementById('app').dataset.screen === 'menu');
 
-await page.click('#mode-yt');
+await page.getByRole('button', { name: 'YouTube' }).filter({ visible: true }).first().click();
 await page.waitForFunction(() => document.getElementById('app').dataset.mode === 'youtube');
 const url = await page.locator('#yt-url').inputValue();
 if (!url.includes('PLHr-R-505ZIs')) throw new Error(`Default playlist missing: ${url}`);
@@ -123,9 +129,9 @@ await mobile.addInitScript(() => localStorage.setItem('fourbeat-timing-setup-v1'
 const phone = await mobile.newPage();
 phone.on('pageerror', (error) => pageErrors.push(String(error?.stack || error)));
 await phone.goto(base, { waitUntil: 'domcontentloaded' });
-await phone.waitForSelector('#play-btn');
-await phone.click('#play-btn');
-await phone.waitForFunction(() => window.__fourbeat.status === 'playing');
+await phone.waitForSelector('#sm-play');
+await phone.click('#sm-play');
+await phone.waitForFunction(() => window.__fourbeat.status === 'playing' && window.__fourbeat.songTime > 0.1);
 await phone.waitForTimeout(700);
 const layout = await phone.evaluate(() => {
   const pads = document.getElementById('pads').getBoundingClientRect();

@@ -43,6 +43,7 @@
         <div class="orb orb-c"></div>
       </div>
 
+      <div id="look-chat" class="look-chat" aria-hidden="true" hidden><b></b><span></span></div>
       <div class="cab-bg menu-only" aria-hidden="true"><i class="cab-glow"></i><i class="cab-grid"></i><i class="cab-scan"></i></div>
 
       <div id="menu-ticker-top" class="menu-ticker menu-ticker-top menu-only" aria-hidden="true">
@@ -78,6 +79,7 @@
               <span id="sync-badge" class="sync-badge" hidden aria-label="Ghost Sync Dance active">SYNC!</span>
               <span id="gamepad-badge" class="gamepad-badge" hidden aria-label="Gamepad connected">PAD</span>
               <span id="ghost-hud" class="ghost-hud" hidden aria-label="Ghost pace delta">👻 +0</span>
+              <span id="look-chip" class="look-chip" aria-hidden="true"></span>
             </div>
           </div>
           <div class="share-actions">
@@ -108,6 +110,7 @@
             <button class="sm-tile" type="button" data-act="tour" data-c="2"><strong>Tour</strong><small>Seven stops, new upgrades each run</small></button>
             <button class="sm-tile" type="button" data-act="howto" data-c="0"><strong>How to Play</strong><small>Six short lessons</small></button>
             <button class="sm-tile" type="button" data-act="online" data-c="1" data-needs="online-btn"><strong>Online versus</strong><small>Play against friends</small></button>
+            <button class="sm-tile" type="button" data-act="battle" data-c="2" data-needs="battle-btn"><strong>Battle</strong><small>Turns, attacks and blocks against the computer</small></button>
             <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
             <button class="sm-tile" type="button" data-act="own" data-c="0"><strong>Your songs</strong><small>Play music files from this device</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
@@ -239,7 +242,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-sage-01" type="button" data-track="sage-01" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">166</span>
               <span>
                 <strong>Sunlit Liquid</strong>
@@ -251,7 +254,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-sage-02" type="button" data-track="sage-02" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">132</span>
               <span>
                 <strong>Barefoot Drift</strong>
@@ -263,7 +266,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-sage-03" type="button" data-track="sage-03" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">164</span>
               <span>
                 <strong>Floating Free <span class="vocal-pill">VOCAL</span></strong>
@@ -275,7 +278,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-cadence-01" type="button" data-track="cadence-01" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">171</span>
               <span>
                 <strong>Ring the Bell <span class="vocal-pill">VOCAL</span></strong>
@@ -287,7 +290,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cadence-02" type="button" data-track="cadence-02" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">178</span>
               <span>
                 <strong>Round Three</strong>
@@ -299,7 +302,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cadence-03" type="button" data-track="cadence-03" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">172</span>
               <span>
                 <strong>Split Decision</strong>
@@ -514,7 +517,7 @@
                 style="--char-primary:#6ee7b7;--char-secondary:#9ca3af;--char-accent:#ff5fa8"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/sage-neutral-1.png?v=4" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/sage-neutral-1.png?v=5" alt="" /></span>
                 <strong class="char-name">Sage</strong>
                 <span class="char-acc">Mint cat ears &amp; tail</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -529,7 +532,7 @@
                 style="--char-primary:#ff2d7e;--char-secondary:#f4f4f6;--char-accent:#c8102e"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/cadence-neutral-1.png?v=2" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/cadence-neutral-1.png?v=3" alt="" /></span>
                 <strong class="char-name">Cadence</strong>
                 <span class="char-acc">Spiral-swirl glasses</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -607,6 +610,7 @@
           <button id="tour-btn" type="button">Tour</button>
           <button id="tutorial-btn" type="button"><span>How to Play</span><i id="tutorial-new" class="tutorial-new" hidden>New here?</i></button>
           <button id="online-btn" type="button" hidden>Online Versus</button>
+          <button id="battle-btn" type="button">Battle</button>
           <button id="local-btn" type="button" hidden>Local Versus</button>
         </div>
 
@@ -682,11 +686,11 @@
                 <div class="pause-feel">
                   <div class="pause-practice-head"><span>Hit Feel</span></div>
                   <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
-                    <button type="button" role="radio" data-feel="current" aria-checked="true">Current</button>
+                    <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
                     <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
-                    <button type="button" role="radio" data-feel="heavy" aria-checked="false">Heavy</button>
+                    <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
                   </div>
-                  <small class="vis-subnote feel-about">The game as it was.</small>
+                  <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
                 </div>
                 <div class="pause-actions">
                   <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
@@ -815,7 +819,7 @@
             <div class="vis-group" id="vis-look">
               <div class="vis-group-head">
                 <span>Look</span>
-                <span class="vis-tag">PLAYING SCREEN</span>
+                <span class="vis-tag">EVERY SCREEN</span>
               </div>
               <div class="look-list" role="radiogroup" aria-label="Look"></div>
             </div>
@@ -1093,11 +1097,21 @@
 
             <div class="vis-group">
               <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
-                <button type="button" role="radio" data-feel="current" aria-checked="true">Current</button>
+                <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
                 <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
-                <button type="button" role="radio" data-feel="heavy" aria-checked="false">Heavy</button>
+                <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
               </div>
-              <small class="vis-subnote feel-about">The game as it was.</small>
+              <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head"><span>Board Shake</span></div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Board Shake">
+                <button type="button" role="radio" data-shake="full" aria-checked="true">Full</button>
+                <button type="button" role="radio" data-shake="light" aria-checked="false">Light</button>
+                <button type="button" role="radio" data-shake="off" aria-checked="false">Off</button>
+              </div>
+              <small class="vis-subnote">How far the board moves on hits, misses and swipes. The sound and lights stay.</small>
             </div>
 
             <div class="vis-compact-card">
@@ -1124,6 +1138,22 @@
                 <small>Keep a thumb down and slide it into the next lane to play a note there.</small>
               </div>
               <button id="vis-lane-slide" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Slide Between Lanes"><i></i></button>
+            </div>
+
+            <div class="vis-row">
+              <div>
+                <strong>Swipe Notes</strong>
+                <small>A note with its arrow bursting out asks for a quick swipe, four joined notes for a swipe up, and a band of small notes for a slide across the lanes. Keys: A, ; and Space. Controller: push a stick. Off makes them normal notes right away, and on starts with the next song.</small>
+              </div>
+              <button id="vis-swipe-notes" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Swipe Notes"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Hold Notes on Touch</strong>
+                <small>When off, hold notes become single taps on a touch screen. Keyboard and controller always have them. Takes effect from the next song.</small>
+              </div>
+              <button id="vis-touch-holds" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Hold Notes on Touch"><i></i></button>
             </div>
 
             <div class="vis-group">

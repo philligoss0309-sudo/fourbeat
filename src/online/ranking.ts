@@ -1,5 +1,5 @@
 /** Winner by score, then accuracy, then max combo. A full tie for the win goes to a dice roll. */
-import { rollDice, type DiceRoll } from '../dice';
+import { rollDice, type DiceRoll } from '../menu/dice';
 export interface Rankable {
   score: number;
   accuracy: number;

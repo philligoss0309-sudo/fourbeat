@@ -22,7 +22,7 @@ tiers plus the portraits. The other frames and alternate outfits haven't been re
 | high | lively | wider stance, bigger arms | light accents |
 | peak | all out | biggest silhouette | character's signature effects |
 
-## Cast (colours from `src/characters.ts`)
+## Cast (colours from `src/dancers/characters.ts`)
 ### Neon (lead) `#b07cff` `#2ee9ff` `#ff3d8a`
 Purple-to-cyan twin tails, headphones, triangle hair clips, purple eyes. Cropped navy jacket with neon piping, crop top,
 pleated skirt, fingerless gloves, tall platform boots. Bright, welcoming.
@@ -37,7 +37,7 @@ Short red bob, cream bow with twin cherries, red eyes. Red corset top, frilled s
 red platform boots. The flirtiest of the cast: winks, raised arms, hip lines.
 
 ### Sage `#6ee7b7` `#9ca3af` `#ff5fa8`
-Mint ponytail, cat ears and tail, pink ribbon, tan skin. Grey tube top, loose grey cargo pants, pink hand and ankle wraps,
+Mint ponytail, cat ears and tail, pink ribbon, tan skin, gold eyes (confirmed by Patrick). Grey tube top, loose grey cargo pants, pink hand and ankle wraps,
 barefoot. Fluid, feline; pink and mint brush-stroke effects.
 **Progression (approved):** bring the peak bust down slightly, so it isn't distracting, and make dismal and neutral a little curvier.
 

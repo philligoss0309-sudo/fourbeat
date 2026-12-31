@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/flourish-music`
 - Started from `dev` at commit: 916782e
-- Status: done, waiting for Patrick
+- Status: merged into `dev`
 - Files this touches: `src/audio.ts`, `src/main.ts`, `src/room-music.ts`, `src/local/`, `src/online/`, `src/tour/`, `src/own/view.ts`, `src/stage-menu.ts`, results and pause styles
 
 Patrick asked on 2026-12-29 (Pacific) for the art and audio work Claude can do without new painted art or recordings.

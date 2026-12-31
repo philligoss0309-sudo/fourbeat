@@ -2,23 +2,28 @@
  * Alternate looks for the playing screen. 'stage' is the game's own look and has no code here.
  * A look draws its own lanes, notes, targets and hit effects; timing, speed and the dancer never change.
  */
-import type { LanePaletteId } from '../settings';
-import type { JudgementName } from '../types';
+import type { LanePaletteId } from '../rules/settings';
+import type { JudgementName } from '../rules/types';
+import { streakStep } from './song';
 import { ChromeLook, FlipLook } from './shiny';
 import { GridLook } from './grid';
+import { DiscLook, PlayerLook } from './scenes';
+import type { Moment, Tones } from './worlds';
 
-export type LookId = 'stage' | 'grid' | 'chrome' | 'flip';
+export type LookId = 'stage' | 'grid' | 'disc' | 'player' | 'flip' | 'chrome';
 export type Lanes = readonly [string, string, string, string];
 
 export const LOOKS: Record<LookId, { name: string; about: string; lanes: Lanes | null }> = {
   stage: { name: 'Stage', about: 'Fourbeat’s own look, with notes shaped for each dancer.', lanes: null },
   grid: { name: 'Vector grid', about: 'The board is a grid that bends with every note and hit. Each lane has its own shape.', lanes: ['#22f0ff', '#ff3bd0', '#ffe23a', '#4dff7c'] },
-  chrome: { name: 'Chrome', about: 'Silver frames, glossy notes, black lanes and star stickers.', lanes: ['#5ad7ff', '#ff5fb4', '#ffe14d', '#9dff6e'] },
-  flip: { name: 'Flip phone', about: 'A pink shell, candy keys and a green screen, with the show on live cam.', lanes: ['#5cc8ff', '#ff6fae', '#ffcf3f', '#7be07a'] },
+  disc: { name: 'Disc', about: 'A silver disc spins behind the dancer. Your streak burns a bright ring outward.', lanes: null },
+  player: { name: 'PC player', about: 'A skinned media player on a busy desktop, with a visualizer that grows with your streak.', lanes: null },
+  flip: { name: 'Candy phone', about: 'A see-through pink phone with candy keys. A streak lights the circuits inside.', lanes: ['#5cc8ff', '#ff6fae', '#ffcf3f', '#7be07a'] },
+  chrome: { name: 'Chrome video', about: 'A music video in a tunnel of light, with silver frames and glossy notes. Climb to number 1.', lanes: ['#5ad7ff', '#ff5fb4', '#ffe14d', '#9dff6e'] },
 };
 
 export function normalizeLook(id: unknown): LookId {
-  return id === 'grid' || id === 'chrome' || id === 'flip' ? id : 'stage';
+  return typeof id === 'string' && Object.hasOwn(LOOKS, id) ? (id as LookId) : 'stage';
 }
 
 /** A look brings its own lane colors, unless the player picked another palette than the usual one. */
@@ -44,6 +49,21 @@ export interface LookFrame {
   pulse: number;
   /** Calm Background, Focus Mode or reduced motion. */
   still: boolean;
+  /** Colors of the dancer whose stage this is. */
+  tones: Tones;
+  combo: number;
+  /** Seconds since the last miss. */
+  miss: number;
+}
+
+/** Runs a look's own clock and hands its world one moment. */
+export class LookClock {
+  private t = 0;
+
+  read(f: LookFrame): Moment {
+    if (!f.still) this.t += f.dt;
+    return { t: this.t, dt: f.dt, beat: f.beat, pulse: f.pulse, still: f.still, step: streakStep(f.combo), combo: f.combo, miss: f.miss };
+  }
 }
 
 export interface LookNote {
@@ -69,8 +89,8 @@ export interface LookTarget extends LookNote {
 
 export interface PlayLook {
   readonly id: LookId;
-  /** Gutters are shown as framed windows this far from their edges; null draws them edge to edge. */
-  readonly window: number | null;
+  /** False when the lanes, notes and targets stay the game's own. */
+  readonly board: boolean;
   /** Its hit effects replace the usual shards instead of joining them. */
   readonly ownSparks: boolean;
   /** Behind the crowd and dancer, over the painted stage. `playing` is 0 while the stage is the menu. */
@@ -86,8 +106,14 @@ export interface PlayLook {
   sideBack(ctx: CanvasRenderingContext2D, view: { w: number; h: number }, stage: Rect): void;
   sideFront(ctx: CanvasRenderingContext2D, view: { w: number; h: number }, stage: Rect): void;
   clear(): void;
+  /** What a miss does to the picture behind the notes. Called right after the dancer is drawn. */
+  damage?(f: LookFrame): void;
 }
 
 export function createLook(id: LookId): PlayLook | null {
-  return id === 'grid' ? new GridLook() : id === 'chrome' ? new ChromeLook() : id === 'flip' ? new FlipLook() : null;
+  if (id === 'grid') return new GridLook();
+  if (id === 'disc') return new DiscLook();
+  if (id === 'player') return new PlayerLook();
+  if (id === 'flip') return new FlipLook();
+  return id === 'chrome' ? new ChromeLook() : null;
 }

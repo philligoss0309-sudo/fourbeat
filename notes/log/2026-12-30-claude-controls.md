@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/controls`
 - Started from `dev` at commit: c151433
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `input.ts`, `settings.ts`, `game.ts` (`slideInto`), `main.ts`, `style.css`, `index.html`, `public/sw.js` (v70; v69 is
   `claude/browsers`), `scripts/`. New: `haptics.ts`, `timing-setup.ts`, `controls.test.ts`
 

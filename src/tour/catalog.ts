@@ -1,5 +1,5 @@
-import type { CharacterId } from '../characters';
-import type { Difficulty } from '../types';
+import type { CharacterId } from '../dancers/characters';
+import type { Difficulty } from '../rules/types';
 
 /**
  * Tour mode content: dancer powers, headliner twists and upgrades.

@@ -1,7 +1,7 @@
-import { CHARACTER_LIST, isCharacterId, type CharacterId } from '../characters';
-import { hashString, mulberry32 } from '../prng';
-import { TRACK_LIST, isTrackId, trackMeta } from '../tracks';
-import { DIFFICULTIES, type Difficulty, type TrackId } from '../types';
+import { CHARACTER_LIST, isCharacterId, type CharacterId } from '../dancers/characters';
+import { hashString, mulberry32 } from '../rules/prng';
+import { TRACK_LIST, isTrackId, trackMeta } from '../songs/tracks';
+import { DIFFICULTIES, type Difficulty, type TrackId } from '../rules/types';
 import { UPGRADES, isUnlocked, isUpgradeId, type TourStats, type UpgradeId } from './catalog';
 import type { Upgrades } from './rules';
 
@@ -89,8 +89,8 @@ export function songSection(id: TrackId, rand: () => number): TourStop {
   const latest = Math.max(0, meta.duration - 4 - STOP_SECONDS);
   const chorus = meta.chorusPreview?.[0];
   const want = chorus !== undefined ? chorus - STOP_SECONDS * 0.4 : latest * rand();
-  const bars = Math.floor(Math.max(0, Math.min(latest, want) - meta.firstBeatOffset) / bar);
-  const start = bars > 0 ? meta.firstBeatOffset + bars * bar : 0;
+  const bars = Math.floor(Math.max(0, Math.min(latest, want) - meta.barOffset) / bar);
+  const start = bars > 0 ? meta.barOffset + bars * bar : 0;
   return { trackId: id, start, end: Math.min(meta.duration - 1, start + STOP_SECONDS) };
 }
 

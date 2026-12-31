@@ -3,10 +3,10 @@
  * notes are higher up. Tap a lane to place or remove a note, or let the song run and play the notes in with the pads.
  * With Holds on, dragging up from a note stretches it. Played in, a pad kept down for a beat or more makes a hold.
  */
-import { DIFFICULTY_NAME, type Difficulty } from '../types';
+import { DIFFICULTY_NAME, type Difficulty } from '../rules/types';
 import { fromNotes, hasNote, LEVELS, repeatBar, setHold, snapTo, tickTime, timeTick, TICKS, toggleNote, type DrawnNote } from './chart';
-import { chartFromAccents } from '../chart';
-import { unpackHits, type OwnSong } from './songs';
+import { chartFromAccents } from '../songs/chart';
+import { barOf, unpackHits, type OwnSong } from './songs';
 
 export interface EditorDeps {
   play: (from: number, rate: number) => void;
@@ -135,7 +135,7 @@ export class ChartEditor {
   // ---- notes -------------------------------------------------------------------------------
 
   private made(level: Difficulty): DrawnNote[] {
-    return fromNotes(chartFromAccents(unpackHits(this.song.hits), level, `synth:${this.song.id}`, this.song.bpm), this.song);
+    return fromNotes(chartFromAccents(unpackHits(this.song.hits), level, `synth:${this.song.id}`, this.song.bpm, barOf(this.song)), this.song);
   }
 
   private load(level: Difficulty): void {

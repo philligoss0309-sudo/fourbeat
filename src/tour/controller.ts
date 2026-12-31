@@ -1,15 +1,17 @@
 import { openChapters, type StoryProgress } from './story';
 import './tour.css';
-import type { Room } from '../room-music';
-import type { CharacterId } from '../characters';
-import type { Difficulty, TrackId } from '../types';
-import { hashString } from '../prng';
-import type { StageAct } from '../render';
-import { Fight, bossesFor } from './fight';
+import type { Room } from '../sound/room-music';
+import type { CharacterId } from '../dancers/characters';
+import type { Difficulty, TrackId } from '../rules/types';
+import { hashString } from '../rules/prng';
+import type { StageAct } from '../stage/render';
+import type { TourEffects } from '../effects/tour';
+import { trackMeta } from '../songs/tracks';
+import { Fight, bossesFor, type Boss } from './fight';
 import { TourStage } from './stage';
 import { newlyUnlocked, addToBoard, loadProfile, saveProfile, type TourProfile } from './profile';
 import { TourRules } from './rules';
-import { beginSong, finishSong, leaveSong, newTour, pick, redraw, type Healed, type TourRun } from './run';
+import { beginSong, finishSong, leaveSong, newTour, pick, redraw, TOUR_STOPS, type Healed, type TourRun } from './run';
 import { TourView, type EndSummary } from './view';
 
 /** What tour mode borrows from the main game. */
@@ -35,6 +37,11 @@ export interface TourHost {
   toast(message: string): void;
   /** Unlock audio inside a tap. */
   unlockAudio(): void;
+  names(ids: CharacterId[]): void;
+  /** Speak a win or loss line, after delayMs. */
+  callout(id: CharacterId, result: 'win' | 'loss', delayMs: number): void;
+  /** The opening against Static, enemies, her lines, last chance and the result stamp. */
+  fx?: TourEffects;
 }
 
 function storage(): Storage | null {
@@ -59,6 +66,8 @@ export class TourMode {
   private loading = 0;
   private borrowed = false;
   private faded = 1;
+  /** The opening is on screen, and the song waits for it. */
+  private intro = false;
 
   constructor(
     private readonly host: TourHost,
@@ -198,6 +207,7 @@ export class TourMode {
 
   private async play(): Promise<void> {
     const run = this.run;
+    if (this.intro) return this.host.fx?.skipIntro();
     if (!run || run.phase !== 'stop' || this.inSong) return;
     this.host.unlockAudio();
     if (this.view.ready !== 'ready') {
@@ -209,11 +219,21 @@ export class TourMode {
     const seed = hashString(`${run.seed}|song|${run.stop}`) >>> 0;
     const boss = bossesFor(run)[run.stop] ?? null;
     const fight = boss ? new Fight(boss, stop.start, stop.end, seed) : null;
+    const { fx } = this.host;
+    if (fx && boss) {
+      const ticket = this.loading;
+      this.intro = true;
+      await fx.intro(this.view.root, this.opening(run, boss));
+      this.intro = false;
+      // Left while it played.
+      if (!this.active || this.run !== run || this.loading !== ticket) return;
+    }
     const stage = new TourStage(run.lead, this.profile.wearing.includes(run.lead), fight);
     this.fight = fight;
     if (fight) {
       fight.onEvent = (event, foe) => {
         stage.note(event, foe);
+        fx?.fight(event, foe.name);
         if (event === 'pop') this.view.proc(`${foe.name} popped`);
       };
     }
@@ -233,13 +253,42 @@ export class TourMode {
       seed,
       fight,
     });
-    this.rules.onProc = (label) => this.view.proc(label);
+    this.rules.onProc = (label) => {
+      this.view.proc(label);
+      fx?.proc(label);
+    };
     this.setRun(beginSong(run));
     this.inSong = true;
     this.view.hide();
     this.view.startHud(this.run!, fight);
     this.host.act(stage);
     this.host.start({ start: stop.start, end: stop.end }, this.rules);
+    if (!fx) return;
+    stage.wall = fx.wall;
+    fx.begin(document.body, () => document.getElementById('stage')!.getBoundingClientRect(), run.lead, boss);
+  }
+
+  private where(run: TourRun): string {
+    return run.stop === run.stops.length - 1 ? 'Final stop' : `Stop ${run.stop + 1} of ${TOUR_STOPS}`;
+  }
+
+  private opening(run: TourRun, boss: Boss): Parameters<TourEffects['intro']>[1] {
+    const meta = trackMeta(run.stops[run.stop]!.trackId);
+    return {
+      lead: run.lead,
+      boss,
+      tags: ['Lead', boss.headliner ? 'Half taken by Static' : 'Taken by Static'],
+      tape: `${this.where(run)}   ${meta.title}   ${Math.round(meta.bpm)} BPM`,
+      names: () => this.host.names([run.lead]),
+    };
+  }
+
+  /** The effects' share of a frame. `end` is the last note. */
+  effects(now: number, time: number, end: number, bpm: number, first: number): void {
+    const stop = this.run?.stops[this.run.stop];
+    if (!this.inSong || !stop) return;
+    const left = this.fight ? this.fight.boss.foes.length - this.fight.popped : 0;
+    this.host.fx?.frame(now, { time, start: stop.start, end, bpm, first, groove: this.host.outcome().groove, left });
   }
 
   /** Remember the groove when the page may be about to go away. */
@@ -279,10 +328,28 @@ export class TourMode {
     if (this.fight?.restored) this.profile.restored += 1;
     if (openChapters(this.storySoFar()) > told) this.view.chapter = true;
     const { run, healed } = finishSong(before, { ...out, secondWindUsed: this.rules.secondWindUsed, ...(this.fight ? { restored: this.fight.restored } : {}) }, stats);
+    const boss = this.fight?.boss ?? null;
+    const saved = this.fight?.restored ?? false;
     this.healed = healed;
     this.endSong();
     this.setRun(run);
     this.showCurrent();
+    this.stamp(before, run, boss, saved, out);
+  }
+
+  /** The result lands over the next screen. */
+  private stamp(before: TourRun, run: TourRun, boss: Boss | null, saved: boolean, out: ReturnType<TourHost['outcome']>): void {
+    const win = !out.failed;
+    const last = before.stop === before.stops.length - 1;
+    const landed = this.host.fx?.result(this.view.root, {
+      win,
+      you: before.lead,
+      rival: boss?.id ?? null,
+      saved,
+      stamp: win ? (last ? 'TOUR COMPLETE' : 'CLEARED') : 'TOUR OVER',
+      rows: win ? [['Score', out.score], ['Groove', Math.ceil(run.groove)]] : [['Score', out.score], ['Stops cleared', `${before.stop} of ${TOUR_STOPS}`]],
+    });
+    if (landed) this.host.callout(before.lead, win ? 'win' : 'loss', landed * 1000 + 600);
   }
 
   /** The pause screen's Quit during a tour song. */
@@ -299,6 +366,7 @@ export class TourMode {
     this.inSong = false;
     this.rules = null;
     this.fight = null;
+    this.host.fx?.end();
     this.host.act(null);
     this.view.endHud();
     this.host.stopSong();
@@ -361,6 +429,7 @@ export class TourMode {
     this.loading += 1;
     this.active = false;
     this.lastEnd = null;
+    this.host.fx?.clear();
     this.view.hide();
     if (this.run?.phase === 'over') this.run = null;
     if (this.borrowed) this.host.restore();

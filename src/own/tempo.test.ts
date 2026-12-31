@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartFromAccents } from '../chart';
+import { chartFromAccents } from '../songs/chart';
 import { envelopes, findShift, musicEnd, readSong } from './tempo';
 
 const RATE = 11025;
@@ -42,6 +42,33 @@ describe('reading a song', () => {
     expect(count[0]).toBeGreaterThan(50);
     expect(count[1]).toBeGreaterThan(count[0]);
     expect(count[2]).toBeGreaterThan(count[1]);
+  });
+
+  it('hears beat 1 where the chords change, not where the kick is loudest', async () => {
+    const song = beat(120, 0, 64);
+    const chords = [[220, 277, 330], [147, 185, 220], [165, 208, 247], [196, 247, 294]];
+    // The chords change on the drum loop's third beat.
+    for (let i = 0; i < song.length; i++) {
+      const t = i / RATE;
+      for (const hz of chords[(Math.floor((t - 1) / 2) + 4) % 4]) song[i] += 0.12 * Math.sin(2 * Math.PI * hz * t);
+    }
+    const read = await readSong(song, RATE, { bpm: 120, offset: 0 });
+    expect(read.offset).toBe(0); // A beat set by the player is kept.
+    const found = await readSong(song, RATE);
+    const bar = (60 / found.bpm) * 4;
+    const off = (found.offset - 1) / Math.min(bar, 2);
+    expect(Math.abs(off - Math.round(off)) * 2).toBeLessThan(0.02);
+  });
+
+  it('paces a busy song on the easier levels, and keeps all of it on Expert', async () => {
+    const { accents, bpm, offset } = await readSong(beat(174, 0.31, 60), RATE);
+    const count = (level: 'chill' | 'normal' | 'hard' | 'expert', bars?: number) => chartFromAccents(accents, level, 'own:test', bpm, bars).length;
+    expect(count('chill', offset)).toBeLessThan(1.9 * 60);
+    expect(count('normal', offset)).toBeLessThan(count('normal'));
+    expect(count('chill', offset)).toBeGreaterThan(50);
+    expect(count('normal', offset)).toBeGreaterThan(count('chill', offset));
+    expect(count('hard', offset)).toBeGreaterThanOrEqual(count('normal', offset));
+    expect(count('expert', offset)).toBeGreaterThanOrEqual(count('hard', offset));
   });
 
   /** 60 s of music, then `seconds` more filled by `fill`. */
