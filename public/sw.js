@@ -1,4 +1,4 @@
-const CACHE = 'fourbeat-shell-v101';
+const CACHE = 'fourbeat-shell-v104';
 // Sites on one host share cache storage. Anywhere but the live /fourbeat/ address gets its own store,
 // so a test site and the live game never delete or serve each other's files.
 const SITE = new URL(self.registration.scope).pathname;

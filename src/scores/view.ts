@@ -111,7 +111,7 @@ export class ScoresPage {
     const clear = row.clear === 'ap' ? '<b class="sb-clear" data-clear="ap">All perfect</b>' : row.clear === 'fc' ? '<b class="sb-clear" data-clear="fc">Full combo</b>' : '';
     return `<li class="sb-row"${mine ? ' data-you' : ''}${rank <= 3 ? ` data-top="${rank}"` : ''} value="${rank}">
       <span class="sb-rank">${rank}</span><img src="${esc(this.deps.bust(dancer))}" alt="${esc(characterMeta(dancer).name)}" loading="lazy" />
-      <span class="sb-who"><strong>${esc(row.name)}${mine ? ' <em>You</em>' : ''}</strong><small>${row.accuracy.toFixed(1)}% · ${points(row.combo)} combo</small></span>
+      <span class="sb-who"><strong>${esc(row.name)}</strong><small>${mine ? '<em>You</em> ' : ''}${row.accuracy.toFixed(1)}% · ${points(row.combo)} combo</small></span>
       <span class="sb-score"><strong>${points(row.score)}</strong>${clear}</span></li>`;
   }
 
@@ -164,7 +164,7 @@ export class ScoreLine {
     this.el.hidden = !run;
     if (!run) return;
     if (this.scores.joined) void this.post();
-    else this.say(`You’d be <strong>${esc(this.scores.name)}</strong>. You can change that.`, 'post', 'Post to leaderboard');
+    else this.say(`As <strong>${esc(this.scores.name)}</strong>`, 'post', 'Post to leaderboard');
   }
 
   private say(html: string, action: 'post' | 'open', label: string): void {
