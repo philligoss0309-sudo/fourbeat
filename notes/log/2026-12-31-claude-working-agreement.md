@@ -7,17 +7,11 @@
   `notes/AUDIT.md`, `notes/to-grok.md`, `scripts/audit.mjs`. Nothing in the game.
 
 ## What changed
-- `notes/AGREEMENT.md` is Patrick's draft of 2026-12-31 with the changes Patrick accepted the same day: either model merges after the
-  other's clean audit, a yes for each server update, releases from their own branch, a private log for unreleased assets, rights in the
-  asset check, and what to do when one model runs out of usage.
+- `notes/AGREEMENT.md` is version 2, which Patrick approved on 2026-12-31. The first commits on this branch held an earlier wording.
+  Its "Order of work" is left out because it is done: pull request 48 was merged first. Unreleased characters aren't named.
 - `notes/ASSETS.md` starts empty.
 - `STUDIO_NOTES.md` said only Claude reviews, and only Grok's work. Now each audits the other.
 - `npm run audit` checks the paths named in both new files.
-
-## Claude's wording, for Patrick or Grok to correct
-- "Clean" means no finding is left open, however small.
-- An audit counts only for the commit it names. New commits get checked before the merge.
-- Weaknesses in the live game or server go to Patrick in private, because the repo is public.
 
 ## Not tested
 Nothing to play. The process itself hasn't been through a full round yet.

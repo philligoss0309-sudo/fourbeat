@@ -41,12 +41,12 @@ The split is a default. When Patrick asks one model for something in the other's
 4. Log any new or replaced picture, sound or chart in `notes/ASSETS.md`.
 5. Open a pull request into `dev`, never into `main`. A log on `dev` counts as merged, so set its status to merged, with the
    pull request's number, before you ask for the audit.
-6. The other model audits it (`notes/AGREEMENT.md`). When its audit is clean, either model may merge. Patrick decides on anything
-   with an open finding. Merged branches delete themselves.
+6. The other model audits it (`notes/AGREEMENT.md`). If the audit is clean, the auditor merges it. A pull request with findings goes
+   to Patrick, who decides. Merged branches delete themselves.
 7. If the other model should do something next, add it to its `notes/to-...md` file in the same pull request.
 
 If a model runs out of usage, its pushed branch and log file are the handoff. Commit and push after every small step.
-The audit then follows "If one model runs out of usage" in `notes/AGREEMENT.md`.
+The audit then follows the out-of-usage rule in `notes/AGREEMENT.md`.
 
 ## Rules
 1. Never remove a game asset or a feature without asking Patrick. Watch for file paths built in code before calling an asset unused.

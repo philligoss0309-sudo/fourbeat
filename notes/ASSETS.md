@@ -1,6 +1,6 @@
 # Asset log
 
-One row for every new or replaced picture, sound or chart, newest first. The rules are under "Assets" in `notes/AGREEMENT.md`.
+One row for every new or replaced picture, sound or chart, newest first. The rules are under "Asset log" in `notes/AGREEMENT.md`.
 The log starts on 2026-12-31. Anything already in the game before then is in the git history.
 
 - **Status:** concept, approved or in game. "In game" means it is on `dev`. `GAME_BIBLE.md` says which version it was released in.
