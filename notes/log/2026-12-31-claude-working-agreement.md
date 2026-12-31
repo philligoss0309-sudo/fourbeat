@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/working-agreement`
 - Started from `dev` at commit: c67fd60
-- Status: merged, pull request PRNUM
+- Status: merged, pull request 50
 - Files this touches: `notes/AGREEMENT.md` and `notes/ASSETS.md` (new), `STUDIO_NOTES.md`, `AGENTS.md`, `README.md`, `GAME_BIBLE.md`,
   `notes/AUDIT.md`, `notes/to-grok.md`, `scripts/audit.mjs`. Nothing in the game.
 
