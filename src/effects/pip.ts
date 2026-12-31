@@ -3,6 +3,7 @@
  * calling when the lead changes, and Static breaking in to show the lane it takes next. The look you picked dresses
  * the frame. It has its own small canvas, and opens and closes by moving that canvas.
  */
+import { pictureOffThread } from '../stage/off-thread';
 import type { CharacterId, OutfitId } from '../dancers/characters';
 import { characterMeta } from '../dancers/characters';
 import type { LookId } from '../looks';
@@ -334,20 +335,16 @@ export class PipWindow {
     const kept = this.stages.get(id);
     if (kept !== undefined) return kept;
     this.stages.set(id, null);
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = this.stageSrc(id);
-    const shrink = (): void => {
-      if (img.naturalWidth && this.stages.has(id)) {
-        const [c, g] = sheet();
-        c.width = c.height = STAGE_PX;
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(img, 0, 0, STAGE_PX, STAGE_PX);
-        this.stages.set(id, c);
-      }
-      img.src = '';
-    };
-    img.decode().then(shrink, () => this.stages.delete(id));
+    void pictureOffThread(this.stageSrc(id)).then((img) => {
+      if (!this.stages.has(id)) return;
+      if (!img) return this.stages.delete(id);
+      const [c, g] = sheet();
+      c.width = c.height = STAGE_PX;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, STAGE_PX, STAGE_PX);
+      this.stages.set(id, c);
+      if ('close' in img) img.close();
+    });
     return null;
   }
 

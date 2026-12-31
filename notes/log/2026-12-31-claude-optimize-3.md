@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/optimize-3`
 - Started from `dev` at commit: 5a9a00d
-- Status: merged (pull request 38) and on the test site
+- Status: merged (pull request 38) and live (pull request 40)
 - Files this touches: `src/stage/` (`render`, `fan-crowd`, `layer`, `cutin-canvas`, `visual-feedback-view`, `backdrop`), `src/looks/`
   (`worlds`, `scenes`, `shiny`, `grid`, `sprites`, `index`), `src/effects/pip.ts`, `src/menu/stage-menu.ts`, `src/local/split.ts`,
   `src/battle/mode.ts`, `src/main.ts`, `public/sw.js` (cache v98)

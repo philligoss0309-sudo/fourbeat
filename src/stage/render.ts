@@ -74,10 +74,12 @@ import { BACKDROP_BAKE_FILTER, MAX_RESIDENT_SOLO_SETS, SoloFrameLruCache, backdr
 const BACKDROP_VIGNETTE_SCALE = 0.45;
 /** One step darkens the darkest corner by less than 2 of 255 levels on the painted stages. */
 const VIGNETTE_STEPS = 64;
+/** The stage shading joins the plate once it has held still this long. */
+const SHADING_REST_S = 0.6;
 import { classifyBeatSubdivision, computeHitY, noteYPosition } from '../versions/v11';
 import { drawUniqueFx, uniqueFxCharacter } from './unique-fx';
 import { BEAM_MS, POP_MS, SHAKE_SCALE, isCenter, popShape, targetDip, type Pop } from './feel';
-import { drawNeonBursts, neonBurstActive } from './neon-burst';
+import { drawNeonBursts, loadNeonBursts, neonBurstActive } from './neon-burst';
 import { drawSnowdriftSnow, snowdriftSnowActive } from './snowdrift-snow';
 import { SHARD_POOL_CAP, shardTailLength, shardTuning } from '../versions/v13';
 import {
@@ -414,6 +416,9 @@ export class Renderer {
   private veil: HTMLCanvasElement | null = null;
   private veilKey = '';
   private readonly edgeSprites = new Map<string, HTMLCanvasElement>();
+  /** The stage shading as last asked for, and for how long it has stayed the same. */
+  private shading = -1;
+  private shadingStill = 0;
   private zoneTier: VisualTier = 'neutral';
   private zonePulse = 0;
   private zoneMiss = 0;
@@ -772,6 +777,7 @@ export class Renderer {
     const calm = this.settings.calmBackground || this.settings.focusMode;
     const size = this.sessionFanSize();
     const duoPair = this.duoCanAppear() ? this.duoPairFor(this.character) : null;
+    if (!calm && [this.character, duoPair ? duoPartnerFor(duoPair, this.character) : null].some((c) => c && neonBurstActive(c))) loadNeonBursts();
     if (!calm) this.fanCrowd.preload(this.character, size, duoPair);
     let duoSet: { in: HTMLImageElement[]; loop: HTMLImageElement[]; out: HTMLImageElement[] } | null = null;
     if (duoPair && !this.settings.focusMode) duoSet = this.ensureDuoFrameSet(duoPair);
@@ -1267,9 +1273,12 @@ export class Renderer {
     const vignetteAlpha = (0.22 + look.vignette * 0.78) * (1 - (calm ? 0 : look.fireworks * 0.55)) * (vis.drawBackdrop ? BACKDROP_VIGNETTE_SCALE : 1);
     // Nothing but the edge sheen comes between the plate and the vignette on the plain stage, so the vignette is
     // painted into the plate, in steps too small to see, instead of being blended over the whole stage every frame.
-    const plateVignette = vis.drawBackdrop && backdropSrc && !dressed && skin !== 'beat-synced' && skin !== 'neon-mode'
-      ? Math.round(vignetteAlpha * VIGNETTE_STEPS) / VIGNETTE_STEPS
-      : 0;
+    // While groove moves it, it is blended after all: painting the plate anew at every step made songs stutter.
+    const plainStage = Boolean(vis.drawBackdrop && backdropSrc && !dressed && skin !== 'beat-synced' && skin !== 'neon-mode');
+    const shading = Math.round(vignetteAlpha * VIGNETTE_STEPS) / VIGNETTE_STEPS;
+    this.shadingStill = shading === this.shading ? this.shadingStill + step : 0;
+    this.shading = shading;
+    const plateVignette = plainStage && this.shadingStill > SHADING_REST_S ? shading : 0;
     // A look with a world of its own covers the painted stage, so the plate holds that world's floor instead, or nothing.
     const world = dressed?.floor && !focus ? dressed : null;
     if (world) {
@@ -1391,8 +1400,13 @@ export class Renderer {
     }
 
     ctx.globalAlpha = 1;
-    if (plateVignette <= 0) this.drawVeil(w, h, vignetteAlpha, world, streakStep(frame.combo ?? 0), frame.board ?? 1);
-    else this.veil = null;
+    if (plateVignette > 0) this.veil = null;
+    else if (plainStage) {
+      this.veil = null;
+      ctx.globalAlpha = vignetteAlpha;
+      ctx.drawImage(this.vignette, 0, 0, w, h);
+      ctx.globalAlpha = 1;
+    } else this.drawVeil(w, h, vignetteAlpha, world, streakStep(frame.combo ?? 0), frame.board ?? 1);
     // Approved background effects behind crowd, dancer, notes and receptors.
     // Solo: only the lead character's own effect. Duo on stage (previous frame's duo mix > 0):
     // both partners' effects together. Existing ring-and-dot fireworks are unchanged.
