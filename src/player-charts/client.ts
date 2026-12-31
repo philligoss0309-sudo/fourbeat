@@ -4,6 +4,10 @@ import { decodeChart } from '../own/chart';
 import { askServer, ScoreFailure, serverUrl, type Scores } from '../scores/client';
 import { cleanChart, type ChartList, type ChartNotes, type ChartPosted, type ChartRow, type Sort } from './board';
 
+/** Ids and numbers go into the page as they are, so a row with anything else in their place is left out. */
+const isRow = (row: ChartRow): boolean =>
+  /^[0-9a-z]{12}$/.test(row.id) && Number.isFinite(row.likes) && Array.isArray(row.notes) && row.notes.every(Number.isFinite) && typeof row.name === 'string';
+
 export class PlayerCharts {
   private url: string;
 
@@ -15,8 +19,9 @@ export class PlayerCharts {
     return this.player.name;
   }
 
-  list(track: string, sort: Sort, from: number): Promise<ChartList> {
-    return askServer(`${this.url}?${new URLSearchParams({ track, sort, from: String(from), me: this.player.id })}`);
+  async list(track: string, sort: Sort, from: number): Promise<ChartList> {
+    const { charts, more } = await askServer<ChartList>(`${this.url}?${new URLSearchParams({ track, sort, from: String(from), me: this.player.id })}`);
+    return { charts: charts.filter(isRow), more };
   }
 
   /** The notes, or a failure when this version of the game can't read them. */

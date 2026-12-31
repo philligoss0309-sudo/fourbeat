@@ -19,6 +19,9 @@ const KEY = /^[0-9a-f]{32}$/;
 export const ID = /^[0-9a-f]{32}$/;
 /** Reading counts 1 and writing counts 6, against 60 a minute for one address. */
 const WRITE_COST = 6;
+/** Bytes. Past this nothing new is taken, so nobody can fill the database (D1's free plan stops at 500 MB). Taking things off still works. */
+const FULL = 400_000_000;
+const NEVER_ADDS = ['/scores/name', '/scores/leave', '/charts/remove'];
 
 const STATUS: Record<ScoreError, number> = { off: 503, 'bad-request': 400, 'old-game': 409, 'bad-run': 422, 'slow-down': 429, 'bad-chart': 422, copy: 409, gone: 404 };
 export const fail = (error: ScoreError): Response => Response.json({ error }, { status: STATUS[error] });
@@ -46,6 +49,10 @@ async function answer(request: Request, url: URL, env: ScoresEnv, most: number, 
     return fail('bad-request');
   }
   if (typeof body?.key !== 'string' || !KEY.test(body.key)) return fail('bad-request');
+  if (!NEVER_ADDS.includes(url.pathname) && ((await db.prepare('SELECT 1').run()).meta.size_after ?? 0) > FULL) {
+    console.error('database full');
+    return fail('off');
+  }
   return handle({ ...call, body, player: await publicId(body.key) });
 }
 

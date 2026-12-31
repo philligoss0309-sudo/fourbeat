@@ -2651,7 +2651,7 @@ function showResults(): void {
   }
   // Only a whole run of one of the game's own songs: not a section of one, and not the player's own file.
   const ranked = legit && total > 0 && mode === 'synth' && !songSection && !isOwnId(trackId);
-  scoreLine?.show(ranked ? { board: boardKey(trackId, difficulty), dancer: characterId, score: game.score.score, log: game.log.join('') } : null);
+  scoreLine?.show(ranked ? { board: boardKey(trackId, difficulty), dancer: characterId, score: game.score.score, log: game.log.join(''), times: game.times } : null);
   if (guestChart) makerLine?.show(guestChart.row);
   else makerLine?.hide();
   resultsNext.hidden = guestChart !== null || !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));

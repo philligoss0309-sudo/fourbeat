@@ -4,13 +4,13 @@ import { Run } from '../rules/game';
 import { forThumbs, shareThumbs } from '../rules/holds';
 import { placeMoves } from '../rules/moves';
 import { mulberry32 } from '../rules/prng';
-import type { Difficulty, Note, TrackId } from '../rules/types';
+import { DIFFICULTIES, type Difficulty, type Note, type TrackId } from '../rules/types';
 import { builtInNotes } from '../songs/charts';
-import { CHART_VERSION, buildTrack } from '../songs/tracks';
+import { CHART_VERSION, TRACK_LIST, buildTrack } from '../songs/tracks';
 import { boardKey, shapesOf } from './board';
 import { buildLimits, perfectLog } from './build-limits';
 import { LIMITS, LIMITS_FOR } from './limits';
-import { replay, scoreOf } from './log';
+import { playedByHand, replay, scoreOf } from './log';
 import { isName, makeName } from './names';
 
 const chart = (id: TrackId, level: Difficulty, moves: boolean): Note[] => {
@@ -57,6 +57,7 @@ describe('run log', () => {
       const log = run.log.join('');
       expect(replay(log)!.score).toEqual(run.score);
       expect(scoreOf(log, shapesOf(boardKey(id, level))!)).toEqual(run.score);
+      expect(playedByHand(log, run.times)).toBe(true);
       holds += (run.score.held ?? 0) * (run.score.dropped ?? 0);
       strays += run.score.stray ?? 0;
     }
@@ -80,6 +81,30 @@ describe('run log', () => {
     expect(scoreOf(real.replace('p', 'p9'), shapes)).toBeNull(); // a note that pays more
     expect(scoreOf('score=999999', shapes)).toBeNull();
     expect(scoreOf('', shapes)).toBeNull();
+  });
+});
+
+describe('hit times', () => {
+  const log = 'p'.repeat(40);
+  const hand = Array.from({ length: 40 }, (_, i) => (i % 9) * 4 - 16);
+  it('takes times a hand could make', () => {
+    expect(playedByHand(log, hand.join(','))).toBe(true);
+    expect(playedByHand(`${log}Hmp2t`, [...hand, 0, -5].join(','))).toBe(true);
+  });
+
+  it('takes the steadiest players on every chart, also where glides count as dead on', () => {
+    const rand = mulberry32(3);
+    const wobble = (): number => Math.round(4 * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand()));
+    for (const id of TRACK_LIST) for (const level of DIFFICULTIES) {
+      const plain = builtInNotes(buildTrack(id), level);
+      if (!plain) continue; // its chart is a file
+      const notes = placeMoves(plain, { id, bpm: buildTrack(id).bpm, firstBeat: buildTrack(id).firstBeatOffset }, level);
+      expect(playedByHand(perfectLog(notes), [...notes].sort((a, b) => a.time - b.time).map((note) => (note.glide ? 0 : wobble())).join(','))).toBe(true);
+    }
+  });
+
+  it('refuses times that are missing, all alike, too few or outside the judgement', () => {
+    for (const times of ['', 'x', Array(40).fill(0).join(','), Array(40).fill(12).join(','), hand.slice(1).join(','), [...hand.slice(1), 90].join(',')]) expect(playedByHand(log, times)).toBe(false);
   });
 });
 

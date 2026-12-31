@@ -71,6 +71,26 @@ export function replay(log: string): { score: ScoreState; shape: Shape } | null 
   return { score: s, shape };
 }
 
+/** Further off than any window for that judgement, in ms. Swipes, slams and glides have wider ones than taps. */
+const OFF_MOST: Record<string, number> = { p: 75, g: 125, o: 175 };
+/** Spread of the hits, in ms, under which no hand played it. Set low on purpose: the steadiest players spread about 4, and must never be refused. */
+const STEADIEST = 2;
+
+/**
+ * Whether `times` (`Run.times`, joined by commas) could be the hits of this log: one for each note, each inside its judgement's window,
+ * and not all alike. Someone who makes up believable times still gets through.
+ */
+export function playedByHand(log: string, times: string): boolean {
+  if (!/^-?\d{1,3}(,-?\d{1,3})*$/.test(times)) return false;
+  const names = log.match(/[pgom]/g) ?? [];
+  const off = times.split(',').map(Number);
+  if (off.length !== names.length || off.some((ms, i) => names[i] !== 'm' && Math.abs(ms) > OFF_MOST[names[i]!]!)) return false;
+  const hits = off.filter((_, i) => names[i] !== 'm');
+  if (hits.length < 20) return true; // too few to tell
+  const mean = hits.reduce((sum, ms) => sum + ms, 0) / hits.length;
+  return Math.sqrt(hits.reduce((sum, ms) => sum + (ms - mean) ** 2, 0) / hits.length) >= STEADIEST;
+}
+
 /** The score of a whole run of one of these charts, or null when the log fits none of them. */
 export function scoreOf(log: string, shapes: readonly Shape[]): ScoreState | null {
   const run = replay(log);

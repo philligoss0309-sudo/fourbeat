@@ -6,6 +6,8 @@ import { CODE_MAX, isSong, PAGE, readPosted, REPORTS_TO_HIDE, type ChartList, ty
 import { isName } from '../src/scores/names.ts';
 import { fail, ID, type Call } from './shared.ts';
 
+/** A key costs nothing to make, so only reports from players with a run on a leaderboard help to hide a chart for everyone. */
+const REPORTS = "SELECT COUNT(*) FROM chart_votes v WHERE v.chart = ?1 AND v.kind = 'report' AND EXISTS (SELECT 1 FROM scores s WHERE s.player = v.player)";
 const CHART_ID = /^[0-9a-z]{12}$/;
 const newId = (): string => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => (b % 36).toString(36)).join('');
 
@@ -69,7 +71,7 @@ async function vote(db: D1Database, player: string, id: string, kind: 'like' | '
       : db.prepare('DELETE FROM chart_votes WHERE chart = ?1 AND player = ?2 AND kind = ?3').bind(id, player, kind),
     db.prepare(
       `UPDATE charts SET likes = (SELECT COUNT(*) FROM chart_votes WHERE chart = ?1 AND kind = 'like'),
-         state = CASE WHEN state = 'new' AND (SELECT COUNT(*) FROM chart_votes WHERE chart = ?1 AND kind = 'report') >= ${REPORTS_TO_HIDE} THEN 'hidden' ELSE state END
+         state = CASE WHEN state = 'new' AND (${REPORTS}) >= ${REPORTS_TO_HIDE} THEN 'hidden' ELSE state END
        WHERE id = ?1`,
     ).bind(id),
     db.prepare('SELECT likes FROM charts WHERE id = ?1').bind(id),
