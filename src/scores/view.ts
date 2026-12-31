@@ -10,7 +10,7 @@ import { ScoreFailure, type FinishedRun, type Scores } from './client';
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const points = (n: number): string => n.toLocaleString('en-US');
 
-const WHY: Record<ScoreFailure['why'], string> = {
+const WHY: Partial<Record<ScoreFailure['why'], string>> = {
   offline: 'Can’t reach the leaderboards right now. Try again later.',
   off: 'The leaderboards aren’t available right now.',
   'slow-down': 'That was a lot at once. Try again in a minute.',
@@ -18,7 +18,7 @@ const WHY: Record<ScoreFailure['why'], string> = {
   'bad-request': 'Something went wrong. Reload the game and try again.',
   'bad-run': 'This run couldn’t be checked, so it isn’t on the board.',
 };
-const why = (error: unknown): string => WHY[error instanceof ScoreFailure ? error.why : 'bad-request'];
+const why = (error: unknown): string => (error instanceof ScoreFailure && WHY[error.why]) || WHY['bad-request']!;
 
 export interface ScoresDeps {
   toast: (text: string) => void;

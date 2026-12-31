@@ -39,7 +39,7 @@ Online versus needs a relay. `npm run relay` starts a local one; `worker/` is th
 | `src/rules/` | Scoring, timing, input, settings, holds and swipes |
 | `src/songs/`, `sound/` | Tracks, charts, YouTube and SoundCloud; music, voices and callouts |
 | `src/stage/`, `dancers/`, `menu/` | Drawing and effects (`render.ts`); the cast and duos; menu, tutorial, unlocks |
-| `src/tour/`, `battle/`, `online/`, `local/`, `own/`, `looks/`, `effects/` | One folder per mode or feature |
+| `src/tour/`, `battle/`, `online/`, `local/`, `own/`, `player-charts/`, `looks/`, `effects/` | One folder per mode or feature |
 | `src/app/` | Install, offline, saves per site, clip recording |
 | `src/versions/` | Older modules named by game version. Still in use; put new code in the folders above |
 | `public/` | Art, music, voices and the offline worker, `sw.js` |

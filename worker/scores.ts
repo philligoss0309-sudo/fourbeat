@@ -4,33 +4,16 @@
  * song, so an owner can also hide a player (`players.hidden`).
  */
 import { accuracyOf, liveClearStatus } from '../src/rules/grade.ts';
-import { LOG_MAX, TOP, shapesOf, type Board, type BoardRow, type Placed, type Posted, type ScoreError } from '../src/scores/board.ts';
+import { LOG_MAX, TOP, shapesOf, type Board, type BoardRow, type Placed, type Posted } from '../src/scores/board.ts';
 import { scoreOf } from '../src/scores/log.ts';
 import { isName } from '../src/scores/names.ts';
+import { fail, ID, type Call } from './shared.ts';
 
-export interface ScoresEnv {
-  SCORES?: D1Database;
-  SCORES_LIMIT?: RateLimit;
-}
-
-const KEY = /^[0-9a-f]{32}$/;
 /** Any plain word, so a new dancer needs no server update. Games draw the ones they know. */
 const DANCER = /^[a-z]{2,12}$/;
-const ID = /^[0-9a-f]{32}$/;
-/** Reading a board counts 1 and writing counts 6, against 60 a minute for one address. */
-const WRITE_COST = 6;
-
-const STATUS: Record<ScoreError, number> = { off: 503, 'bad-request': 400, 'old-game': 409, 'bad-run': 422, 'slow-down': 429 };
-const fail = (error: ScoreError): Response => Response.json({ error }, { status: STATUS[error] });
-
 /** Better first: score, then accuracy, then combo, then whoever got there first. */
 const ORDER = 's.score DESC, s.accuracy DESC, s.combo DESC, s.at';
 const ON_BOARD = 'FROM scores s JOIN players p ON p.id = s.player WHERE s.board = ?1 AND p.hidden = 0';
-
-async function publicId(key: string): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-  return [...new Uint8Array(hash)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 async function place(db: D1Database, board: string, id: string): Promise<{ you: Placed | null; total: number }> {
   const [mine, total] = await db.batch([
@@ -73,32 +56,16 @@ async function post(db: D1Database, id: string, body: Record<string, unknown>): 
   return Response.json({ id, better: saved!.meta.changes > 0, ...(await place(db, board, id)) } satisfies Posted);
 }
 
-async function answer(request: Request, url: URL, env: ScoresEnv): Promise<Response> {
-  const db = env.SCORES;
-  if (!db) return fail('off');
-  const writes = request.method === 'POST';
-  if (!writes && request.method !== 'GET') return fail('bad-request');
-  const address = request.headers.get('CF-Connecting-IP') ?? 'local';
-  if (env.SCORES_LIMIT && !(await env.SCORES_LIMIT.limit({ key: address, delta: writes ? WRITE_COST : 1 })).success) return fail('slow-down');
-
-  if (!writes) {
-    if (url.pathname !== '/scores') return fail('bad-request');
-    const board = url.searchParams.get('board') ?? '';
-    const me = url.searchParams.get('me') ?? '';
+/** Everything under /scores. */
+export async function answerScores({ db, path, query, body, player: id }: Call): Promise<Response> {
+  if (!body) {
+    if (path !== '/scores') return fail('bad-request');
+    const board = query.get('board') ?? '';
+    const me = query.get('me') ?? '';
     if (!shapesOf(board)) return fail('old-game');
     return Response.json(await read(db, board, ID.test(me) ? me : ''));
   }
-
-  if (Number(request.headers.get('Content-Length') ?? Infinity) > LOG_MAX + 1000) return fail('bad-request');
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return fail('bad-request');
-  }
-  if (typeof body?.key !== 'string' || !KEY.test(body.key)) return fail('bad-request');
-  const id = await publicId(body.key);
-  switch (url.pathname) {
+  switch (path) {
     case '/scores':
       return post(db, id, body);
     case '/scores/name':
@@ -106,34 +73,14 @@ async function answer(request: Request, url: URL, env: ScoresEnv): Promise<Respo
       await db.prepare('UPDATE players SET name = ?2 WHERE id = ?1').bind(id, body.name).run();
       return Response.json({});
     case '/scores/leave':
-      // A hidden player keeps their row, so leaving is not a way back on.
+      // A hidden player keeps their row, so leaving is not a way back on. So does one with charts up, which need their name.
       await db.batch([
         db.prepare('DELETE FROM scores WHERE player = ?1').bind(id),
-        db.prepare('DELETE FROM players WHERE id = ?1 AND hidden = 0').bind(id),
+        db.prepare('DELETE FROM players WHERE id = ?1 AND hidden = 0 AND NOT EXISTS (SELECT 1 FROM charts WHERE player = ?1)').bind(id),
       ]);
       return Response.json({});
     default:
       return fail('bad-request');
   }
 }
-
-/** Everything under /scores. The caller has checked the origin. */
-export async function handleScores(request: Request, url: URL, env: ScoresEnv): Promise<Response> {
-  const origin = request.headers.get('Origin');
-  let response: Response;
-  if (request.method === 'OPTIONS') response = new Response(null, { status: 204, headers: { 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
-  else {
-    try {
-      response = await answer(request, url, env);
-    } catch (error) {
-      console.error('scores', (error as Error).message);
-      response = fail('off');
-    }
-  }
-  response.headers.set('Cache-Control', 'no-store');
-  if (origin) {
-    response.headers.set('Access-Control-Allow-Origin', origin);
-    response.headers.set('Vary', 'Origin');
-  }
-  return response;
-}
+export const SCORE_BODY = LOG_MAX + 1000;

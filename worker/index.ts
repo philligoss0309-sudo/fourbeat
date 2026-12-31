@@ -1,5 +1,5 @@
 /**
- * The online server on Cloudflare: online versus, and the leaderboards in scores.ts.
+ * The online server on Cloudflare: online versus, the leaderboards in scores.ts and the players' charts in charts.ts.
  *
  * Versus: the Worker picks or checks the room code; one Durable Object
  * per code runs the same RoomHub as the local Node relay. Sockets use the hibernation API.
@@ -8,7 +8,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODE_ALPHABET, CODE_LENGTH, makeRoomCode } from '../src/online/codes.ts';
 import { RoomHub, type RoomSnapshot } from '../src/online/room.ts';
 import type { ClientMessage, ServerMessage } from '../src/online/protocol';
-import { handleScores, type ScoresEnv } from './scores.ts';
+import { answerCharts, CHART_BODY } from './charts.ts';
+import { answerScores, SCORE_BODY } from './scores.ts';
+import { serve, type ScoresEnv } from './shared.ts';
 
 interface Env extends ScoresEnv {
   ROOMS: DurableObjectNamespace<VersusRoom>;
@@ -38,9 +40,10 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const address = new URL(request.url);
     const { pathname } = address;
-    if (pathname === '/scores' || pathname.startsWith('/scores/')) {
+    const part = pathname.split('/')[1];
+    if (part === 'scores' || part === 'charts') {
       if (!originAllowed(request.headers.get('Origin'), env)) return new Response('Origin not allowed', { status: 403 });
-      return handleScores(request, address, env);
+      return part === 'scores' ? serve(request, address, env, SCORE_BODY, answerScores) : serve(request, address, env, CHART_BODY, answerCharts);
     }
     const code = ROOM_PATH.exec(pathname)?.[1];
     if (pathname !== '/create' && !code) return new Response('Not found', { status: 404 });

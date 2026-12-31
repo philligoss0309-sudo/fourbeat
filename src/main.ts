@@ -24,7 +24,7 @@ import { songEnd } from './effects/watch';
 import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './songs/tracks';
 import { BackupPanel } from './app/backup-panel';
 import { OwnSongs } from './own/view';
-import { isOwnId, madeChart } from './own/songs';
+import { isOwnId, madeChart, packHits, type OwnSong } from './own/songs';
 import { drawnNotes } from './own/chart';
 import { MENU_COLORS } from './menu/menu-colors';
 import { buddyLine, streakLine } from './looks/extras';
@@ -106,6 +106,9 @@ import { relayUrl } from './online/transport';
 import { boardKey } from './scores/board';
 import { Scores } from './scores/client';
 import { ScoreLine, ScoresPage } from './scores/view';
+import { PlayerCharts } from './player-charts/client';
+import type { ChartRow } from './player-charts/board';
+import { MakerLine, PlayerChartsPage, whyChart } from './player-charts/view';
 import { TourMode, type TourHost } from './tour/controller';
 import {
   CHORUS_PREVIEWS,
@@ -1355,6 +1358,13 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (chartsPage?.isOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      chartsPage.close();
+    }
+    return;
+  }
   if (ownSongs?.isOpen) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -2426,6 +2436,15 @@ function quitToMenu(): void {
   floatCombo.textContent = '';
   setScreen('menu');
   paintHud();
+  if (guestChart) {
+    const { back } = guestChart;
+    guestChart = null;
+    stopTrackPreview();
+    selectTrack(back.track);
+    setDifficulty(back.level);
+    ownSongs?.host(null);
+    chartsPage?.open(true);
+  }
   if (chartTest) {
     const back = chartTest;
     chartTest = null;
@@ -2633,7 +2652,9 @@ function showResults(): void {
   // Only a whole run of one of the game's own songs: not a section of one, and not the player's own file.
   const ranked = legit && total > 0 && mode === 'synth' && !songSection && !isOwnId(trackId);
   scoreLine?.show(ranked ? { board: boardKey(trackId, difficulty), dancer: characterId, score: game.score.score, log: game.log.join('') } : null);
-  resultsNext.hidden = !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
+  if (guestChart) makerLine?.show(guestChart.row);
+  else makerLine?.hide();
+  resultsNext.hidden = guestChart !== null || !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
   results.hidden = false;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -3046,6 +3067,7 @@ async function rewindAndResume(): Promise<void> {
 
 /** The next of this dancer's songs: it plays under the results and is picked when the menu returns. */
 function nextSong(): TrackId {
+  if (guestChart) return trackId;
   if (isOwnId(trackId)) return cycle(ownIds(), trackId, 1);
   return cycle(songsOf(trackMeta(trackId).jacket), trackId, 1);
 }
@@ -3347,7 +3369,7 @@ function menuIsFront(): boolean {
 }
 
 function menuCovered(): boolean {
-  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || battle?.active || ownSongs?.isOpen || scoresPage?.isOpen || moveDemo?.open);
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || battle?.active || ownSongs?.isOpen || scoresPage?.isOpen || chartsPage?.isOpen || moveDemo?.open);
 }
 
 /** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
@@ -3410,6 +3432,7 @@ function resumeMenuMusic(): void {
 const resultsCard = results.querySelector<HTMLElement>('.results-card');
 const ownRoot = must<HTMLElement>('own-root');
 const scoresRoot = must<HTMLElement>('scores-root');
+const chartsRoot = must<HTMLElement>('charts-root');
 const pauseCard = pauseLayer.querySelector<HTMLElement>('.pause-card');
 
 /** Beats into whatever music is under the open screen, or into a silent count. */
@@ -3450,6 +3473,7 @@ function sceneNow(): Scene | null {
     return { root, who: stageDancer, venue: stageDancer, board: root.querySelector('.tour-page') };
   }
   if (scoresPage?.isOpen) return { root: scoresRoot, who: characterId, venue: characterId, board: scoresRoot };
+  if (chartsPage?.isOpen) return { root: chartsRoot, who: characterId, venue: characterId, board: chartsRoot };
   if (ownSongs?.isOpen) return { root: ownRoot, who: characterId, venue: characterId, board: ownRoot };
   if (online?.active) return online.scene;
   if (localSplit?.active) return localSplit.scene;
@@ -3466,7 +3490,7 @@ function roomNow(): Room | null {
   if (localSplit?.active) return localSplit.betweenSongs ? { track: trackId, place: 'lobby' } : null;
   if (battle?.active) return battle.betweenSongs ? { track: trackId, place: 'lobby' } : null;
   if (ownSongs?.isOpen) return ownSongs.editing || ownPlaying ? null : { track: trackId, place: 'workshop' };
-  if (scoresPage?.isOpen && screen === 'menu') return { track: trackId, place: 'lobby' };
+  if ((scoresPage?.isOpen || chartsPage?.isOpen) && screen === 'menu') return { track: trackId, place: 'lobby' };
   return null;
 }
 
@@ -3730,6 +3754,13 @@ let ownSongs: OwnSongs | null = null;
 let backupPanel: BackupPanel | null = null;
 let scoresPage: ScoresPage | null = null;
 let scoreLine: ScoreLine | null = null;
+let chartsPage: PlayerChartsPage | null = null;
+let makerLine: MakerLine | null = null;
+let playerCharts: PlayerCharts | null = null;
+/** Playing another player's chart. Leaving the song goes back to the list, with the menu's own pick as it was. */
+let guestChart: { row: ChartRow; back: { track: TrackId; level: Difficulty } } | null = null;
+/** One id for each version of a chart, so a best on older notes is not shown for new ones. */
+const guestId = (row: Pick<ChartRow, 'id' | 'at'>): OwnSong['id'] => `own:net${row.id}${row.at.toString(36)}`;
 /** Playing a chart from the editor. Leaving the song goes back there. */
 let chartTest: { id: TrackId; from: number } | null = null;
 const ownIds = (): TrackId[] => (ownSongs?.list() ?? []).map((s) => s.id as unknown as TrackId);
@@ -4614,6 +4645,33 @@ if (relay) {
     },
   });
   scoreLine = new ScoreLine(must<HTMLElement>('results-board'), scores, () => scoresPage?.open(trackId, difficulty));
+  playerCharts = new PlayerCharts(relay, scores);
+  chartsPage = new PlayerChartsPage(chartsRoot, playerCharts, {
+    toast,
+    best: (row, level) => personalBests[pbKey(guestId(row) as unknown as TrackId, level)]?.grade ?? '',
+    make: () => ownSongs?.open(),
+    play: (row, chart, at, level) => {
+      const base = row.track as TrackId;
+      const meta = trackMeta(base);
+      const id = guestId({ id: row.id, at });
+      guestChart = { row, back: { track: trackId, level: difficulty } };
+      // Notes are counted in beats, so they follow the song's timing as this version of the game has it.
+      ownSongs?.host({
+        v: 1, id, title: meta.title, artist: `Chart by ${row.name}`, file: '', size: 0, duration: meta.duration, bpm: meta.bpm, offset: meta.firstBeatOffset,
+        steadiness: 1, preview: [...(meta.chorusPreview ?? [0, 20] as const)], hits: packHits(buildTrack(base).accents), charts: chart.charts, base, added: at,
+      });
+      if (mode !== 'synth') setMode('synth');
+      selectTrack(id as unknown as TrackId);
+      setDifficulty(level);
+      playBtn.click();
+    },
+    closed: () => {
+      if (screen !== 'menu') return;
+      stageMenu?.sync();
+      resumeMenuMusic();
+    },
+  });
+  makerLine = new MakerLine(must<HTMLElement>('results-board'), playerCharts, { toast, reported: (id) => chartsPage?.forget(id) });
 }
 
 // ==================== Local split-screen (staged) ====================
@@ -4940,7 +4998,7 @@ function openInviteLink(): boolean {
   if (!code) return false;
   history.replaceState(null, '', window.location.pathname + window.location.search);
   if (!online) toast('Online versus is not available here.');
-  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || scoresPage?.isOpen || timingSetup.open || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
+  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || scoresPage?.isOpen || chartsPage?.isOpen || timingSetup.open || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
   else {
     stopTrackPreview();
     online.openInvite(code);
@@ -4976,6 +5034,10 @@ stageMenu = new StageMenu({
   openScores: () => {
     if (tutorial || online?.active || localSplit?.active || battle?.active) return;
     scoresPage?.open(trackId, difficulty);
+  },
+  openCharts: () => {
+    if (tutorial || online?.active || localSplit?.active || battle?.active) return;
+    chartsPage?.open();
   },
   beat: menuBeat,
   levels: (count) => engine.previewLevels(count),
@@ -5050,6 +5112,16 @@ ownSongs = new OwnSongs(ownRoot, {
     resumeMenuMusic();
   },
   toast,
+  post: playerCharts && {
+    name: () => playerCharts!.name,
+    send: async (chart) => {
+      try {
+        return (await playerCharts!.post(chart)) ? 'Posted. It replaced your earlier chart for this song.' : 'Posted. Your chart is in Player charts now.';
+      } catch (error) {
+        return whyChart(error);
+      }
+    },
+  },
 });
 openInviteLink();
 void ownSongs.ready.then(() => {
@@ -5817,6 +5889,7 @@ function gpPads(): readonly (Gamepad | null)[] {
 function gpScope(): NavScope | null {
   if (timingSetup.open || moveDemo?.open) return null; // it reads the controller itself
   if (scoresPage?.isOpen) return { kind: 'scores', root: scoresRoot };
+  if (chartsPage?.isOpen) return { kind: 'scores', root: chartsRoot };
   if (localSplit?.active) return null; // split-screen handles its own pads
   if (battle?.active) return battle.inMatch ? null : { kind: 'online', root: battle.root };
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
@@ -5850,6 +5923,7 @@ function gpBack(scope: NavScope): void {
       return;
     case 'scores':
       scoresPage?.close();
+      chartsPage?.close();
       return;
     case 'visuals':
       closeVisualsModal();

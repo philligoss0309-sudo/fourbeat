@@ -1,7 +1,8 @@
 /** The "Your songs" screen: add music, check that the beat sits right, play it. */
 import './own.css';
 import { TRACK_LIST, trackMeta, type Track } from '../songs/tracks';
-import type { Difficulty, Flick, TrackId } from '../rules/types';
+import { enough, MIN_NOTES } from '../player-charts/board';
+import { DIFFICULTY_NAME, type Difficulty, type Flick, type TrackId } from '../rules/types';
 import { countNotes, decodeChart, encodeChart, LEVELS, moveGrid, tickTime, type DrawnNote, type SharedChart } from './chart';
 import { ChartEditor } from './editor';
 import { envelopes, findShift, OWN_BPM_MAX, OWN_BPM_MIN, readEnvelopes, settleTempo, type Envelopes, type Pinned, type SongReading } from './tempo';
@@ -35,6 +36,8 @@ export interface OwnSongsDeps {
   dropped: (id: TrackId) => void;
   closed: () => void;
   toast: (text: string) => void;
+  /** Puts a chart for one of the game's songs up for everyone. Null when there is no server. `send` gives back what to say. */
+  post: { name: () => string; send: (chart: SharedChart) => Promise<string> } | null;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -104,6 +107,10 @@ export class OwnSongs {
   private saving = 0;
   /** A chart from a link, waiting for the player to add it. */
   private offered: SharedChart | null = null;
+  /** The song whose chart is about to be posted, while the player is asked. */
+  private posting: OwnId | null = null;
+  /** Another player's chart, being played. It is not kept and not on any list. */
+  private guest: OwnSong | null = null;
   isOpen = false;
   ready: Promise<void>;
 
@@ -136,7 +143,13 @@ export class OwnSongs {
   }
 
   get(id: string): OwnSong | undefined {
-    return this.songs.find((s) => s.id === id);
+    return this.guest?.id === id ? this.guest : this.songs.find((s) => s.id === id);
+  }
+
+  /** Makes another player's chart playable until the next one, or until null. */
+  host(song: OwnSong | null): void {
+    this.guest = song;
+    this.share();
   }
 
   private async load(): Promise<void> {
@@ -158,7 +171,10 @@ export class OwnSongs {
   }
 
   private share(): void {
-    this.deps.setTracks(this.songs.map((s) => asTrack(s, this.urls.get(s.id) ?? '')));
+    this.deps.setTracks([
+      ...this.songs.map((s) => asTrack(s, this.urls.get(s.id) ?? '')),
+      ...(this.guest?.base ? [asTrack(this.guest, this.deps.shipped(this.guest.base))] : []),
+    ]);
   }
 
   // ---- open and close ----------------------------------------------------------------------
@@ -166,6 +182,7 @@ export class OwnSongs {
   open(id?: string): void {
     this.isOpen = true;
     this.root.hidden = false;
+    this.posting = null;
     this.detail = id && this.get(id) ? (id as OwnId) : null;
     this.sure = null;
     this.paint();
@@ -449,7 +466,8 @@ export class OwnSongs {
         <label>Title<input id="own-title" maxlength="80" autocomplete="off" value="${esc(s.title)}"></label>
         <label>Artist<input id="own-artist" maxlength="80" autocomplete="off" value="${esc(s.artist)}"></label>
       </div>
-      <div class="own-draw"><button type="button" data-own="edit">Edit the notes</button><button type="button" data-own="share">Share the chart</button></div>
+      <div class="own-draw"><button type="button" data-own="edit">Edit the notes</button><button type="button" data-own="share">${s.base && this.deps.post ? 'Share a link' : 'Share the chart'}</button>${s.base && this.deps.post && this.posting !== s.id ? '<button type="button" data-own="post">Post for everyone</button>' : ''}</div>
+      ${s.base && this.deps.post && this.posting === s.id ? this.postHtml(s, this.deps.post.name()) : ''}
       ${s.base ? '' : `<section class="own-beat" aria-label="Beat">
         <div class="own-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <button type="button" class="own-check" data-own="check"></button>
@@ -478,6 +496,24 @@ export class OwnSongs {
         <button type="button" class="own-go" data-own="start" data-id="${s.id}">Play</button>
         <button type="button" class="own-quiet own-remove" data-own="remove">Remove song</button>
       </div>`;
+  }
+
+  private postHtml(s: OwnSong, name: string): string {
+    const ready = LEVELS.filter((level) => enough(s.charts?.[level])).map((level) => DIFFICULTY_NAME[level]);
+    if (!ready.length) return `<section class="own-post" role="status"><p>Edit the notes on at least one level first. A level needs ${MIN_NOTES} notes or more.</p><div class="own-actions"><button type="button" class="own-quiet" data-own="post-no">OK</button></div></section>`;
+    return `<section class="own-post" role="status"><p>Everyone can play this in <strong>Player charts</strong>. It goes up as <strong>${esc(name)}</strong> with your notes for ${ready.join(', ')}. The title you typed stays here.</p>
+      <p>You can have one chart up for each song, so this replaces an earlier one for ${esc(trackMeta(s.base!).title)}.</p>
+      <div class="own-actions"><button type="button" class="own-go" data-own="post-yes">Post it</button><button type="button" class="own-quiet" data-own="post-no">Not now</button></div></section>`;
+  }
+
+  private async post(song: OwnSong, button: HTMLButtonElement): Promise<void> {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Posting…';
+    const charts = Object.fromEntries(LEVELS.filter((level) => enough(song.charts?.[level])).map((level) => [level, song.charts![level]!]));
+    this.deps.toast(await this.deps.post!.send({ title: '', artist: '', bpm: song.bpm, offset: song.offset, duration: song.duration, base: song.base, charts }));
+    this.posting = null;
+    this.paint();
   }
 
   private paintBeat(): void {
@@ -547,6 +583,9 @@ export class OwnSongs {
     switch (btn.dataset.own) {
       case 'edit': this.edit(song.id); return;
       case 'share': void this.shareChart(song); return;
+      case 'post': this.posting = song.id; this.paint(); return;
+      case 'post-no': this.posting = null; this.paint(); return;
+      case 'post-yes': void this.post(song, btn); return;
       case 'check':
         if (this.checking) this.stopCheck();
         else this.startCheck(song);
