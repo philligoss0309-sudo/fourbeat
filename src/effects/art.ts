@@ -29,15 +29,19 @@ export const AIM: Record<CharacterId, 1 | -1> = { neon: -1, ginger: 1, cherry: 1
 export const TOP: Record<CharacterId, number> = { neon: 0.119, ginger: 0.135, cherry: 0.1, sage: 0.127, cadence: 0.193, drifa: 0.067 };
 
 const POSE: Record<CharacterId, readonly ['high' | 'peak', number]> = { neon: ['high', 1], ginger: ['peak', 13], cherry: ['peak', 4], sage: ['high', 11], cadence: ['high', 3], drifa: ['high', 11] };
+/** Just passed, and still behind. */
+const SHOCK: Record<CharacterId, number> = { neon: 2, ginger: 3, cherry: 2, sage: 1, cadence: 5, drifa: 4 };
+const SULK: Record<CharacterId, number> = { neon: 3, ginger: 4, cherry: 4, sage: 5, cadence: 6, drifa: 6 };
 const LOSS: Record<CharacterId, number> = { neon: 3, ginger: 2, cherry: 2, sage: 1, cadence: 3, drifa: 3 };
 
-export type ArtKind = 'pose' | 'bust' | 'cut' | 'win' | 'loss';
+export type ArtKind = 'pose' | 'bust' | 'cut' | 'win' | 'loss' | 'shock' | 'sulk';
 
 function sources(kind: ArtKind, id: CharacterId, outfit: OutfitId): string[] {
   if (kind === 'pose') return [characterTierFrameSrcs(id, POSE[id][0])[POSE[id][1] - 1]!];
   if (kind === 'bust') return [dialogueBustSrc(id)];
   if (kind === 'win') return [victoryFrameSrcs(id)[0]!];
-  if (kind === 'loss') return [versionedAsset(`./dancers/loss/${id}-loss-${LOSS[id]}.png`, LOSS_VERSION[id])];
+  const lost = { loss: LOSS, shock: SHOCK, sulk: SULK };
+  if (kind in lost) return [versionedAsset(`./dancers/loss/${id}-loss-${lost[kind as keyof typeof lost][id]}.png`, LOSS_VERSION[id])];
   return cutinStripCandidates(id, outfit);
 }
 

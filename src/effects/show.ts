@@ -10,6 +10,7 @@ import type { StageScene } from '../stage/render';
 import type { FoeId } from '../tour/fight';
 import { ArtShelf } from './art';
 import type { Box } from './paint';
+import type { PipCast, PipChannel } from './pip';
 import type { EffectSound } from './sounds';
 import { TourFx } from './static-paint';
 
@@ -22,6 +23,8 @@ export interface EffectHost {
   say(line: BarkName | null): void;
   /** A dancer's name as Static says it. */
   broken(id: CharacterId): void;
+  /** The picture-in-picture window beside or above the lanes. Null takes Static's warning down. */
+  window(channel: PipChannel, cast: PipCast | null, delay?: number): void;
 }
 
 interface Cut {
@@ -76,6 +79,7 @@ export class EffectShow {
   private busy = 0;
   private painted = false;
   private open = false;
+  private thin = false;
 
   constructor(readonly host: EffectHost) {
     this.layer.className = 'fx-layer';
@@ -85,6 +89,13 @@ export class EffectShow {
 
   get running(): boolean {
     return this.open;
+  }
+
+  /** Something of ours is where the picture-in-picture window goes: right of the lanes, or the row above them on a phone. */
+  get taken(): boolean {
+    if (!this.open) return false;
+    const cut = this.on('cut');
+    return Boolean(this.on('foe') || this.on('quote') || (cut && (cut.side || this.thin)) || (this.thin && (this.on('pop') || this.on('call'))));
   }
 
   start(mount: HTMLElement, boards: () => readonly DOMRect[]): void {
@@ -260,7 +271,7 @@ export class EffectShow {
     if (boards.length > 1) return;
     const leftRoom = first.left - 12;
     const rightRoom = w - first.right - 12;
-    const thin = Math.min(leftRoom, rightRoom) < GUTTER;
+    const thin = (this.thin = Math.min(leftRoom, rightRoom) < GUTTER);
     // Phones: the row above the lanes. The status bar keeps its place on top.
     const band: Box = { x: 0, y: Math.max(2, first.top - 104), w, h: Math.min(98, first.top - 8) };
     const beside = (side: 0 | 1, top: number, tall: number): Box => {

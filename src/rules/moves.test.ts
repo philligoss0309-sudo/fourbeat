@@ -51,17 +51,20 @@ describe('moves placed by the sound', () => {
           const plain = after.filter((note) => note.time > from + 0.001 && note.time < to - 0.001 && !note.flick && !note.glide);
           expect(new Set(plain.map((note) => Math.round(note.time * 50))).size, id).toBeGreaterThanOrEqual(BREATHER.notes);
         }
+        // Gathered and checked once: an expect for every pair of notes took longer than the time limit.
+        const crowded: string[] = [];
         for (const taps of [after, shareThumbs(forThumbs(after))]) {
           for (const swipe of taps.filter((note) => note.flick)) {
             for (const other of taps) {
               if (other === swipe) continue;
               const gap = other.time - swipe.time;
               const need = swipe.flick === 'slam' ? plan.board : other.lane < 2 === swipe.lane < 2 ? (gap < 0 ? plan.before : plan.after) : plan.any;
-              expect(Math.abs(gap) + 0.002, id).toBeGreaterThan(need);
-              if (gap < 0 && other.hold) expect(noteEnd(other), id).toBeLessThan(swipe.time - 0.2);
+              if (!(Math.abs(gap) + 0.002 > need)) crowded.push(`${swipe.time}: note at ${other.time}`);
+              if (gap < 0 && other.hold && !(noteEnd(other) < swipe.time - 0.2)) crowded.push(`${swipe.time}: hold from ${other.time}`);
             }
           }
         }
+        expect(crowded, id).toEqual([]);
         // No thumb is asked for a quicker repeat than the chart already had there.
         const quick = (taps: readonly Note[]): number[] => {
           const last = [-9, -9];

@@ -103,6 +103,8 @@ export class Fight {
   private notes: readonly Note[] = [];
   private rand: () => number;
   private readyAt = 0;
+  /** The lane the next enemy takes, once its warning has shown it. */
+  private planned = -1;
 
   constructor(
     readonly boss: Boss,
@@ -120,6 +122,7 @@ export class Fight {
     this.popped = 0;
     this.restored = false;
     this.readyAt = 0;
+    this.planned = -1;
   }
 
   /** 1 while Static has all of her it can hold, 0 once her signal is back. */
@@ -132,12 +135,26 @@ export class Fight {
     return this.foe && time >= this.foe.since + FOE_GRACE ? this.foe.lane : -1;
   }
 
+  /** When the next enemy shows up. */
+  private get due(): number {
+    const span = this.end - this.start;
+    return Math.max(this.start + span * (0.1 + (0.68 * this.popped) / this.boss.foes.length), this.readyAt);
+  }
+
+  /** Within `ahead` seconds of the next enemy: its lane, and the seconds left. Null otherwise. */
+  warning(time: number, ahead: number): { lane: number; left: number } | null {
+    const { due } = this;
+    if (this.foe || this.restored || due >= this.end || time < Math.max(this.start, due - ahead)) return null;
+    if (this.planned < 0) this.planned = this.pickLane(due, -1);
+    return { lane: this.planned, left: Math.max(0, due - time) };
+  }
+
   update(time: number): void {
     if (this.foe || this.restored || time >= this.end) return;
     const span = this.end - this.start;
-    const due = this.start + span * (0.1 + (0.68 * this.popped) / this.boss.foes.length);
-    if (time < Math.max(due, this.readyAt)) return;
-    const lane = this.pickLane(time, -1);
+    if (time < this.due) return;
+    const lane = this.planned < 0 ? this.pickLane(time, -1) : this.planned;
+    this.planned = -1;
     // Its share of the song left: half the notes in its lane there should be enough.
     const until = time + Math.min((span * 0.68) / this.boss.foes.length, this.end - time);
     const there = this.notes.filter((n) => n.lane === lane && n.time > time && n.time < until).length;

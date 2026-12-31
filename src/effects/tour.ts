@@ -31,6 +31,7 @@ export class TourEffects {
   private restored = false;
   private spoke = false;
   private warned = false;
+  private warning = false;
   private counted = 0;
   private beaten = -1;
   private calledAt = -Infinity;
@@ -76,7 +77,7 @@ export class TourEffects {
   begin(mount: HTMLElement, board: () => DOMRect, lead: CharacterId, boss: Boss | null): void {
     this.lead = lead;
     this.boss = boss;
-    this.restored = this.spoke = this.warned = false;
+    this.restored = this.spoke = this.warned = this.warning = false;
     this.counted = 0;
     this.beaten = -1;
     this.slammedAt = -Infinity;
@@ -167,11 +168,12 @@ export class TourEffects {
   cheer(who: CharacterId, count: number, outfit: OutfitId): boolean {
     if (!this.show.running || EFFECT_CHOICES.streak !== 'slash' || this.host.focus()) return false;
     if (!this.show.fuse?.n) this.show.streak({ side: 0, who, word: String(count), small: 'STREAK', outfit }, count);
+    this.host.window('cam', { who, outfit }, 0.9);
     return true;
   }
 
   /** Once per frame. `end` is the last note of this stop, `left` how many enemies are still to pop. */
-  frame(now: number, s: { time: number; start: number; end: number; bpm: number; first: number; groove: number; left: number }): void {
+  frame(now: number, s: { time: number; start: number; end: number; bpm: number; first: number; groove: number; left: number; warning?: { lane: number; left: number } | null }): void {
     const { show, host } = this;
     if (!show.running) return;
     const beat = ((s.time - s.first) * s.bpm) / 60;
@@ -187,6 +189,10 @@ export class TourEffects {
       show.call('LAST\nCHANCE', LAST_RED, { keep: true });
     }
     const at = chance ? countdownAt(s.time, s.end, s.bpm) : null;
+    const { warning } = s;
+    if (warning && this.boss && !this.warning) host.sound('nick');
+    this.warning = Boolean(warning);
+    host.window('static', warning && this.boss ? { who: this.boss.id, lane: warning.lane, left: (warning.left * s.bpm) / 60 } : null);
     const pulse = beat - Math.floor(beat);
     const low = s.groove > 0 && s.groove < LOW;
     show.fuse = at
