@@ -24,7 +24,7 @@ import { songEnd } from './effects/watch';
 import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './songs/tracks';
 import { BackupPanel } from './app/backup-panel';
 import { OwnSongs } from './own/view';
-import { isOwnId } from './own/songs';
+import { isOwnId, madeChart } from './own/songs';
 import { drawnNotes } from './own/chart';
 import { MENU_COLORS } from './menu/menu-colors';
 import { buddyLine, streakLine } from './looks/extras';
@@ -2046,10 +2046,10 @@ function preloadSelectedTrack(): void {
   engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
 }
 
-/** Swipes, slams and glides. Lessons, the chart editor's test and Battle, which has its own moves, keep plain notes. */
+/** Swipes, slams and glides. Lessons and Battle, which has its own moves, keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0, mirror = visuals.mirror): Note[] {
   // Online, everyone in the match plays the same chart, so the match settles it.
-  if (!(online?.active ? online.moves : visuals.swipeNotes) || tutorial || chartTest || battle?.active) return notes;
+  if (!(online?.active ? online.moves : visuals.swipeNotes) || tutorial || battle?.active) return notes;
   if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
@@ -2070,7 +2070,8 @@ function startSynth(countIn = false): void {
   fetchVocalChart(trackId);
   const cachedVocal = vocalChartCache.get(trackId);
   const mine = ownSongs?.get(trackId);
-  const drawn = mine?.charts?.[difficulty];
+  // The editor's test plays what the editor shows, also when Fourbeat made it.
+  const drawn = mine?.charts?.[difficulty] ?? (mine && chartTest ? madeChart(mine, difficulty) : undefined);
   const rawNotes = mine && drawn?.length
     ? drawnNotes(drawn, mine, mine.duration)
     : cachedVocal
@@ -2079,9 +2080,9 @@ function startSynth(countIn = false): void {
   const section = songSection;
   const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track)), visuals.mirror);
   // A section gets a moment of music before its first note, and none in its fade-out. It is cut before the moves go in, so none is cut in half.
-  const cut = section ? mirrored.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8) : mirrored;
-  // Notes drawn by hand stay as they were drawn.
-  let notes = mine && drawn?.length ? cut : withSwipes(cut, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
+  const cut = section ? mirrored.filter((note) => (note.glide?.from ?? note.time) >= (section.start > 0 ? section.start + 1.4 : 0) && (note.glide?.to ?? note.time) <= section.end - 0.8) : mirrored;
+  // Notes drawn by hand stay as they were drawn. With Swipe Notes off their moves become taps, except in the editor's test.
+  let notes = mine && drawn?.length ? (visuals.swipeNotes || chartTest ? cut : cut.map(({ flick: _flick, glide: _glide, ...note }) => note)) : withSwipes(cut, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
   if (section) notes = fitHolds(notes, section.end - 0.4);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
@@ -2104,7 +2105,7 @@ function startSynth(countIn = false): void {
   syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
   if (!countIn) engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
-  game.load(forPlayer(notes, drawn?.length ? 'drawn' : mine ? 'made' : 'song'), { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
+  game.load(forPlayer(notes, mine?.charts?.[difficulty]?.length ? 'drawn' : mine ? 'made' : 'song'), { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
   if (countIn) beginCountIn();
   else beginIntroHold();
   pauseLayer.hidden = true;
@@ -4966,6 +4967,7 @@ ownSongs = new OwnSongs(ownRoot, {
     engine.setPlaybackRate(1);
   },
   tick: (lane) => engine.editTick(lane),
+  flick: (flick) => engine.flick(flick, 1),
   lanes: () => laneColors(visuals),
   keys: () => visuals.keybinds,
   late: () => offsetMs / 1000,
