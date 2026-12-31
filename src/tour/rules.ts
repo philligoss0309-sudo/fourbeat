@@ -4,7 +4,7 @@ import { HOLD_BASE } from '../rules/holds';
 import { mulberry32 } from '../rules/prng';
 import type { Difficulty, JudgementName, Note } from '../rules/types';
 import type { UpgradeId } from './catalog';
-import { HUM_DRAIN, RESTORE_HEAL, type Fight } from './fight';
+import { HUM_DRAIN, RESTORE_HEAL, inLane, reachesLane, type Fight } from './fight';
 
 export type Upgrades = Partial<Record<UpgradeId, number>>;
 
@@ -48,8 +48,11 @@ export function missCost(difficulty: Difficulty, stop: number): number {
 export function missScale(difficulty: Difficulty, notes: readonly Note[]): number {
   const span = (notes[notes.length - 1]?.time ?? 0) - (notes[0]?.time ?? 0);
   if (span < 10) return 1;
-  return Math.max(0.75, Math.min(1.25, (USUAL_DENSITY[difficulty] / (notes.length / span)) ** 0.6));
+  return Math.max(0.75, Math.min(1.25, (USUAL_DENSITY[difficulty] / (chartNotes(notes) / span)) ** 0.6));
 }
+
+/** Notes in the chart as it was written. A swipe or slam may stand in for the neighbours that made way for it. */
+const chartNotes = (notes: readonly Note[]): number => notes.reduce((sum, note) => sum + (note.worth ?? 1), 0);
 
 /** One stop's scoring, built from the dancer, her guest, the upgrades and the headliner's twist. */
 export class TourRules implements RunRules {
@@ -119,7 +122,7 @@ export class TourRules implements RunRules {
     }
     this.firstNoteAt = notes[0]?.time ?? 0;
     this.missEach = missCost(this.s.difficulty, this.s.stop) * missScale(this.s.difficulty, notes);
-    this.healPerNote = HEAL_BUDGET / Math.max(40, notes.length);
+    this.healPerNote = HEAL_BUDGET / Math.max(40, chartNotes(notes));
   }
 
   hit(note: Note, name: Exclude<JudgementName, 'miss'>, combo: number, groove: number): { points: number; groove: number } {
@@ -130,7 +133,7 @@ export class TourRules implements RunRules {
 
     // --- points ---
     const streak = this.power('ginger') ? combo * 2 : combo;
-    let points = BASE_SCORE[name] * scoreMultiplier(streak, groove);
+    let points = BASE_SCORE[name] * (note.worth ?? 1) * scoreMultiplier(streak, groove);
     if (this.power('neon')) points *= 1.1;
     if (this.power('drifa')) points *= 1.4;
     if (this.leads('sage')) points *= 0.9;
@@ -143,7 +146,7 @@ export class TourRules implements RunRules {
     if (this.has('iron-mic')) points *= 0.85;
     if (this.has('glass-heels')) points *= 1.6;
     if (this.has('no-net')) points *= 2;
-    if (this.has('hot-lane') && note.lane === this.s.hotLane) points *= 3;
+    if (this.has('hot-lane') && reachesLane(note, this.s.hotLane)) points *= 3;
     if (this.has('edge-walker') && groove < 40) points *= 1.8;
     if (this.has('fever-pitch') && groove >= 80) points *= 1.35;
     if (this.has('big-finish') && note.time >= this.s.end - 15) points *= 2;
@@ -152,7 +155,7 @@ export class TourRules implements RunRules {
     if (this.s.headliner) points *= this.has('top-billing') ? 2.5 : 1.5;
 
     // --- healing from the hit itself ---
-    let heal = this.healPerNote * (this.has('steady-hands') && name === 'great' ? 1 : HEAL_SHARE[name]);
+    let heal = this.healPerNote * (note.worth ?? 1) * (this.has('steady-hands') && name === 'great' ? 1 : HEAL_SHARE[name]);
     if (perfect && this.power('cadence')) heal *= 2;
     if (this.leads('drifa')) heal *= 0.7;
     if (this.twist === 'drifa') heal *= 0.5;
@@ -166,7 +169,7 @@ export class TourRules implements RunRules {
     // --- the Static fight ---
     const fight = this.s.fight;
     if (fight) {
-      if (fight.foe?.name === 'Mute' && note.lane === fight.foe.lane) heal = Math.min(heal, 0);
+      if (fight.foe?.name === 'Mute' && inLane(note, fight.foe.lane)) heal = Math.min(heal, 0);
       const event = fight.hit(note, name);
       if (event === 'pop' || event === 'restore') points *= 5;
       if (event === 'restore') heal += RESTORE_HEAL[fight.boss.headliner ? 'headliner' : 'copy'];
@@ -213,11 +216,11 @@ export class TourRules implements RunRules {
     if (this.has('iron-mic')) loss *= 0.75;
     if (this.has('safety-catch')) loss *= 0.85;
     if (this.has('glass-heels')) loss *= 1.3;
-    if (this.has('hot-lane') && note.lane === this.s.hotLane) loss *= 2;
+    if (this.has('hot-lane') && inLane(note, this.s.hotLane)) loss *= 2;
     if (this.has('double-dare') && this.partners.has(note)) loss *= 1.5;
     if (this.s.headliner && this.has('top-billing')) loss *= 1.25;
     if (this.twist === 'neon') loss *= 1 + this.progress(note.time);
-    if (note.lane === this.claimedLane) loss *= 2;
+    if (inLane(note, this.claimedLane)) loss *= 2;
     return { loss, combo: this.has('safety-catch') ? Math.floor(combo / 2) : 0 };
   }
 

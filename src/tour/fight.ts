@@ -78,6 +78,10 @@ export function bossesFor(run: FightRoute): (Boss | null)[] {
   });
 }
 
+/** A Slam covers the whole board. It counts as a hit in every lane, and its miss belongs to none, since no lane is shown on it. */
+export const reachesLane = (note: Note, lane: number): boolean => note.flick === 'slam' || note.lane === lane;
+export const inLane = (note: Note, lane: number): boolean => note.flick !== 'slam' && note.lane === lane;
+
 export interface LiveFoe {
   name: FoeId;
   lane: number;
@@ -161,7 +165,7 @@ export class Fight {
 
   hit(note: Note, name: Exclude<JudgementName, 'miss'>): FightEvent | null {
     const foe = this.foe;
-    if (!foe || note.lane !== foe.lane) return null;
+    if (!foe || !reachesLane(note, foe.lane)) return null;
     if (foe.name === 'Clip' && name === 'good') return null;
     foe.hits += 1;
     let event: FightEvent = 'hit';
@@ -182,7 +186,7 @@ export class Fight {
 
   /** A miss in its lane lets the enemy recover one hit. */
   miss(note: Note): void {
-    if (this.foe && note.lane === this.foe.lane && this.foe.hits > 0) this.foe.hits -= 1;
+    if (this.foe && inLane(note, this.foe.lane) && this.foe.hits > 0) this.foe.hits -= 1;
   }
 
   /** One of the two busiest lanes coming up, so there is always something to hit it with. */

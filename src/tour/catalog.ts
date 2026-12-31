@@ -83,7 +83,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'velvet-rope', name: 'Velvet Rope', kind: 'guard', text: 'Start every stop with a shield. A shield absorbs one miss and saves your streak.', again: 'Start every stop with 2 shields.', max: 2 },
   { id: 'metronome', name: 'Metronome', kind: 'guard', text: '15 Perfects in a row build a shield. You can hold 3.', max: 1 },
   { id: 'iron-mic', name: 'Iron Mic', kind: 'guard', text: 'Misses cost 25% less groove. All points drop by 15%.', max: 1 },
-  { id: 'hot-lane', name: 'Hot Lane', kind: 'risk', text: 'One lane pays triple. Misses in it cost double.', max: 1 },
+  { id: 'hot-lane', name: 'Hot Lane', kind: 'risk', text: 'One lane pays triple, and so do Slams. Misses in it cost double.', max: 1 },
   { id: 'edge-walker', name: 'Edge Walker', kind: 'risk', text: 'While your groove is below 40, hits pay 80% more.', max: 1 },
   { id: 'spotlight', name: 'Spotlight', kind: 'points', text: 'Perfects pay 25% more.', again: 'Perfects pay 50% more.', max: 2 },
   { id: 'long-set', name: 'Long Set', kind: 'points', text: 'Your streak carries over from one stop to the next.', max: 1 },

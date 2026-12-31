@@ -105,6 +105,29 @@ describe('moves placed by the sound', () => {
     expect(all).toBeGreaterThan(40);
     expect(same).toBe(all);
   });
+  it('gives a mirrored chart the same moves the other way round, so an online match stays fair', () => {
+    const flip = (notes: Note[]): Note[] => notes.map((note) => ({ ...note, lane: 3 - note.lane }));
+    const song = (id: TrackId) => ({ id, bpm: buildTrack(id).bpm, firstBeat: buildTrack(id).firstBeatOffset });
+    for (const id of songs) {
+      const notes = chartOf(id, 'hard');
+      const plain = placeMoves(notes, song(id), 'hard');
+      const mirrored = placeMoves(flip(notes), { ...song(id), mirror: true }, 'hard');
+      const look = (list: Note[]) => list.map((note) => `${note.time.toFixed(3)} ${note.worth ?? 1} ${note.glide ? 'glide' : note.flick === 'slam' ? 'slam' : note.flick ? 'swipe' : ''}`).sort();
+      expect(look(mirrored), id).toEqual(look(plain));
+    }
+  });
+  it('works on a cut of a song, as Tour plays it, without half a glide', () => {
+    for (const id of songs) {
+      const track = buildTrack(id);
+      const cut = chartOf(id, 'normal').filter((note) => note.time >= 41.4 && note.time <= 99.2);
+      const placed = placeMoves(cut, { id, bpm: track.bpm, firstBeat: track.firstBeatOffset }, 'normal');
+      expect(placed.some((note) => note.flick || note.glide), id).toBe(true);
+      placed.forEach((note, i) => {
+        if (note.glide) expect(placed[i + note.glide.n - 1 - note.glide.i]?.glide?.i, id).toBe(note.glide.n - 1);
+      });
+      expect(placed.reduce((sum, note) => sum + (note.worth ?? 1), 0), id).toBe(cut.length);
+    }
+  });
   it('leaves songs without cues alone', () => {
     const notes = chartOf('neon-02', 'normal');
     expect(placeMoves(notes, { id: 'own-song' as TrackId, bpm: 164, firstBeat: 0 }, 'normal')).toEqual(notes);

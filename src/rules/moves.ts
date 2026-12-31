@@ -45,7 +45,19 @@ export const hasMoveCues = (id: TrackId): boolean => MOVE_CUES[id] !== undefined
 /** The grid step of the song's first real bar line. */
 export const firstBarStep = (id: TrackId): number => MOVE_CUES[id]?.bar ?? 0;
 
+/** Left and right the other way round. */
+function flip(notes: readonly Note[]): Note[] {
+  return notes.map((note) => ({
+    ...note,
+    lane: 3 - note.lane,
+    ...(note.flick === 'left' ? { flick: 'right' as const } : note.flick === 'right' ? { flick: 'left' as const } : {}),
+    ...(note.glide ? { glide: { ...note.glide, dir: (note.glide.dir > 0 ? -1 : 1) as 1 | -1 } } : {}),
+  }));
+}
+
 export function placeMoves(notes: readonly Note[], song: Song, difficulty: Difficulty): Note[] {
+  // A mirrored chart gets the very same moves turned round, so it is worth the same online.
+  if (song.mirror) return flip(placeMoves(flip(notes), { ...song, mirror: false }, difficulty));
   const out = notes.map((note) => ({ ...note }));
   const cues: MoveCues | undefined = MOVE_CUES[song.id];
   const lean = LEANS[song.id.split('-')[0]!];
@@ -89,7 +101,7 @@ export function placeMoves(notes: readonly Note[], song: Song, difficulty: Diffi
       // Either the tune runs somewhere, or every bead is struck, as in a drum fill.
       if (!rise && hits < 4) continue;
       // The charts' lanes already follow the tune, and know it better than the cues do. The cues settle it when the lanes end where they began.
-      const climb = run[n - 1]!.lane - note.lane || (song.mirror ? -rise : rise);
+      const climb = run[n - 1]!.lane - note.lane || rise;
       const dir = climb ? (climb > 0 ? 1 : -1) : note.lane < 2 ? 1 : -1;
       if (n === 2 && run[1]!.lane - note.lane !== dir) continue;
       moves.push({ kind: 'glide', score: n * 1.5 + (rise ? 3 : 0) + hits * 0.3, at: i, n, dir });

@@ -187,6 +187,15 @@ export function placeGlides(notes: readonly Note[], bpm: number, difficulty: Dif
   return out.filter((note) => !gone.has(note));
 }
 
+/** 0 to 1 over the two beats before the next Slam still to play. */
+export function windUpTo(notes: readonly Note[], bpm: number, chartTime: number): number {
+  const span = 120 / bpm;
+  const slam = notes.find((note) => note.flick === 'slam' && !note.judged && !note.skipped);
+  if (!slam) return 0;
+  const left = slam.time - chartTime;
+  return left < span && left > -0.2 ? 1 - Math.max(0, left) / span : 0;
+}
+
 // ---------- reading the moves ----------
 
 const LOOK_BACK_MS = 90;
@@ -229,7 +238,8 @@ export class SwipeTracker {
 
 /** Physical keys, so they sit in the same place on every keyboard layout. A key bound to a lane stays a lane key. */
 export const SWIPE_KEYS: Readonly<Record<string, SwipeDir>> = { KeyA: 'left', Semicolon: 'right', Space: 'up' };
-export const SWIPE_KEY_LABELS: Readonly<Record<Flick, string>> = { left: 'A', right: ';', up: 'SPACE', slam: 'SPACE' };
+export type SwipeKeyLabels = Readonly<Record<Flick, string>>;
+export const SWIPE_KEY_LABELS: SwipeKeyLabels = { left: 'A', right: ';', up: 'SPACE', slam: 'SPACE' };
 
 const ROLL_MS = 130;
 /** Two neighbouring lane keys in quick succession also swipe that way. */

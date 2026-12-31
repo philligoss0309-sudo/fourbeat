@@ -117,6 +117,8 @@ export interface RoomModel {
   room: RoomState;
   me: string;
   notice: string;
+  /** Says who keeps the match on plain notes, if anyone does. */
+  moves?: string;
   /** Replaces the loading hint when this player's song is slow. */
   loadNote?: string;
   loading: boolean;
@@ -183,13 +185,13 @@ export function roomHtml(m: RoomModel): string {
     h += note(516, '#8f87ad', 'Only you, the host, can change these.');
     h += button(sx + 24, 556, 342, 66, action + GRADIENT, 'START MATCH', 'start', `data-frame="play" ${m.loading ? 'disabled' : ''}`);
     const waiting = room.players.find((p) => !p.ready);
-    const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (room.players.length < 2 ? 'Waiting for a second player.' : waiting ? `${waiting.name} is not ready yet.` : 'Everyone is ready.');
+    const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (room.players.length < 2 ? 'Waiting for a second player.' : waiting ? `${waiting.name} is not ready yet.` : `Everyone is ready.${m.moves ?? ''}`);
     h += note(630, '#ffb84d', hint, 'data-ref="hint"');
   } else {
     h += box(sx + 24, 474, 342, 34, `${D}border:1px solid #ffffff22;border-radius:12px;text-align:center;line-height:32px;font-size:13px;letter-spacing:.12em;color:#8f87ad`, `SET BY HOST · ${hostName}`);
     h += note(516, '#8f87ad', 'You can still pick your own dancer.');
     h += button(sx + 24, 556, 342, 66, `${action}border:2px solid #38F2A8;background:${self.ready ? '#38f2a833' : 'transparent'}`, self.ready ? '✓ READY' : 'READY', 'ready', `data-frame="tour" data-tint="#38f2a8" aria-pressed="${self.ready}" ${m.loading ? 'disabled' : ''}`);
-    const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (self.ready ? 'You are ready. Waiting for the host to start.' : 'Press Ready when you are set.');
+    const hint = m.loading ? m.loadNote || 'Loading the track…' : m.notice || (self.ready ? 'You are ready. Waiting for the host to start.' : 'Press Ready when you are set.') + (m.moves ?? '');
     h += note(630, '#8f87ad', hint, 'data-ref="hint"');
   }
   h += button(sx + 24, 672, 160, 44, 'background:#ffffff0a;border:1px solid #ffffff1a;border-radius:12px', `<span style="display:block;${D}font-size:10px;letter-spacing:.2em;color:#8f87ad">YOUR DANCER</span><span style="display:block;${D}font-size:15px;font-weight:700;color:${COLORS[self.character]}">${charName(self.character)} ▾</span>`, 'dancer', `data-frame="small" ${m.loading ? 'disabled' : ''}`);
@@ -200,6 +202,14 @@ export function roomHtml(m: RoomModel): string {
 /** The lobby can start: two or more players, nobody reconnecting and every guest READY ("Everyone is ready."). */
 export const roomStartable = (room: RoomState): boolean =>
   room.phase === 'lobby' && room.players.length >= 2 && room.players.every((p) => !p.away && (p.ready || p.id === room.hostId));
+
+/** A match has Swipes, Slams and Glides only when everyone does, so that scores compare. Starts with a space. */
+export function movesNote(room: RoomState, me: string): string {
+  if (room.settings.mode === 'battle' || room.players.length < 2) return '';
+  const plain = room.players.find((p) => p.id === me && !p.moves) ?? room.players.find((p) => !p.moves);
+  if (!plain) return '';
+  return plain.id === me ? ' Plain notes only: your Swipe Notes are off in Options.' : ` Plain notes only: ${plain.name} has Swipe Notes off or needs to reload.`;
+}
 
 /** What this game can show online: everything it ships, so new roster entries need no edit here. */
 export const ownContent = (): ContentList => ({ characters: [...CHARACTER_LIST], tracks: [...TRACK_LIST], levels: [...DIFFICULTIES], modes: ['battle'] });
