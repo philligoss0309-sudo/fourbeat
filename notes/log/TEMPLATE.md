@@ -2,7 +2,7 @@
 
 - Model and branch:
 - Started from `dev` at commit:
-- Status: in progress / ready for review / merged / stopped halfway
+- Status: in progress / stopped halfway / merged (write "merged, pull request N" just before it is merged)
 - Files this touches:
 
 ## What changed
