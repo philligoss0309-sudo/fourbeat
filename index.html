@@ -113,6 +113,7 @@
             <button class="sm-tile" type="button" data-act="battle" data-c="2" data-needs="battle-btn"><strong>Battle</strong><small>Turns, attacks and blocks against the computer</small></button>
             <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
             <button class="sm-tile" type="button" data-act="own" data-c="0"><strong>Your songs</strong><small>Play music files from this device</small></button>
+            <button class="sm-tile" type="button" data-act="scores" data-c="1" data-needs="online-btn"><strong>Leaderboards</strong><small>Top scores for every song and level</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="look" data-c="3"><strong>Looks</strong><small id="sm-look-name">Stage</small></button>
             <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks</strong><small>Skins, frames, titles, streak</small></button>
@@ -791,6 +792,7 @@
           </dl>
           <p id="results-detail" class="results-detail"></p>
           <p id="results-mode-note" class="results-mode-note" hidden></p>
+          <div id="results-board" class="results-board" hidden></div>
           <div class="results-heatmap-wrap">
             <div class="results-heatmap-head"><span>Hit-Accuracy Heatmap</span><span id="results-timing-mean">Mean 0.0 ms · σ 0.0 ms</span></div>
             <canvas id="results-heatmap" width="360" height="84" aria-label="Hit accuracy timing heatmap"></canvas>
@@ -1281,6 +1283,7 @@
       <div id="toast" class="toast" hidden role="status"></div>
     </div>
     <div id="own-root" hidden role="region" aria-label="Your songs"></div>
+    <div id="scores-root" hidden role="region" aria-label="Leaderboards"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
