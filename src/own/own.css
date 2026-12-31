@@ -69,12 +69,16 @@
 .ed-more[hidden] { display: none; }
 .ed-more p { margin: 4px 4px 0; color: #c9c0e4; font-size: 0.82rem; line-height: 1.4; }
 .ed-more label { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; font-weight: 600; font-size: 0.94rem; }
-.ed :is(.ed-more, .ed-tools) :is(button, select) { min-height: 44px; padding: 0 10px; border: 1px solid #ffffff2e; border-radius: 12px; background: #1b1533; font-weight: 600; font-size: 0.92rem; }
+.ed :is(.ed-more, .ed-tools, .ed-kinds) :is(button, select) { min-height: 44px; padding: 0 10px; border: 1px solid #ffffff2e; border-radius: 12px; background: #1b1533; font-weight: 600; font-size: 0.92rem; }
+.ed .ed-kinds button { padding: 0 2px; }
 .ed-more button { text-align: left; }
 .ed button:disabled { opacity: 0.4; cursor: default; }
-.ed-tools { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr 0.8fr 0.9fr; gap: 6px; }
+.ed-hint { position: absolute; inset: 8px 34px auto 42px; z-index: 1; margin: 0; padding: 9px 12px; border-radius: 12px; background: #130d28f2; color: #f6f3ff; font-size: 0.92rem; line-height: 1.35; text-align: center; pointer-events: none; }
+.ed-hint[hidden] { display: none; }
+.ed-kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ed-tools { display: grid; grid-template-columns: 1.3fr 1fr 1fr 0.8fr 1.5fr 0.9fr; gap: 6px; }
 .ed-tools select { width: 100%; }
-.ed .ed-tools button[aria-pressed='true'] { background: #f6f3ff; color: #120c24; }
+.ed .ed-kinds button[aria-pressed='true'] { background: #f6f3ff; color: #120c24; }
 .ed .ed-tools .ed-play { border-color: #2ee9ff; background: #0b2a36; font: 700 1rem var(--display); }
 .ed-pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ed-pads button { height: clamp(56px, 10vh, 84px); border: 1px solid var(--c); border-radius: 14px; background: color-mix(in srgb, var(--c) 18%, #0a0716); touch-action: none; }
@@ -83,6 +87,6 @@
 .ed-pads small { color: #e6e0f5; font-size: 0.75rem; }
 @media (max-width: 420px) {
   .ed-tools { grid-template-columns: repeat(4, 1fr); }
-  .ed-tools label { grid-column: span 2; }
+  .ed-tools :is(label, [data-ed='more']) { grid-column: span 2; }
 }
-@media (hover: none) { .ed-pads small, .ed-more p { display: none; } }
+@media (hover: none) { .ed-pads small, .ed-more .ed-keys { display: none; } }

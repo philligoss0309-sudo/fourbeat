@@ -3,8 +3,10 @@
  * A song here becomes a normal Track, so counts, rewinds, sections, bests and looks all work on it.
  */
 import { BAR_BEATS, barStart, isTrackId, type Track } from '../songs/tracks';
-import type { Accent, TrackId } from '../rules/types';
-import { readCharts, type DrawnCharts } from './chart';
+import { placeGlides, placeSwipes } from '../rules/swipes';
+import type { Accent, Difficulty, TrackId } from '../rules/types';
+import { chartFromAccents } from '../songs/chart';
+import { fromNotes, readCharts, type DrawnCharts, type DrawnNote } from './chart';
 import { OWN_BPM_MAX, OWN_BPM_MIN } from './tempo';
 
 export type OwnId = `own:${string}`;
@@ -38,6 +40,13 @@ export const barOf = (song: Pick<OwnSong, 'bpm' | 'offset' | 'base'>): number =>
 
 export const packHits = (accents: Accent[]): OwnSong['hits'] => accents.map((a) => [a.time, KINDS.indexOf(a.kind), a.strong ? 1 : 0]);
 export const unpackHits = (hits: OwnSong['hits']): Accent[] => hits.map(([time, kind, strong]) => ({ time, kind: KINDS[kind] ?? 'kick', strong: strong === 1 }));
+
+/** The notes Fourbeat makes for a level, with the same swipes, slams and glides as when the song is played. */
+export function madeChart(song: OwnSong, level: Difficulty): DrawnNote[] {
+  const seed = `synth:${song.id}`;
+  const plain = chartFromAccents(unpackHits(song.hits), level, seed, song.bpm, barOf(song));
+  return fromNotes(placeGlides(placeSwipes(plain, song.bpm, level, seed, song.offset), song.bpm, level), song);
+}
 
 export const isOwnId = (id: unknown): id is OwnId => typeof id === 'string' && id.startsWith('own:');
 

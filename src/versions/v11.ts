@@ -236,7 +236,12 @@ export function mirrorLane(lane: number, enabled: boolean): number {
 
 export function applyMirrorToNotes(notes: Note[], enabled: boolean): Note[] {
   if (!enabled) return notes;
-  return notes.map((n) => ({ ...n, lane: mirrorLane(n.lane, true) }));
+  return notes.map((n) => ({
+    ...n,
+    lane: mirrorLane(n.lane, true),
+    ...(n.flick === 'left' ? { flick: 'right' as const } : n.flick === 'right' ? { flick: 'left' as const } : {}),
+    ...(n.glide ? { glide: { ...n.glide, dir: n.glide.dir > 0 ? (-1 as const) : (1 as const) } } : {}),
+  }));
 }
 
 /**
