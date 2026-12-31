@@ -234,6 +234,7 @@ export class CutinCanvasRenderer {
   private vh = 800;
   private stageRight = 972;
   private active: ActiveCutinState | null = null;
+  private dpr = 1;
   private wasDirty = false;
   private lastLayout: CutinLayout = computeCutinLayout(1280, 800, 972);
 
@@ -256,14 +257,20 @@ export class CutinCanvasRenderer {
     } else {
       this.stageRight = Math.round((vw + 664) * 0.5);
     }
-    const targetW = Math.floor(vw * dpr);
-    const targetH = Math.floor(vh * dpr);
+    this.dpr = dpr;
+    if (this.active) this.fit();
+    this.lastLayout = computeCutinLayout(this.vw, this.vh, this.stageRight);
+  }
+
+  /** Only a cut-in on screen needs a canvas the size of the window. */
+  private fit(): void {
+    const targetW = Math.floor(this.vw * this.dpr);
+    const targetH = Math.floor(this.vh * this.dpr);
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
       this.canvas.width = targetW;
       this.canvas.height = targetH;
     }
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.lastLayout = computeCutinLayout(this.vw, this.vh, this.stageRight);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
   /** Pre-upload decoded strip texture to GPU before gameplay starts (zero hitch at combo 50). */
@@ -288,6 +295,7 @@ export class CutinCanvasRenderer {
       return;
     }
     showLayer(this.canvas, true);
+    this.fit();
     this.active = {
       milestone: cheer.milestone,
       line: cheer.line,

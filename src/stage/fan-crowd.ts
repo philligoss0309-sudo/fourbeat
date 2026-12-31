@@ -95,6 +95,24 @@ export function fanCrowdRimAlphaForTier(alpha: number, tier: FanCrowdTier | null
   return Math.min(0.72, alpha * FAN_CROWD_RIM_GAIN[tier]);
 }
 
+/** Streak at which the pair's mix is unpacked, well before it can show at DUO_AUTO_MIN_COMBO. */
+export const FAN_CROWD_MIX_AHEAD = 20;
+/** A loop nobody needs is let go after this long, so a groove that swings back and forth reloads nothing. */
+export const FAN_CROWD_SPARE_MS = 6000;
+
+/**
+ * The loops worth holding unpacked right now. All five of a duo run are 160 MB on a phone, so the lead keeps
+ * every level only while the mix is far off, and just the level on screen once the mix is up.
+ */
+export function fanCrowdWanted(tier: FanCrowdTier | null, combo: number, duo: boolean, mixShown: boolean): { lead: readonly FanCrowdTier[]; mix: readonly FanCrowdTier[] } {
+  if (!duo || combo < FAN_CROWD_MIX_AHEAD) return { lead: FAN_CROWD_TIERS, mix: [] };
+  const now = tier ?? 'neutral';
+  return {
+    lead: mixShown ? [now] : FAN_CROWD_TIERS.filter((t) => t === now || t !== 'neutral'),
+    mix: [now === 'peak' ? 'peak' : 'high'],
+  };
+}
+
 /** Runtime motion and flash for the fan-item crowd (UI & VFX spec, crowd milestone jump and flash). */
 export interface FanCrowdFx {
   /** Milestone crowd jump, canvas px (negative = up). Shared by both crossfade layers and the rim. */
@@ -118,7 +136,17 @@ interface Atlas {
    * sheet (up to 40 MB decoded) made Chrome flush the stage canvas on the main thread every frame.
    */
   cells: ImageBitmap[] | null;
-  /** Released: a load still in flight must discard what it gets. */
+  readonly tier: FanCrowdTier;
+  readonly src: string;
+  /** The file as downloaded, about 2 MB, so unpacking it again needs no network. */
+  file: Promise<Blob> | null;
+  /** Unpacked, or being unpacked. */
+  open: boolean;
+  /** Goes up with every open and shut: work begun under an older number discards what it gets. */
+  turn: number;
+  /** When it was last wanted. */
+  wantedAt: number;
+  /** Gone for good: another dancer, pair or stage shape took over. */
   released: boolean;
   ready: boolean;
   /** Load or decode failed: the atlas never becomes ready and waiters stop waiting for it. */
@@ -133,6 +161,9 @@ export class FanCrowd {
   /** Set until the first tap: the menu then uses the drawn figures instead of loading the atlases. */
   held = false;
   private key = '';
+  private size: FanCrowdSize = 'phone';
+  /** Every level of this lead was ready once. After that a missing one is only waiting to be unpacked again. */
+  private complete = false;
   private atlases = new Map<FanCrowdTier, Atlas>();
   private duoKey = '';
   private duoAtlases = new Map<FanCrowdTier, Atlas>();
@@ -211,22 +242,42 @@ export class FanCrowd {
     const key = `${character}-${size}`;
     if (key !== this.key) {
       this.key = key;
+      this.size = size;
+      this.complete = false;
       this.current = this.previous = null;
       this.fadeStart = -Infinity;
       this.retire(this.atlases);
-      this.atlases = this.load(FAN_CROWD_TIERS, size, (tier) => fanCrowdAsset(character, size, tier));
+      this.atlases = this.load(FAN_CROWD_TIERS, (tier) => fanCrowdAsset(character, size, tier));
+      for (const atlas of this.atlases.values()) this.unpack(atlas);
     }
-    return this.atlases.size === FAN_CROWD_TIERS.length && [...this.atlases.values()].every((a) => a.ready);
+    if (!this.complete) this.complete = this.atlases.size === FAN_CROWD_TIERS.length && [...this.atlases.values()].every((a) => a.ready);
+    return this.complete;
   }
 
-  /** Starts loading a pair's mix atlases; null releases them. */
+  /** Starts downloading a pair's mix atlases; null releases them. `keep` unpacks them when a streak gets near. */
   prepareDuo(pair: DuoPairId | null, size: FanCrowdSize): void {
     if (this.held) return;
     const key = pair ? `${pair}-${size}` : '';
     if (key === this.duoKey) return;
     this.duoKey = key;
     this.retire(this.duoAtlases);
-    this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, size, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
+    this.duoAtlases = pair ? this.load(FAN_CROWD_DUO_TIERS, (tier) => fanCrowdDuoAsset(pair, size, tier)) : new Map();
+  }
+
+  /** Once per frame before `draw`: unpacks what the moment needs and lets go of what it doesn't. */
+  keep(tier: FanCrowdTier | null, combo: number, now: number): void {
+    if (this.held || !this.complete) return;
+    const shown = this.current?.atlas;
+    const mixShown = Boolean(shown && this.previous === null && [...this.duoAtlases.values()].includes(shown));
+    const want = fanCrowdWanted(tier, combo, this.duoAtlases.size > 0, mixShown);
+    for (const [set, tiers] of [[this.atlases, want.lead], [this.duoAtlases, want.mix]] as const) {
+      for (const atlas of set.values()) {
+        if (tiers.includes(atlas.tier)) {
+          atlas.wantedAt = now;
+          if (!atlas.open && !atlas.failed) this.unpack(atlas);
+        } else if (atlas.cells && now - atlas.wantedAt > FAN_CROWD_SPARE_MS && atlas !== shown && atlas !== this.previous?.atlas) shut(atlas);
+      }
+    }
   }
 
   /**
@@ -246,8 +297,10 @@ export class FanCrowd {
     fx?: FanCrowdFx,
   ): void {
     const duo = mix && tier ? this.duoAtlases.get(tier) : undefined;
-    const atlas = duo?.ready ? duo : tier ? this.atlases.get(tier) : undefined;
-    const next: Layer = tier && atlas ? { atlas, tier } : null;
+    const lead = tier ? this.atlases.get(tier) : undefined;
+    const atlas = duo?.ready ? duo : lead;
+    // A level that is still being unpacked leaves the last one up for a moment.
+    const next: Layer = tier && atlas ? (!atlas.ready && this.current?.atlas.ready ? this.current : { atlas, tier }) : null;
     if (next?.atlas !== this.current?.atlas) {
       this.previous = this.current;
       this.current = next;
@@ -284,39 +337,46 @@ export class FanCrowd {
     this.retired = this.retired.filter((atlas) => {
       if (this.current?.atlas === atlas || this.previous?.atlas === atlas) return true;
       atlas.released = true;
-      atlas.ready = false;
-      if (atlas.img && 'close' in atlas.img) atlas.img.close();
-      if (atlas.cells) for (const cell of atlas.cells) cell.close();
-      atlas.img = atlas.cells = null;
+      atlas.file = null;
+      shut(atlas);
       return false;
     });
   }
 
-  private load(tiers: readonly FanCrowdTier[], size: FanCrowdSize, asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
+  private load(tiers: readonly FanCrowdTier[], asset: (tier: FanCrowdTier) => string): Map<FanCrowdTier, Atlas> {
     const set = new Map<FanCrowdTier, Atlas>();
     if (typeof Image === 'undefined') return set;
     for (const tier of tiers) {
-      const atlas: Atlas = { img: null, cells: null, released: false, ready: false, failed: false, warmed: false, settled: Promise.resolve() };
       const src = this.resolve(asset(tier));
-      // An image element's decode() does not cover canvas draws: the first drawImage decoded these
-      // large atlases again on the main thread (a visible pause at song start). A bitmap made from
-      // the file's bytes is decoded once, off the main thread.
-      atlas.settled = loadBitmap(src, async (bitmap) => {
-          const cells = atlas.released ? null : await cutFrames(bitmap, FAN_CROWD_LAYOUT[size].crop[tier]);
-          if (atlas.released) {
-            bitmap.close();
-            if (cells) for (const cell of cells) cell.close();
-            return;
-          }
-          if (cells) bitmap.close();
-          else atlas.img = bitmap;
-          atlas.cells = cells;
-          atlas.ready = true;
-        }, () => atlas.released)
-        .catch(() => loadElement(atlas, src));
-      set.set(tier, atlas);
+      set.set(tier, {
+        tier, src, file: download(src), open: false, turn: 0, wantedAt: 0, img: null, cells: null,
+        released: false, ready: false, failed: false, warmed: false, settled: Promise.resolve(),
+      });
     }
     return set;
+  }
+
+  private unpack(atlas: Atlas): void {
+    atlas.open = true;
+    const turn = ++atlas.turn;
+    const dropped = (): boolean => atlas.turn !== turn;
+    const crop = FAN_CROWD_LAYOUT[this.size].crop[atlas.tier];
+    // An image element's decode() does not cover canvas draws: the first drawImage decoded these
+    // large atlases again on the main thread (a visible pause at song start). A bitmap made from
+    // the file's bytes is decoded once, off the main thread.
+    atlas.settled = loadBitmap(atlas.file, async (bitmap) => {
+        const cells = dropped() ? null : await cutFrames(bitmap, crop);
+        if (dropped()) {
+          bitmap.close();
+          if (cells) for (const cell of cells) cell.close();
+          return;
+        }
+        if (cells) bitmap.close();
+        else atlas.img = bitmap;
+        atlas.cells = cells;
+        atlas.ready = true;
+      }, dropped)
+      .catch(() => loadElement(atlas, atlas.src));
   }
 
   private put(
@@ -402,6 +462,15 @@ export class FanCrowd {
   }
 }
 
+/** Frees the unpacked frames. The downloaded file stays, unless the atlas was released. */
+function shut(atlas: Atlas): void {
+  atlas.turn += 1;
+  atlas.open = atlas.ready = atlas.warmed = false;
+  if (atlas.img && 'close' in atlas.img) atlas.img.close();
+  if (atlas.cells) for (const cell of atlas.cells) cell.close();
+  atlas.img = atlas.cells = null;
+}
+
 function drawCell(
   ctx: CanvasRenderingContext2D, atlas: Atlas, c: Rect, frame: number, x: number, y: number, w: number, h: number,
 ): void {
@@ -431,17 +500,24 @@ async function cutFrames(sheet: ImageBitmap, c: Rect): Promise<ImageBitmap[] | n
 
 let sheetQueue: Promise<unknown> = Promise.resolve();
 
-/**
- * Fetches and decodes off the main thread, then hands the sheet to `use`. Rejects where unsupported
- * or on any failure. Files download side by side, but only one sheet is decoded at a time: a phone
- * used to hold all five (up to 40 MB each) at once, on top of the frames cut from them.
- */
-function loadBitmap(src: string, use: (sheet: ImageBitmap) => Promise<void>, dropped: () => boolean): Promise<void> {
-  if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return Promise.reject(new Error('no bitmap decode'));
+/** Null where bitmaps are not supported: an image element loads the atlas instead. */
+function download(src: string): Promise<Blob> | null {
+  if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return null;
   const file = fetch(src).then((response) => {
     if (!response.ok) throw new Error(`atlas ${response.status}`);
     return response.blob();
   });
+  file.catch(() => undefined); // `unpack` handles a failure, whenever it gets there
+  return file;
+}
+
+/**
+ * Decodes off the main thread, then hands the sheet to `use`. Rejects where unsupported
+ * or on any failure. Files download side by side, but only one sheet is decoded at a time: a phone
+ * used to hold all five (up to 40 MB each) at once, on top of the frames cut from them.
+ */
+function loadBitmap(file: Promise<Blob> | null, use: (sheet: ImageBitmap) => Promise<void>, dropped: () => boolean): Promise<void> {
+  if (!file) return Promise.reject(new Error('no bitmap decode'));
   return file.then((blob) => {
     const turn = sheetQueue.then(async () => {
       if (!dropped()) await use(await createImageBitmap(blob));

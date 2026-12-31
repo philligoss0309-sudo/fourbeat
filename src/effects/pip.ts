@@ -64,6 +64,8 @@ const INSET: Record<Frame, readonly [readonly number[], readonly number[]]> = {
 };
 const ROUND: Record<Frame, number> = { bezel: 8, grid: 2, case: 3, win: 0, flip: 8, chrome: 8 };
 
+const STAGE_PX = 1024;
+
 interface Shot {
   g: G;
   w: number;
@@ -84,7 +86,8 @@ export class PipWindow {
   enabled = true;
   private readonly art = new ArtShelf();
   private readonly figure = new NeonFigure();
-  private stages = new Map<string, HTMLImageElement>();
+  /** Small copies: the stage pictures are 2048 px, 16 MB each once decoded, and the window is a few hundred. */
+  private stages = new Map<string, HTMLCanvasElement | null>();
   private snow: HTMLCanvasElement[] = [];
   private frameArt = sheet();
   private frameKey = '';
@@ -327,22 +330,32 @@ export class PipWindow {
 
   /* ---- channels ---- */
 
-  private stage(id: CharacterId): HTMLImageElement {
-    let img = this.stages.get(id);
-    if (!img) {
-      img = new Image();
-      img.decoding = 'async';
-      img.src = this.stageSrc(id);
-      this.stages.set(id, img);
-    }
-    return img;
+  private stage(id: CharacterId): HTMLCanvasElement | null {
+    const kept = this.stages.get(id);
+    if (kept !== undefined) return kept;
+    this.stages.set(id, null);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = this.stageSrc(id);
+    const shrink = (): void => {
+      if (img.naturalWidth && this.stages.has(id)) {
+        const [c, g] = sheet();
+        c.width = c.height = STAGE_PX;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, STAGE_PX, STAGE_PX);
+        this.stages.set(id, c);
+      }
+      img.src = '';
+    };
+    img.decode().then(shrink, () => this.stages.delete(id));
+    return null;
   }
 
   /** Her stage behind her, out of focus because it is drawn large, with slow lights. */
   private room({ g, w, h, c1, c2 }: Shot): void {
     const { f } = this;
     const st = this.stage(this.cast.who);
-    if (st.complete && st.naturalWidth) {
+    if (st) {
       const z = Math.max(w, h) * 1.7;
       g.drawImage(st, w / 2 - z / 2 + (f.still ? 0 : Math.sin(f.beat * 0.2) * 8), h / 2 - z / 2, z, z);
     }
