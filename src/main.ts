@@ -1992,7 +1992,8 @@ function preloadSelectedTrack(): void {
 
 /** Swipes, slams and glides. Lessons, the chart editor's test and Battle, which has its own moves, keep plain notes. */
 function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0, mirror = visuals.mirror): Note[] {
-  if (!visuals.swipeNotes || tutorial || chartTest || online?.active || battle?.active) return notes;
+  // Online, everyone in the match plays the same chart, so the match settles it.
+  if (!(online?.active ? online.moves : visuals.swipeNotes) || tutorial || chartTest || battle?.active) return notes;
   if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror }, difficulty);
   return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
 }
@@ -4414,6 +4415,7 @@ const onlineHost: SongHost = {
     app.dataset.online = '1';
     pauseBtn.textContent = 'Leave match';
   },
+  moves: () => visuals.swipeNotes,
   stats: () => ({
     score: game.score.score,
     accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,

@@ -1,4 +1,5 @@
 /** Draws what a battle adds to one board: the attack coming in, and the one that got through. Notes keep their place. */
+import { SWIPE_KEY_LABELS } from '../rules/swipes';
 import type { StageAct, StageLanes } from '../stage/render';
 import { drawSwipeNote, type NoteKit } from '../stage/swipe-view';
 import { live } from '../tour/neon/cast';
@@ -176,7 +177,7 @@ export class BattleAct implements StageAct {
     ctx.save();
     ctx.translate(w / 2, y);
     if (attack.move === 'down') ctx.rotate(Math.PI);
-    drawSwipeNote(kit, attack.move === 'down' ? 'up' : attack.move, 1, 0, 0, wide, tall, RED, false, this.keys && attack.move !== 'down');
+    drawSwipeNote(kit, attack.move === 'down' ? 'up' : attack.move, 1, 0, 0, wide, tall, RED, false, this.keys && attack.move !== 'down' ? SWIPE_KEY_LABELS : null);
     ctx.restore();
     if (this.keys && attack.move === 'down') {
       ctx.font = '800 16px Oxanium, sans-serif';

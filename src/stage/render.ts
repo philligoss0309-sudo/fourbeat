@@ -94,7 +94,7 @@ import {
   type DuoSample,
   type SyncGhostState,
 } from '../versions/v14';
-import { FLICK_VECTOR } from '../rules/swipes';
+import { FLICK_VECTOR, SWIPE_KEY_LABELS, type SwipeKeyLabels } from '../rules/swipes';
 import { SwipeFx, drawMoveCue, drawGlideBand, drawGlideBead, drawSlamNote, drawSwipeNote, type NoteKit } from './swipe-view';
 import { createLook, type LookFrame, type PlayLook } from '../looks';
 import { song } from '../looks/song';

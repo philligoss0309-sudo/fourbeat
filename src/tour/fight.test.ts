@@ -43,6 +43,22 @@ describe('who has gone static', () => {
 });
 
 describe('a Static fight', () => {
+  it('takes a Slam as a hit in any lane, and a missed one as nobody\'s lane', () => {
+    const { fight, run } = setup(['Clip']);
+    play(run, 12, () => Boolean(fight.foe));
+    const foe = fight.foe!;
+    const other = (foe.lane + 1) % 4;
+    const note = (flick?: Note['flick']): Note => ({ time: foe.since + 3, lane: other, judged: false, skipped: false, ...(flick ? { flick } : {}) });
+    foe.hits = 0;
+    expect(fight.hit(note(), 'perfect')).toBeNull();
+    expect(fight.hit(note('slam'), 'perfect')).toBe('hit');
+    expect(foe.hits).toBe(1);
+    fight.miss({ ...note('slam'), lane: foe.lane });
+    expect(foe.hits).toBe(1);
+    fight.miss({ ...note(), lane: foe.lane });
+    expect(foe.hits).toBe(0);
+  });
+
   it('pops each enemy with hits in its lane and restores the signal', () => {
     const { fight, run } = setup(['Mute', 'Clip']);
     const seen: string[] = [];

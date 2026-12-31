@@ -66,6 +66,18 @@ describe('tour rules', () => {
     expect(run.score.miss).toBe(Math.ceil(10 / (missCost('normal', 0) * missScale('normal', run.notes))));
   });
 
+  it('pays and heals a move for the notes that made way for it, and prices misses by the chart as written', () => {
+    const plain = song({}, chart(100));
+    const moved = chart(100).filter((_, i) => i % 10 !== 1).map((note, i) => (i % 9 === 0 ? { ...note, flick: 'up' as const, worth: 2 } : note));
+    const { run } = song({}, moved);
+    expect(missScale('normal', run.notes)).toBeCloseTo(missScale('normal', plain.run.notes), 5);
+    plain.run.tryHit(plain.run.notes[0]!.lane, plain.run.notes[0]!.time);
+    const start = plain.run.score.groove;
+    run.swipe('up', run.notes[0]!.time);
+    expect(run.score.score / plain.run.score.score).toBeCloseTo(2, 1);
+    expect(run.score.groove - 50).toBeCloseTo((start - 50) * 2, 5);
+  });
+
   it('spends a shield on a miss and keeps the streak', () => {
     const { run, rules } = song({ upgrades: { 'velvet-rope': 1 } });
     for (let i = 0; i < 10; i += 1) run.tryHit(0, 1 + i * 0.5);
