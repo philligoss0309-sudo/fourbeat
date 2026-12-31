@@ -5915,6 +5915,7 @@ for (const type of ['pointerdown', 'keydown'] as const) {
 
 const menuCuts = new MenuCuts({
   who: () => characterId,
+  outfit: () => equippedOutfitFor(cosmetics, characterId),
   look: () => visuals.look,
   lanes: () => laneColors(visuals),
   still: calmNow,
@@ -5922,4 +5923,4 @@ const menuCuts = new MenuCuts({
 });
 wireCuts(menuCuts, app);
 menuCuts.warm();
-(window as unknown as { __fourbeatCuts?: MenuCuts }).__fourbeatCuts = menuCuts; // for the mock-up's own buttons
+(window as unknown as { __fourbeatCuts?: MenuCuts }).__fourbeatCuts = menuCuts; // scripted checks

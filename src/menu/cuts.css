@@ -15,8 +15,8 @@
   .sm-tile:nth-child(7) { animation-delay: 0.135s !important; }
   .sm-tile:nth-child(n + 8) { animation-delay: 0.155s !important; }
   /* A page's own rows, once the cut opens on them. The drawn frames follow the buttons they belong to. */
-  html:not([data-cuts-calm]) .cut-in :is(.tour-inner, .bt-page, .ph-page) > *, html:not([data-cuts-calm]) #own-root.cut-in > * { animation: cut-row 0.42s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  html:not([data-cuts-calm]) .cut-in :is(.tour-inner, .bt-page, .ph-page) > :nth-child(2n), html:not([data-cuts-calm]) #own-root.cut-in > :nth-child(2n) { animation-name: cut-row-left; animation-delay: 0.14s; }
+  .cut-in :is(.tour-inner, .bt-page, .ph-page) > *, #own-root.cut-in > * { animation: cut-row 0.42s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .cut-in :is(.tour-inner, .bt-page, .ph-page) > :nth-child(2n), #own-root.cut-in > :nth-child(2n) { animation-name: cut-row-left; animation-delay: 0.14s; }
 }
 @keyframes cut-tile { from { opacity: 0; transform: translateX(70px) skewX(-14deg); } }
 @keyframes cut-card { from { opacity: 0; transform: translateX(60px) skewX(-7deg) scale(0.97); } }

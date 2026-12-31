@@ -4,19 +4,16 @@
  * A tap during a cut finishes it on the spot. Everything is one canvas, hidden while nothing moves.
  */
 import './cuts.css';
-import type { CharacterId } from '../dancers/characters';
+import type { CharacterId, OutfitId } from '../dancers/characters';
 import { ArtShelf, CREAM, FACE, GOLD, INK, PALETTE } from '../effects/art';
-import { clamp, easeOut, Fx, mix, scatter, type Point } from '../effects/paint';
+import { clamp, easeOut, Fx, mix, scatter } from '../effects/paint';
 import type { EffectSound } from '../effects/sounds';
 import type { LookId } from '../looks';
 import { showLayer } from '../stage/layer';
-import { traceNotePath } from '../stage/render';
-
-export type CutStyle = 'slash' | 'lanes' | 'shape';
-export const CUT_STYLES: readonly CutStyle[] = ['slash', 'lanes', 'shape'];
 
 export interface CutDeps {
   who(): CharacterId;
+  outfit(): OutfitId;
   look(): LookId;
   lanes(): readonly string[];
   /** Lite mode, Calm Background, Focus Mode or the device's own setting: a short fade, no wait. */
@@ -28,8 +25,6 @@ export interface CutPlan {
   /** Shouted while the screen is covered. Without one the cut is shorter: the way back. */
   word?: string;
   back?: boolean;
-  /** Where the finger was. */
-  at?: Point;
 }
 
 /** Milliseconds. The word needs a moment to be read; the way back does not have one. */
@@ -62,9 +57,6 @@ const easeInOut = (u: number): number => {
 };
 
 export class MenuCuts {
-  style: CutStyle = 'slash';
-  /** 1 is normal. Smaller is slower, to look at it closely. */
-  speed = 1;
   private readonly canvas = document.createElement('canvas');
   private readonly g = this.canvas.getContext('2d')!;
   private readonly art = new ArtShelf();
@@ -79,12 +71,20 @@ export class MenuCuts {
     this.canvas.setAttribute('aria-hidden', 'true');
     showLayer(this.canvas, false);
     document.body.append(this.canvas);
-    // Before anything else sees it: the tap that cuts a cut short lands on the new screen's side of the swap.
+    // Before anything else sees them. A key pressed under the cover only cuts it short: it must not work the new page unseen.
     window.addEventListener('pointerdown', () => this.hurry(), true);
-    window.addEventListener('keydown', () => this.hurry(), true);
+    window.addEventListener('keydown', (event) => {
+      if (event.repeat && this.live?.kind === 'cut') return;
+      if (this.covered) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      this.hurry();
+    }, true);
   }
 
-  get busy(): boolean {
+  /** The old page is still there, under the closing blades. */
+  get covered(): boolean {
     return this.live?.kind === 'cut' && this.live.phase === 'cover';
   }
 
@@ -94,7 +94,7 @@ export class MenuCuts {
 
   /** So the dancer's picture is there on the first cut. */
   warm(): void {
-    this.art.load('cut', this.deps.who());
+    this.art.load('cut', this.deps.who(), this.deps.outfit());
   }
 
   /** `swap` changes the page. It always runs, once. */
@@ -104,7 +104,7 @@ export class MenuCuts {
     this.begin({ kind: 'cut', phase: 'cover', at: performance.now(), plan, swap, who: this.deps.who(), look: this.deps.look(), lanes: this.deps.lanes(), frames: 0, rate: 1 });
   }
 
-  /** The page has already changed, by a key or a controller: open on it. */
+  /** The page has already changed, by a key or a controller's back button: open on it. */
   opened(back: boolean): void {
     if (this.live?.kind === 'cut') return;
     if (this.deps.still()) return this.begin({ kind: 'fade', at: performance.now() });
@@ -133,7 +133,7 @@ export class MenuCuts {
     swap();
   }
 
-  private hurry(): void {
+  hurry(): void {
     const { live } = this;
     if (live?.kind !== 'cut') return;
     this.finish();
@@ -162,7 +162,7 @@ export class MenuCuts {
     if (!live) return;
     this.raf = requestAnimationFrame(this.frame);
     g.clearRect(0, 0, w, h);
-    const t = Math.max(0, now - live.at) * this.speed;
+    const t = Math.max(0, now - live.at);
     if (live.kind === 'fade') {
       if (t >= FADE) return this.stop();
       g.globalAlpha = 0.8 * (1 - t / FADE);
@@ -212,9 +212,7 @@ export class MenuCuts {
   private paint(live: Extract<Live, { kind: 'cut' }>, u: number, v: number, t: number): void {
     const { g } = this;
     g.save();
-    if (this.style === 'lanes') this.lanes(live, u, v, t);
-    else if (this.style === 'shape') this.shapes(live, u, v, t);
-    else this.slash(live, u, v, t);
+    this.slash(live, u, v, t);
     g.restore();
   }
 
@@ -300,7 +298,7 @@ export class MenuCuts {
     q.addColorStop(1, shade);
     g.fillStyle = q;
     g.fillRect(-long, -h / 2, long * 2, h);
-    const img = this.art.get('cut', who);
+    const img = this.art.get('cut', who, this.deps.outfit());
     if (img) {
       const ih = Math.min(this.w, this.h) * 0.62;
       const iw = (ih * img.naturalWidth) / img.naturalHeight;
@@ -313,7 +311,7 @@ export class MenuCuts {
     this.fx.type(this.g, text, x, y, size, { align: 'center', fit, fill: d.word, ink: d.ink, drop: d.drop, alpha });
   }
 
-  // ---- 1. Slash: two blades meet on a diagonal, and part again -----------------------------
+  // ---- two blades meet on a diagonal, and part again ----------------------------------------
 
   private slash(live: Extract<Live, { kind: 'cut' }>, u: number, v: number, t: number): void {
     const { g, w, h } = this;
@@ -373,113 +371,6 @@ export class MenuCuts {
     }
   }
 
-  // ---- 2. Four lanes: they fall like notes, and keep falling -------------------------------
-
-  private lanes(live: Extract<Live, { kind: 'cut' }>, u: number, v: number, t: number): void {
-    const { g, w, h } = this;
-    const { who, look, lanes, plan } = live;
-    const dir = plan.back ? -1 : 1;
-    const d = this.dress(look, who);
-    const skew = look === 'player' ? 0 : -0.16;
-    const pad = Math.abs(skew) * h;
-    const lane = (w + pad) / 4;
-    const from = -pad;
-    const tap = clamp((plan.at?.[0] ?? w / 2) / w) * 4 - 0.5;
-    const nose = Math.min(74, h * 0.09);
-    const run = h + nose * 2;
-    g.transform(1, 0, skew, 1, pad, 0);
-    for (let i = 0; i < 4; i += 1) {
-      const wait = Math.min(3, Math.abs(i - tap)) * 0.13;
-      const inn = easeSoft(u * 1.4 - wait);
-      const out = easeInOut(v * 1.4 - wait);
-      if (inn <= 0 || out >= 1) continue;
-      const y = (-(1 - inn) + out) * run * dir;
-      const x = lane * i;
-      const c = lanes[i] ?? CREAM;
-      g.save();
-      g.beginPath();
-      g.rect(from + x - 0.5, y - nose, lane + 1, h + nose * 2);
-      g.clip();
-      g.translate(0, y);
-      this.surface(look, who, from, -nose, w + pad, h + nose * 2, t, 1);
-      g.fillStyle = c;
-      g.globalAlpha = look === 'chrome' || look === 'disc' ? 0.42 : 0.3;
-      g.fillRect(from + x, -nose, lane, h + nose * 2);
-      g.globalAlpha = 1;
-      g.fillStyle = d.ink;
-      g.fillRect(from + x, -nose, 3, h + nose * 2);
-      g.fillStyle = c;
-      g.fillRect(from + x + 3, -nose, 4, h + nose * 2);
-      if (plan.word) {
-        // Each lane carries its own slice of the picture, so the lanes pull it apart.
-        g.save();
-        g.translate(w / 2 - pad * 0.57, h * 0.43);
-        const band = Math.min(h * 0.34, w * 0.62);
-        g.fillStyle = d.ink;
-        g.fillRect(-w, -band / 2 - 8, w * 2, band + 16);
-        this.strip(who, look, w, band, 0, t);
-        const size = Math.min(w * 0.24, h * 0.2, 170);
-        this.word(plan.word, 0, band / 2 + size * 0.5, size, w * 0.9, d);
-        g.restore();
-      }
-      // The note at the front of the lane.
-      for (const end of [-1, 1]) {
-        const ny = end < 0 ? -nose * 0.9 : h + nose * 0.1;
-        traceNotePath(g, 'character', who, from + x + lane * 0.06, ny, lane * 0.88, nose * 0.8);
-        g.fillStyle = c;
-        g.fill();
-        g.strokeStyle = CREAM;
-        g.lineWidth = 3;
-        g.stroke();
-      }
-      g.restore();
-    }
-  }
-
-  // ---- 3. Her shape: the screen closes to her note, and opens out of it --------------------
-
-  private shapes(live: Extract<Live, { kind: 'cut' }>, u: number, v: number, t: number): void {
-    const { g, w, h } = this;
-    const { who, look, lanes, plan } = live;
-    const d = this.dress(look, who);
-    const reach = (Math.hypot(w, h) / 100) * 1.75;
-    const [tx, ty] = plan.at ?? [w / 2, h / 2];
-    const opening = v > 0;
-    const cx = opening ? w / 2 : tx;
-    const cy = opening ? h * 0.46 : ty;
-    const holes = [0, 1, 2, 3, 4].map((i) => (opening ? easeIn(v * 1.3 - (4 - i) * 0.07) : (u >= 1 ? 0 : clamp(1.08 - u * 1.36 + i * 0.07) ** 2)) * reach);
-    const ring = (k: number): void => {
-      g.save();
-      g.translate(cx, cy);
-      g.rotate((plan.back ? -1 : 1) * (opening ? (1 - v) * 0.5 : u * 0.6));
-      g.scale(Math.max(0.0001, k), Math.max(0.0001, k));
-      traceNotePath(g, 'character', who, -62, -50, 124, 100);
-      g.restore();
-      g.rect(-10, -10, w + 20, h + 20);
-    };
-    for (let i = 0; i < 4; i += 1) {
-      ring(holes[i]!);
-      g.fillStyle = lanes[opening ? 3 - i : i] ?? CREAM;
-      g.fill('evenodd');
-    }
-    ring(holes[4]!);
-    g.save();
-    g.clip('evenodd');
-    this.surface(look, who, 0, 0, w, h, t, plan.back ? -1 : 1);
-    if (plan.word) {
-      const come = easeOut((u - 0.35) / 0.65);
-      const band = Math.min(h * 0.36, w * 0.66) * come;
-      g.translate(w / 2, h * 0.46);
-      g.rotate(-0.1);
-      g.fillStyle = d.ink;
-      g.fillRect(-w, -band / 2 - 9, w * 2, band + 18);
-      this.strip(who, look, w, band, 0, t);
-      const size = Math.min(w * 0.24, h * 0.2, 170);
-      if (come > 0) this.word(plan.word, mix(w * 0.7, 0, come), band / 2 + size * 0.5, size, w * 0.9, d);
-    }
-    g.restore();
-  }
-
   // ---- panels --------------------------------------------------------------------------------
 
   /** Four bars of colour cross the panel just ahead of its buttons. */
@@ -528,7 +419,14 @@ export function wireCuts(cuts: MenuCuts, app: HTMLElement): void {
   document.addEventListener('click', (event) => {
     if (passing) return;
     const target = event.target as Element | null;
-    if (cuts.busy) return;
+    if (cuts.covered) {
+      // A controller pressing again: the button under the cover has already been used.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.setTimeout(() => cuts.hurry()); // a button cannot be pressed again from inside its own press
+      return;
+    }
+    window.setTimeout(() => cuts.warm()); // another dancer may just have been picked
     for (const [selector, word] of ROUTES) {
       const el = target?.closest?.<HTMLElement>(selector);
       if (!el) continue;
@@ -539,8 +437,6 @@ export function wireCuts(cuts: MenuCuts, app: HTMLElement): void {
         return;
       }
       // The game's own hit burst still answers the tap at once: it listens here too, and was here first.
-      const r = el.getBoundingClientRect();
-      const at: Point = event.detail ? [event.clientX, event.clientY] : [r.left + r.width / 2, r.top + r.height / 2];
       event.preventDefault();
       event.stopImmediatePropagation();
       cuts.cut(() => {
@@ -552,16 +448,17 @@ export function wireCuts(cuts: MenuCuts, app: HTMLElement): void {
         } finally {
           passing = false;
         }
-      }, word ? { word, at } : { back: true, at });
+      }, word ? { word } : { back: true });
       return;
     }
   }, true);
 
-  const own = (): boolean => performance.now() - swapped < 400 || cuts.busy;
+  const own = (): boolean => performance.now() - swapped < 400 || cuts.covered;
   const watch = (el: HTMLElement | null, attribute: string, seen: (el: HTMLElement) => void): void => {
     if (el) new MutationObserver(() => seen(el)).observe(el, { attributes: true, attributeFilter: [attribute] });
   };
   const inside = (el: HTMLElement): void => {
+    if (cuts.still) return;
     el.classList.remove('cut-in');
     void el.offsetWidth;
     el.classList.add('cut-in');
@@ -572,7 +469,7 @@ export function wireCuts(cuts: MenuCuts, app: HTMLElement): void {
       if (open === !el.hidden) return;
       open = !el.hidden;
       if (open) inside(el);
-      if (!own() && app.dataset.screen === 'menu') cuts.opened(!open);
+      else if (!own() && app.dataset.screen === 'menu') cuts.opened(true);
     });
   }
   let view = '';
