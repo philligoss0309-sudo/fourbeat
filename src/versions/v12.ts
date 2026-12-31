@@ -76,8 +76,8 @@ export function isPracticeActive(rate: PracticeRate, loop: AbLoop): boolean {
   return rate !== 1.0 || isAbLoopActive(loop);
 }
 
-export function canSaveLegitProgress(opts: { rate: PracticeRate; loop: AbLoop; autoPlay: boolean; noFail?: boolean }): boolean {
-  if (opts.autoPlay || opts.noFail) return false;
+export function canSaveLegitProgress(opts: { rate: PracticeRate; loop: AbLoop; autoPlay: boolean; noFail?: boolean; roomy?: boolean }): boolean {
+  if (opts.autoPlay || opts.noFail || opts.roomy) return false;
   if (isPracticeActive(opts.rate, opts.loop)) return false;
   return true;
 }
