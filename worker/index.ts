@@ -156,8 +156,8 @@ export class VersusRoom extends DurableObject<Env> {
       console.warn('bad message', (error as Error).message);
       return;
     }
-    // Score updates arrive several times a second and are only needed while the object stays awake.
-    if (message?.type !== 'progress') await this.save();
+    // These arrive several times a second or change nothing in the room, so there is nothing worth storing.
+    if (message?.type !== 'progress' && message?.type !== 'battle' && message?.type !== 'emote') await this.save();
   }
 
   /** Move a new connection onto the seat its token opens, replacing whatever held it. */
