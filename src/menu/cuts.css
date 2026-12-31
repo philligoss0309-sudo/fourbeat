@@ -1,0 +1,24 @@
+/* Cuts between menus. The big shapes are drawn in cuts.ts; this is how panels and their contents arrive. */
+.menu-cuts { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 105; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Sheets lean in from the right, and their buttons follow one after another. */
+  #app[data-screen="menu"]:not([data-calm="1"]) .menu-scroll { transform: translateX(46px) skewX(-5deg); transition: opacity 0.12s, transform 0.26s cubic-bezier(0.16, 1.1, 0.3, 1), visibility 0s 0.2s; }
+  #app[data-screen="menu"][data-sheet]:not([data-calm="1"]) .menu-scroll { transform: none; }
+  #app[data-screen="menu"][data-sheet]:not([data-calm="1"]) :is(.sm-tile, .streak-bar, .toggle-row) { animation: cut-tile 0.3s cubic-bezier(0.16, 1.2, 0.3, 1) backwards; }
+  #app:not([data-calm="1"]) :is(.visuals-modal, .pause-layer):not([hidden]) :is(.visuals-card, .pause-card) { animation: cut-card 0.28s cubic-bezier(0.16, 1.15, 0.3, 1) backwards; }
+  .sm-tile:nth-child(2) { animation-delay: 0.02s !important; }
+  .sm-tile:nth-child(3) { animation-delay: 0.045s !important; }
+  .sm-tile:nth-child(4) { animation-delay: 0.065s !important; }
+  .sm-tile:nth-child(5) { animation-delay: 0.09s !important; }
+  .sm-tile:nth-child(6) { animation-delay: 0.11s !important; }
+  .sm-tile:nth-child(7) { animation-delay: 0.135s !important; }
+  .sm-tile:nth-child(n + 8) { animation-delay: 0.155s !important; }
+  /* A page's own rows, once the cut opens on them. The drawn frames follow the buttons they belong to. */
+  .cut-in :is(.tour-inner, .bt-page, .ph-page) > *, #own-root.cut-in > * { animation: cut-row 0.42s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .cut-in :is(.tour-inner, .bt-page, .ph-page) > :nth-child(2n), #own-root.cut-in > :nth-child(2n) { animation-name: cut-row-left; animation-delay: 0.14s; }
+}
+@keyframes cut-tile { from { opacity: 0; transform: translateX(70px) skewX(-14deg); } }
+@keyframes cut-card { from { opacity: 0; transform: translateX(60px) skewX(-7deg) scale(0.97); } }
+@keyframes cut-row { from { transform: translateX(90px); } }
+@keyframes cut-row-left { from { transform: translateX(-90px); } }
