@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
+import { DIFFICULTIES } from '../rules/types';
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_LIST } from '../dancers/characters';
-import { DIFFICULTIES } from '../rules/types';
 import { TRACK_LIST } from '../songs/tracks';
 import type { ClientMessage, ContentList, ServerMessage } from './protocol';
 import { BASELINE_CONTENT, RoomHub } from './room';

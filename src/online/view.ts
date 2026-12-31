@@ -3,10 +3,11 @@ import { dieHtml } from '../menu/dice';
 import { CHARACTER_LIST, LOSS_VERSION, characterMeta, isCharacterId, jacketSrc, portraitSrc, victoryFrameSrcs } from '../dancers/characters';
 import { TRACK_LIST, trackMeta } from '../songs/tracks';
 import type { CharacterId } from '../dancers/characters';
+import { BAREFOOT, BATTLE_FORMS } from '../battle/rules';
 import { DIFFICULTIES, type TrackId } from '../rules/types';
-import { BASELINE_CONTENT, MAX_PLAYERS } from './room';
+import { BASELINE_CONTENT, BATTLE_PLAYERS, MAX_PLAYERS } from './room';
 import { faceOffHtml } from '../menu/face-off';
-import type { ContentList, MatchInfo, MatchSettings, ResultRow, RoomPlayer, RoomState } from './protocol';
+import type { ContentList, MatchInfo, MatchSettings, RelayFeature, ResultRow, RoomPlayer, RoomState } from './protocol';
 import { compareStats, decidedBy, settleTop, tenth, type Decider, type Settled } from './ranking';
 
 export const COLORS: Record<CharacterId, string> = { neon: '#2EE9FF', ginger: '#FFB347', cherry: '#FF6B9D', sage: '#38F2A8', cadence: '#FF2D7E', drifa: '#A8E6FF' };
@@ -14,6 +15,10 @@ export const charName = (id: CharacterId): string => characterMeta(id).name.toUp
 export const asset = (src: string): string => new URL(src, document.baseURI).href;
 export const lossSrc = (id: CharacterId, frame: number): string => asset(`./dancers/loss/${id}-loss-${frame}.png?v=${LOSS_VERSION[id]}`);
 export const DIFFICULTY_LABEL = { chill: 'Chill', normal: 'Normal', hard: 'Hard', expert: 'Expert' } as const;
+/** How many can play with these settings. */
+export const seatsFor = (s: MatchSettings): number => (s.mode === 'battle' ? BATTLE_PLAYERS : MAX_PLAYERS);
+/** The song a battle is on until more of them have one. */
+export const BATTLE_TRACK = BAREFOOT.trackId;
 export const num = (n: number): string => n.toLocaleString('en-US');
 const pct = (n: number): string => `${(tenth(n) / 10).toFixed(1)}%`;
 
@@ -76,7 +81,7 @@ export function entryHtml(m: EntryModel): string {
     ['TRACK', trackTitle(m.settings) + (meta.vocal ? ' · VOCAL' : '')],
     ['BPM', bpmText(m.settings)],
     ['DIFFICULTY', DIFFICULTY_LABEL[m.settings.difficulty]],
-    ['PLAYERS', `Up to ${MAX_PLAYERS}`],
+    ['PLAYERS', m.settings.mode === 'battle' ? '2 · Battle' : `Up to ${MAX_PLAYERS}`],
   ];
   rows.forEach(([k, v], i) => {
     const y = 424 + i * 44;
@@ -155,15 +160,15 @@ export function roomHtml(m: RoomModel): string {
   h += box(40, 138, 380, 76, `${D}text-align:center;font-size:64px;font-weight:900;letter-spacing:.28em;text-indent:.28em;line-height:1.15;text-shadow:0 0 20px #ffe56b66`, room.code, 'data-ref="room-code"');
   h += button(66, 216, 160, 28, `${D}border:1px solid #ffe56b88;border-radius:14px;font-size:12px;letter-spacing:.12em;color:#ffe56b`, 'COPY INVITE LINK', 'copy-link') +
     button(238, 216, 156, 28, `${D}border:1px solid #ffffff33;border-radius:14px;font-size:12px;letter-spacing:.12em;color:#c9c3e0`, 'COPY CODE', 'copy');
-  h += label(40, 270, 380, `PLAYERS · ${room.players.length} OF ${MAX_PLAYERS}`, '#bdb6d8', 13);
+  h += label(40, 270, 380, `PLAYERS · ${room.players.length} OF ${seatsFor(room.settings)}`, '#bdb6d8', 13);
   const spots = [[40, 296], [440, 296], [40, 532], [440, 532]];
-  spots.forEach(([x, y], i) => (h += slot(x, y, room.players[i], i + 1, m)));
+  spots.slice(0, seatsFor(room.settings)).forEach(([x, y], i) => (h += slot(x, y, room.players[i], i + 1, m)));
 
   const sx = 850;
   const s = room.settings;
   const meta = trackMeta(s.trackId as TrackId);
   h += panel(sx, 104, 390, 650, '#b07cff66');
-  h += label(sx, 122, 390, 'MATCH SETTINGS', '#b07cff', 13, 'text-align:center');
+  h += label(sx, 122, 390, s.mode === 'battle' ? 'BATTLE · TAKE TURNS, THROW, BLOCK' : 'MATCH SETTINGS', '#b07cff', 13, 'text-align:center');
   h += box(sx + 85, 146, 220, 26, `${D}border-radius:13px;background:#ffe56b;color:#120a1e;text-align:center;line-height:26px;font-size:12px;font-weight:800;letter-spacing:.14em`, '🔒 LOCKED FOR EVERYONE');
   h += img(asset(jacketSrc(meta.jacket as CharacterId)), sx + 135, 186, 120, 120, 'border-radius:14px;border:1px solid #ffffff33');
   h += label(sx, 316, 390, 'TRACK', '#8f87ad', 11, 'text-align:center');
@@ -176,7 +181,7 @@ export function roomHtml(m: RoomModel): string {
   const action = `${D}border-radius:16px;font-size:22px;font-weight:800;letter-spacing:.14em;`;
   const note = (y: number, color: string, text: string, ref = ''): string => box(sx + 24, y, 342, 18, `font-size:12px;color:${color};text-align:center`, text, ref);
   if (host) {
-    h += button(sx + 24, 474, 342, 34, `${D}border:1px solid #b07cff88;border-radius:12px;font-size:13px;letter-spacing:.12em;color:#d9c8ff`, 'CHANGE TRACK · BPM · DIFFICULTY', 'picker');
+    h += button(sx + 24, 474, 342, 34, `${D}border:1px solid #b07cff88;border-radius:12px;font-size:13px;letter-spacing:.12em;color:#d9c8ff`, 'CHANGE MODE · TRACK · DIFFICULTY', 'picker');
     h += note(516, '#8f87ad', 'Only you, the host, can change these.');
     h += button(sx + 24, 556, 342, 66, action + GRADIENT, 'START MATCH', 'start', `data-frame="play" ${m.loading ? 'disabled' : ''}`);
     const waiting = room.players.find((p) => !p.ready);
@@ -209,7 +214,10 @@ export function movesNote(room: RoomState, me: string): string {
 /** What this game can show online: everything it ships, so new roster entries need no edit here. */
 export const ownContent = (): ContentList => ({ characters: [...CHARACTER_LIST], tracks: [...TRACK_LIST], levels: [...DIFFICULTIES], modes: ['battle'] });
 export const isOnlineTrack = (id: string): boolean => (TRACK_LIST as string[]).includes(id);
-export const canShow = (characters: string[], trackId: string): boolean => characters.every(isCharacterId) && isOnlineTrack(trackId);
+export const canShow = (characters: string[], trackId: string, mode?: MatchSettings['mode']): boolean =>
+  characters.every(isCharacterId) && isOnlineTrack(trackId) && (mode !== 'battle' || trackId in BATTLE_FORMS);
+/** What these settings need from the relay that not every relay has. */
+export const needs = (s: MatchSettings): RelayFeature | null => (s.mode === 'battle' ? 'battle' : s.difficulty === 'expert' ? 'expert' : null);
 /** True if a relay without open roster support would accept this. */
 export const onOldRelay = (kind: 'characters' | 'tracks', id: string): boolean => BASELINE_CONTENT[kind].includes(id);
 
@@ -235,16 +243,31 @@ export function dancerMenuHtml(oldRelay = false, picked: CharacterId | null = nu
   return `<section class="ov-page ov-dancers" data-ref="dancers"><h2>PICK YOUR DANCER</h2><div class="ov-cast">${cast}</div><button type="button" class="ov-btn ov-done" data-frame="small" data-act="dancer">Back</button></section>`;
 }
 
-export function pickerHtml(s: MatchSettings, oldRelay = false): string {
-  const songs = TRACK_LIST.map((id) => {
+/** `can` is what the relay of this room can do, or null before there is one. */
+export type Can = readonly RelayFeature[] | null;
+const lacks = (can: Can, feature: RelayFeature): boolean => Boolean(can && !can.includes(feature));
+const BATTLE_ABOUT = 'Two players on one song. Trade turns, throw attacks when the drums stop, then both play the drop.';
+/** The songs these settings can be played on. */
+export const songsFor = (s: MatchSettings): TrackId[] => (s.mode === 'battle' ? TRACK_LIST.filter((id) => id in BATTLE_FORMS) : [...TRACK_LIST]);
+/** The two kinds of match, and the levels, for both pickers. */
+export const modeButtons = (s: MatchSettings, can: Can, cls = '', small = ''): string =>
+  ([['duel', 'Duel', 'Same song, best score'], ['battle', 'Battle', 'Turns and attacks']] as const)
+    .map(([id, name, about]) => {
+      const off = id === 'battle' && lacks(can, 'battle');
+      return `<button type="button" class="${cls}" data-act="mode:${id}" ${small} aria-pressed="${id === (s.mode ?? 'duel')}"${off ? ' data-off' : ''}><strong>${name}</strong><small>${off ? 'Needs server update' : about}</small></button>`;
+    }).join('');
+export const levelButtons = (s: MatchSettings, can: Can, cls = '', extra = ''): string =>
+  DIFFICULTIES.map((d) => `<button type="button" class="${cls}" data-act="diff:${d}" ${extra} aria-pressed="${d === s.difficulty}"${d === 'expert' && lacks(can, 'expert') ? ' data-off' : ''}>${DIFFICULTY_LABEL[d]}</button>`).join('');
+
+export function pickerHtml(s: MatchSettings, oldRelay = false, can: Can = null): string {
+  const songs = songsFor(s).map((id) => {
     const t = trackMeta(id);
     const off = oldRelay && !onOldRelay('tracks', id);
     return `<button type="button" class="ov-btn" data-act="track:${id}" data-frame="small" data-who="${t.jacket}" aria-pressed="${id === s.trackId}"${off ? ' data-off' : ''}><strong>${t.title}</strong><small>${Math.round(t.bpm)} BPM${t.vocal ? ' · VOCAL' : ''}${off ? ' · NEEDS SERVER UPDATE' : ''}</small></button>`;
   }).join('');
-  const levels = (['chill', 'normal', 'hard'] as const)
-    .map((d) => `<button type="button" class="ov-btn" data-act="diff:${d}" data-frame="small" data-tint="#ffe56b" aria-pressed="${d === s.difficulty}">${DIFFICULTY_LABEL[d]}</button>`)
-    .join('');
-  return `<section class="ov-page ov-picker"><h2>TRACK · BPM · DIFFICULTY</h2><div class="ov-songs" data-ref="songs">${songs}</div><div class="ov-levels">${levels}</div><p>BPM comes with the track.</p><button type="button" class="ov-btn ov-done" data-frame="play" data-act="picker-done">Done</button></section>`;
+  const levels = levelButtons(s, can, 'ov-btn', 'data-frame="small" data-tint="#ffe56b"');
+  const modes = modeButtons(s, can, 'ov-btn', 'data-frame="small" data-tint="#ff6b9d"');
+  return `<section class="ov-page ov-picker"><h2>MODE · TRACK · DIFFICULTY</h2><div class="ov-modes">${modes}</div><div class="ov-songs" data-ref="songs">${songs}</div><div class="ov-levels">${levels}</div><p>${s.mode === 'battle' ? BATTLE_ABOUT : 'BPM comes with the track.'}</p><button type="button" class="ov-btn ov-done" data-frame="play" data-act="picker-done">Done</button></section>`;
 }
 
 export interface ResultsModel {

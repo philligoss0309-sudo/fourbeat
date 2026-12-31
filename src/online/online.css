@@ -34,12 +34,17 @@ body:has(#online-root:not([hidden])) .toast { z-index: 70; }
 .ov-cast { margin-top: 38px; display: grid; grid-template-columns: repeat(3, 200px); gap: 44px 90px; }
 .ov-cast button { height: 236px; padding-bottom: 22px; display: flex; align-items: flex-end; justify-content: center; font: 700 22px/1 var(--display); }
 .ov-cast small { display: block; margin-top: 4px; font-size: 10px; }
-.ov-songs { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 340px); gap: 14px 36px; }
+.ov-modes { margin-top: 18px; display: flex; gap: 36px; }
+.ov-modes button { width: 340px; height: 62px; }
+.ov-modes strong { display: block; font: 800 19px/1.2 var(--display); }
+.ov-modes small { font: 13px var(--body); color: #d9d2ee; }
+.ov-songs { margin-top: 20px; display: grid; grid-template-columns: repeat(3, 340px); gap: 14px 36px; }
+.ov-songs:has(button:only-child) { grid-template-columns: 340px; }
 .ov-songs button { height: 66px; }
 .ov-songs strong { display: block; font: 700 18px/1.2 var(--display); }
 .ov-songs small { font: 13px var(--body); color: #d9d2ee; }
-.ov-levels { margin-top: 28px; display: flex; gap: 30px; }
-.ov-levels button { width: 220px; height: 52px; font: 700 17px var(--display); letter-spacing: .1em; }
+.ov-levels { margin-top: 20px; display: flex; gap: 24px; }
+.ov-levels button { width: 190px; height: 52px; font: 700 17px var(--display); letter-spacing: .1em; }
 .ov-page p { margin: 12px 0 0; font: 13px var(--body); color: #d9d2ee; }
 .ov-done { width: 240px; height: 54px; margin-top: 20px; font: 800 18px var(--display); letter-spacing: .1em; }
 .ov-dancers .ov-done { width: 180px; height: 46px; margin-top: 46px; }

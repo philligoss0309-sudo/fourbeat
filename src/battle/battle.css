@@ -59,7 +59,7 @@
 .bt-id.lit { opacity: 1; }
 .bt-id img { width: 52px; height: 52px; flex: none; object-fit: cover; object-position: 50% 0; border-radius: 14px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 22%, #0a0716); transition: transform .25s cubic-bezier(.2, 1.4, .4, 1); }
 .bt-id.lit img { transform: scale(1.06); }
-.bt-id small { display: block; font-size: 13px; line-height: 1.2; color: #dcd4f2; }
+.bt-id small { display: block; white-space: nowrap; font-size: 13px; line-height: 1.2; color: #dcd4f2; }
 .bt-id b { font: 800 22px/1.1 var(--display); font-variant-numeric: tabular-nums; }
 .bt-id[data-side="1"] { flex-direction: row-reverse; text-align: right; }
 .bt-id[data-side="1"] em { margin-left: auto; }

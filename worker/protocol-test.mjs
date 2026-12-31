@@ -50,7 +50,7 @@ const NAMES = ['DUCK-11', 'MANGO-22', 'PIXEL-33', 'MOCHI-44', 'COMET-55'];
 
 async function create(opts) {
   const h = await open('/create', opts);
-  h.send({ type: 'create', name: NAMES[0], character: 'neon', settings });
+  h.send({ type: 'create', name: NAMES[0], character: 'neon', settings, ...opts?.hello });
   const joined = await h.wait('joined');
   h.id = joined.you;
   h.code = joined.room.code;
@@ -58,7 +58,7 @@ async function create(opts) {
 }
 async function join(code, i, opts) {
   const c = await open('/room/' + code, opts);
-  c.send({ type: 'join', code, name: NAMES[i], character: 'ginger' });
+  c.send({ type: 'join', code, name: NAMES[i], character: 'ginger', ...opts?.hello });
   const answer = await Promise.race([c.wait('joined'), c.wait('error')]);
   c.id = answer?.you;
   c.error = answer?.code;
@@ -159,6 +159,45 @@ await sleep(500);
 const after = await join(h.code, 1);
 check('empty room is forgotten', after.error === 'bad-code', after.log);
 bye(bad, fifth, late, after);
+
+// --- Battle, emotes and Expert, next to games that have never heard of them ---
+{
+  const full = { characters: ['neon', 'ginger'], tracks: ['neon-03', 'sage-02'], levels: ['chill', 'normal', 'hard', 'expert'], modes: ['battle'] };
+  const older = { characters: full.characters, tracks: full.tracks };
+  const battle = { trackId: 'sage-02', difficulty: 'normal', mode: 'battle' };
+  const a = await create({ hello: { settings: battle, content: full } });
+  check('relay says what it can do', ['expert', 'battle', 'emote', 'moves'].every((f) => a.last('joined').can?.includes(f)), a.last('joined').can);
+  const old = await join(a.code, 1, { hello: { content: older } });
+  check('older game is told it lacks Battle', old.error === 'content', old.log);
+  const b = await join(a.code, 1, { hello: { content: full } });
+  const third = await join(a.code, 2, { hello: { content: full } });
+  check('a battle holds two', b.id && third.error === 'full', third.log);
+  a.send({ type: 'emote', emote: 'hype' });
+  a.send({ type: 'emote', emote: 'tease' });
+  await b.wait('emote');
+  await sleep(200);
+  check('emote reaches the other player, and a second one straight after does not', b.of('emote').length === 1 && b.last('emote').emote === 'hype' && !a.last('emote'), b.of('emote'));
+  await play([a, b]);
+  const events = [{ k: 'note', t: 1200, l: 2, j: 'perfect' }];
+  a.send({ type: 'battle', events });
+  check('battle events reach the other player as sent', JSON.stringify((await b.wait('battle'))?.events) === JSON.stringify(events) && !a.last('battle'));
+  check('battle ends in results', (await results([a, b], [stats(9), stats(8)]))?.length === 2);
+  a.send({ type: 'settings', settings: { trackId: 'neon-03', difficulty: 'expert' } });
+  check('Expert for two games that have it', (await b.wait('room', (m) => m.room.settings.difficulty === 'expert')) != null);
+  bye(a, b, old, third);
+
+  const c = await create({ hello: { content: full } });
+  const d = await join(c.code, 1, { hello: { content: older } });
+  check('older game gets the settings it always got', JSON.stringify(d.last('joined').room.settings) === JSON.stringify(settings), d.last('joined').room.settings);
+  for (const [what, next] of [['Expert', { ...settings, difficulty: 'expert' }], ['Battle', battle]]) {
+    const n = c.of('error').length;
+    c.send({ type: 'settings', settings: next });
+    check(`room with an older game stays off ${what}`, (await c.wait('error', () => true, 5000, n)) != null && c.last('room').room.settings.difficulty === 'normal');
+  }
+  await play([c, d]);
+  check('older and newer game play a match', (await results([c, d], [stats(3), stats(4)]))?.length === 2);
+  bye(c, d);
+}
 
 // --- time limits ---
 {

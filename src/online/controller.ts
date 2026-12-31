@@ -13,10 +13,12 @@ import { phoneDancersHtml, phoneEntryHtml, phoneFaceHtml, phoneJoiningHtml, phon
 import { faceOffMs } from '../menu/face-off';
 import { cleanCodeInput, CODE_LENGTH, makeGuestName } from './codes';
 import { Hud, type LivePlayer } from './hud';
-import type { ClientMessage, MatchInfo, MatchSettings, PlayerStats, ResultRow, RoomState, ServerMessage } from './protocol';
+import type { OnlineBattle } from '../battle/mode';
+import { emoteOf, Emotes } from './emotes';
+import type { BattleWire, ClientMessage, MatchInfo, MatchSettings, PlayerStats, RelayFeature, ResultRow, RoomState, ServerMessage } from './protocol';
 import { INVITE_HOLD_MS, FINISH_GRACE_MS, LOAD_TIMEOUT_MS, START_DELAY_MS } from './room';
 import { LOBBY_SILENCE_MS, MATCH_SILENCE_MS, roomUrl, WebSocketTransport } from './transport';
-import { asset, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, onOldRelay, ownContent, movesNote, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
+import { asset, BATTLE_TRACK, canShow, DIFFICULTY_LABEL, dancerMenuHtml, entryHtml, faceHtml, isOnlineTrack, lossSrc, needs, onOldRelay, ownContent, movesNote, paintCodeBoxes, pickerHtml, resultsHtml, settleMatch, roomHtml, roomStartable } from './view';
 import { VERSUS_DICE_REVEAL_MS } from '../sound/versus-callouts';
 
 /** What the game itself has to provide. */
@@ -45,6 +47,23 @@ export interface OnlineGameHost {
   /** Cut it off if it is still speaking. */
   stopReadyLine(): void;
   toast(message: string): void;
+  /** Focus mode is on, and the keys that play the lanes. */
+  focus(): boolean;
+  laneKeys(): readonly string[];
+  /** Plays a match of turns and attacks in place of the usual one. */
+  battle: {
+    prepare(settings: MatchSettings): Promise<void>;
+    start(match: OnlineBattle): void;
+    hear(events: readonly BattleWire[]): void;
+    hearScore(score: number): void;
+    retell(): void;
+    rivalAway(away: boolean): void;
+    rivalLeft(): void;
+    stepHidden(): void;
+    stats(): PlayerStats;
+    /** Off the screen. */
+    close(): void;
+  };
   /** Splash, streaks, lead changes, last count and the result stamp. */
   fx?: VersusEffects;
 }
@@ -115,11 +134,18 @@ export class OnlineVersus {
   private awake: WakeLockSentinel | null = null;
   private waking = false;
   private notice = '';
-  /** The relay settles whether a match has Swipes, Slams and Glides. Older ones don't, so everyone plays plain notes. */
-  private relayMoves = false;
+  /** When the match on its way should begin. */
+  private dueAt = 0;
   private busy = false;
   /** The relay we are in a room on only accepts the first four dancers and their songs. */
   private oldRelay = false;
+  /** What else the relay of this room can do. Null outside a room. */
+  private can: readonly RelayFeature[] | null = null;
+  /** The song to go back to when the host turns Battle off again. */
+  private duelTrack = '';
+  private battling = false;
+  /** When the match this player came back to was started, or 0. */
+  private runningSince = 0;
   /** The create or join request waiting for an answer. */
   private asked: ClientMessage | null = null;
   private settings!: MatchSettings;
@@ -155,11 +181,21 @@ export class OnlineVersus {
   private replyTimer = 0;
   private giveUpTimer = 0;
   private host: OnlineGameHost;
+  private emotes: Emotes;
   private url: string;
 
   constructor(host: OnlineGameHost, url: string) {
     this.host = host;
     this.url = url;
+    this.emotes = new Emotes({
+      send: (id) => {
+        this.send({ type: 'emote', emote: id });
+        this.showEmote(this.me, id);
+      },
+      sound: (side) => host.fx?.show.host.sound('emote', side),
+      focus: () => host.focus(),
+      laneKeys: () => host.laneKeys(),
+    });
     this.root.id = 'online-root';
     this.root.hidden = true;
     this.canvas.className = 'ov-canvas';
@@ -272,12 +308,14 @@ export class OnlineVersus {
       this.canvas.className = phone ? 'ov-phone' : 'ov-canvas';
       if (this.view !== 'closed') this.render();
     }
+    if (this.view === 'match') this.placeEmotes();
     this.canvas.style.transform = phone ? '' : `translate(-50%, -50%) scale(${Math.min(window.innerWidth / 1280, window.innerHeight / 800)})`;
   }
 
   private show(view: View): void {
     if (this.view === 'results' && view !== 'results') this.host.stopCallout();
     this.view = view;
+    if (view !== 'match') this.endBattle();
     if (view !== 'room') this.endFace();
     this.popup = null;
     this.stopAnimations();
@@ -326,8 +364,25 @@ export class OnlineVersus {
     }
   }
 
+  private placeEmotes(): void {
+    const on = this.room && !this.face && !this.popup && this.can?.includes('emote');
+    this.emotes.update(!on ? 'off' : this.view === 'match' ? (this.battling ? 'battle' : 'match') : this.view === 'room' || this.view === 'results' ? 'page' : 'off', this.phone);
+  }
+
+  private showEmote(id: string, emote: string): void {
+    const player = this.room?.players.find((p) => p.id === id);
+    if (player && emoteOf(emote)) this.emotes.show(emote, player.character, player.name, id === this.me);
+  }
+
+  private endBattle(): void {
+    if (!this.battling) return;
+    this.battling = false;
+    this.host.battle.close();
+  }
+
   private render(): void {
     this.checkReady();
+    this.placeEmotes();
     const scrolled = [...this.canvas.querySelectorAll('.ph-body, [data-ref="songs"]')].map((el) => [el.className, el.getAttribute('data-ref'), el.scrollTop] as const);
     this.paint();
     for (const [name, ref, top] of scrolled) {
@@ -344,7 +399,7 @@ export class OnlineVersus {
     const picker = this.popup === 'picker' && picking;
     // On a computer a picker is a page of its own; on a phone it slides up over the page.
     if (picker && !phone) {
-      this.canvas.innerHTML = pickerHtml(picking, this.view === 'room' && this.oldRelay);
+      this.canvas.innerHTML = pickerHtml(picking, this.view === 'room' && this.oldRelay, this.can);
       return;
     }
     if (this.popup === 'dancer' && !phone) {
@@ -359,7 +414,7 @@ export class OnlineVersus {
       if (hadFocus) this.codeInput()?.focus();
       this.paintCode();
     } else if (this.view === 'room' && this.room) {
-      this.canvas.innerHTML = (phone ? phoneRoomHtml : roomHtml)({ room: this.room, me: this.me, notice: this.notice, moves: this.relayMoves ? movesNote(this.room, this.me) : '', loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
+      this.canvas.innerHTML = (phone ? phoneRoomHtml : roomHtml)({ room: this.room, me: this.me, notice: this.notice, moves: this.can?.includes('moves') ? movesNote(this.room, this.me) : '', loading: this.room.phase !== 'lobby', loadNote: this.loadNote });
     } else if (this.view === 'results' && this.room) {
       this.stopAnimations();
       this.canvas.innerHTML = (phone ? phoneResultsHtml : resultsHtml)({ rows: this.rows, me: this.me, host: this.room.hostId === this.me, code: this.room.code, settings: this.match!.settings, matchNo: this.match!.matchNo, notice: this.notice || this.resultNote });
@@ -367,7 +422,7 @@ export class OnlineVersus {
     } else {
       this.canvas.innerHTML = '';
     }
-    if (picker) this.canvas.insertAdjacentHTML('beforeend', phonePickerHtml(picking, this.view === 'room' && this.oldRelay));
+    if (picker) this.canvas.insertAdjacentHTML('beforeend', phonePickerHtml(picking, this.view === 'room' && this.oldRelay, this.can));
     if (this.popup === 'dancer') this.canvas.insertAdjacentHTML('beforeend', phoneDancersHtml(this.host.character(), this.oldRelay));
   }
 
@@ -392,7 +447,7 @@ export class OnlineVersus {
       you: me.character,
       rival: rival.character,
       tags: [`${me.name} · You`, rival.name],
-      tape: `${song.title}   ${Math.round(song.bpm)} BPM   ${DIFFICULTY_LABEL[match.settings.difficulty]}`,
+      tape: `${song.title}   ${Math.round(song.bpm)} BPM   ${DIFFICULTY_LABEL[match.settings.difficulty]}${match.settings.mode === 'battle' ? '   BATTLE' : ''}`,
       spoken: [...new Set([me.character, rival.character])],
       foot: this.phone ? 36 : window.innerHeight * 0.09,
       under: true,
@@ -540,14 +595,18 @@ export class OnlineVersus {
     if (!m.match) return this.render();
     if (this.view === 'match' && this.match?.matchNo === m.match.matchNo) {
       // Sent into a dead connection, perhaps: say again that we are done.
-      if (this.finished) this.send({ type: 'finish', stats: this.live.get(this.me)?.stats ?? this.host.stats() });
+      if (this.battling) this.host.battle.retell();
+      if (this.finished) this.send({ type: 'finish', stats: this.live.get(this.me)?.stats ?? this.stats() });
       return;
     }
     if (this.match?.matchNo !== m.match.matchNo) {
       if (this.view === 'match') this.host.restore();
       this.beginLoad(m.match, phase === 'playing');
     }
-    else if (this.songReady) this.send({ type: 'loaded' });
+    else {
+      if (m.match.runningMs) this.runningSince = performance.now() - m.match.runningMs;
+      if (this.songReady) this.send({ type: 'loaded' });
+    }
     // The go was sent while we were away.
     if (phase === 'playing') this.onMessage({ type: 'go', delayMs: START_DELAY_MS });
     this.render();
@@ -556,7 +615,12 @@ export class OnlineVersus {
   private markAway(): void {
     for (const p of this.room?.players ?? []) {
       const live = this.live.get(p.id);
-      if (live) live.player = { ...live.player, away: p.away };
+      if (!live) continue;
+      const before = Boolean(live.player.away);
+      live.player = { ...live.player, away: p.away };
+      if (!this.battling || p.id === this.me || before === Boolean(p.away)) continue;
+      this.host.battle.rivalAway(!before);
+      if (before) this.host.battle.retell(); // whatever was said meanwhile never reached them
     }
   }
 
@@ -622,15 +686,30 @@ export class OnlineVersus {
       case 'picker-done':
         this.popup = null;
         break;
+      case 'mode':
       case 'track':
       case 'diff': {
         const base = this.view === 'room' && this.room ? this.room.settings : this.settings;
+        if (verb === 'mode' && arg === (base.mode ?? 'duel')) break;
         if (verb === 'track' && this.view === 'room' && this.oldRelay && !onOldRelay('tracks', arg)) {
           this.popup = null;
           this.notice = 'The online server needs an update before it can use that song.';
           break;
         }
-        this.settings = verb === 'track' ? { ...base, trackId: arg } : { ...base, difficulty: arg as MatchSettings['difficulty'] };
+        let next: MatchSettings;
+        if (verb === 'track') next = { ...base, trackId: arg };
+        else if (verb === 'diff') next = { ...base, difficulty: arg as MatchSettings['difficulty'] };
+        else if (arg === 'battle') {
+          this.duelTrack = base.trackId;
+          next = { ...base, trackId: BATTLE_TRACK, mode: 'battle' };
+        } else next = { trackId: this.duelTrack || base.trackId, difficulty: base.difficulty };
+        const need = needs(next);
+        if (need && this.can && !this.can.includes(need) && verb !== 'track') {
+          this.popup = null;
+          this.notice = `The online server needs an update before it can use ${need === 'battle' ? 'Battle' : 'Expert'}.`;
+          break;
+        }
+        this.settings = next;
         if (this.view === 'room' && this.room) {
           this.room = { ...this.room, settings: this.settings };
           this.send({ type: 'settings', settings: this.settings });
@@ -699,6 +778,8 @@ export class OnlineVersus {
     window.clearTimeout(this.goTimer);
     this.room = null;
     this.token = '';
+    this.can = null;
+    this.endBattle();
     this.match = null;
     this.prepared = null;
     this.busy = false;
@@ -713,7 +794,7 @@ export class OnlineVersus {
       case 'joined':
         if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
         this.oldRelay = !m.openRoster;
-        this.relayMoves = m.can?.includes('moves') ?? false;
+        this.can = m.can ?? [];
         this.me = m.you;
         this.token = m.token ?? '';
         this.room = m.room;
@@ -722,6 +803,7 @@ export class OnlineVersus {
         this.watchPhase();
         this.name = m.room.players.find((p) => p.id === m.you)?.name ?? this.name;
         this.show('room');
+        this.settleOldRelay();
         break;
       case 'room': {
         if (!this.canShowRoom(m.room.players, m.room.settings)) return this.rejectRoom();
@@ -776,18 +858,31 @@ export class OnlineVersus {
           window.clearTimeout(this.goTimer);
           // The face-off starts together everywhere too, so waiting for its end keeps the players in step.
           const faceLeft = this.face ? this.face.until - performance.now() : 0;
-          this.goTimer = window.setTimeout(() => this.beginMatch(), Math.max(m.delayMs, faceLeft));
+          const wait = Math.max(m.delayMs, faceLeft);
+          this.dueAt = performance.now() + wait;
+          this.goTimer = window.setTimeout(() => this.beginMatch(), wait);
         });
         break;
       }
       case 'progress': {
         const p = this.live.get(m.id);
         if (p) p.stats = m.stats;
+        if (this.battling) this.host.battle.hearScore(m.stats.score);
         break;
       }
+      case 'battle':
+        if (this.battling && m.id !== this.me) this.host.battle.hear(m.events);
+        break;
+      case 'emote':
+        this.showEmote(m.id, m.emote);
+        break;
+      case 'cancelled':
+        this.cancelled(m.message);
+        break;
       case 'gone': {
         const p = this.live.get(m.id);
         if (p) p.gone = true;
+        if (this.battling) this.host.battle.rivalLeft();
         break;
       }
       case 'results':
@@ -798,7 +893,35 @@ export class OnlineVersus {
 
   /** Never stand in another dancer or song for one this game does not have. */
   private canShowRoom(players: { character: string }[], settings: MatchSettings): boolean {
-    return canShow(players.map((p) => p.character), settings.trackId);
+    return canShow(players.map((p) => p.character), settings.trackId, settings.mode);
+  }
+
+  /** A relay from before Battle and Expert drops the one and can't keep older games out of the other. */
+  private settleOldRelay(): void {
+    const { room } = this;
+    if (!room || room.hostId !== this.me) return;
+    const wanted = needs(this.settings);
+    if (!wanted || this.can?.includes(wanted)) return;
+    if (room.settings.difficulty === 'expert') this.send({ type: 'settings', settings: { ...room.settings, difficulty: 'hard' } });
+    this.host.toast(`The online server needs an update before it can use ${wanted === 'battle' ? 'Battle' : 'Expert'}.`);
+  }
+
+  /** The match was called off before it began. */
+  private cancelled(message: string): void {
+    window.clearTimeout(this.goTimer);
+    this.clearLate();
+    this.match = null;
+    this.prepared = null;
+    this.endFace();
+    this.host.battle.close();
+    this.host.restore();
+    this.show('room');
+    this.notice = message;
+    this.render();
+  }
+
+  private stats(): PlayerStats {
+    return this.battling ? this.host.battle.stats() : this.host.stats();
   }
 
   private rejectRoom(): void {
@@ -819,6 +942,7 @@ export class OnlineVersus {
 
   private beginLoad(match: MatchInfo, running = false): void {
     this.match = match;
+    this.runningSince = running && match.runningMs !== undefined ? performance.now() - match.runningMs : 0;
     this.finished = false;
     this.host.stopReadyLine();
     this.clearLate();
@@ -834,7 +958,7 @@ export class OnlineVersus {
       for (const tier of FRAME_TIERS) characterTierFrameSrcs(player.character, tier).forEach((src) => (new Image().src = asset(src)));
     }
     const transport = this.transport;
-    const prepared = this.host.prepare(match.settings);
+    const prepared = match.settings.mode === 'battle' ? this.host.battle.prepare(match.settings) : this.host.prepare(match.settings);
     this.prepared = prepared;
     this.endFace();
     // Nobody waits for a player who comes back to a song that is already running.
@@ -872,10 +996,12 @@ export class OnlineVersus {
     window.clearTimeout(this.loadTimer);
     this.splash?.part(document.body);
     this.splash = null;
+    this.battling = this.match.settings.mode === 'battle';
     this.show('match');
     this.warnIfLate();
-    this.host.start();
-    this.host.fx?.begin(document.body, () => {
+    if (this.battling) this.startBattle(this.match);
+    else this.host.start();
+    if (!this.battling) this.host.fx?.begin(document.body, () => {
       const stage = document.getElementById('stage');
       return stage ? [stage.getBoundingClientRect()] : [];
     }, false);
@@ -884,14 +1010,38 @@ export class OnlineVersus {
     this.tick();
   }
 
+  private startBattle(match: MatchInfo): void {
+    const { players } = match;
+    const you = players.find((p) => p.id === this.me)!;
+    const rival = players.find((p) => p.id !== this.me)!;
+    this.host.battle.start({
+      level: match.settings.difficulty,
+      you: you.character,
+      rival: rival.character,
+      rivalName: rival.name,
+      // Turns about, so a rematch swaps who goes first.
+      first: players[(match.matchNo - 1) % players.length] === you,
+      since: this.runningSince || this.dueAt,
+      send: (events) => this.send({ type: 'battle', events }),
+      over: () => this.localFinished(),
+      leave: () => this.leave(),
+    });
+    this.placeEmotes(); // the board it sits on is up now
+    if (this.live.get(rival.id)?.player.away) this.host.battle.rivalAway(true);
+    if (this.live.get(rival.id)?.gone) this.host.battle.rivalLeft();
+  }
+
   private tick(): void {
     if (!this.match || !this.room) return;
+    if (this.battling) this.host.battle.stepHidden();
     const self = this.live.get(this.me);
     if (self && !this.finished) {
-      self.stats = this.host.stats();
+      self.stats = this.stats();
       this.send({ type: 'progress', stats: self.stats });
     }
+    if (this.battling) return;
     this.hud.update([...this.live.values()], this.me, this.room.code, this.host.beat());
+    if (this.phone) this.placeEmotes();
     const { fx } = this.host;
     if (!fx || !self) return;
     const seen = (p: LivePlayer): VersusPlayer => ({ who: p.player.character, score: p.stats.score, combo: p.stats.combo, accuracy: p.stats.accuracy, gone: p.gone });
@@ -902,7 +1052,7 @@ export class OnlineVersus {
   localFinished(): void {
     if (this.finished || !this.inMatch) return;
     this.finished = true;
-    const stats = this.host.stats();
+    const stats = this.stats();
     const self = this.live.get(this.me);
     if (self) self.stats = stats;
     this.waiting.hidden = false;
@@ -913,6 +1063,7 @@ export class OnlineVersus {
     window.clearInterval(this.ticker);
     window.clearTimeout(this.goTimer);
     // The room closed the match before this player finished: stop their run.
+    this.endBattle();
     if (!this.finished) this.host.restore();
     window.clearTimeout(this.loadTimer);
     this.rows = rows;

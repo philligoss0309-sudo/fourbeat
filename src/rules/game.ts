@@ -493,6 +493,11 @@ export class Run {
     if (note.hold) this.startHold(note, note.time, true);
   }
 
+  /** A note judged somewhere else, by the game of the player who played it. */
+  settle(note: Note, name: JudgementName): void {
+    if (this.status === 'playing' && !note.judged && !note.skipped) this.apply(note, name, 0);
+  }
+
   /** Practice A-B section loop seek: resets notes from chartTime onward without wiping groove. */
   seekLoop(chartTime: number): void {
     this.clearHolds();

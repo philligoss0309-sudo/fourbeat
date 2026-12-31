@@ -63,7 +63,11 @@
 .ph-sheet button[aria-pressed='true'] { border-color: #ffe56b; background: #ffe56b24; }
 .ph-sheet .ph-btn { flex: none; }
 .ph-sheet .ph-main { min-height: 54px; font-size: 18px; background: linear-gradient(90deg, #ff8fb8, #ffe56b, #7dfce8) !important; color: #120a1e !important; text-shadow: none !important; }
-.ph-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ph-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ph-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ph-modes strong { display: block; font: 700 17px/1.2 var(--display); }
+.ph-modes small { color: #cfc8e6; font-size: 13px; }
+.ph-sheet button[data-off] { opacity: .5; }
 .ph-songs { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 8px; }
 .ph-songs button { display: flex; align-items: center; gap: 12px; padding: 6px; text-align: left; }
 .ph-songs img { width: 44px; height: 44px; border-radius: 8px; }

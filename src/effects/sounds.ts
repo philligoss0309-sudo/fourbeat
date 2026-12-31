@@ -1,6 +1,6 @@
 /** The sounds of the versus and Tour effects, made from tones and noise when they are needed. No recordings. */
 export type EffectSound =
-  | 'line' | 'card' | 'impact' | 'part' | 'cut' | 'bigCut' | 'lead' | 'fall' | 'call' | 'tick' | 'lastTick' | 'stamp' | 'win' | 'lose'
+  | 'line' | 'card' | 'impact' | 'part' | 'cut' | 'bigCut' | 'lead' | 'fall' | 'call' | 'tick' | 'lastTick' | 'stamp' | 'win' | 'lose' | 'emote'
   | 'static' | 'arrive' | 'jump' | 'nick' | 'pop' | 'beat' | 'wind' | 'restored' | 'out';
 
 /** These follow the song so closely that they would only sound late on Bluetooth speakers. */
@@ -184,6 +184,10 @@ export class EffectSounds {
         break;
       case 'lose':
         [0, 0.16, 0.32].forEach((t, i) => this.chord([311, 294, 220][i]!, [0, 3, 7], i > 1 ? 0.8 : 0.22, 0.45, t));
+        break;
+      case 'emote':
+        this.tone(520, 1180, 0.1, 0.3 * v + 0.1, 'triangle', 0, s * 0.5);
+        this.tone(1180, 1560, 0.09, 0.2, 'sine', 0.08, s * 0.5);
         break;
       case 'static':
         this.stutter(4, 0.6, 0.4);
