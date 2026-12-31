@@ -134,7 +134,8 @@ export class OnlineVersus {
   private awake: WakeLockSentinel | null = null;
   private waking = false;
   private notice = '';
-  /** The relay settles whether a match has Swipes, Slams and Glides. Older ones don't, so everyone plays plain notes. */
+  /** When the match on its way should begin. */
+  private dueAt = 0;
   private busy = false;
   /** The relay we are in a room on only accepts the first four dancers and their songs. */
   private oldRelay = false;
@@ -857,7 +858,9 @@ export class OnlineVersus {
           window.clearTimeout(this.goTimer);
           // The face-off starts together everywhere too, so waiting for its end keeps the players in step.
           const faceLeft = this.face ? this.face.until - performance.now() : 0;
-          this.goTimer = window.setTimeout(() => this.beginMatch(), Math.max(m.delayMs, faceLeft));
+          const wait = Math.max(m.delayMs, faceLeft);
+          this.dueAt = performance.now() + wait;
+          this.goTimer = window.setTimeout(() => this.beginMatch(), wait);
         });
         break;
       }
@@ -1018,7 +1021,7 @@ export class OnlineVersus {
       rivalName: rival.name,
       // Turns about, so a rematch swaps who goes first.
       first: players[(match.matchNo - 1) % players.length] === you,
-      late: this.runningSince ? (performance.now() - this.runningSince) / 1000 : 0,
+      since: this.runningSince || this.dueAt,
       send: (events) => this.send({ type: 'battle', events }),
       over: () => this.localFinished(),
       leave: () => this.leave(),

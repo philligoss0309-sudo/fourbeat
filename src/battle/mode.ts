@@ -63,8 +63,8 @@ export interface OnlineBattle {
   rivalName: string;
   /** This player has the first turn. */
   first: boolean;
-  /** Seconds the match has already been running. */
-  late: number;
+  /** When the match began or was due to begin, on the page's clock, so a slow start doesn't put this player behind. */
+  since: number;
   send(events: BattleWire[]): void;
   /** This player's match is over. */
   over(): void;
@@ -443,7 +443,7 @@ export class BattleMode {
     this.beat = BAREFOOT.lead;
     this.layout();
     this.host.leaveRoom();
-    const from = battle.timeOf(BAREFOOT.lead) + (online?.late ?? 0);
+    const from = battle.timeOf(BAREFOOT.lead) + (online ? Math.max(0, performance.now() - online.since) / 1000 : 0);
     this.host.play(from);
     this.anchor = { wall: Date.now(), time: from + this.host.offset() };
     // Online the names were spoken with the opening splash.

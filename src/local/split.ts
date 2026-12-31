@@ -701,6 +701,7 @@ export class LocalSplit {
     side.pressed[lane] = down;
     side.pane.querySelector('[data-lane="' + lane + '"]')?.classList.toggle('on', down);
     if (!down || this.phase !== 'play') return;
+    side.pad = true;
     const time = this.host.time();
     if (!side.run.tryHit(lane, time)) side.run.whiff(lane, time);
     this.feedback(side);
@@ -728,6 +729,8 @@ export class LocalSplit {
         prev[lane] = down;
       }
       this.padPrev[player] = prev;
+      const side = this.sides[player];
+      for (const dir of side?.sticks.poll([pad]) ?? []) this.swipe(side, dir, true, true);
     });
     for (const player of [0, 1] as const) {
       if (active.length > player) continue;
