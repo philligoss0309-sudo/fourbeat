@@ -32,7 +32,8 @@ Version 2, approved by Patrick on 2026-12-31. Open to change if it slows us down
 - Every new or replaced picture, sound or chart gets one log entry with the file, the version, its status (concept, approved or in game)
   and who approved it.
 - Released characters are logged in `notes/ASSETS.md`, which is public.
-- Unreleased characters are logged privately with Patrick, not in `notes/ASSETS.md`. Their files and names stay out of this public repo until
+- Unreleased characters are logged in Patrick's private repo `fourbeat-unreleased-assets`, not in `notes/ASSETS.md`. Its README has the rules.
+  Their files and names stay out of this public repo until
   Patrick says otherwise.
 - Patrick's approval of an asset is final. Neither model can block an approved asset over taste.
 - Asset audits check technical fit (size, cutout, placement, file budget) and rights: no real-world logos and no copied characters.
