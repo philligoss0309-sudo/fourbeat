@@ -134,7 +134,7 @@ export class ScoresPage {
         <button type="button" class="own-quiet" data-scores="leave">${this.sure ? 'Remove all my scores?' : 'Leave the boards'}</button></div>`
       : '<p>Want to be on here? Finish one of the game’s songs, then press <strong>Post to leaderboard</strong>. Practice speeds, Auto-Play, No-Fail and Roomier Timing don’t count.</p>';
     this.root.innerHTML = `<div class="own-page sb-page">
-      <header><h2 tabindex="-1">Leaderboards</h2><button type="button" class="own-quiet" data-scores="close">Close</button></header>
+      <header><h2 tabindex="-1">Leaderboards</h2><button type="button" class="own-quiet" data-scores="close">Back to menu</button></header>
       <div class="sb-song"><button type="button" data-scores="prev" aria-label="Previous song">‹</button>
         <h3 aria-live="polite">${esc(trackMeta(this.track).title)}</h3><button type="button" data-scores="next" aria-label="Next song">›</button></div>
       <div class="sb-levels" role="group" aria-label="Level">${DIFFICULTIES.map((d) => `<button type="button" data-scores="${d}" aria-pressed="${d === this.level}">${DIFFICULTY_NAME[d]}</button>`).join('')}</div>

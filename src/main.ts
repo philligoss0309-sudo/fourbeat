@@ -1,4 +1,5 @@
 import './app/site'; // first: decides where saves live
+import { CardTabs, wireFold } from './menu/tabs';
 import { syncRosterLayout } from './dancers/drifa';
 import { BattleMode } from './battle/mode';
 import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
@@ -354,6 +355,7 @@ const cosmeticsBtn = must<HTMLButtonElement>('cosmetics-btn');
 const cosmeticsNewDot = must<HTMLElement>('cosmetics-new-dot');
 const cosmeticsModal = must<HTMLElement>('cosmetics-modal');
 const cosmeticsClose = must<HTMLButtonElement>('cosmetics-close');
+const unlockTabs = new CardTabs(cosmeticsModal);
 const cosmeticsOutfits = must<HTMLElement>('cosmetics-outfits');
 const cosmeticsSkins = must<HTMLElement>('cosmetics-skins');
 const outfitDefaultBtn = must<HTMLButtonElement>('outfit-default-btn');
@@ -1506,6 +1508,10 @@ function toast(message: string): void {
   }, 1700);
 }
 
+const optionTabs = new CardTabs(visualsModal);
+wireFold(must<HTMLButtonElement>('pause-practice-toggle'));
+wireFold(must<HTMLButtonElement>('results-more'));
+
 function openVisualsModal(): void {
   visualsModal.hidden = false;
 }
@@ -1552,10 +1558,8 @@ function applyVisualSettings(persist: boolean): void {
   visScrollVal.textContent = scrollSpeedLabel(visuals.scrollSpeed);
   visDimSlider.value = String(visuals.laneDim);
   visDimVal.textContent = `${visuals.laneDim}%`;
-  visCalmBtn.setAttribute('aria-pressed', String(visuals.calmBackground));
-  visCalmBtn.textContent = visuals.calmBackground ? 'Calm Background: On' : 'Calm Background: Off';
-  visEarlyLateBtn.setAttribute('aria-pressed', String(visuals.earlyLate));
-  visEarlyLateBtn.textContent = visuals.earlyLate ? 'Fast / Slow: On' : 'Fast / Slow: Off';
+  visCalmBtn.setAttribute('aria-checked', String(visuals.calmBackground));
+  visEarlyLateBtn.setAttribute('aria-checked', String(visuals.earlyLate));
   visOffsetSlider.value = String(offsetMs);
   visOffsetVal.textContent = describeOffset(offsetMs);
 
@@ -1590,18 +1594,14 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of scrollDirBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.scrollDir === visuals.scrollDirection));
   }
-  visFocusBtn.setAttribute('aria-pressed', String(visuals.focusMode));
-  visFocusBtn.textContent = visuals.focusMode ? 'Focus / Public Mode: On' : 'Focus / Public Mode: Off';
+  visFocusBtn.setAttribute('aria-checked', String(visuals.focusMode));
   const opacityPct = Math.round(clampDancerOpacity(visuals.dancerOpacity) * 100);
   visDancerOpacitySlider.value = String(opacityPct);
   visDancerOpacityVal.textContent = opacityPct === 0 ? 'Hidden (0%)' : `${opacityPct}%`;
   visDancerOpacityHint.hidden = !visuals.focusMode;
-  visBeatSnapBtn.setAttribute('aria-pressed', String(visuals.beatSnap));
-  visBeatSnapBtn.textContent = visuals.beatSnap ? 'Beat-Snap Accents: On' : 'Beat-Snap Accents: Off';
-  visMirrorBtn.setAttribute('aria-pressed', String(visuals.mirror));
-  visMirrorBtn.textContent = visuals.mirror ? 'Mirror Mod: On' : 'Mirror Mod: Off';
-  visNoFailBtn.setAttribute('aria-pressed', String(visuals.noFail));
-  visNoFailBtn.textContent = visuals.noFail ? 'No-Fail / Assist: On' : 'No-Fail / Assist: Off';
+  visBeatSnapBtn.setAttribute('aria-checked', String(visuals.beatSnap));
+  visMirrorBtn.setAttribute('aria-checked', String(visuals.mirror));
+  visNoFailBtn.setAttribute('aria-checked', String(visuals.noFail));
   visBtMuteBtn.setAttribute('aria-checked', String(visuals.bluetoothMute));
   for (const btn of hitsoundPresetBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.hitsoundPreset === visuals.hitsoundPreset));
@@ -1629,7 +1629,6 @@ function applyVisualSettings(persist: boolean): void {
   pip.enabled = visuals.pip && !visuals.focusMode;
   app.dataset.look = visuals.look;
   document.documentElement.dataset.look = visuals.look; // Tour, versus and Battle live outside the app
-  must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
   for (const btn of lookBtns) btn.setAttribute('aria-checked', String(btn.dataset.look === visuals.look));
   for (const btn of duoModeBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
@@ -1797,8 +1796,7 @@ function setDifficulty(next: Difficulty): void {
 function setTick(on: boolean): void {
   tickOn = on;
   engine.tickEnabled = on;
-  tickBtn.setAttribute('aria-pressed', String(on));
-  tickBtn.textContent = on ? 'Hit ticks on' : 'Hit ticks off';
+  tickBtn.setAttribute('aria-checked', String(on));
   save();
 }
 
@@ -1806,8 +1804,7 @@ function setVoice(on: boolean): void {
   voiceOn = on;
   barks.enabled = on;
   if (!on) barks.stop();
-  voiceBtn.setAttribute('aria-pressed', String(on));
-  voiceBtn.textContent = on ? 'Menu voice on' : 'Menu voice off';
+  voiceBtn.setAttribute('aria-checked', String(on));
   save();
 }
 
@@ -3577,7 +3574,7 @@ function beginKeybindCapture(lane: number): void {
 function cancelKeybindCapture(): void {
   rebindingLane = null;
   input.setCapturingKeybind(false);
-  visKeyHint.textContent = 'Click any lane button, then press a key. Duplicate keys swap automatically.';
+  visKeyHint.textContent = 'Pick a lane, then press a key.';
   syncKeybindLabels();
 }
 
@@ -4065,7 +4062,7 @@ function syncGhostStatusUi(): void {
     ghostActiveStatus.textContent = `Imported Ghost: ${importedGhost.trackTitle} (${importedGhost.difficulty.toUpperCase()} · ${importedGhost.score.toLocaleString('en-US')} · ${importedGhost.grade})`;
     ghostClearBtn.hidden = false;
   } else {
-    ghostActiveStatus.textContent = 'No imported ghost active. Local PB ghosts load automatically.';
+    ghostActiveStatus.textContent = '';
     ghostClearBtn.hidden = true;
   }
 }
@@ -4216,6 +4213,9 @@ function renderStreakAndCosmeticsUi(): void {
   renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');
+  for (const [tab, group] of [['outfits', cosmeticsOutfits], ['skins', cosmeticsSkins], ['frames', cosmeticsFrames], ['titles', cosmeticsTitles]] as const) {
+    unlockTabs.mark(tab, group.querySelector('[data-state="new"]') !== null);
+  }
   stageMenu?.sync();
 }
 
@@ -4355,6 +4355,7 @@ ghostCopyBtn.addEventListener('click', () => {
 
 ghostOpenImport.addEventListener('click', () => {
   results.hidden = true;
+  optionTabs.show('practice');
   openVisualsModal();
   ghostImportInput.focus();
 });
@@ -4391,6 +4392,9 @@ ytCopyChartBtn.addEventListener('click', () => {
 
 cosmeticsBtn.addEventListener('click', () => {
   renderStreakAndCosmeticsUi();
+  // Closing this page marks everything as seen, so open it on whatever is new.
+  const fresh = cosmeticsModal.querySelector('[data-state="new"].cosmetic-item')?.closest<HTMLElement>('[data-panel]');
+  if (fresh) unlockTabs.show(fresh.dataset.panel!);
   cosmeticsModal.hidden = false;
 });
 cosmeticsClose.addEventListener('click', () => {
@@ -5643,9 +5647,29 @@ function renderCharacterStoryBeats(id: CharacterId): void {
   }
 }
 
+/** Whose stories the Unlocks page lists. */
+let storyWho: CharacterId = characterId;
+const storyCast = must<HTMLElement>('story-cast');
+storyCast.innerHTML = CHARACTER_LIST.map(
+  (id) => `<button type="button" data-story-who="${id}" aria-label="${characterMeta(id).name}"><img loading="lazy" src="${resolveAsset(`ui/menu/bust-${id}.webp`)}" alt="" /><i class="new-dot" hidden aria-hidden="true"></i></button>`,
+).join('');
+storyCast.addEventListener('click', (event) => {
+  const who = (event.target as Element).closest<HTMLElement>('[data-story-who]')?.dataset.storyWho as CharacterId | undefined;
+  if (!who) return;
+  storyWho = who;
+  renderStoryGallery();
+});
+
 function renderStoryGallery(): void {
+  const fresh = (id: CharacterId): boolean => STORY_BEATS.some((beat) => beat.character === id && storyBeatBadgeState(storyProgress, beat.id) === 'new');
+  for (const btn of storyCast.querySelectorAll<HTMLElement>('[data-story-who]')) {
+    const id = btn.dataset.storyWho as CharacterId;
+    btn.setAttribute('aria-pressed', String(id === storyWho));
+    btn.querySelector<HTMLElement>('.new-dot')!.hidden = !fresh(id);
+  }
+  unlockTabs.mark('stories', CHARACTER_LIST.some(fresh));
   cosmeticsStories.innerHTML = '';
-  for (const beat of STORY_BEATS) {
+  for (const beat of STORY_BEATS.filter((each) => each.character === storyWho)) {
     const state = storyBeatBadgeState(storyProgress, beat.id);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -5675,6 +5699,7 @@ storyToggle.addEventListener('click', () => {
   }
 });
 cosmeticsBtn.addEventListener('click', () => {
+  storyWho = characterId;
   renderStoryGallery();
 });
 renderCharacterStoryBeats(characterId);
@@ -5912,6 +5937,8 @@ function gpScope(): NavScope | null {
 function gpPreferred(scope: NavScope): HTMLElement | null {
   if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
   if (scope.root === tutorialPanel.root) return tutorialPlay;
+  if (scope.kind === 'visuals') return optionTabs.tab;
+  if (scope.root === cosmeticsModal) return unlockTabs.tab;
   const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? (stageMenu?.sheet ? 'sm-sheet-close' : 'sm-play') : '';
   return id ? document.getElementById(id) : null;
 }

@@ -215,7 +215,7 @@ export class PlayerChartsPage {
     const held = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     const focus = held?.id ? `#${held.id}` : held?.dataset.pc ? `[data-pc="${held.dataset.pc}"]${held.dataset.id ? `[data-id="${held.dataset.id}"]` : ''}${held.dataset.level ? `[data-level="${held.dataset.level}"]` : ''}` : '';
     this.root.innerHTML = `<div class="own-page pc-page">
-      <header><h2 tabindex="-1">Player charts</h2><button type="button" class="own-quiet" data-pc="close">Close</button></header>
+      <header><h2 tabindex="-1">Player charts</h2><button type="button" class="own-quiet" data-pc="close">Back to menu</button></header>
       <p class="own-lede">Notes other players made for Fourbeat’s songs. Pick a level to play it.</p>
       <div class="pc-pick"><select id="pc-song" aria-label="Song"><option value="">All songs</option>${TRACK_LIST.map((id) => `<option value="${id}"${id === this.track ? ' selected' : ''}>${esc(trackMeta(id).title)}</option>`).join('')}</select>
         <div class="sb-levels" role="group" aria-label="Order"><button type="button" data-pc="new" aria-pressed="${this.sort === 'new'}">Newest</button><button type="button" data-pc="top" aria-pressed="${this.sort === 'top'}">Most liked</button></div></div>

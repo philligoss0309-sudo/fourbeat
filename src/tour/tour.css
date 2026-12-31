@@ -214,3 +214,12 @@
 .tour-outfit img { width: 64px; height: 84px; margin: -14px 0 -2px; object-fit: contain; filter: drop-shadow(0 2px 6px #0008); animation: tour-outfit-in .6s .3s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes tour-outfit-in { 0% { opacity: 0; transform: translateY(18px) scale(.7); filter: brightness(0); } }
 @media (prefers-reduced-motion: reduce) { .tour-outfit img { animation: none; } }
+
+/* A phone: the whole choice and Start on the first screen. The Story tab below tells the rest. */
+@media (max-width: 519px) {
+  #tour-root[data-view='home'] .tour-lede span { display: none; }
+  #tour-root[data-view='home'] .tour-inner { gap: 10px; }
+  #tour-root[data-view='home'] .tour-dancer { padding-bottom: 6px; }
+  #tour-root[data-view='home'] .tour-dancer img { height: clamp(68px, calc(50dvh - 254px), 170px); object-fit: contain; }
+  #tour-root[data-view='home'] .tour-power { padding: 8px 12px; gap: 3px; font-size: 0.95rem; }
+}

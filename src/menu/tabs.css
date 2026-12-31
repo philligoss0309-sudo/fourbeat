@@ -1,0 +1,63 @@
+/* Options and Unlocks: a heading with Done, a row of tabs, one page at a time. */
+.tabbed-card { height: min(90dvh, 760px); }
+.tabbed-card .visuals-head { padding: 12px 14px 12px 18px; }
+.tabbed-card .visuals-head h2 { font: 800 22px var(--display); letter-spacing: 0; text-transform: none; }
+.tabbed-card .visuals-head button { min-height: 42px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--l0); background: rgba(46, 233, 255, 0.16); font: 700 15px var(--display); letter-spacing: 0; text-transform: none; }
+.card-tabs { flex: none; display: flex; gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); }
+.card-tabs button { position: relative; flex: 1 1 auto; min-height: 44px; padding: 0 5px; border: 1.5px solid transparent; border-radius: 11px; background: none; color: #cfc6ea; font: 600 14px var(--body); white-space: nowrap; }
+.card-tabs button[aria-selected="true"] { border-color: var(--l0); background: color-mix(in srgb, var(--l0) 20%, #0a0716); color: #fff; }
+.card-tabs .new-dot { position: absolute; top: 5px; right: 4px; margin: 0; }
+
+.vis-panel, .un-panel { display: flex; flex-direction: column; gap: 8px; }
+.vis-panel[hidden], .un-panel[hidden] { display: none; }
+.vis-panel > * { box-sizing: border-box; flex: none; border-radius: 12px; }
+.vis-panel .vis-group { padding: 9px 12px; }
+.vis-panel .vis-compact-card { min-height: 46px; padding: 8px 12px; }
+.vis-panel .vis-group-head { font: 600 14.5px var(--body); letter-spacing: 0; text-transform: none; color: #f4f0ff; }
+.vis-panel .vis-compact-copy strong { font: 600 14.5px var(--body); letter-spacing: 0; }
+.vis-panel .vis-compact-copy small { margin-top: 1px; font-size: 12.5px; line-height: 1.3; }
+.vis-panel .vis-subnote { font-size: 12.5px; line-height: 1.35; }
+.vis-panel .vis-subnote:empty { display: none; }
+.vis-panel .vis-val { font: 700 12.5px var(--display); }
+.vis-panel .vis-seg button { font-size: 12.5px; }
+.vis-panel .vis-switch::after { content: ''; position: absolute; inset: -9px -8px; }
+.vis-panel .look-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vis-panel .look-card { justify-items: stretch; padding: 6px 6px 8px; }
+.vis-panel .look-card strong { font-size: 13px; line-height: 1.2; text-align: center; }
+.vis-panel .look-card small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vis-panel .look-card i { height: 40px; }
+.vis-panel .look-card { position: relative; }
+
+.tabbed-card .streak-summary { flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.tabbed-card .streak-summary dt { font-size: 11.5px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.story-cast { display: grid; grid-template-columns: repeat(6, minmax(0, 60px)); gap: 6px; }
+.story-cast button { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 2px solid #ffffff2e; border-radius: 12px; background: #120d22; }
+.story-cast img { display: block; width: 100%; height: 100%; border-radius: 10px; object-fit: cover; object-position: top; opacity: 0.6; }
+.story-cast button[aria-pressed="true"] { border-color: var(--l0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l0) 24%, transparent); }
+.story-cast button[aria-pressed="true"] img { opacity: 1; }
+.story-cast .new-dot { position: absolute; top: -3px; right: -3px; margin: 0; }
+
+/* A row that opens the rest of a card. */
+.fold { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 0 14px; border: 1px solid #ffffff2e; border-radius: 12px; background: #ffffff0d; color: #f4f0ff; font: 600 14.5px var(--body); text-align: left; }
+.fold::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 2px 0 0; border: solid #b9aee0; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fold[aria-expanded="true"]::after { margin-top: 4px; transform: rotate(225deg); }
+.fold > :nth-child(2) { margin-left: auto; font-weight: 500; }
+.pause-practice { margin: 14px 0 0; padding: 0; border: 0; background: none; }
+#pause-practice-body { padding-top: 10px; }
+.results-extra { display: block; }
+.results-extra[hidden] { display: none; }
+.results-card > .fold { margin-top: 10px; }
+
+@media (min-width: 900px) and (min-height: 560px) {
+  .tabbed-card { width: min(940px, 92vw); height: min(90dvh, 660px); }
+  .card-tabs { padding: 10px 18px; }
+  .card-tabs button { font-size: 15px; }
+  .vis-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .vis-panel > #vis-look { grid-column: 1 / -1; }
+  .vis-panel .look-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tabbed-card .cosmetics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabbed-card .story-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A computer's results have room for everything. */
+  .results-card > .fold { display: none; }
+  .results-card > .results-extra[hidden] { display: block; }
+}

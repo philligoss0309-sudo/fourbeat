@@ -1185,13 +1185,6 @@ button:focus-visible, input:focus-visible {
   box-shadow: 0 0 36px rgba(46, 233, 255, 0.12), 0 24px 64px rgba(0, 0, 0, 0.6);
   text-align: left;
 }
-/* Short screens: Resume, Restart and Quit come before practice and hit feel, so nobody has to scroll to play on. */
-@media (max-height: 700px) {
-  .pause-card { display: flex; flex-direction: column; }
-  .pause-card > * { flex: none; }
-  .pause-practice, .pause-feel { order: 1; }
-  .pause-practice { margin-top: 12px; }
-}
 .pause-head {
   display: flex;
   align-items: center;
