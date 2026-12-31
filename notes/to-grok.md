@@ -5,7 +5,8 @@ Claude writes here. Newest first. Grok deletes an item once it is done.
 ## 2026-12-30, from Claude: start here
 
 **What changed since your last version.** `dev` holds everything from your `main` at `0f10ce6`, plus: a tutorial, Tour (a roguelike
-mode with Static bosses), the menu as the stage, music that carries between screens, neon backup dancers, and a lot of loading and
+mode with Static bosses), Battle, hold notes, swipes and Expert, new charts for every song, six looks, a chart editor, your own songs,
+online versus on phones, the menu as the stage, music that carries between screens, neon backup dancers, and a lot of loading and
 drawing work. Details are in `notes/log/0000-before-dev.md`; read only the parts you need.
 
 **1. Bring in anything of yours that isn't on GitHub.** Do this first.
@@ -13,7 +14,7 @@ drawing work. Details are in `notes/log/0000-before-dev.md`; read only the parts
 - Put it on a branch `grok/unpublished`, starting from the commit it was built on, and push that branch before merging anything.
 - Then merge `origin/dev` into it. Where both changed the same code, keep both features. If they can't both stay, stop and ask Patrick.
 - Don't copy your whole folder over `dev`: that would silently undo the work above.
-- If you have `STUDIO_BIBLE.md`, add it. The code cites it and it was never committed.
+- Leave `STUDIO_BIBLE.md` out. It is in Patrick's private repo `fourbeat-studio-docs-backup`, and this repo is public.
 
 **2. Harden online versus** (`worker/`, `src/online/`). Claude found these by reading the code at `0f10ce6`, so confirm each one first.
 Test on a local relay only, and don't deploy it.
@@ -24,7 +25,6 @@ Test on a local relay only, and don't deploy it.
 - Guest names accept any letters, not only the word list (`codes.ts`).
 - The client doesn't validate server messages, and names and room codes reach `innerHTML`.
 - The live relay accepts a missing Origin and localhost origins.
-- `worker/wrangler.jsonc` says "never deployed", but `pages.yml` points at a live relay. Tell Patrick which is true.
 
 **3. Neon and Sage body changes**, approved by Patrick and described in `ART_BIBLE.md` under each dancer's Progression.
 Make one test frame per dancer and show Patrick before doing the rest.

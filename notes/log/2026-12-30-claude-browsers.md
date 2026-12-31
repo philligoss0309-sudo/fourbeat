@@ -2,7 +2,7 @@
 
 - Model and branch: Claude Opus 5.6, `claude/browsers`
 - Started from `dev` at commit: 96d1d36, with c151433 merged in
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `src/pace.ts`, `src/canvas-filter.ts`, `src/visual-feedback-view.ts`, `src/stage-menu.ts`, `src/side-visualizer.ts`, `src/sidebar-strobe.ts`, `src/audio.ts`, `src/clip-recorder.ts`, `src/tutorial.ts`, `src/main.ts`, `src/style.css`
 
 Patrick asked on 2026-12-29 (Pacific) to check other browsers, Firefox and Steam Deck, and to optimize for them on desktop and phone.

@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/versus-tour-effects`
 - Started from `dev` at commit: c8ef3a3
-- Status: ready for review, not merged
+- Status: merged into `dev`
 - Files this touches: new `src/effects/`; hooks in `src/main.ts`, `src/audio.ts`, `src/render.ts`, `src/face-off.ts`, `src/stage-menu.ts`, `src/local/split.ts`, `src/online/controller.ts`, `src/tour/controller.ts`, `src/tour/stage.ts`, `src/tour/figure.ts`, `src/tour/neon/cast.d.ts`; cache name v89 to v90
 
 Patrick answered "Both!" (2026-12-30) when asked whether the effects from the versus and Tour mock-ups should go into Tour, versus or both.

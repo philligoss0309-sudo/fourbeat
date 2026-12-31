@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/cadence-cleanup`
 - Started from `dev` at commit: a278b61
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: 245 pictures in `public/dancers/`; `characters.ts`, `v14.ts`, `local/split.ts`, `online/view.ts`, `sw.js`, `index.html`, tests that pin versions
 
 ## What changed

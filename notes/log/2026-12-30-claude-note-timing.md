@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/note-timing`
 - Started from `dev` at commit: be830e7
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `tracks.ts`, `drifa.ts`, `public/charts/*.json`, `chart.test.ts`
 
 ## What changed

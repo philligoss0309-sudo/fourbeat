@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/song-endings`
 - Started from `dev` at commit: 916782e
-- Status: ready for review
+- Status: merged into `dev`
 - Files this touches: `game.ts`, `own/tempo.ts`, `own/songs.ts`, `audio.ts` (`fadeOutFile`), a few lines in `main.ts`,
   `local/split.ts` and `tour/controller.ts` (`frame`)
 

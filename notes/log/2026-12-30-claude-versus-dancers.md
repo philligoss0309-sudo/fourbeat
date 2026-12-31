@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/versus-dancers`
 - Started from `dev` at commit: 3e312f0
-- Status: merged
+- Status: merged into `dev`
 - Files this touches: `src/local/split.ts`, `src/local/split.test.ts`
 
 ## What changed

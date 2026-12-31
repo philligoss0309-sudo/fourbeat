@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/phone-versus`
 - Started from `dev` at commit: 96d1d36
-- Status: ready for review. Contains `claude/online-effects` (pull request 11), so merge that one first.
+- Status: merged into `dev`
 - Files this touches: `src/online/` (new `phone.ts`, `phone.css`, `invite.ts`; edits in `controller.ts`, `hud.ts`, `view.ts`, `room.ts`), `src/main.ts` (online section, hash links)
 
 ## What changed

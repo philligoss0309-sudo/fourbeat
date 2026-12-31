@@ -1,15 +1,48 @@
 # Fourbeat
 
-A four-lane rhythm game. Play along with a YouTube or YouTube Music playlist, or start immediately on a built-in synth track.
+A four-lane rhythm game for the browser, on phones and computers.
+
+- **Play the live game:** https://philligoss0309-sudo.github.io/fourbeat/
+- **Try the test site** (newest work): https://philligoss0309-sudo.github.io/fourbeat-claude/
+
+## What's in it
+
+- Built-in songs in four difficulties, Chill to Expert, with holds, swipes, slams and glides
+- YouTube and SoundCloud links, and your own music files
+- Tour, Battle against the computer, local versus and online versus
+- A chart editor, a tutorial, six looks, and unlocks for every dancer
+
+## Run it
 
 ```bash
-npm install
-npm test
-npm run dev
+npm ci
+npm run dev        # http://localhost:5173
+npm test           # unit tests
+npm run build      # type check, then write dist/
 ```
 
-The dev server listens on port 5173. `npm run build` typechecks and writes `dist/`. Asset URLs are relative, so the same build opens at the site root or at `/fourbeat/` on GitHub Pages. The YouTube player origin is the page host (`window.location.origin`).
+Browser checks need Chrome. Start the built game first with `npm run build && npm run preview`, then:
 
-Pushing `main` runs `.github/workflows/pages.yml`, which publishes `dist/` to GitHub Pages. In the repo settings, set Pages to deploy from GitHub Actions. The project site is https://philligoss0309-sudo.github.io/fourbeat/.
+```bash
+node scripts/smoke.mjs
+npm run test:iphone    # Safari's engine too, if Playwright's WebKit is installed
+npm run test:android
+```
 
-Instant Play includes Arcade Afterglow (135 BPM, Neon), Peach Fuzz Rally (128 BPM, Ginger), and Zero-G Ginga (168 BPM, Sage). YouTube mode opens on the DoNoHarm playlist and accepts any public video or playlist link. Tap tempo, the BPM slider, and the sync offset line the chart up with the player clock.
+Online versus needs a relay. `npm run relay` starts a local one; `worker/` is the live one, on Cloudflare.
+
+## Where things are
+
+| Place | What it holds |
+|---|---|
+| `src/` | The game. `main.ts` starts it, `game.ts` keeps score, `render.ts` draws |
+| `src/tour/`, `battle/`, `online/`, `local/`, `own/`, `looks/`, `effects/` | One folder per mode or feature |
+| `public/` | Art, music, voices and the offline worker, `sw.js` |
+| `scripts/` | Browser checks, chart tools (`charts/`), the Tour simulator, picture tools |
+| `worker/` | The online versus relay |
+| `notes/` | Handoffs, and one log per piece of work |
+
+## Branches
+
+`main` is the live game: a push there publishes it. New work goes into `dev` by pull request.
+Read `STUDIO_NOTES.md` before changing anything, and `ART_BIBLE.md` before making art.

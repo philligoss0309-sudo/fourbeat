@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/melody-lanes` (contains `claude/chart-listening`)
 - Started from: `dev` a278b61, later merged with `dev` 49e9925
-- Status: pull request into `dev`. Patrick asked for the proposed fixes on 2026-12-30; merging and the test site are theirs to decide.
+- Status: merged into `dev`
 
 ## Files touched
 `src/charts.ts`, `public/charts/*.json`, `src/drifa.ts`, `src/tracks.ts`, `src/chart.ts`, `src/own/`, `src/tour/run.ts`, `src/main.ts` (where it
