@@ -558,7 +558,7 @@ export function localDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-function daysBetweenDateKeys(prevKey: string, nextKey: string): number {
+export function daysBetweenDateKeys(prevKey: string, nextKey: string): number {
   const [py, pm, pd] = prevKey.split('-').map(Number);
   const [ny, nm, nd] = nextKey.split('-').map(Number);
   if (![py, pm, pd, ny, nm, nd].every(Number.isFinite)) return 999;
