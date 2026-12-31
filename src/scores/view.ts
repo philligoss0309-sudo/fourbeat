@@ -11,7 +11,7 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 const points = (n: number): string => n.toLocaleString('en-US');
 
 const WHY: Record<ScoreFailure['why'], string> = {
-  offline: 'Can’t reach the leaderboards. Check your connection.',
+  offline: 'Can’t reach the leaderboards right now. Try again later.',
   off: 'The leaderboards aren’t available right now.',
   'slow-down': 'That was a lot at once. Try again in a minute.',
   'old-game': 'These boards are for a newer version of the game. Reload to update.',
