@@ -2,9 +2,9 @@
 
 - Model and branch: Claude, `claude/smooth-phone`
 - Started from `dev` at commit: 0bac641
-- Status: ready for review
+- Status: merged (pull request 42)
 - Files this touches: `src/stage/` (`off-thread` new, `fan-crowd`, `render`, `neon-burst`, `neon-crew`), `src/effects/pip.ts`,
-  `src/tour/neon/takes.js`, `public/sw.js` (cache v100)
+  `src/tour/neon/takes.js`, `public/sw.js` (cache v101)
 
 Patrick, on an iPhone 14: songs still have moments of lag and stutter, and Lite mode has none.
 
