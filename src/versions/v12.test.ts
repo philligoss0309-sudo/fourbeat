@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadStoryProgress } from './v13_1';
 import { Run } from '../rules/game';
 import { DEFAULT_VISUAL_SETTINGS, normalizeVisualSettings } from '../rules/settings';
 import type { Note } from '../rules/types';
@@ -20,6 +21,7 @@ import {
   encodeYoutubeChartHash,
   equipCosmetic,
   evaluateCosmeticUnlocks,
+  loadDailyStreak,
   formatPracticeBadge,
   ghostPaceDelta,
   hasUnseenCosmetics,
@@ -233,6 +235,17 @@ describe('Fourbeat v12 — Character Hit Stings, Daily Streak, Cosmetics, Gamepa
     expect(cosmeticBadgeState(afterEquip, 'frame-prism')).toBe('equipped');
     expect(afterEquip.equippedFrame).toBe('frame-prism');
     expect(COSMETIC_CATALOG.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('remembers every cleared song, and gives the headliner title to players who already earned it', () => {
+    const tracks = ['neon-03', 'ginger-03', 'cherry-03', 'sage-03', 'drifa-01'] as const;
+    const saved = JSON.stringify({ ...EMPTY_STREAK, clearedTracks: [...tracks, 'no-such-song'] });
+    expect(loadDailyStreak({ getItem: () => saved }).clearedTracks).toEqual(tracks);
+
+    // A save the old version trimmed: only the story save still knows.
+    const story = { ...loadStoryProgress({ getItem: () => null }), clearedTracks: [...tracks] };
+    expect(evaluateCosmeticUnlocks(DEFAULT_COSMETICS, EMPTY_STREAK, story).newlyUnlocked).toContain('title-encore-headliner');
+    expect(evaluateCosmeticUnlocks(DEFAULT_COSMETICS, EMPTY_STREAK).newlyUnlocked).not.toContain('title-encore-headliner');
   });
 
   it('ignores a Start press a menu already used until it is released', () => {

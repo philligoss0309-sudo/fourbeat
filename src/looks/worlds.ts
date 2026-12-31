@@ -204,16 +204,35 @@ const VIZ = 200;
 class Visualizer {
   private now: [HTMLCanvasElement, G] | null = null;
   private last: [HTMLCanvasElement, G] | null = null;
+  private owed = 1;
 
   draw(g: G, w: number, h: number, m: Moment, c: Tones): void {
     const vh = max(120, min(480, floor((VIZ * h) / w)));
     if (!this.now || !this.last || this.now[0].height !== vh) {
       this.now = sheet(VIZ, vh);
       this.last = sheet(VIZ, vh);
+      this.owed = 1;
     }
+    // Thirty new traces a second on every screen. One per drawn frame piled up to white on fast ones and hid the notes.
+    this.owed += m.dt * 30;
+    if (this.owed >= 1 || m.still) {
+      this.trace(vh, m, c, min(4, max(0.6, this.owed * 2)));
+      this.owed = 0;
+    }
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.now[0], 0, 0, w, h);
+    // Longer streaks draw more, so they sit further back: the notes stay the brightest thing.
+    g.fillStyle = `rgba(7, 3, 22, ${0.06 + m.step * 0.05})`;
+    g.fillRect(0, 0, w, h);
+    // Darker right behind the dancer, so she stays the clearest thing on it.
+    g.fillStyle = rad(g, w / 2, h * 0.5, max(w, h) * 0.42, [0, '#070316a0'], [1, '#07031600']);
+    g.fillRect(0, 0, w, h);
+  }
+
+  private trace(vh: number, m: Moment, c: Tones, frames: number): void {
+    if (!this.now || !this.last) return;
     const [canvas, x] = this.now;
     const [old, y] = this.last;
-    const frames = min(4, max(0.3, m.dt * 60));
     const { step } = m;
     const cy = vh * 0.4;
     y.globalCompositeOperation = 'copy';
@@ -236,7 +255,6 @@ class Visualizer {
       const R = 26 + song.bass * 34;
       const colors = [c[0], c[1], '#fff27a', c[0]];
       x.globalAlpha = 0.9;
-      x.globalCompositeOperation = 'lighter';
       x.lineWidth = 1.6 + m.pulse * 2;
       for (let q = 0; q < (step > 1 ? 2 : 1); q++) {
         x.strokeStyle = colors[(floor(m.beat / 4) + q) % 4]!;
@@ -260,11 +278,6 @@ class Visualizer {
         }
       }
     }
-    g.imageSmoothingEnabled = true;
-    g.drawImage(canvas, 0, 0, w, h);
-    // Darker right behind the dancer, so she stays the clearest thing on it.
-    g.fillStyle = rad(g, w / 2, h * 0.5, max(w, h) * 0.42, [0, '#070316a0'], [1, '#07031600']);
-    g.fillRect(0, 0, w, h);
   }
 }
 
