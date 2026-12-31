@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { rollDice } from '../dice';
+import { rollDice } from '../menu/dice';
 import { settleTop } from './ranking';
 import { resultsHtml, type ResultsModel } from './view';
 

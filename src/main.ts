@@ -1,22 +1,48 @@
-import { syncRosterLayout } from './drifa';
-import { LocalSplit, type SplitHost } from './local/split';
-import { MenuFocus, MenuNavPoller, type NavScope } from './gamepad-nav';
-import { SynthEngine } from './audio';
-import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './bpm-lookup';
-import { BpmSuggestionPanel, type ImportedSong } from './bpm-panel';
-import { chartFromAccents, clampDuration, generateYoutubeChart } from './chart';
-import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './grade';
-import { Run, type JudgeEvent } from './game';
-import { Input, isPauseOverlayTouch } from './input';
-import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './parseUrl';
-import { Renderer } from './render';
-import { TRACK_LIST, buildTrack, normalizeTrackId, trackMeta } from './tracks';
-import { APPROACH, type Difficulty, type Mode, type TrackId } from './types';
-import { chordCountForLane, grooveHalfTime } from './dancer';
-import { VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './barks';
-import { GradeCalloutShuffle } from './grade-callouts';
-import { VersusCalloutShuffle, type VersusResult } from './versus-callouts';
+import './app/site'; // first: decides where saves live
+import { syncRosterLayout } from './dancers/drifa';
+import { BattleMode } from './battle/mode';
+import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
+import { type Kickoff, countWord, pauseLoop, planKickoff, planRewind, REWIND_SOUND } from './rules/flow';
+import { MenuFocus, MenuNavPoller, type NavScope } from './rules/gamepad-nav';
+import { canVibrate, padButtonNames, shake, type InputDevice } from './rules/haptics';
+import { TimingSetup, timingSetupSeen } from './rules/timing-setup';
+import { SynthEngine } from './sound/audio';
+import { defaultBpmProvider, type BpmLookupProvider, type LookupResult } from './songs/bpm-lookup';
+import { BpmSuggestionPanel, type ImportedSong } from './songs/bpm-panel';
+import { fitHolds, forThumbs, playsByTouch, shareThumbs, thinDoubles } from './rules/holds';
+import { chartFromAccents, clampDuration, generateYoutubeChart } from './songs/chart';
+import { builtInNotes } from './songs/charts';
+import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './rules/grade';
+import { Run, type JudgeEvent } from './rules/game';
+import { Input, isPauseOverlayTouch } from './rules/input';
+import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './songs/parseUrl';
+import { Renderer } from './stage/render';
+import type { EffectHost } from './effects/show';
+import { TourEffects } from './effects/tour';
+import { VersusEffects } from './effects/versus';
+import { songEnd } from './effects/watch';
+import { CHART_VERSION, TRACK_LIST, buildTrack, normalizeTrackId, setOwnTracks, trackMeta } from './songs/tracks';
+import { OwnSongs } from './own/view';
+import { isOwnId } from './own/songs';
+import { drawnNotes } from './own/chart';
+import { MENU_COLORS } from './menu/menu-colors';
+import { buddyLine, streakLine } from './looks/extras';
+import { bandsOf, song as lookSong } from './looks/song';
+import { cycle, songsOf, StageMenu } from './menu/stage-menu';
+import { APPROACH, DIFFICULTIES, isDifficulty, type Difficulty, type Mode, type Note, type TrackId } from './rules/types';
+import { FEELS, isCenter, normalizeFeel, normalizeShake } from './stage/feel';
+import { chordCountForLane, grooveHalfTime } from './dancers/dancer';
+import { reducedMotion } from './stage/motion';
+import { unlockArt, UnlockReveal } from './menu/unlocks';
+import { Backdrop, type Scene } from './stage/backdrop';
+import { danceTo } from './tour/figure';
+import { OPEN_TONE, ROOM_SOUND, type Room } from './sound/room-music';
+import { NAME_CALLOUT_SRCS, VoiceBarks, characterHypeVocal, characterNameVocal, characterPeakVocal, characterPickerHypeVocal, characterSelectionFollowUp, countdownVocal, voicePercentToGain } from './sound/barks';
+import { GradeCalloutShuffle } from './sound/grade-callouts';
+import { VersusCalloutShuffle, type VersusResult } from './sound/versus-callouts';
 import {
+  CALLOUT_LEAD_SEC,
+  COUNTDOWN_STEPS,
   calloutAction,
   calloutDelaySec,
   planResumeCallouts,
@@ -28,7 +54,7 @@ import {
   resumeCountdownLabel,
   resumeCountdownTotalMs,
   type StartCallout,
-} from './callouts';
+} from './sound/callouts';
 import { ALT_OUTFITS,
   CHARACTER_LIST,
   DEFAULT_CHARACTER,
@@ -38,10 +64,10 @@ import { ALT_OUTFITS,
   portraitSrc,
   victoryFrameSrcs,
   type CharacterId,
- type OutfitId, } from './characters';
-import { visualTier } from './visual';
-import { YouTubePlayer } from './youtube';
-import { SoundCloudPlayer } from './soundcloud';
+ type OutfitId, } from './dancers/characters';
+import { visualTier } from './rules/visual';
+import { YouTubePlayer } from './songs/youtube';
+import { SoundCloudPlayer } from './songs/soundcloud';
 import {
   ComboCheerTracker,
   STORY_BEATS,
@@ -69,11 +95,13 @@ import {
   type ScTrackMeta,
   type StoryBeat,
   type StoryProgressState,
-} from './v13_1';
-import { mountFriendActions } from './pwa';
-import { installZoomGuard } from './zoom';
+} from './versions/v13_1';
+import { mountFriendActions } from './app/pwa';
+import { installZoomGuard } from './app/zoom';
 import { OnlineVersus, type OnlineGameHost } from './online/controller';
+import { inviteCode } from './online/invite';
 import { relayUrl } from './online/transport';
+import { TourMode, type TourHost } from './tour/controller';
 import {
   CHORUS_PREVIEWS,
   DEFAULT_KEYBINDS,
@@ -102,25 +130,30 @@ import {
   type SavedPlaylist,
   type ScrollDirection,
   type YtVideoMeta,
-} from './v11';
-import { IDOL_PROFILES } from './profiles';
-import { createStoryDialogue } from './story-dialogue';
-import { menuLineVocal, storyLineVocal } from './vocal-set';
-import { clampDancerOpacity } from './settings';
-import { DUO_PAIRS, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './v14';
-import { duoBarColors, duoPickerHtml } from './duo-picker';
-import { CutinCanvasRenderer } from './cutin-canvas';
-import { settleWithin } from './fan-crowd';
-import { judgeDisplayText } from './judge-label';
-import { VisualFeedback } from './visual-feedback-view';
-import { MenuEqualizers, menuTickerCopy } from './menu-equalizers';
+} from './versions/v11';
+import { IDOL_PROFILES } from './dancers/profiles';
+import { createStoryDialogue } from './dancers/story-dialogue';
+import { menuLineVocal, storyLineVocal } from './sound/vocal-set';
+import { clampDancerOpacity } from './rules/settings';
+import { DUO_PAIRS, DUO_PAIR_LIST, activeDuoPair, clearDuoPick, duoIncludesCharacter, duoPickForCharacter, loadDuoPick, saveDuoPick, type DuoPairId } from './versions/v14';
+import { duoBarColors, duoPickerHtml } from './dancers/duo-picker';
+import { CutinCanvasRenderer } from './stage/cutin-canvas';
+import { settleWithin } from './stage/fan-crowd';
+import { judgeDisplayText } from './stage/judge-label';
+import { LOOKS, type LookId } from './looks';
+import './looks/looks.css';
+import { PipWindow } from './effects/pip';
+import { placePip, type PipSpot } from './effects/pip-place';
+import { NeonCrew } from './stage/neon-crew';
+import { VisualFeedback } from './stage/visual-feedback-view';
+import { MenuEqualizers, menuTickerCopy } from './menu/menu-equalizers';
 import {
   duoLinkUpBannerFor,
   parseVocalChartNotes,
   resultsVictoryQuip,
   shouldFireResultsPeakVocal,
   type VocalChartFileRaw,
-} from './v15';
+} from './versions/v15';
 import {
   COSMETIC_CATALOG,
   EMPTY_AB_LOOP,
@@ -166,35 +199,44 @@ import {
   type GhostSample,
   type GhostStore,
   type PracticeRate,
-} from './v12';
+} from './versions/v12';
 import {
   SyncGhostTracker,
   boardSkinIdFromCosmeticId,
-} from './v14';
+} from './versions/v14';
 import {
   DEFAULT_VISUAL_SETTINGS,
   clampLaneDim,
   clampOffsetMs,
+  clampPadRaise,
+  clampPadSize,
   clampScrollSpeed,
   formatTimeMMSS,
   normalizeVisualSettings,
-  paletteColors,
+  laneColors,
   scrollSpeedLabel,
   type BeatGridMode,
   type LanePaletteId,
   type MissFeedbackMode,
   type NoteStyle,
   type VisualSettings,
-} from './settings';
+} from './rules/settings';
 
-import { ClipRecorder } from './clip-recorder';
+import { ClipRecorder } from './app/clip-recorder';
+import { StickSwipes, placeGlides, placeSwipes, windUpTo } from './rules/swipes';
+import { firstBarStep, hasMoveCues, placeMoves } from './rules/moves';
+import type { MoveDemo, MoveStyle } from './menu/move-demo';
+import { TUTORIAL_TRACK, TutorialCoach, TutorialPanel, markTutorialDone, tutorialDone } from './menu/tutorial';
 type Screen = 'menu' | 'play' | 'results';
 type Arm = 'restart' | 'begin' | null;
+/** Tour mode plays part of a song. Null everywhere else, which means the whole song. */
+type SongSection = { start: number; end: number };
 
 const DIFF_COPY: Record<Difficulty, string> = {
   chill: 'Quarter-note pulse. One note at a time.',
   normal: 'The full groove, with a few doubles.',
   hard: 'Hats, fills, and more two-note hits.',
+  expert: 'Every hit in the song, almost without a break.',
 };
 
 const app = must<HTMLElement>('app');
@@ -233,6 +275,8 @@ const beatGridBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-bea
 const missFeedbackBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-miss-feedback]')];
 const clearBadge = must<HTMLElement>('clear-badge');
 const assistBadge = must<HTMLElement>('assist-badge');
+var stageMenu: StageMenu | undefined; // var: read by boot-time calls above its line
+var songAssetsWanted = false; // var: read by boot-time calls above its line
 const previewBtns = [...document.querySelectorAll<HTMLElement>('[data-preview-track]')];
 const pbBadges = [...document.querySelectorAll<HTMLElement>('[data-pb-track]')];
 const ytFavLabel = must<HTMLInputElement>('yt-fav-label');
@@ -240,6 +284,14 @@ const ytSaveFav = must<HTMLButtonElement>('yt-save-fav');
 const ytFavList = must<HTMLElement>('yt-fav-list');
 const visLiftSlider = must<HTMLInputElement>('vis-lift');
 const visLiftVal = must<HTMLElement>('vis-lift-val');
+const visHapticsBtn = must<HTMLButtonElement>('vis-haptics');
+const visSwipeNotesBtn = must<HTMLButtonElement>('vis-swipe-notes');
+const visLaneSlideBtn = must<HTMLButtonElement>('vis-lane-slide');
+const visTouchHoldsBtn = must<HTMLButtonElement>('vis-touch-holds');
+const visPadSize = must<HTMLInputElement>('vis-pad-size');
+const visPadSizeVal = must<HTMLElement>('vis-pad-size-val');
+const visPadRaise = must<HTMLInputElement>('vis-pad-raise');
+const visPadRaiseVal = must<HTMLElement>('vis-pad-raise-val');
 const scrollDirBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-scroll-dir]')];
 const visFocusBtn = must<HTMLButtonElement>('vis-focus');
 const visBeatSnapBtn = must<HTMLButtonElement>('vis-beat-snap');
@@ -319,12 +371,32 @@ const pauseSetA = must<HTMLButtonElement>('pause-set-a');
 const pauseSetB = must<HTMLButtonElement>('pause-set-b');
 const pauseJumpA = must<HTMLButtonElement>('pause-jump-a');
 const pauseClearLoop = must<HTMLButtonElement>('pause-clear-loop');
+const feelBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-feel]')];
+const shakeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-shake]')];
+const feelAbout = [...document.querySelectorAll<HTMLElement>('.feel-about')];
+const visRoomyBtn = must<HTMLButtonElement>('vis-roomy');
 const pauseRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-practice-rate]')];
 const visRateBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-vis-rate]')];
 const visRateVal = must<HTMLElement>('vis-rate-val');
 const visCharStingsBtn = must<HTMLButtonElement>('vis-char-stings');
 const visShowGhostBtn = must<HTMLButtonElement>('vis-show-ghost');
 const visAutoPlayBtn = must<HTMLButtonElement>('vis-autoplay');
+const visNeonCrewBtn = must<HTMLButtonElement>('vis-neon-crew');
+const visPipBtn = must<HTMLButtonElement>('vis-pip');
+const lookBtns = (Object.keys(LOOKS) as LookId[]).map((id) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'look-card';
+  btn.dataset.look = id;
+  btn.setAttribute('role', 'radio');
+  btn.innerHTML = `<i aria-hidden="true"><u></u><u></u><u></u><u></u></i><strong>${LOOKS[id].name}</strong><small>${LOOKS[id].about}</small>`;
+  btn.addEventListener('click', () => {
+    visuals.look = id;
+    applyVisualSettings(true);
+  });
+  document.querySelector('.look-list')!.append(btn);
+  return btn;
+});
 const duoModeBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-duo-mode]')];
 const ghostImportInput = must<HTMLInputElement>('ghost-import-input');
 const ghostImportBtn = must<HTMLButtonElement>('ghost-import-btn');
@@ -333,6 +405,7 @@ const ghostActiveStatus = must<HTMLElement>('ghost-active-status');
 const judgeEl = must<HTMLElement>('judge');
 const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
+const scTap = must<HTMLElement>('sc-tap');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
 // Staged visual-feedback pass: side layer (FEVER + comets + visualizer hook), cabinet jostle, crowd jump.
@@ -352,9 +425,10 @@ const menuEq = new MenuEqualizers({
   botMeter: tickerBotMeter,
   isReducedMotion: () =>
     Boolean(visuals.calmBackground) ||
-    (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true),
+    reducedMotion(),
   isChorusActive: () => previewingTrack !== null,
   chorusBpm: () => (previewingTrack ? trackMeta(previewingTrack).bpm : trackMeta(trackId).bpm),
+  tickerOnly: true,
 });
 function syncMenuTicker(): void {
   const meta = trackMeta(trackId);
@@ -369,23 +443,33 @@ function syncMenuTicker(): void {
     difficulty,
     youtubeLabel: ytLabel,
   });
-  for (const seg of tickerTopTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.top;
+  const best = mode === 'synth' ? personalBests[pbKey(trackId, difficulty)] : undefined;
+  const line = `${copy.top}${best ? `YOUR BEST: ${best.grade} ${best.score.toLocaleString('en-US')}    ◆    ` : ''}${copy.bottom}`;
+  for (const seg of tickerTopTrack.querySelectorAll('.ticker-seg')) seg.textContent = line;
   for (const seg of tickerBotTrack.querySelectorAll('.ticker-seg')) seg.textContent = copy.bottom;
   menuEq.sync();
+  stageMenu?.sync();
 }
+const crew = new NeonCrew();
+const pip = new PipWindow((id) => resolveAsset(`./backdrops/stage-${id}.webp?v=1`));
 const visualFeedback = new VisualFeedback({
   app,
   stage,
   pads: must<HTMLElement>('pads'),
   resolveAsset: (src) => resolveAsset(src),
-  character: () => characterId,
+  character: () => renderer.hall,
+  torn: () => tour?.torn ?? 0,
   prefs: () => ({
     calmBackground: visuals.calmBackground,
     focusMode: visuals.focusMode,
-    reducedMotion: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+    reducedMotion: reducedMotion(),
   }),
   audioTap: () => engine.visualizerTap(),
   mode: () => mode,
+  crew,
+  look: () => renderer.playLook,
+  feel: () => visuals.feel,
+  shake: () => visuals.shake,
 });
 const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
@@ -455,6 +539,7 @@ let ytStarting = false;
 const game = new Run();
 const input = new Input();
 const renderer = new Renderer(canvas);
+renderer.crew = crew;
 const barks = new VoiceBarks();
 
 let screen: Screen = 'menu';
@@ -552,6 +637,30 @@ renderer.onDuoLinkUp = (pairId) => {
 let lastRunMissAt = -1e9;
 const gamepadPoller = new GamepadPoller();
 let gamepadConnected = false;
+/** What played the last lane. Button hints and shakes follow it. */
+let inputDevice: InputDevice = 'keys';
+/** A phone or tablet, where key names on notes would mean nothing. */
+const TOUCH_FIRST = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+let playedWith: InputDevice | null = null;
+let padName = '';
+function noteDevice(device: InputDevice, name = padName): void {
+  playedWith = device;
+  if (device === inputDevice && name === padName) return;
+  inputDevice = device;
+  padName = name;
+  syncKeybindLabels();
+}
+/** Holding with one thumb while the other plays every lane is too much, so holds are taps on a touch screen. */
+const holdsAsTaps = (): boolean =>
+  !visuals.touchHolds && playsByTouch(playedWith, gamepadConnected, window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+/** The last step before a song starts. A chart the player drew keeps its lanes, and one made on the spot may lose some doubles. */
+function forPlayer(notes: Run['notes'], from: 'song' | 'drawn' | 'made'): Run['notes'] {
+  if (!holdsAsTaps()) return notes;
+  const taps = forThumbs(notes);
+  if (from === 'drawn') return taps;
+  const shared = shareThumbs(taps);
+  return from === 'made' ? thinDoubles(shared) : shared;
+}
 let ytVideoMeta: Record<string, YtVideoMeta> = {};
 let savedPlaylists: SavedPlaylist[] = [];
 const ytSkipGuard = new YtSkipGuard(8);
@@ -578,9 +687,16 @@ let resumeCountdownStartedAt = 0;
 let shownAt = -1;
 let toastTimer = 0;
 let looping = false;
-let raf = 0;
 let lastNow = 0;
+let songSection: SongSection | null = null;
+/** The loops for comparing move placement, in a demo build only, and the one being played. */
+let moveDemo: MoveDemo | null = null;
+let moveTrial: { id: TrackId; style: MoveStyle } | null = null;
+let tour: TourMode | null = null;
 const taps: number[] = [];
+/** Set while the tutorial borrows the stage. The coach arrives once the song has loaded. */
+interface TutorialSession { coach: TutorialCoach | null }
+let tutorial: TutorialSession | null = null;
 
 const sc = new SoundCloudPlayer('sc-player', {
   onTrackChange(trackKey, title, durationSec) {
@@ -618,16 +734,34 @@ const sc = new SoundCloudPlayer('sc-player', {
     scError.hidden = true;
     scError.textContent = '';
   },
+  onBlocked(blocked) {
+    scTap.hidden = !blocked;
+  },
 });
+for (const type of ['touchend', 'click', 'keydown'] as const) {
+  document.addEventListener(type, () => {
+    if (mode === 'soundcloud' && game.status === 'playing') sc.retry();
+  }, { capture: true, passive: true });
+}
 
 game.onFinish = () => {
+  if (tour?.inSong) {
+    engine.latch();
+    tour.songFinished();
+    return;
+  }
+  if (moveTrial) return leaveMoveTrial(judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0);
+  if (tutorial) return quitToMenu(); // the coach loops the song, so this is only a fallback
   if (online?.inMatch) {
+    engine.fadeOutFile(1.4);
     engine.latch();
     online.localFinished();
     return;
   }
-  if (mode === 'synth') engine.latch();
-  else if (mode === 'soundcloud') sc.pause();
+  if (mode === 'synth') {
+    engine.fadeOutFile(1.4);
+    engine.latch();
+  } else if (mode === 'soundcloud') sc.pause();
   else yt.latchPause();
   showResults();
 };
@@ -708,10 +842,44 @@ input.canAcceptStageTouch = () =>
   visualsModal.hidden &&
   results.hidden;
 input.onDown = (lane) => {
-  if (game.status !== 'playing' || introHoldActive) return;
+  if (screen === 'menu') {
+    if (menuIsFront()) stageMenu?.step(lane);
+    return;
+  }
+  if (game.status !== 'playing' || introHoldActive || rewinding()) return;
+  if (tutorial?.coach?.press(lane)) return;
   if (!game.tryHit(lane, currentChartTime())) game.whiff(lane, currentChartTime());
   syncFeedback();
 };
+
+input.canSwipe = () => screen === 'play' && game.status === 'playing' && !introHoldActive && !rewinding() && game.hasFlicks;
+input.onSwipe = (dir, whole) => {
+  game.swipe(dir, currentChartTime(), whole);
+  syncFeedback();
+};
+input.onPass = (lane) => game.touchGlide(lane, currentChartTime());
+/** A Glide is under way, so a finger crosses lanes whatever the Slide Between Lanes setting says. */
+const playingGlide = (): boolean => input.canSwipe() && game.nearGlide(currentChartTime());
+input.onDevice = noteDevice;
+// Tutorial lessons judge each press themselves, so there a finger keeps its lane.
+input.canSlide = (lane) => playingGlide() || (
+  visuals.laneSlide && screen === 'play' && game.status === 'playing' && !tutorial && !introHoldActive && !rewinding() &&
+  // The finger of a swipe crosses lanes without playing them.
+  !game.nearFlick(currentChartTime()) &&
+  // A finger on a hold note stays on it, however far the thumb drifts.
+  !game.notes.some((note) => note.lane === lane && (note as { held?: string }).held === 'on'));
+input.onSlide = (lane) => {
+  if (playingGlide()) return game.touchGlide(lane, currentChartTime());
+  game.slideInto(lane, currentChartTime());
+  syncFeedback();
+};
+if (!canVibrate()) must<HTMLElement>('vis-haptics-note').textContent = "This browser can't vibrate the device, but a controller can still shake.";
+const timingSetup = new TimingSetup({
+  beat: (downbeat) => engine.playMetronomeBeat(downbeat),
+  unlock: () => engine.unlock(),
+  apply: (ms) => applyOffset(ms),
+  gamepads: gpPads,
+});
 
 modeSynth.addEventListener('click', () => setMode('synth'));
 modeYt.addEventListener('click', () => setMode('youtube'));
@@ -719,7 +887,7 @@ modeSc.addEventListener('click', () => setMode('soundcloud'));
 for (const id of TRACK_LIST) {
   must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => {
     selectTrack(id);
-    if (screen === 'menu' && mode === 'synth') startTrackPreview(id);
+    if (screen === 'menu' && mode === 'synth' && menuMusic) startTrackPreview(id);
   });
 }
 for (const btn of previewBtns) {
@@ -752,7 +920,7 @@ ytSaveFav.addEventListener('click', () => {
   renderSavedPlaylists();
   toast(`Saved "${label}"`);
 });
-for (const name of ['chill', 'normal', 'hard'] as const) {
+for (const name of DIFFICULTIES) {
   must<HTMLButtonElement>(`diff-${name}`).addEventListener('click', () => setDifficulty(name));
 }
 tickBtn.addEventListener('click', () => setTick(!tickOn));
@@ -785,6 +953,49 @@ visEarlyLateBtn.addEventListener('click', () => {
   applyVisualSettings(true);
 });
 visOffsetSlider.addEventListener('input', () => applyOffset(Number(visOffsetSlider.value)));
+visHapticsBtn.addEventListener('click', () => {
+  visuals.haptics = !visuals.haptics;
+  applyVisualSettings(true);
+  if (visuals.haptics) shake('touch', 'perfect', 0, []);
+});
+for (const btn of feelBtns) {
+  btn.addEventListener('click', () => {
+    visuals.feel = normalizeFeel(btn.dataset.feel);
+    applyVisualSettings(true);
+    // The sound clock stands still while paused, so a sample would only blurt out on resume.
+    if (game.status !== 'paused' && !visuals.bluetoothMute) engine.accent('perfect', 1, false, { center: true });
+  });
+}
+for (const btn of shakeBtns) {
+  btn.addEventListener('click', () => {
+    visuals.shake = normalizeShake(btn.dataset.shake);
+    applyVisualSettings(true);
+  });
+}
+visRoomyBtn.addEventListener('click', () => {
+  visuals.roomyTiming = !visuals.roomyTiming;
+  applyVisualSettings(true);
+});
+visLaneSlideBtn.addEventListener('click', () => {
+  visuals.laneSlide = !visuals.laneSlide;
+  applyVisualSettings(true);
+});
+visSwipeNotesBtn.addEventListener('click', () => {
+  visuals.swipeNotes = !visuals.swipeNotes;
+  // Off works right away, even mid-song. On waits for the next song, which places them.
+  if (!visuals.swipeNotes) for (const note of game.notes) { delete note.flick; delete note.glide; }
+  applyVisualSettings(true);
+});
+visTouchHoldsBtn.addEventListener('click', () => {
+  visuals.touchHolds = !visuals.touchHolds;
+  applyVisualSettings(true);
+});
+for (const slider of [visPadSize, visPadRaise]) slider.addEventListener('input', () => {
+  visuals.padSize = clampPadSize(Number(visPadSize.value));
+  visuals.padRaise = clampPadRaise(Number(visPadRaise.value));
+  applyVisualSettings(true);
+  renderer.resize();
+});
 visLiftSlider.addEventListener('input', () => {
   visuals.lift = clampLift(Number(visLiftSlider.value));
   applyVisualSettings(true);
@@ -819,6 +1030,7 @@ visMirrorBtn.addEventListener('click', () => {
 });
 visNoFailBtn.addEventListener('click', () => {
   visuals.noFail = !visuals.noFail;
+  if (visuals.noFail && game.status !== 'idle' && game.status !== 'results') runUsedNonLegit = true;
   applyVisualSettings(true);
 });
 visBtMuteBtn.addEventListener('click', () => {
@@ -1007,7 +1219,15 @@ document.addEventListener(
   () => {
     engine.unlock();
     barks.unlock();
-    if (mode === 'synth') preloadTracks();
+    if (mode === 'synth') preloadSelectedTrack();
+  },
+  { capture: true },
+);
+// A key press may start sound too. Songs begun with a controller can be waiting for one (see syncSoundWait).
+document.addEventListener(
+  'keydown',
+  () => {
+    if (engine.ctx && engine.ctx.state !== 'running' && game.status === 'playing') engine.unlock();
   },
   { capture: true },
 );
@@ -1015,9 +1235,41 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopTrackPreview();
     if (wizRunning) stopOffsetWizard();
+    if (tutorial?.coach?.done) quitToMenu();
     if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
+    if (game.status === 'paused' && mode === 'synth') engine.pause(); // silent while the page is hidden
+  } else {
+    if (game.status === 'paused' && pausedAt !== null) engine.resume();
+    if (screen === 'results') startResultsMusic();
+    resumeMenuMusic();
   }
 });
+/**
+ * A phone stops the song when the player looks at another app, but an online match goes on without them.
+ * Coming back, the song jumps to where the others are, so they finish together and only the missed notes are lost.
+ */
+let songLeft: { wall: number; clock: number } | null = null;
+document.addEventListener('visibilitychange', () => {
+  if (!online?.inMatch || game.status !== 'playing') {
+    songLeft = null;
+    return;
+  }
+  if (document.hidden) {
+    songLeft ??= { wall: Date.now(), clock: introHoldActive ? (performance.now() - introHoldUntil) / 1000 : currentSongTime() };
+    return;
+  }
+  void engine.wake().then(() => {
+    const left = songLeft;
+    if (!left || document.hidden || !online?.inMatch || game.status !== 'playing') return;
+    songLeft = null;
+    const clock = left.clock + (Date.now() - left.wall) / 1000;
+    if (clock <= 0) return;
+    if (introHoldActive) finishIntroHold();
+    if (clock - currentSongTime() > 0.4) engine.seekTo(Math.min(clock, game.duration + 1));
+  });
+});
+// The first tap on the menu starts its music, unless that tap already started something louder.
+document.addEventListener('click', () => window.setTimeout(resumeMenuMusic, 60));
 
 playBtn.addEventListener('pointerdown', () => {
   engine.unlock();
@@ -1036,7 +1288,7 @@ pauseBtn.addEventListener('click', () => {
 });
 resumeBtn.addEventListener('click', () => resumeRun());
 restartBtn.addEventListener('click', () => restartTrack());
-pauseQuit.addEventListener('click', () => quitToMenu());
+pauseQuit.addEventListener('click', () => quitSong());
 menuBtn.addEventListener('click', () => quitToMenu());
 retryBtn.addEventListener('click', () => retry());
 resultsNext.addEventListener('click', () => nextFromResults());
@@ -1079,10 +1331,38 @@ for (const preset of presets) {
 offsetSlider.addEventListener('input', () => applyOffset(Number(offsetSlider.value)));
 
 window.addEventListener('keydown', (event) => {
-  if (online?.active || localSplit?.active) return;
+  if (online?.active || localSplit?.active || battle?.active) return;
+  if (tour?.overlayOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      tour.back();
+    }
+    return;
+  }
+  if (ownSongs?.isOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      ownSongs.back();
+    }
+    return;
+  }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
+  if (tutorial?.coach?.done) {
+    // The finish card has its own buttons, so Space must press them instead of pausing.
+    if (event.key === 'Escape') quitToMenu();
+    return;
+  }
+  if (menuIsFront()) {
+    if (event.key === 'Escape' && stageMenu?.closeSheet()) event.preventDefault();
+    else if (event.key === 'Enter' && document.activeElement === document.body && !stageMenu?.sheet) playBtn.click();
+    return;
+  }
   if (event.key === 'Escape') {
+    if (screen === 'menu' && !cosmeticsModal.hidden) {
+      cosmeticsClose.click();
+      return;
+    }
     if (!visualsModal.hidden) {
       event.preventDefault();
       closeVisualsModal();
@@ -1115,7 +1395,12 @@ window.addEventListener('keydown', (event) => {
   if (key === 'q' && game.status === 'paused') {
     event.preventDefault();
     if (event.repeat) return;
-    quitToMenu();
+    quitSong();
+    return;
+  }
+  // In a song with swipes Space is the swipe up, and P or Esc pauses.
+  if (event.key === ' ' && input.canSwipe()) {
+    event.preventDefault();
     return;
   }
   if ((event.key === ' ' || key === 'p') && (game.status === 'playing' || game.status === 'paused')) {
@@ -1162,6 +1447,14 @@ function currentSongTime(): number {
 function currentChartTime(): number {
   // Lead-in countdown: the song is held at 0:00, so the chart clock reads 0:00 (plus offset)
   // even if a streaming player briefly reports a moved position before it pauses.
+  if (leadIn && leadIn.rewindUntil > performance.now()) {
+    // The notes run back to where the song picks up, then forward with it.
+    const t = 1 - (leadIn.rewindUntil - performance.now()) / (leadIn.rewindUntil - leadIn.startedAt);
+    const eased = t * t * (3 - 2 * t);
+    return leadIn.shownFrom + (leadIn.from - leadIn.shownFrom) * eased + offsetMs / 1000;
+  }
+  const held = introHoldActive || (pausedDuringIntroHold && game.status === 'paused');
+  if (held && songSection) return songSection.start + offsetMs / 1000;
   if (introHoldActive) return offsetMs / 1000;
   if (pausedDuringIntroHold && game.status === 'paused') return offsetMs / 1000;
   return currentSongTime() + offsetMs / 1000;
@@ -1199,6 +1492,8 @@ function applyVisualSettings(persist: boolean): void {
   app.dataset.focus = visuals.focusMode ? '1' : '0';
   menuEq.sync();
   game.noFail = visuals.noFail;
+  game.roomy = visuals.roomyTiming && !onlineHeld;
+  engine.feel = visuals.feel;
   assistBadge.hidden = !visuals.noFail;
   engine.setBluetoothMute(visuals.bluetoothMute);
   engine.setHitsoundPreset(visuals.hitsoundPreset);
@@ -1212,7 +1507,7 @@ function applyVisualSettings(persist: boolean): void {
   sc.setVolume(visuals.musicVolume);
   input.setKeybinds(visuals.keybinds);
   syncKeybindLabels();
-  const colors = paletteColors(visuals.lanePalette);
+  const colors = laneColors(visuals);
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty('--l0', colors[0]);
   rootStyle.setProperty('--l1', colors[1]);
@@ -1243,6 +1538,20 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of missFeedbackBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.missFeedback === visuals.missFeedback));
   }
+  for (const btn of feelBtns) btn.setAttribute('aria-checked', String(btn.dataset.feel === visuals.feel));
+  for (const btn of shakeBtns) btn.setAttribute('aria-checked', String(btn.dataset.shake === visuals.shake));
+  for (const el of feelAbout) el.textContent = FEELS[visuals.feel].about;
+  visRoomyBtn.setAttribute('aria-checked', String(visuals.roomyTiming));
+  visHapticsBtn.setAttribute('aria-checked', String(visuals.haptics));
+  visSwipeNotesBtn.setAttribute('aria-checked', String(visuals.swipeNotes));
+  visLaneSlideBtn.setAttribute('aria-checked', String(visuals.laneSlide));
+  visTouchHoldsBtn.setAttribute('aria-checked', String(visuals.touchHolds));
+  visPadSize.value = String(visuals.padSize);
+  visPadSizeVal.textContent = `${visuals.padSize}%`;
+  visPadRaise.value = String(visuals.padRaise);
+  visPadRaiseVal.textContent = visuals.padRaise === 0 ? 'At the bottom' : `Raised ${visuals.padRaise} px`;
+  rootStyle.setProperty('--pad-size', String(visuals.padSize / 100));
+  rootStyle.setProperty('--pad-raise', `${visuals.padRaise}px`);
   visLiftSlider.value = String(visuals.lift);
   visLiftVal.textContent = `${visuals.lift}%`;
   for (const btn of scrollDirBtns) {
@@ -1280,6 +1589,14 @@ function applyVisualSettings(persist: boolean): void {
   visCharStingsBtn.setAttribute('aria-checked', String(visuals.characterStings));
   visShowGhostBtn.setAttribute('aria-checked', String(visuals.showGhost));
   visAutoPlayBtn.setAttribute('aria-checked', String(visuals.autoPlay));
+  visNeonCrewBtn.setAttribute('aria-checked', String(visuals.neonCrew));
+  crew.enabled = visuals.neonCrew;
+  visPipBtn.setAttribute('aria-checked', String(visuals.pip));
+  pip.enabled = visuals.pip && !visuals.focusMode;
+  app.dataset.look = visuals.look;
+  document.documentElement.dataset.look = visuals.look; // Tour, versus and Battle live outside the app
+  must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
+  for (const btn of lookBtns) btn.setAttribute('aria-checked', String(btn.dataset.look === visuals.look));
   for (const btn of duoModeBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
   }
@@ -1289,7 +1606,7 @@ function applyVisualSettings(persist: boolean): void {
     if (pair) renderer.ensureDuoFrameSet(pair);
   }
   autoBadge.hidden = !visuals.autoPlay;
-  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay }))) {
+  if (game.status === 'playing' && (!canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming }))) {
     runUsedNonLegit = true;
   }
   syncPracticeUi();
@@ -1339,6 +1656,18 @@ function save(): void {
     practiceRate: visuals.practiceRate,
     duoMode: visuals.duoMode,
     dancerOpacity: clampDancerOpacity(visuals.dancerOpacity),
+    neonCrew: visuals.neonCrew,
+    pip: visuals.pip,
+    look: visuals.look,
+    feel: visuals.feel,
+    shake: visuals.shake,
+    roomyTiming: visuals.roomyTiming,
+    haptics: visuals.haptics,
+    laneSlide: visuals.laneSlide,
+    swipeNotes: visuals.swipeNotes,
+    touchHolds: visuals.touchHolds,
+    padSize: visuals.padSize,
+    padRaise: visuals.padRaise,
   };
   try {
     localStorage.setItem('fourbeat-prefs-v1', JSON.stringify(prefs));
@@ -1348,19 +1677,27 @@ function save(): void {
 }
 
 function setScreen(next: Screen): void {
+  if (screen === 'menu' && next === 'play') stageMenu?.leave(performance.now(), tour?.active);
   if (screen === 'results' && next === 'menu') {
     stopResultsVictoryLoop(true);
   } else if (screen === 'results' && next === 'play') {
     stopResultsVictoryLoop(false);
   }
   // Leaving Results cuts off its spoken lines so they never run into the next countdown.
-  if (screen === 'results' && next !== 'results') barks.stopLine();
+  if (screen === 'results' && next !== 'results') {
+    barks.stopLine();
+    unlockReveal.stop();
+  }
   screen = next;
   app.dataset.screen = next;
-  if (next === 'menu') stopLoop();
-  else startLoop();
+  if (next === 'menu') stageMenu?.enter();
+  startLoop();
   syncMenuTicker();
   requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
+  if (next === 'menu') {
+    engine.setPreviewLevel(1); // already playing when coming from the results
+    resumeMenuMusic();
+  }
 }
 
 function setMode(next: Mode): void {
@@ -1389,7 +1726,8 @@ function setMode(next: Mode): void {
     if (scTarget) {
       scCard.hidden = false;
       requestAnimationFrame(() => {
-        void sc.ensure(scTarget).catch(() => {
+        const input = scUrl.value.trim();
+        void sc.ensure(scTarget).then(() => { scLoaded = { input, target: scTarget }; }).catch(() => {
           /* banner already explains how to recover */
         });
       });
@@ -1399,6 +1737,7 @@ function setMode(next: Mode): void {
 
 function selectTrack(id: TrackId): void {
   trackId = id;
+  // Loaded even before the first tap: if Play is that tap, the notes must not start ahead of the audio.
   engine.preloadFile(resolveAsset(trackMeta(id).audioSrc));
   fetchVocalChart(id);
   for (const track of TRACK_LIST) {
@@ -1412,7 +1751,7 @@ function selectTrack(id: TrackId): void {
 function setDifficulty(next: Difficulty): void {
   difficulty = next;
   app.dataset.diff = next;
-  for (const name of ['chill', 'normal', 'hard'] as const) {
+  for (const name of DIFFICULTIES) {
     must<HTMLButtonElement>(`diff-${name}`).setAttribute('aria-checked', String(name === next));
   }
   diffBlurb.textContent = DIFF_COPY[next];
@@ -1449,6 +1788,7 @@ function selectCharacter(id: CharacterId, silent = true): void {
   characterId = id;
   dropDuoPickOutsideCharacter(id);
   app.dataset.character = id;
+  renderer.menuWash = MENU_COLORS[id][1];
   charCurrent.textContent = characterMeta(id).name;
   for (const item of CHARACTER_LIST) {
     const card = must<HTMLButtonElement>(`char-${item}`);
@@ -1462,9 +1802,12 @@ function selectCharacter(id: CharacterId, silent = true): void {
   renderer.setPartnerOutfit(duoPartnerOutfit(id));
   renderer.setOutfit(equippedOutfitFor(cosmetics, id));
   renderer.setCharacter(id);
-  scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+  renderer.showVenue();
+  if (songAssetsWanted) {
+    scheduleCutinStripPreload(id, equippedOutfitFor(cosmetics, id));
+    warmCutinFallbackPortrait(id);
+  }
   preloadSessionBeforePlay();
-  warmCutinFallbackPortrait(id);
   save();
   if (!silent) barks.play(characterHypeVocal(id));
 }
@@ -1593,14 +1936,19 @@ async function loadFromInput(): Promise<void> {
 }
 
 async function onPlay(): Promise<void> {
-  if (online?.active || localSplit?.active) return;
-  stopTrackPreview();
+  if (online?.active || localSplit?.active || battle?.active || tutorial || tour?.active || timingSetup.open) return;
+  if (!timingSetupSeen()) {
+    stopTrackPreview(); // the menu's song would drown the beat to tap on
+    timingSetup.ask(() => void onPlay());
+    return;
+  }
+  if (mode !== 'synth') stopTrackPreview();
   engine.resume();
   barks.unlock();
   // Start call-outs are scheduled on the song's beat grid by updateStartCallouts() once the run is playing.
   resumeCountdownUntil = 0;
   if (mode === 'synth') {
-    startSynth();
+    startSynth(true);
     return;
   }
   if (mode === 'soundcloud') {
@@ -1634,8 +1982,9 @@ async function onPlay(): Promise<void> {
   roundStartedAt = performance.now();
   ghostSamples = [];
   lastGhostSampleSec = -1;
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   renderer.resetRun();
+  swipeChain = 0;
   syncTracker.reset();
   syncBadge.hidden = true;
   results.hidden = true;
@@ -1669,22 +2018,56 @@ function fetchVocalChart(id: TrackId): void {
     .catch(() => {});
 }
 
-function preloadTracks(): void {
-  for (const id of TRACK_LIST) {
-    const meta = trackMeta(id);
-    if (!meta.lazyAudio) engine.preloadFile(resolveAsset(meta.audioSrc));
-  }
+/** The first tap or key press starts the song-sized downloads. */
+function wantSongAssets(): void {
+  if (songAssetsWanted) return;
+  songAssetsWanted = true;
+  renderer.armAssets();
+  preloadSessionBeforePlay();
 }
 
-function startSynth(): void {
+/** Decode only the selected song. The rest load when picked, to keep memory and data low. */
+function preloadSelectedTrack(): void {
+  engine.preloadFile(resolveAsset(trackMeta(trackId).audioSrc));
+}
+
+/** Swipes, slams and glides. Lessons, the chart editor's test and Battle, which has its own moves, keep plain notes. */
+function withSwipes(notes: Note[], songBpm: number, seed: string, firstBeat = 0, mirror = visuals.mirror): Note[] {
+  // Online, everyone in the match plays the same chart, so the match settles it.
+  if (!(online?.active ? online.moves : visuals.swipeNotes) || tutorial || chartTest || battle?.active) return notes;
+  if (mode === 'synth' && hasMoveCues(trackId) && moveTrial?.style !== 'now') return placeMoves(notes, { id: trackId, bpm: songBpm, firstBeat, mirror }, difficulty);
+  return placeGlides(placeSwipes(notes, songBpm, difficulty, seed, firstBeat), songBpm, difficulty);
+}
+
+/** 0 to 1 over the two beats before the next Slam, for the song to dull under it. */
+function slamWindUp(chartTime: number): number {
+  return game.status !== 'playing' || introHoldActive ? 0 : windUpTo(game.notes, game.bpm, chartTime);
+}
+
+/** Swipes hit in a row, which raises the pitch of each one. */
+let swipeChain = 0;
+
+/** `countIn` starts over the music that is playing, with the song landing on GO. */
+function startSynth(countIn = false): void {
+  clearFlow();
   resetStartCallouts();
   const track = buildTrack(trackId);
   fetchVocalChart(trackId);
   const cachedVocal = vocalChartCache.get(trackId);
-  const rawNotes = cachedVocal
+  const mine = ownSongs?.get(trackId);
+  const drawn = mine?.charts?.[difficulty];
+  const rawNotes = mine && drawn?.length
+    ? drawnNotes(drawn, mine, mine.duration)
+    : cachedVocal
     ? parseVocalChartNotes(cachedVocal, difficulty)
-    : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
-  const notes = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm), visuals.mirror);
+    : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
+  const section = songSection;
+  const mirrored = applyMirrorToNotes(rawNotes.length > 0 ? rawNotes : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track)), visuals.mirror);
+  // A section gets a moment of music before its first note, and none in its fade-out. It is cut before the moves go in, so none is cut in half.
+  const cut = section ? mirrored.filter((note) => note.time >= (section.start > 0 ? section.start + 1.4 : 0) && note.time <= section.end - 0.8) : mirrored;
+  // Notes drawn by hand stay as they were drawn.
+  let notes = mine && drawn?.length ? cut : withSwipes(cut, track.bpm, `synth:${track.id}`, track.firstBeatOffset);
+  if (section) notes = fitHolds(notes, section.end - 0.4);
   roundStartedAt = performance.now();
   resumeCountdownUntil = 0;
   shownAt = -1;
@@ -1694,19 +2077,21 @@ function startSynth(): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
   scheduleCutinStripPreload(characterId, equippedOutfitFor(cosmetics, characterId));
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = chartTest !== null || !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
   engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
-  engine.playFile(resolveAsset(track.audioSrc));
-  game.load(notes, { bpm: track.bpm, duration: track.duration, difficulty, mode: 'synth' });
-  beginIntroHold();
+  if (!countIn) engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
+  game.load(forPlayer(notes, drawn?.length ? 'drawn' : mine ? 'made' : 'song'), { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
+  if (countIn) beginCountIn();
+  else beginIntroHold();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   results.hidden = true;
@@ -1720,7 +2105,7 @@ function beginChart(videoId: string): void {
   const reported = yt.duration();
   const duration = clampDuration(reported || 120);
   builtDuration = reported || 0;
-  const notes = applyMirrorToNotes(generateYoutubeChart(videoId, bpm, difficulty, duration), visuals.mirror);
+  const notes = withSwipes(applyMirrorToNotes(generateYoutubeChart(videoId, bpm, difficulty, duration), visuals.mirror), bpm, videoId);
   chartVideoId = videoId;
   playedVideoId = videoId;
   playedIndex = yt.playlistIndex();
@@ -1732,15 +2117,15 @@ function beginChart(videoId: string): void {
   lastGhostSampleSec = -1;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   yt.setPlaybackRate(visuals.practiceRate);
-  game.load(notes, { bpm, duration, difficulty, mode: 'youtube' });
+  game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'youtube' });
 }
 
 function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   resetStartCallouts();
   const duration = clampDuration(durationSec || 120);
-  const notes = applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror);
+  const notes = withSwipes(applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror), bpm, trackKey);
   chartVideoId = trackKey;
   playedVideoId = trackKey;
   playedIndex = sc.index;
@@ -1751,12 +2136,13 @@ function beginSoundCloudChart(trackKey: string, durationSec: number): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
   runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay });
-  game.load(notes, { bpm, duration, difficulty, mode: 'soundcloud' });
+  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
+  game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'soundcloud' });
 }
 
 function rebuildChart(): void {
@@ -1783,15 +2169,16 @@ function updatePauseCard(): void {
   const activeBpm = Math.round(mode === 'synth' ? game.bpm : bpm);
   const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
   const dancerName = characterMeta(characterId).name;
-  pauseTitle.textContent = title;
+  pauseTitle.textContent = tutorial ? 'Tutorial' : title;
   pauseMeta.textContent = `${diffLabel} · ${activeBpm} BPM · ${dancerName}`;
 
   const total = judgedCount(game.score);
   const accStr = total > 0 ? `${accuracyOf(game.score).toFixed(1)}%` : '—';
   pauseStats.textContent = `${game.score.combo}× COMBO · ${accStr}`;
 
-  const elapsed = Math.max(0, currentSongTime());
-  const dur = Math.max(1, game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120));
+  const from = songSection?.start ?? 0;
+  const elapsed = Math.max(0, currentSongTime() - from);
+  const dur = Math.max(1, (game.duration || (mode === 'synth' ? trackMeta(trackId).duration : 120)) - from);
   const frac = Math.max(0, Math.min(1, elapsed / dur));
   pauseProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
   pauseElapsed.textContent = formatTimeMMSS(elapsed);
@@ -1801,6 +2188,10 @@ function updatePauseCard(): void {
 function pauseRun(): void {
   if (online?.inMatch) return;
   if (game.status !== 'playing' && resumeCountdownUntil <= 0) return;
+  if (tutorial?.coach?.done) return;
+  // Paused again while still counting back in: keep the original place.
+  const at = leadIn ? leadIn.until : currentSongTime();
+  clearFlow();
   resumeCountdownUntil = 0;
   barks.cancelCallouts();
   stopReadyLineIfPlaying();
@@ -1811,12 +2202,21 @@ function pauseRun(): void {
     pausedDuringIntroHold = true;
     pausedDuringReadyHold = introReadyActive;
     introReadyActive = false;
+    engine.endBed(0);
     holdMediaAtStart();
   }
+  const canRewind = mode === 'synth' && !tutorial && !pausedDuringIntroHold;
   game.status = 'paused';
-  if (mode === 'synth') engine.pause();
+  if (canRewind) {
+    pausedAt = at;
+    if (!engine.muffle(at, pauseLoop(songGrid(), at, songSection?.start ?? 0))) {
+      engine.hold(at);
+      engine.pause();
+    }
+  } else if (mode === 'synth') engine.pause();
   else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
+  tour?.checkpoint();
   updatePauseCard();
   pauseLayer.hidden = false;
   pauseBtn.textContent = '▶ Resume';
@@ -1831,6 +2231,10 @@ function resumeRun(): void {
   // Unpausing during play speaks "Ready to start?" instead of 3, 2, 1, GO.
   // Unpausing a pause that happened during the opening lead-in is still the beginning of the track, so it keeps 3, 2, 1.
   barks.cancelCallouts();
+  if (pausedAt !== null) {
+    void rewindAndResume();
+    return;
+  }
   resumeCountdownStartedAt = performance.now();
   if (!(pausedDuringIntroHold && !pausedDuringReadyHold) && playReadyLine()) {
     resumeReadyActive = true;
@@ -1854,6 +2258,7 @@ function finishResumeCountdown(): void {
   readyLinePlaying = false;
   if (game.status !== 'paused') return;
   game.status = 'playing';
+  game.easeHolds(currentChartTime());
   if (pausedDuringIntroHold) {
     // Paused during the lead-in: the resume countdown has now finished, so start the song from 0:00.
     pausedDuringIntroHold = false;
@@ -1874,8 +2279,14 @@ function finishResumeCountdown(): void {
  * or forcing playlist import Load.
  */
 function restartTrack(): void {
-  if (online?.active || localSplit?.active) return;
+  if (online?.active || localSplit?.active || battle?.active || tour?.active) return;
   if (game.status !== 'playing' && game.status !== 'paused') return;
+  if (tutorial?.coach) {
+    beginTutorialRun();
+    return;
+  }
+  clearFlow();
+  engine.fadeOutFile(0.3);
   // Still the beginning of the track while the opening lead-in (or its pause) holds the song at 0:00.
   const atBeginning =
     (introHoldActive && !introReadyActive) || (pausedDuringIntroHold && !pausedDuringReadyHold);
@@ -1899,6 +2310,7 @@ function restartTrack(): void {
   comboCheerTracker.reset();
   hideComboCheer();
   visualFeedback.reset();
+  crew.nextSong();
   peakVocalPlayedThisRun = false;
   runReachedPeak = false;
   runTriggeredDuoLinkUp = false;
@@ -1937,7 +2349,23 @@ function restartTrack(): void {
   blurFocus();
 }
 
+/** Quit from the pause screen. In a tour that means leaving the song, not the tour. */
+function quitSong(): void {
+  if (tour?.inSong) tour.leaveSong();
+  else if (moveTrial) leaveMoveTrial(null);
+  else quitToMenu();
+}
+
 function quitToMenu(): void {
+  if (tutorial) {
+    // Hand back the player's song, difficulty and assists; restore() then runs the normal quit below.
+    tutorial = null;
+    tutorialPanel.close();
+    delete app.dataset.tutorial;
+    onlineHost.restore();
+    return;
+  }
+  clearFlow();
   introHoldActive = false;
   resumeCountdownUntil = 0;
   resumeReadyActive = false;
@@ -1945,6 +2373,8 @@ function quitToMenu(): void {
   barks.cancelCallouts();
   stopReadyLineIfPlaying();
   resetStartCallouts();
+  if (screen === 'results' && mode === 'synth' && previewingTrack && previewingTrack !== trackId) selectTrack(previewingTrack);
+  engine.fadeOutFile(0.6);
   game.status = 'idle';
   game.notes = [];
   chartVideoId = '';
@@ -1970,6 +2400,13 @@ function quitToMenu(): void {
   floatCombo.textContent = '';
   setScreen('menu');
   paintHud();
+  if (chartTest) {
+    const back = chartTest;
+    chartTest = null;
+    songSection = null;
+    stopTrackPreview();
+    ownSongs?.edit(back.id, difficulty, back.from);
+  }
 }
 
 function retry(): void {
@@ -1977,7 +2414,7 @@ function retry(): void {
   resumeCountdownUntil = 0;
   shownAt = -1;
   if (mode === 'synth') {
-    startSynth();
+    startSynth(!chartTest); // a test starts partway in, where there is nothing to count over
     return;
   }
   if (mode === 'soundcloud') {
@@ -2006,6 +2443,11 @@ function skip(direction: 1 | -1): void {
 }
 
 function nextFromResults(): void {
+  if (mode === 'synth') {
+    selectTrack(nextSong());
+    startSynth(true);
+    return;
+  }
   if (mode === 'soundcloud') {
     if (!sc.isPlaylist) return;
     results.hidden = true;
@@ -2040,6 +2482,7 @@ function nextFromResults(): void {
 }
 
 function showResults(): void {
+  clearFlow();
   introHoldActive = false;
   resumeCountdownUntil = 0;
   const total = judgedCount(game.score);
@@ -2052,9 +2495,10 @@ function showResults(): void {
   resultsScore.textContent = game.score.score.toLocaleString('en-US');
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
-  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}`;
+  const holds = (game.score.held ?? 0) + (game.score.dropped ?? 0);
+  resultsDetail.textContent = `Perfect ${game.score.perfect} · Great ${game.score.great} · Good ${game.score.good} · Miss ${game.score.miss}${game.score.stray ? ` · Stray ${game.score.stray}` : ''}${holds ? ` · Holds ${game.score.held ?? 0}/${holds}` : ''}`;
   renderer.releaseDuoFrames();
-  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay });
+  const legit = !runUsedNonLegit && canSaveLegitProgress({ rate: visuals.practiceRate, loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
   const clearForVictory = total > 0 ? liveClearStatus(game.score) : null;
   const quip = resultsVictoryQuip(characterId, letter, clearForVictory);
   resultsVictoryQuipEl.textContent = quip.text;
@@ -2076,7 +2520,10 @@ function showResults(): void {
   barks.playSequence([peakLine, gradeLine]);
   if (!legit) {
     const reasons: string[] = [];
+    if (chartTest) reasons.push('Chart test');
     if (visuals.autoPlay) reasons.push('Auto-Play Showcase');
+    if (visuals.noFail) reasons.push('No-Fail / Assist');
+    if (visuals.roomyTiming) reasons.push('Roomier Timing');
     if (isPracticeActive(visuals.practiceRate, abLoop)) reasons.push('Practice Mode');
     resultsModeNote.textContent = `${reasons.join(' + ') || 'Practice'} run — PB, Streak & Unlocks unchanged.`;
     resultsModeNote.hidden = false;
@@ -2084,6 +2531,8 @@ function showResults(): void {
     resultsModeNote.hidden = true;
   }
   renderResultsHeatmap();
+  // Safari does not show what was drawn while the card was hidden until the canvas is drawn on again.
+  requestAnimationFrame(renderResultsHeatmap);
   const activeTrackKey = mode === 'synth' ? trackId : (chartVideoId || playedVideoId || 'youtube');
   if (total > 0 && letter) {
     lastRunGhost = {
@@ -2097,6 +2546,7 @@ function showResults(): void {
       grade: letter,
       maxCombo: game.score.maxCombo,
       samples: ghostSamples.slice(0, 240),
+      chart: mode === 'synth' && !isOwnId(trackId) ? CHART_VERSION : undefined,
       createdAt: localDateKey(),
     };
   } else {
@@ -2111,6 +2561,7 @@ function showResults(): void {
         accuracy,
         grade: letter,
         clear,
+        chart: isOwnId(trackId) ? undefined : CHART_VERSION,
       });
       if (improved) {
         personalBests = next;
@@ -2127,14 +2578,14 @@ function showResults(): void {
     }
     dailyStreak = recordLegitRunInStreak(dailyStreak, {
       dateKey: localDateKey(),
-      trackId: mode === 'synth' ? trackId : undefined,
+      trackId: mode === 'synth' && !isOwnId(trackId) ? trackId : undefined,
       maxCombo: game.score.maxCombo,
       clear,
     });
     saveDailyStreak(dailyStreak);
     const storyRes = recordLegitRunForStory(storyProgress, {
       character: characterId,
-      trackId: mode === 'synth' ? trackId : null,
+      trackId: mode === 'synth' && !isOwnId(trackId) ? trackId : null,
       maxCombo: game.score.maxCombo,
       accuracy,
       grade: letter,
@@ -2149,31 +2600,81 @@ function showResults(): void {
     if (newlyUnlocked.length > 0) {
       cosmetics = nextCos;
       saveCosmetics(cosmetics);
-      toast(`★ Unlocked ${newlyUnlocked.length} new cosmetic${newlyUnlocked.length > 1 ? 's' : ''}!`);
+      unlockReveal.show(COSMETIC_CATALOG.filter((item) => newlyUnlocked.includes(item.id)));
     }
     renderStreakAndCosmeticsUi();
   }
-  resultsNext.hidden = !((mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
+  resultsNext.hidden = !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
   results.hidden = false;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
   setScreen('results');
+  startResultsMusic();
+}
+
+let holdShownAt = 0;
+
+/** A hold that was kept bursts in its lane. One let go early reads like a miss. */
+function syncHold(): void {
+  const event = game.lastHold;
+  if (!event || event.at === holdShownAt) return;
+  holdShownAt = event.at;
+  judgeEl.textContent = event.done ? 'HELD' : 'LET GO';
+  judgeEl.className = `judge ${event.done ? 'perfect' : event.broken > 0 ? 'break' : 'miss'} show`;
+  for (const anim of judgeEl.getAnimations?.() ?? []) { anim.currentTime = 0; anim.play(); }
+  timingTag.textContent = '';
+  timingTag.className = '';
+  if (event.done) {
+    renderer.impact(event.lane, 'perfect', event.groove);
+    renderer.strike('perfect', event.lane, 1, event.at);
+    return;
+  }
+  renderer.impact(event.lane, 'miss', event.groove);
+  renderer.noteResult('miss', event.broken, event.at);
+  renderer.reactBreak(event.at);
+  lastRunMissAt = event.at;
+  zipOutComboCheer();
+  comboCheerTracker.onBreak();
+  floatCombo.textContent = '';
+  engine.accent('miss', event.lane, true, { broken: event.broken > 0 });
+  if (visuals.feel === 'heavy') engine.dullSong(event.broken > 0);
 }
 
 function syncFeedback(): void {
+  syncHold();
   const event = game.lastJudge;
   if (!event || event.at === shownAt) return;
   shownAt = event.at;
+  const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
   visualFeedback.onJudge(
     event,
     currentChartTime(),
     game.bpm,
-    mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0,
+    mode === 'synth' ? trackMeta(trackId).barOffset : 0,
     performance.now(),
+    chords > 1,
   );
   paintJudge(event);
-  renderer.impact(event.lane, event.name, event.groove);
-  const chords = event.name === 'miss' ? 1 : chordCountForLane(game.notes, event.lane);
+  if (visuals.haptics && !visuals.autoPlay) shake(inputDevice, event.name, event.broken, inputDevice === 'pad' ? gpPads() : [], event.glide ? 'glide' : event.flick);
+  if (event.name === 'miss') swipeChain = 0;
+  else if (event.glide) {
+    const { i, n, dir } = event.glide;
+    engine.glide(i, event.lane);
+    if (i === n - 1) {
+      renderer.flick(dir > 0 ? 'right' : 'left', event.lane, performance.now());
+      engine.flick(dir > 0 ? 'right' : 'left', 1);
+    }
+  } else if (event.flick) {
+    swipeChain += 1;
+    renderer.flick(event.flick, event.lane, performance.now());
+    engine.flick(event.flick, swipeChain);
+    if (event.flick === 'slam') {
+      judgeEl.textContent = 'SLAM!';
+      if (online?.inMatch) versusFx.slam(0, characterId, equippedOutfitFor(cosmetics, characterId));
+      else if (tour?.inSong) tourFx.slam(characterId, equippedOutfitFor(cosmetics, characterId));
+    }
+  }
+  renderer.impact(event.lane, event.name, event.groove, event.timingDelta);
   renderer.strike(event.name, event.lane, chords, event.at);
   renderer.noteResult(event.name, event.broken, event.at);
   if (event.name === 'miss') {
@@ -2182,9 +2683,12 @@ function syncFeedback(): void {
     syncTracker.recordMiss();
     zipOutComboCheer();
   }
-  if (event.name === 'miss') engine.accent('miss', event.lane, event.empty);
-  else {
-    engine.accent(event.name, event.lane, false);
+  if (event.name === 'miss') {
+    engine.accent('miss', event.lane, event.empty, { broken: event.broken > 0 });
+    // An empty press can come often, and the song should not keep dipping under it.
+    if (visuals.feel === 'heavy' && (!event.empty || event.broken > 0)) engine.dullSong(event.broken > 0);
+  } else {
+    engine.accent(event.name, event.lane, false, { center: isCenter(event.name, event.timingDelta), chord: chords > 1 });
     if (
       shouldPlayCharacterSting({
         enabled: visuals.characterStings,
@@ -2232,6 +2736,7 @@ function paintJudge(event: JudgeEvent): void {
     }
     return;
   }
+  buddyChat(event.combo);
   if (event.combo >= 2 || event.milestone > 0) {
     floatCombo.className = comboStyleClass;
     floatCombo.textContent = event.milestone > 0 ? String(event.milestone) : String(event.combo);
@@ -2246,7 +2751,31 @@ function paintJudge(event: JudgeEvent): void {
     focusMode: visuals.focusMode,
     calmBackground: visuals.calmBackground,
   });
+  if (cheer && louderCheer(cheer)) return;
   if (cheer) showSilentComboCheer(cheer);
+  // The cut-in first, then the camera stays on her.
+  if (cheer) pip.show('cam', { who: characterId, outfit: equippedOutfitFor(cosmetics, characterId) }, cheer.durationMs / 1000);
+}
+
+/** Versus and Tour have a cut-in with sound of their own. */
+function louderCheer({ milestone }: ComboCheerEvent): boolean {
+  const outfit = equippedOutfitFor(cosmetics, characterId);
+  if (online?.inMatch) return versusFx.cheer(characterId, milestone, outfit);
+  return tour?.inSong === true && tourFx.cheer(characterId, milestone, outfit);
+}
+
+const lookChip = must<HTMLElement>('look-chip');
+const lookChat = must<HTMLElement>('look-chat');
+let chatTimer = 0;
+/** PC player: a friend writes beside the stage when the streak grows, where there is room beside it. */
+function buddyChat(combo: number): void {
+  const said = visuals.look === 'player' && !visuals.focusMode ? buddyLine(combo, characterId) : null;
+  if (!said || window.innerWidth - stage.getBoundingClientRect().right < 260) return;
+  lookChat.querySelector('b')!.textContent = `${said.name}:`;
+  lookChat.querySelector('span')!.textContent = said.text;
+  lookChat.hidden = false;
+  window.clearTimeout(chatTimer);
+  chatTimer = window.setTimeout(() => { lookChat.hidden = true; }, 3200);
 }
 
 function paintHud(): void {
@@ -2257,6 +2786,8 @@ function paintHud(): void {
   if (scoreEl.textContent !== score) scoreEl.textContent = score;
   if (comboEl.textContent !== combo) comboEl.textContent = combo;
   if (accEl.textContent !== acc) accEl.textContent = acc;
+  const line = streakLine(visuals.look, game.score.combo);
+  if (lookChip.textContent !== line) lookChip.textContent = line;
   const clear = liveClearStatus(game.score);
   if (clear === null) {
     if (!clearBadge.hidden) clearBadge.hidden = true;
@@ -2316,14 +2847,14 @@ function holdMediaAtStart(): void {
   // Latch (not pause): any later pointerdown unlocks/resumes the engine AudioContext, which would
   // otherwise let a song held only by suspension run on if the player pauses during the lead-in.
   if (mode === 'synth') engine.latch();
-  else if (mode === 'soundcloud') sc.pause();
+  else if (mode === 'soundcloud') sc.holdAtStart();
   else yt.pause();
 }
 
 function releaseMediaFromStart(): void {
   if (mode === 'synth') {
     engine.resume();
-    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc));
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), songSection?.start ?? 0);
     return;
   }
   if (mode === 'soundcloud') {
@@ -2356,7 +2887,8 @@ function stopReadyLineIfPlaying(): void {
   barks.stopLine();
 }
 
-function beginIntroHold(useReadyLine = false): void {
+function beginIntroHold(useReadyLine = false, plan: Kickoff | null = null, zero = { clock: 0, wall: 0 }): void {
+  wantSongAssets(); // gamepad starts arrive without a pointer or key event
   // Results releases the duo frames, so reload and warm the session assets again at every run start,
   // and once more on the next frame, when the play screen (and its stage shape) is laid out.
   preloadSessionBeforePlay();
@@ -2370,6 +2902,15 @@ function beginIntroHold(useReadyLine = false): void {
   introHoldStartedAt = performance.now();
   introHoldActive = true;
   introReadyActive = false;
+  startCalloutsSuppressed = true;
+  if (plan) {
+    introHoldUntil = zero.wall + plan.songStart * 1000;
+    engine.endBed(0.12, zero.clock + Math.min(plan.go, plan.songStart) - 0.03);
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), 0, { startAt: zero.clock + plan.songStart });
+    startCount(zero.wall, plan.three, plan.step, true);
+    paintCountdown();
+    return;
+  }
   if (useReadyLine && playReadyLine()) {
     // Restart during play: one "Ready to start?" instead of the 3, 2, 1, GO lead-in.
     introReadyActive = true;
@@ -2392,8 +2933,98 @@ function finishIntroHold(): void {
   introReadyActive = false;
   readyLinePlaying = false;
   if (game.status !== 'playing') return;
+  if (countIn?.songPlanned) return; // already set to start on the beat; the count clears itself
   releaseMediaFromStart();
   countEl.textContent = '';
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the music going: count in over the menu music, rewind out of a pause, and carry on under
+// the results. The timing rules are in flow.ts.
+// ---------------------------------------------------------------------------
+/** The count being shown. Times are on performance.now(). */
+let countIn: { threeAt: number; stepMs: number; songPlanned: boolean } | null = null;
+/** Playing again after a pause, but not yet back at the note where it stopped. */
+let leadIn: { from: number; shownFrom: number; until: number; startedAt: number; rewindUntil: number } | null = null;
+/** Song time to come back to, while paused. */
+let pausedAt: number | null = null;
+let resumeTicket = 0;
+
+/** A player's own song is paced bar by bar, so its chart needs to know where the bars start. */
+function paceFrom(track: { id: TrackId; barOffset: number }): number | undefined {
+  return isOwnId(track.id) ? track.barOffset : undefined;
+}
+
+function songGrid(): { bpm: number; offset: number } {
+  const meta = trackMeta(trackId);
+  return { bpm: meta.bpm, offset: meta.barOffset };
+}
+
+function clearFlow(): void {
+  countIn = null;
+  leadIn = null;
+  pausedAt = null;
+  resumeTicket += 1;
+  delete app.dataset.rewind;
+}
+
+/** True until just before the place the player paused: presses there are neither hits nor strays. */
+function rewinding(): boolean {
+  return leadIn !== null && (leadIn.rewindUntil > performance.now() || currentSongTime() < leadIn.until - 0.15);
+}
+
+function startCount(zero: number, threeSec: number, stepSec: number, songPlanned: boolean): void {
+  const spent = (performance.now() - zero) / 1000;
+  countIn = { threeAt: zero + threeSec * 1000, stepMs: stepSec * 1000, songPlanned };
+  COUNTDOWN_STEPS.forEach((step, i) => {
+    barks.scheduleCallout(countdownVocal(step), Math.max(0, threeSec + i * stepSec - CALLOUT_LEAD_SEC[step] - spent));
+  });
+}
+
+/** Menu or results music keeps playing, 3, 2, 1, GO lands on its beat, and the song takes over on GO. */
+function beginCountIn(): void {
+  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const zero = { clock: engine.clock(), wall: performance.now() };
+  const under = previewingTrack ? trackMeta(previewingTrack) : null;
+  const position = under ? engine.carryPreview() : null;
+  if (position === null) engine.stopChorusPreview();
+  previewingTrack = null;
+  syncPreviewButtons();
+  menuEq.sync();
+  const plan = planKickoff(songGrid(), rate, under && position !== null ? { bpm: under.bpm, offset: under.barOffset, position } : null);
+  beginIntroHold(false, plan, zero);
+}
+
+async function rewindAndResume(): Promise<void> {
+  const ticket = ++resumeTicket;
+  await engine.wake();
+  if (ticket !== resumeTicket || game.status !== 'paused') return;
+  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const back = engine.songTime(); // held where the player paused, or where they jumped to since
+  const plan = planRewind(songGrid(), back, songSection?.start ?? 0, rate);
+  const now = performance.now();
+  const clock = engine.clock();
+  engine.fadeOutFile(plan.songAt);
+  engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), plan.from, { startAt: clock + plan.songAt, openAt: clock + Math.max(plan.go, plan.songAt + 0.4) });
+  if (REWIND_SOUND) engine.playCue(resolveAsset(REWIND_SOUND));
+  pausedAt = null;
+  leadIn = { from: plan.from, shownFrom: back, until: back, startedAt: now, rewindUntil: now + plan.songAt * 1000 };
+  app.dataset.rewind = '1';
+  startCount(now, plan.three, plan.step, true);
+  startCalloutsSuppressed = true;
+  game.status = 'playing';
+}
+
+/** The next of this dancer's songs: it plays under the results and is picked when the menu returns. */
+function nextSong(): TrackId {
+  if (isOwnId(trackId)) return cycle(ownIds(), trackId, 1);
+  return cycle(songsOf(trackMeta(trackId).jacket), trackId, 1);
+}
+
+function startResultsMusic(): void {
+  if (!menuMusic || mode !== 'synth' || screen !== 'results' || previewingTrack || document.hidden) return;
+  if (engine.ctx?.state !== 'running') return;
+  startTrackPreview(nextSong(), 0.45, true);
 }
 
 // Start-of-run countdown call-outs (staged timing fix).
@@ -2467,7 +3098,12 @@ function updateStartCallouts(chartTime: number): void {
 
 function paintCountdown(): void {
   let text = '';
-  if (resumeCountdownUntil > 0 && game.status === 'paused') {
+  const since = countIn ? (performance.now() - countIn.threeAt) / 1000 : 0;
+  if (countIn && since > 3 * (countIn.stepMs / 1000) + 0.7) countIn = null;
+  if (countIn && game.status === 'playing') {
+    text = countWord(since, countIn.stepMs / 1000);
+    if (!text && leadIn && leadIn.rewindUntil > performance.now()) text = '◀◀';
+  } else if (resumeCountdownUntil > 0 && game.status === 'paused') {
     const remaining = resumeCountdownUntil - performance.now();
     if (remaining > 0 && !resumeReadyActive) {
       text = resumeCountdownLabel(performance.now() - resumeCountdownStartedAt);
@@ -2495,6 +3131,21 @@ function paintCountdown(): void {
   }
 }
 
+/** Calm Background, Focus Mode or the device's own setting: nothing extra moves. */
+const calmNow = (): boolean => Boolean(visuals.calmBackground || visuals.focusMode) || reducedMotion();
+
+let padBeat = -1;
+/** The pads breathe with the song: once a beat, strongest on the first beat of a bar. */
+function pulsePads(beat: number): void {
+  const at = Math.floor(beat);
+  if (at === padBeat) return;
+  padBeat = at;
+  if (at < 0 || calmNow()) return;
+  const strong = at % 4 === 0 ? 0.85 : 0.45;
+  for (const pad of pads) pad.animate?.([{ opacity: strong }, { opacity: 0 }], { duration: 420, easing: 'ease-out', pseudoElement: '::before' });
+}
+
+const NO_FLOORS = [null, null] as const;
 function paintPads(): void {
   pads.forEach((pad, lane) => {
     const hot = input.pressed[lane] ? '1' : '0';
@@ -2506,10 +3157,20 @@ function blurFocus(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
+let lastStageDrawAt = 0;
+
 function frame(now: number): void {
   if (!looping) return;
   const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0.016);
   lastNow = now;
+  if (screen === 'menu') syncRoom(now);
+  backdrop.frame(now, dt, sceneNow());
+  if (screen === 'menu') {
+    pip.stop();
+    menuFrame(now, dt);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (resumeCountdownUntil > 0 && now >= resumeCountdownUntil) {
     finishResumeCountdown();
   }
@@ -2520,7 +3181,12 @@ function frame(now: number): void {
   else if (mode === 'soundcloud') sc.poll();
   const chartTime = currentChartTime();
   pollGamepadInput();
-  if (game.status === 'playing') {
+  if (leadIn && leadIn.rewindUntil <= now && currentSongTime() >= leadIn.until) {
+    leadIn = null;
+    delete app.dataset.rewind;
+    game.easeHolds(chartTime);
+  }
+  if (game.status === 'playing' && !leadIn) {
     maybeUpgradeDuration();
     if (shouldTriggerAbLoop(abLoop, chartTime)) {
       jumpToLoopA();
@@ -2532,7 +3198,12 @@ function frame(now: number): void {
           syncFeedback();
         }
       }
-      game.update(chartTime);
+      if (tutorial?.coach) {
+        tutorial.coach.update(dt);
+        tutorialPanel.paint(tutorial.coach.view());
+      }
+      game.update(currentChartTime(), input.pressed); // read again: the tutorial may have looped the song
+      tour?.frame(chartTime, game.duration);
       if (chartTime >= 0 && chartTime - lastGhostSampleSec >= 0.5 && ghostSamples.length < 240) {
         lastGhostSampleSec = Math.floor(chartTime * 2) / 2;
         ghostSamples.push({
@@ -2555,7 +3226,7 @@ function frame(now: number): void {
   }
   syncFeedback();
   const renderBpm = game.status === 'idle' ? bpm : game.bpm;
-  const renderFirstBeat = mode === 'synth' ? trackMeta(trackId).firstBeatOffset : 0;
+  const renderFirstBeat = mode === 'synth' ? trackMeta(trackId).barOffset : 0;
   const activeGhost = activeGhostForCurrentTrack();
   let ghostFrame: { characterId: CharacterId; groove: number; ahead: boolean } | null = null;
   let syncState = null;
@@ -2583,12 +3254,22 @@ function frame(now: number): void {
     syncBadge.hidden = true;
   }
   const comboBroken = now - lastRunMissAt < 900;
-  renderer.render({
+  lookSong.combo = screen === 'play' ? game.score.combo : 0;
+  lookSong.missAt = visuals.missFeedback === 'off' ? -1e9 : lastRunMissAt;
+  // Paused and results screens barely change, so redraw them a few times a second instead of every frame.
+  const idleScreen = (game.status === 'paused' && resumeCountdownUntil === 0) || game.status === 'results';
+  const drawStage = !idleScreen || now - lastStageDrawAt >= 200;
+  if (drawStage) lastStageDrawAt = now;
+  if (drawStage) renderer.render({
     chartTime,
     bpm: renderBpm,
     firstBeatOffset: renderFirstBeat,
     notes: game.notes,
     hideNotes: introHoldActive,
+    swipeKeys: inputDevice === 'keys' && !TOUCH_FIRST,
+    moveCue: moveTrial?.style !== 'now',
+    board: stageMenu?.boardDrop(now),
+    spot: stageMenu?.dancerSpot(now),
     pressed: input.pressed,
     difficulty,
     now,
@@ -2599,8 +3280,14 @@ function frame(now: number): void {
     ghost: ghostFrame,
     syncState,
   });
-  comboCutinCanvas.render(now, renderBpm);
+  if (screen === 'play') engine.windUp(slamWindUp(chartTime));
+  if (drawStage) comboCutinCanvas.render(now, renderBpm);
+  effectsFrame(now, chartTime);
+  pipFrame(now, dt, chartTime, renderBpm, renderFirstBeat);
+  stageMenu?.frame(now, dt);
   paintHud();
+  if (game.status === 'playing') pulsePads(((chartTime - renderFirstBeat) * renderBpm) / 60);
+  crew.floors = online?.panelTops ?? NO_FLOORS;
   visualFeedback.frame({
     now,
     chartTime,
@@ -2618,29 +3305,196 @@ function frame(now: number): void {
   paintPads();
   const videoOn = mode === 'youtube' && yt.isPlaying() ? 'true' : 'false';
   if (app.dataset.playing !== videoOn) app.dataset.playing = videoOn;
-  raf = requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
+}
+
+/** True when the menu itself takes keys and pads: nothing is open over it. */
+function menuIsFront(): boolean {
+  return screen === 'menu' && !menuCovered() && !tutorial && visualsModal.hidden && cosmeticsModal.hidden && storyDialogueRoot.hidden;
+}
+
+function menuCovered(): boolean {
+  return Boolean(tour?.overlayOpen || online?.active || localSplit?.active || battle?.active || ownSongs?.isOpen || moveDemo?.open);
+}
+
+/** Beats into the previewed song, or into a silent count at its tempo so the dancer keeps moving. */
+function menuBeat(): number {
+  const meta = trackMeta(trackId);
+  const at = previewingTrack ? engine.previewTime() : null;
+  const bpmNow = mode === 'synth' ? meta.bpm : bpm;
+  return at === null ? (performance.now() / 1000) * (bpmNow / 60) : ((at - meta.barOffset) * bpmNow) / 60;
+}
+
+/** The menu is the stage with its board lifted away, drawn by the same renderer the song uses. */
+function menuFrame(now: number, dt: number): void {
+  if (menuCovered()) return;
+  const bpmNow = mode === 'synth' ? trackMeta(trackId).bpm : bpm;
+  renderer.render({
+    chartTime: (menuBeat() * 60) / bpmNow,
+    bpm: bpmNow,
+    firstBeatOffset: 0,
+    notes: [],
+    hideNotes: true,
+    pressed: MENU_PRESSED,
+    difficulty,
+    now,
+    dt,
+    groove: 60,
+    board: stageMenu?.boardDrop(now),
+    spot: stageMenu?.dancerSpot(now),
+  });
+  stageMenu?.frame(now, dt);
+  paintPads();
+}
+const MENU_PRESSED = [false, false, false, false];
+
+let menuMusic = (() => {
+  try {
+    return localStorage.getItem('fourbeat-menu-music') !== '0';
+  } catch {
+    return true;
+  }
+})();
+
+function setMenuMusic(on: boolean): void {
+  menuMusic = on;
+  try {
+    localStorage.setItem('fourbeat-menu-music', on ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+  if (on) resumeMenuMusic();
+  else stopTrackPreview();
+}
+
+/** Plays the picked song's chorus under the menu, once the browser allows sound. */
+function resumeMenuMusic(): void {
+  if (!menuMusic || !menuIsFront() || mode !== 'synth' || previewingTrack || document.hidden) return;
+  if (engine.ctx?.state !== 'running') return;
+  startTrackPreview(trackId);
+}
+
+const resultsCard = results.querySelector<HTMLElement>('.results-card');
+const ownRoot = must<HTMLElement>('own-root');
+const pauseCard = pauseLayer.querySelector<HTMLElement>('.pause-card');
+
+/** Beats into whatever music is under the open screen, or into a silent count. */
+function roomBeat(): number {
+  const meta = trackMeta(previewingTrack ?? trackId);
+  const at = previewingTrack ? engine.previewTime() : engine.loopTime();
+  return at === null ? (performance.now() / 60000) * meta.bpm : ((at - meta.barOffset) * meta.bpm) / 60;
+}
+danceTo(() => Math.max(0, roomBeat()));
+
+let bins = new Uint8Array(0);
+lookSong.source = () => {
+  const loop = engine.previewLevels(24) ?? engine.loopLevels(24);
+  if (loop) return loop;
+  if (mode === 'youtube' || mode === 'soundcloud') return null;
+  const { analyser, sampleRate } = engine.visualizerTap();
+  if (!analyser) return null;
+  if (bins.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(bins);
+  return bandsOf(bins, sampleRate / analyser.fftSize);
+};
+
+const backdrop = new Backdrop({
+  levels: (count) => engine.previewLevels(count) ?? engine.loopLevels(count),
+  beat: roomBeat,
+  style: () => visuals.noteStyle,
+  look: () => visuals.look,
+  lanes: () => laneColors(visuals),
+  still: calmNow,
+  bust: (id) => resolveAsset(`ui/menu/bust-${id}.webp`),
+  venue: (id) => resolveAsset(`./backdrops/stage-${id}.webp?v=1`),
+});
+
+/** The open screen that borrows the menu's lights, if any. */
+function sceneNow(): Scene | null {
+  if (tour?.overlayOpen) {
+    const { root, stageDancer } = tour;
+    return { root, who: stageDancer, venue: stageDancer, board: root.querySelector('.tour-page') };
+  }
+  if (ownSongs?.isOpen) return { root: ownRoot, who: characterId, venue: characterId, board: ownRoot };
+  if (online?.active) return online.scene;
+  if (localSplit?.active) return localSplit.scene;
+  if (battle?.active) return battle.scene;
+  if (screen === 'results' && !results.hidden) return { root: results, who: characterId, venue: characterId, board: resultsCard, inside: true, shade: 0.84 };
+  if (!pauseLayer.hidden) return { root: pauseLayer, who: characterId, board: pauseCard, inside: true, see: true, shade: 0.9 };
+  return null;
+}
+
+/** The screen that covers the menu, and the song that belongs to it. Null where silence or a song comes next. */
+function roomNow(): Room | null {
+  if (tour?.overlayOpen) return tour.roomMusic(trackId);
+  if (online?.active) return online.roomMusic(trackId);
+  if (localSplit?.active) return localSplit.betweenSongs ? { track: trackId, place: 'lobby' } : null;
+  if (battle?.active) return battle.betweenSongs ? { track: trackId, place: 'lobby' } : null;
+  if (ownSongs?.isOpen) return ownSongs.editing || ownPlaying ? null : { track: trackId, place: 'workshop' };
+  return null;
+}
+
+let roomKey = '';
+let roomAt = 0;
+/** Keeps the music going behind Tour, versus and Your songs, and opens it up again on the menu. */
+function syncRoom(now: number): void {
+  if (now - roomAt < 120) return;
+  roomAt = now;
+  const room = menuMusic && mode === 'synth' && !document.hidden ? roomNow() : null;
+  if (!room) {
+    if (!roomKey) return;
+    roomKey = '';
+    if (menuIsFront() && previewingTrack === trackId) {
+      engine.setPreviewTone(OPEN_TONE);
+      engine.setPreviewLevel(1);
+    } else {
+      leaveRoom();
+      resumeMenuMusic();
+    }
+    return;
+  }
+  if (engine.ctx?.state !== 'running') {
+    void engine.wake();
+    return;
+  }
+  const key = `${room.track}|${room.place}`;
+  if (key === roomKey && previewingTrack === room.track) return;
+  const sound = ROOM_SOUND[room.place];
+  if (previewingTrack !== room.track) startTrackPreview(room.track, sound.level, true);
+  if (previewingTrack !== room.track) return; // the browser is waiting for a tap
+  roomKey = key;
+  engine.setPreviewTone(sound.tone);
+  engine.setPreviewLevel(sound.level);
+}
+
+/** A song is about to start: the room fades under it. */
+function leaveRoom(): void {
+  roomKey = '';
+  if (!previewingTrack) return;
+  previewingTrack = null;
+  engine.fadeOutPreview(0.45);
+  syncPreviewButtons();
+  menuEq.sync();
 }
 
 function startLoop(): void {
   if (looping) return;
   looping = true;
   lastNow = 0;
-  raf = requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 
-function stopLoop(): void {
-  looping = false;
-  if (raf) cancelAnimationFrame(raf);
-  raf = 0;
-}
 
 
 function syncKeybindLabels(): void {
+  app.dataset.hints = inputDevice === 'pad' ? 'pad' : 'keys';
   const arrows = ['Left', 'Down', 'Up', 'Right'];
   pads.forEach((pad, lane) => {
     const label = formatKeyLabel(visuals.keybinds[lane] ?? DEFAULT_KEYBINDS[lane]);
+    const hint = inputDevice === 'pad' ? padButtonNames(padName)[lane] : label;
     const small = pad.querySelector('small');
-    if (small) small.textContent = label;
+    if (small) small.textContent = hint;
+    for (const kbd of document.querySelectorAll(`[data-lane-hint="${lane}"]`)) kbd.textContent = hint;
     pad.setAttribute('aria-label', `Lane ${lane + 1}, ${label} or ${arrows[lane]} arrow`);
   });
   rebindBtns.forEach((btn) => {
@@ -2667,11 +3521,24 @@ function cancelKeybindCapture(): void {
   syncKeybindLabels();
 }
 
-function startTrackPreview(id: TrackId): void {
+let previewWaiting: (() => void) | null = null;
+function startTrackPreview(id: TrackId, level = 1, slowIn = false): void {
+  if (previewWaiting) document.removeEventListener('pointerup', previewWaiting);
+  previewWaiting = null;
+  // A touch counts as permission to play sound only when the finger lifts, and the pads act on the way down.
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean; hasBeenActive: boolean } }).userActivation;
+  if (activation && !activation.hasBeenActive) {
+    previewWaiting = () => {
+      previewWaiting = null;
+      if (menuIsFront() && mode === 'synth') startTrackPreview(trackId);
+    };
+    document.addEventListener('pointerup', previewWaiting, { once: true });
+    return;
+  }
   const meta = trackMeta(id);
-  const win = CHORUS_PREVIEWS[id];
+  const win = CHORUS_PREVIEWS[id] ?? { startSec: meta.chorusPreview?.[0] ?? 0, endSec: meta.chorusPreview?.[1] ?? meta.duration, fadeSec: 0.35 };
   previewingTrack = id;
-  engine.startChorusPreview(resolveAsset(meta.audioSrc), win);
+  engine.startChorusPreview(resolveAsset(meta.audioSrc), win, level, slowIn);
   syncPreviewButtons();
   menuEq.sync();
 }
@@ -2692,6 +3559,8 @@ function syncPreviewButtons(): void {
 }
 
 function renderPbBadges(): void {
+  syncTutorialBadge();
+  syncMenuTicker();
   for (const el of pbBadges) {
     const tid = el.dataset.pbTrack as TrackId | undefined;
     if (!tid) continue;
@@ -2821,6 +3690,22 @@ function stopOffsetWizard(): void {
   visWizardOpen.textContent = 'Calibrate Offset (10s Tap Wizard)';
 }
 
+let ownSongs: OwnSongs | null = null;
+/** Playing a chart from the editor. Leaving the song goes back there. */
+let chartTest: { id: TrackId; from: number } | null = null;
+const ownIds = (): TrackId[] => (ownSongs?.list() ?? []).map((s) => s.id as unknown as TrackId);
+function pickOwn(id: TrackId): void {
+  selectTrack(id);
+  if (screen === 'menu' && mode === 'synth' && menuMusic) startTrackPreview(id);
+}
+function savedTrack(): string {
+  try {
+    return String((JSON.parse(localStorage.getItem('fourbeat-prefs-v1') ?? '{}') as { track?: unknown }).track ?? '');
+  } catch {
+    return '';
+  }
+}
+
 function loadPrefs(): void {
   let prefs: Record<string, unknown> = {};
   try {
@@ -2835,7 +3720,7 @@ function loadPrefs(): void {
   savedPlaylists = loadSavedPlaylists();
   renderSavedPlaylists();
   selectTrack(normalizeTrackId(prefs.track));
-  if (prefs.difficulty === 'chill' || prefs.difficulty === 'normal' || prefs.difficulty === 'hard') {
+  if (isDifficulty(prefs.difficulty)) {
     setDifficulty(prefs.difficulty);
   } else {
     setDifficulty('normal');
@@ -2890,7 +3775,7 @@ const debug = {
     return engine.filePlayback();
   },
   get notes() {
-    return game.notes.map((note) => ({ time: note.time, lane: note.lane }));
+    return game.notes.map(({ time, lane, hold, held, judged, flick, glide }) => ({ time, lane, hold, held, judged, flick, glide }));
   },
   get ytCode() {
     return yt.errorCode;
@@ -3212,6 +4097,7 @@ outfitAltBtn.addEventListener('click', () => {
   playEquippedLine();
 });
 
+const unlockReveal = new UnlockReveal(app, resolveAsset);
 function renderStreakAndCosmeticsUi(): void {
   streakPill.textContent = `🔥 ${dailyStreak.currentStreak}d Streak`;
   const titleItem = COSMETIC_CATALOG.find((c) => c.id === cosmetics.equippedTitle);
@@ -3239,12 +4125,12 @@ function renderStreakAndCosmeticsUi(): void {
       const state = cosmeticBadgeState(cosmetics, item.id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'cosmetic-item';
+      btn.className = 'cosmetic-item has-art';
       btn.dataset.state = state;
       btn.dataset.cosmeticId = item.id;
       btn.disabled = state === 'locked';
       const badgeLabel = state === 'new' ? 'NEW!' : state.toUpperCase();
-      btn.innerHTML = `<span class="cosmetic-item-head"><strong>${item.name}</strong><span class="cosmetic-badge" data-badge="${state}">${badgeLabel}</span></span><small>${state === 'locked' ? item.unlockHint : item.description}</small>`;
+      btn.innerHTML = `${unlockArt(item, resolveAsset)}<span class="cosmetic-item-head"><strong>${item.name}</strong><span class="cosmetic-badge" data-badge="${state}">${badgeLabel}</span></span><small>${state === 'locked' ? item.unlockHint : item.description}</small>`;
       btn.addEventListener('click', () => {
         if (state === 'locked') return;
         cosmetics = equipCosmetic(cosmetics, item.id);
@@ -3260,7 +4146,10 @@ function renderStreakAndCosmeticsUi(): void {
   renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');
+  stageMenu?.sync();
 }
+
+const stickSwipes = new StickSwipes();
 
 function pollGamepadInput(): void {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
@@ -3277,9 +4166,15 @@ function pollGamepadInput(): void {
     if (gamepadConnected) toast('🎮 Gamepad connected');
   }
   if (!res.connected) return;
+  for (const dir of stickSwipes.poll(padsList)) {
+    if (!input.canSwipe() || visuals.autoPlay) continue;
+    noteDevice('pad', res.connectedName);
+    input.onSwipe(dir, true);
+  }
+  if (res.laneDown.length > 0) noteDevice('pad', res.connectedName);
   for (const lane of res.laneDown) {
     input.pressed[lane] = true;
-    if (game.status === 'playing' && !visuals.autoPlay) {
+    if (game.status === 'playing' && !visuals.autoPlay && !tutorial?.coach?.press(lane)) {
       const hit = game.tryHit(lane, currentChartTime());
       if (!hit) game.whiff(lane, currentChartTime());
     }
@@ -3353,6 +4248,14 @@ visCharStingsBtn.addEventListener('click', () => {
 });
 visShowGhostBtn.addEventListener('click', () => {
   visuals.showGhost = !visuals.showGhost;
+  applyVisualSettings(true);
+});
+visPipBtn.addEventListener('click', () => {
+  visuals.pip = !visuals.pip;
+  applyVisualSettings(true);
+});
+visNeonCrewBtn.addEventListener('click', () => {
+  visuals.neonCrew = !visuals.neonCrew;
   applyVisualSettings(true);
 });
 visAutoPlayBtn.addEventListener('click', () => {
@@ -3434,14 +4337,14 @@ cosmeticsModal.addEventListener('click', (event) => {
 (window as unknown as { __fourbeat: typeof debug }).__fourbeat = debug;
 
 // ---------------------------------------------------------------------------
-// Online versus (staged v16). Desktop only, and only where a relay is configured.
+// Online versus (staged v16). Only where a relay is configured.
 // ---------------------------------------------------------------------------
 let online: OnlineVersus | null = null;
 let onlineHeld: {
   mode: Mode;
   trackId: TrackId;
   difficulty: Difficulty;
-  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'showGhost' | 'duoMode'>;
+  visuals: Pick<VisualSettings, 'autoPlay' | 'practiceRate' | 'noFail' | 'roomyTiming' | 'showGhost' | 'duoMode'>;
   abLoop: AbLoop;
 } | null = null;
 
@@ -3464,9 +4367,88 @@ function stopVersusCallout(): void {
 
 let readyLineAt = -Infinity;
 
+/** Say these dancers' names, one after the other. */
+function speakNames(ids: CharacterId[]): void {
+  if (barks.enabled && visuals.voiceVolume > 0) barks.playSequence(ids.map(characterNameVocal));
+}
+
+/** What the versus and Tour effects need from the game. */
+const effectHost: EffectHost = {
+  calm: () => visuals.calmBackground || reducedMotion(),
+  focus: () => visuals.focusMode,
+  sound: (name, side) => engine.effect(name, side),
+  duck: (to, hold) => engine.duck(to, hold),
+  say: (line) => {
+    if (line && visuals.voiceVolume > 0 && !visuals.focusMode) barks.play(line);
+  },
+  broken: (id) => {
+    const src = NAME_CALLOUT_SRCS[id];
+    if (src && barks.enabled) engine.brokenLine(resolveAsset(src), visuals.voiceVolume / 100);
+  },
+  window: (channel, cast, delay) => {
+    if (channel === 'static') pip.hijack(cast);
+    else if (cast) pip.show(channel, cast, delay);
+  },
+};
+const versusFx = new VersusEffects(effectHost);
+const tourFx = new TourEffects(effectHost);
+renderer.backWall = (scene) => {
+  if (online?.inMatch) versusFx.show.wall(scene);
+};
+
+/** Between the notes and the end of a versus song or Tour stop. */
+function effectsFrame(now: number, chartTime: number): void {
+  if (!versusFx.running && !tourFx.show.running) return;
+  if (game.status !== 'playing') {
+    versusFx.show.hide();
+    tourFx.show.hide();
+    return;
+  }
+  const first = trackMeta(trackId).firstBeatOffset;
+  if (tour?.inSong) tour.effects(now, chartTime, songEnd(game.notes), game.bpm, first);
+  else if (online?.inMatch) versusFx.frame(now, chartTime, game.bpm, first, songEnd(game.notes));
+}
+
+/** The free part of the row above the board on a phone, and the rival's panel beside it on a wide screen. */
+function pipSpot(): PipSpot | null {
+  const board = stage.getBoundingClientRect();
+  const under = [...document.querySelectorAll<HTMLElement>('.ph-hud, .tour-hud')].filter((el) => el.offsetParent !== null).map((el) => el.getBoundingClientRect().top);
+  return placePip({
+    view: window.innerWidth,
+    board,
+    floor: online?.panelTops[1] ?? null,
+    row: { left: 16 + comboEl.parentElement!.getBoundingClientRect().right, right: must<HTMLElement>('pause-btn').getBoundingClientRect().left, bottom: Math.min(board.top, ...under) },
+  });
+}
+
+function pipFrame(now: number, dt: number, chartTime: number, beatBpm: number, first: number): void {
+  crew.ceiling = pip.ceiling;
+  const row = pip.inRow ? '1' : '0';
+  if (app.dataset.pip !== row) app.dataset.pip = row;
+  if (game.status !== 'playing') {
+    if (game.status === 'paused') pip.rest();
+    else pip.stop();
+    return;
+  }
+  pip.frame({
+    now,
+    dt,
+    beat: ((chartTime - first) * beatBpm) / 60,
+    combo: game.score.combo,
+    look: visuals.look,
+    still: effectHost.calm(),
+    taken: versusFx.show.taken || tourFx.show.taken || comboCutinCanvas.isActive,
+    spot: pipSpot,
+    pose: () => renderer.poseNow,
+  });
+}
+
 const onlineHost: OnlineGameHost = {
+  fx: versusFx,
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
+  names: speakNames,
+  leaveRoom,
   readyLine() {
     const ready = menuLineVocal('menu-ready');
     if (!ready) return;
@@ -3477,6 +4459,20 @@ const onlineHost: OnlineGameHost = {
     if (performance.now() - readyLineAt < 2000) barks.stopLine();
   },
   selection: () => ({ trackId, difficulty }),
+  focus: () => visuals.focusMode,
+  laneKeys: () => visuals.keybinds,
+  battle: {
+    prepare: (settings) => battle!.prepareOnline(settings.difficulty),
+    start: (match) => battle!.startOnline(match),
+    hear: (events) => battle!.hear(events),
+    hearScore: (score) => battle!.hearScore(score),
+    retell: () => battle!.retell(),
+    rivalAway: (away) => battle!.rivalAway(away),
+    rivalLeft: () => battle!.rivalLeft(),
+    stepHidden: () => battle!.stepHidden(),
+    stats: () => battle!.stats(),
+    close: () => battle?.close(),
+  },
   character: () => characterId,
   setCharacter: (id) => selectCharacter(id, true),
   async prepare(settings) {
@@ -3488,17 +4484,19 @@ const onlineHost: OnlineGameHost = {
         autoPlay: visuals.autoPlay,
         practiceRate: visuals.practiceRate,
         noFail: visuals.noFail,
+        roomyTiming: visuals.roomyTiming,
         showGhost: visuals.showGhost,
         duoMode: visuals.duoMode,
       },
       abLoop,
     };
     onlineHeld = held;
-    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, showGhost: false, duoMode: 'auto' });
+    Object.assign(visuals, { autoPlay: false, practiceRate: 1, noFail: false, roomyTiming: false, showGhost: false, duoMode: 'auto' });
     abLoop = { ...EMPTY_AB_LOOP };
     game.noFail = false;
+    game.roomy = false;
     renderer.duoDisabled = true;
-    stopTrackPreview();
+    if (!roomNow()) stopTrackPreview();
     const id = normalizeTrackId(settings.trackId);
     setMode('synth');
     selectTrack(id);
@@ -3516,11 +4514,13 @@ const onlineHost: OnlineGameHost = {
     if (!(await engine.whenReady(resolveAsset(meta.audioSrc)))) throw new Error('Song unavailable');
   },
   start() {
+    leaveRoom();
     engine.resume();
     startSynth();
     app.dataset.online = '1';
     pauseBtn.textContent = 'Leave match';
   },
+  moves: () => visuals.swipeNotes,
   stats: () => ({
     score: game.score.score,
     accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,
@@ -3537,6 +4537,7 @@ const onlineHost: OnlineGameHost = {
     Object.assign(visuals, held.visuals);
     abLoop = held.abLoop;
     game.noFail = held.visuals.noFail;
+    game.roomy = held.visuals.roomyTiming;
     renderer.duoDisabled = false;
     selectTrack(held.trackId);
     setDifficulty(held.difficulty);
@@ -3551,31 +4552,42 @@ const onlineHost: OnlineGameHost = {
 
 const relay = relayUrl(window.location.hostname, import.meta.env.VITE_VERSUS_RELAY);
 const onlineBtn = must<HTMLButtonElement>('online-btn');
-if (relay && window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+if (relay) {
   online = new OnlineVersus(onlineHost, relay);
   onlineBtn.hidden = false;
   onlineBtn.addEventListener('click', () => {
     onlineBtn.blur();
-    stopTrackPreview();
     barks.unlockCallouts();
     online?.open();
   });
 }
 
 // ==================== Local split-screen (staged) ====================
+/** Loads a song and its chart for a match on this device, with the player's own settings held until restore(). */
+async function prepareVersusSong(id: string, level: Difficulty): Promise<SplitChart> {
+  engine.unlock();
+  await onlineHost.prepare({ trackId: id, difficulty: level });
+  const track = buildTrack(trackId);
+  const vocal = vocalChartCache.get(trackId);
+  const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
+  const notes = parsed.length > 0 ? parsed : builtInNotes(track, difficulty) ?? chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm, paceFrom(track));
+  engine.stop();
+  return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).barOffset };
+}
 const localSplitHost: SplitHost = {
   character: () => characterId,
   selection: () => ({ trackId, difficulty, title: trackMeta(trackId).title }),
   async prepare() {
-    engine.unlock();
-    await onlineHost.prepare({ trackId, difficulty });
-    const track = buildTrack(trackId);
-    const vocal = vocalChartCache.get(trackId);
-    const parsed = vocal ? parseVocalChartNotes(vocal, difficulty) : [];
-    const notes = parsed.length > 0 ? parsed : chartFromAccents(track.accents, difficulty, `synth:${track.id}`, track.bpm);
-    engine.stop();
-    return { title: track.title, notes, bpm: track.bpm, duration: track.duration, firstBeatOffset: trackMeta(trackId).firstBeatOffset };
+    const chart = await prepareVersusSong(trackId, difficulty);
+    return { ...chart, notes: withSwipes(chart.notes, chart.bpm, `synth:${trackId}`, trackMeta(trackId).firstBeatOffset, false) };
   },
+  flick: (flick, chain) => engine.flick(flick, chain),
+  glide: (step, lane) => engine.glide(step, lane),
+  windUp: (amount) => engine.windUp(amount),
+  leaveRoom,
+  count: (step, delaySec) => barks.scheduleCallout(countdownVocal(step), delaySec),
+  stopCount: () => barks.cancelCallouts(),
+  names: speakNames,
   play() {
     engine.resume();
     engine.setPlaybackRate(1);
@@ -3586,27 +4598,425 @@ const localSplitHost: SplitHost = {
   resume: () => engine.resumePlayback(),
   sound: (name, lane, empty) => engine.accent(name, lane, empty),
   visuals: () => renderer.getSettings(),
-  restore: () => onlineHost.restore(),
+  songOver: () => engine.fadeOutFile(1.4),
+  restore: () => {
+    onlineHost.restore();
+    // Leaving from the pause panel finds the audio clock stopped, and the menu music needs it.
+    void engine.wake().then(resumeMenuMusic);
+  },
   callout: playVersusCallout,
   stopCallout: stopVersusCallout,
   toast,
+  fx: versusFx,
 };
 let localSplit: LocalSplit | null = null;
+let battle: BattleMode | null = null;
 const localBtn = must<HTMLButtonElement>('local-btn');
+// Two players on one keyboard, so this one needs a wide screen.
 if (window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
   localSplit = new LocalSplit(localSplitHost);
   (window as unknown as { __fourbeatSplit?: LocalSplit }).__fourbeatSplit = localSplit; // desktop checks
   localBtn.hidden = false;
   localBtn.addEventListener('click', () => {
     localBtn.blur();
-    stopTrackPreview();
     barks.unlockCallouts();
     localSplit?.open();
   });
 }
 
-window.addEventListener('hashchange', applyUrlHashParams);
+// ==================== Battle against the computer ====================
+battle = new BattleMode({
+  character: () => characterId,
+  difficulty: () => difficulty,
+  prepare: prepareVersusSong,
+  play(from) {
+    engine.resume();
+    engine.setPlaybackRate(1);
+    engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), from);
+  },
+  time: localSplitHost.time,
+  pause: localSplitHost.pause,
+  resume: localSplitHost.resume,
+  seek: (time) => engine.seekTo(time),
+  wake: () => engine.wake(),
+  offset: () => offsetMs / 1000,
+  hit: localSplitHost.sound,
+  flick: (flick, chain) => engine.flick(flick, chain),
+  cue: (name, step) => engine.battle(name, step),
+  visuals: localSplitHost.visuals,
+  songOver: localSplitHost.songOver,
+  restore: localSplitHost.restore,
+  callout: playVersusCallout,
+  stopCallout: stopVersusCallout,
+  names: speakNames,
+  leaveRoom,
+});
+const battleBtn = must<HTMLButtonElement>('battle-btn');
+battleBtn.addEventListener('click', () => {
+  battleBtn.blur();
+  engine.unlock();
+  barks.unlockCallouts();
+  battle?.open();
+});
+(window as unknown as { __fourbeatBattle?: BattleMode }).__fourbeatBattle = battle; // scripted checks
+
+// ==================== Tour mode (roguelike) =============
+let duoPickBeforeTour: DuoPairId | null = null;
+let characterBeforeTour: CharacterId | null = null;
+let tourPrepare = 0;
+const tourHost: TourHost = {
+  character: () => characterId,
+  difficulty: () => difficulty,
+  outfit: (id) => equippedOutfitFor(cosmetics, id),
+  async prepare(stop) {
+    if (characterBeforeTour === null) {
+      characterBeforeTour = characterId;
+      duoPickBeforeTour = duoPick;
+    }
+    const ticket = ++tourPrepare;
+    // Same borrowing as versus: assists off, the player's own settings held until restore().
+    await onlineHost.prepare({ trackId: stop.trackId, difficulty: stop.difficulty });
+    if (ticket !== tourPrepare) return; // left the tour while the song was loading
+    if (onlineHeld?.visuals.duoMode === 'solo') visuals.duoMode = 'solo'; // a guest still lends her power
+    renderer.setSettings(visuals);
+    const pair = stop.guest ? (DUO_PAIR_LIST.find((id) => duoIncludesCharacter(id, stop.lead) && duoIncludesCharacter(id, stop.guest!)) ?? null) : null;
+    duoPick = pair;
+    renderer.duoDisabled = pair === null;
+    selectCharacter(stop.lead, true);
+    // Each stop is a night in the hall of the dancer whose song it is.
+    const hall = trackMeta(stop.trackId).jacket;
+    renderer.setVenue(hall === stop.lead ? null : hall);
+  },
+  start(section, rules) {
+    songSection = section;
+    game.rules = rules;
+    leaveRoom();
+    engine.resume();
+    startSynth();
+  },
+  outcome: () => ({
+    score: game.score.score,
+    accuracy: judgedCount(game.score) > 0 ? accuracyOf(game.score) : 0,
+    maxCombo: game.score.maxCombo,
+    misses: game.score.miss,
+    strays: game.score.stray ?? 0,
+    perfects: game.score.perfect,
+    combo: game.score.combo,
+    groove: game.score.groove,
+    failed: game.failed,
+  }),
+  stopSong() {
+    quitToMenu();
+    songSection = null;
+    game.rules = null;
+  },
+  restore() {
+    tourPrepare += 1;
+    renderer.setVenue(null);
+    songSection = null;
+    game.rules = null;
+    const lead = characterBeforeTour;
+    const pair = duoPickBeforeTour;
+    characterBeforeTour = null;
+    duoPick = pair;
+    if (lead) characterId = lead;
+    onlineHost.restore();
+    if (pair) saveDuoPick(pair);
+  },
+  unlockOutfit(id) {
+    const outfit = ALT_OUTFITS[id];
+    if (cosmetics.unlocked.includes(outfit.id)) return null;
+    cosmetics = { ...cosmetics, unlocked: [...cosmetics.unlocked, outfit.id] };
+    saveCosmetics(cosmetics);
+    renderStreakAndCosmeticsUi();
+    return outfit.name;
+  },
+  act: (act) => {
+    renderer.stageAct = act;
+  },
+  musicFade: (level) => engine.setMusicVolume(visuals.musicVolume * level),
+  toast,
+  names: speakNames,
+  callout: playVersusCallout,
+  fx: tourFx,
+  unlockAudio() {
+    engine.unlock();
+    engine.resume();
+    barks.unlock();
+    barks.unlockCallouts();
+  },
+};
+tour = new TourMode(tourHost, app);
+const tourBtn = must<HTMLButtonElement>('tour-btn');
+tourBtn.addEventListener('click', () => {
+  if (tutorial || online?.active || localSplit?.active || battle?.active) return;
+  tourBtn.blur();
+  engine.unlock();
+  tour?.open();
+});
+window.addEventListener('pagehide', () => tour?.checkpoint());
+
+// ==================== Move demo ====================
+function leaveMoveTrial(accuracy: number | null): void {
+  const trial = moveTrial;
+  moveTrial = null;
+  onlineHost.restore();
+  songSection = null;
+  if (trial) moveDemo?.back(trial.id, trial.style, accuracy);
+}
+
+if (import.meta.env.VITE_MOVE_DEMO) {
+  void import('./menu/move-demo').then(({ MoveDemo: Demo }) => {
+    moveDemo = new Demo({
+      title: (id) => trackMeta(id).title,
+      timing: (done) => {
+        stopTrackPreview();
+        timingSetup.ask(done);
+      },
+      async play(loop, level, style) {
+        engine.unlock();
+        engine.resume();
+        barks.unlock();
+        wantSongAssets();
+        characterId = loop.id.split('-')[0] as CharacterId;
+        await onlineHost.prepare({ trackId: loop.id, difficulty: level });
+        const meta = trackMeta(loop.id);
+        const bar = 240 / meta.bpm;
+        moveTrial = { id: loop.id, style };
+        const first = meta.firstBeatOffset + (firstBarStep(loop.id) / 16) * bar;
+        songSection = { start: first + loop.bars[0] * bar, end: first + loop.bars[1] * bar };
+        leaveRoom();
+        engine.resume();
+        startSynth();
+        toast(style === 'new' ? 'New moves' : 'Current moves');
+      },
+    }, app);
+    stopTrackPreview();
+  });
+}
+
+// ==================== Tutorial ====================
+const tutorialPanel = new TutorialPanel(must<HTMLElement>('tutorial-panel'), pads);
+const tutorialBtn = must<HTMLButtonElement>('tutorial-btn');
+const tutorialPlay = must<HTMLButtonElement>('tutorial-play');
+
+function syncTutorialBadge(): void {
+  must<HTMLElement>('tutorial-new').hidden = tutorialDone() || Object.keys(personalBests).length > 0;
+}
+
+async function openTutorial(): Promise<void> {
+  if (tutorial || tour?.active || online?.active || localSplit?.active || battle?.active || game.status !== 'idle') return;
+  const session: TutorialSession = { coach: null };
+  tutorial = session;
+  tutorialBtn.disabled = true;
+  engine.resume();
+  barks.unlock();
+  try {
+    // Borrowed settings are never saved, and quitToMenu() puts them back.
+    await onlineHost.prepare({ trackId: TUTORIAL_TRACK, difficulty: 'chill' });
+    if (tutorial === session) beginTutorialRun();
+  } catch {
+    if (tutorial === session) quitToMenu();
+    toast('The tutorial song did not load. Check your connection and try again.');
+  } finally {
+    tutorialBtn.disabled = false;
+  }
+}
+
+function beginTutorialRun(): void {
+  if (!tutorial) return;
+  visuals.noFail = true;
+  app.dataset.tutorial = '1';
+  tutorialPanel.open(IDOL_PROFILES[characterId].portrait);
+  startSynth();
+  game.noFail = true;
+  // The first lesson has no notes, so it needs no 3, 2, 1.
+  barks.cancelCallouts();
+  finishIntroHold();
+  const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const meta = trackMeta(trackId);
+  tutorial.coach = new TutorialCoach({
+    time: currentChartTime,
+    bpm: meta.bpm,
+    firstBeat: meta.barOffset,
+    duration: meta.duration,
+    setNotes: (notes) => game.replaceNotes(notes),
+    samples: () => game.hitSamples,
+    score: () => game.score,
+    setGroove: (value) => {
+      game.score.groove = value;
+    },
+    seek: (time) => engine.seekTo(time),
+    tapFx: (lane) => {
+      engine.accent('perfect', lane, false);
+      renderer.impact(lane, 'perfect', game.score.groove);
+      renderer.strike('perfect', lane, 1, performance.now());
+    },
+    keys: () => (touch ? null : visuals.keybinds.map(formatKeyLabel)),
+    controller: () => gamepadConnected,
+    holds: !holdsAsTaps(),
+    judgeWord: (name) => judgeDisplayText(name, characterId).toUpperCase(),
+    onDone: () => {
+      markTutorialDone();
+      syncTutorialBadge();
+      if (tutorial?.coach) tutorialPanel.paint(tutorial.coach.view());
+      tutorialPlay.focus();
+    },
+  });
+  tutorialPanel.paint(tutorial.coach.view());
+}
+
+tutorialBtn.addEventListener('click', () => void openTutorial());
+must<HTMLButtonElement>('tutorial-skip').addEventListener('click', () => {
+  if (game.status === 'playing') tutorial?.coach?.skip();
+  blurFocus();
+});
+tutorialPlay.addEventListener('click', () => {
+  quitToMenu();
+  setMode('synth');
+  setDifficulty('chill');
+  void onPlay();
+});
+must<HTMLButtonElement>('tutorial-again').addEventListener('click', () => restartTrack());
+must<HTMLButtonElement>('tutorial-exit').addEventListener('click', () => quitToMenu());
+
+/** An invite link: open the friend's room, and clear the address so a reload does not join again. */
+function openInviteLink(): boolean {
+  const code = inviteCode(window.location.hash);
+  if (!code) return false;
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (!online) toast('Online versus is not available here.');
+  else if (tutorial || tour?.active || localSplit?.active || ownSongs?.isOpen || timingSetup.open || screen !== 'menu') toast(`Finish here first, then join room ${code} from Online versus.`);
+  else {
+    stopTrackPreview();
+    online.openInvite(code);
+  }
+  return true;
+}
+
+window.addEventListener('hashchange', () => {
+  if (openInviteLink()) return;
+  if (screen === 'menu' && ownSongs?.offer(window.location.hash)) {
+    stopTrackPreview();
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  } else applyUrlHashParams();
+});
+
+// ==================== Stage menu ====================
+must<HTMLElement>('sm-ticker').append(tickerTopEl);
+tickerTopEl.classList.add('in-header');
+const wantedTrack = savedTrack();
 loadPrefs();
+stageMenu = new StageMenu({
+  app,
+  stage,
+  state: () => ({ mode, trackId, character: characterId, difficulty, visuals, previewing: previewingTrack !== null, menuMusic }),
+  best: (id) => personalBests[pbKey(id, difficulty)],
+  ownSongs: ownIds,
+  pickOwn,
+  openOwn: () => {
+    if (tutorial || online?.active || localSplit?.active || battle?.active) return;
+    ownSongs?.open();
+  },
+  beat: menuBeat,
+  levels: (count) => engine.previewLevels(count),
+  hitLine: () => renderer.hitLine,
+  setMenuMusic,
+  covered: menuCovered,
+  resolveAsset,
+});
+/** One of the player's own files is being heard, so the room keeps quiet. */
+let ownPlaying = false;
+ownSongs = new OwnSongs(ownRoot, {
+  play: (url, from, rate = 1) => {
+    ownPlaying = true;
+    leaveRoom();
+    engine.setPlaybackRate(clampPracticeRate(rate));
+    engine.playFile(url, from);
+  },
+  stop: () => {
+    ownPlaying = false;
+    engine.stop();
+    engine.setPlaybackRate(1);
+  },
+  tick: (lane) => engine.editTick(lane),
+  lanes: () => laneColors(visuals),
+  keys: () => visuals.keybinds,
+  late: () => offsetMs / 1000,
+  level: () => difficulty,
+  shipped: (id) => resolveAsset(trackMeta(id).audioSrc),
+  test: (id, level, from) => {
+    selectTrack(id);
+    setDifficulty(level);
+    stopTrackPreview();
+    chartTest = { id, from };
+    songSection = { start: Math.max(0, from - 2), end: trackMeta(id).duration };
+    engine.resume();
+    startSynth();
+  },
+  changed: (id, level) => {
+    const key = pbKey(id, level);
+    if (!personalBests[key]) return;
+    const { [key]: _old, ...others } = personalBests;
+    personalBests = others;
+    savePersonalBests(personalBests);
+  },
+  songTime: () => engine.songTime(),
+  click: (at, strong) => engine.clickAt(at, strong),
+  unlock: () => {
+    engine.unlock();
+    engine.resume();
+  },
+  setTracks: (tracks) => {
+    setOwnTracks(tracks);
+    stageMenu?.sync();
+  },
+  pick: (id) => {
+    if (mode !== 'synth') setMode('synth');
+    selectTrack(id);
+  },
+  start: (id) => {
+    if (mode !== 'synth') setMode('synth');
+    selectTrack(id);
+    playBtn.click();
+  },
+  dropped: (id) => {
+    if (trackId === id) selectTrack('neon-01');
+  },
+  closed: () => {
+    ownPlaying = false;
+    stageMenu?.sync();
+    resumeMenuMusic();
+  },
+  toast,
+});
+openInviteLink();
+void ownSongs.ready.then(() => {
+  if (online?.active) return;
+  if (ownSongs?.offer(window.location.hash)) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    return;
+  }
+  // The saved pick was one of these, and they only arrive after the menu is up.
+  if (ownSongs?.get(wantedTrack) && screen === 'menu' && !tour?.active && !tutorial) {
+    selectTrack(wantedTrack as TrackId);
+    if (previewingTrack) startTrackPreview(trackId);
+  }
+});
+for (const type of ['dragover', 'dragleave', 'drop'] as const) {
+  window.addEventListener(type, (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const over = type === 'dragover' && screen === 'menu';
+    document.documentElement.classList.toggle('own-drop', over);
+    if (type === 'drop' && (menuIsFront() || ownSongs?.isOpen)) {
+      stopTrackPreview();
+      void ownSongs?.addFiles([...event.dataTransfer.files].filter((f) => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)));
+    }
+  });
+}
+renderer.behindDancer = (ctx, x, y, size, mix) => stageMenu?.drawBehindDancer(ctx, x, y, size, mix);
+startLoop();
 renderer.resize();
 registerShell();
 
@@ -3614,7 +5024,28 @@ function registerShell(): void {
   if (!('serviceWorker' in navigator)) return;
   const base = import.meta.env.BASE_URL || './';
   const url = new URL('sw.js', new URL(base, window.location.href)).href;
-  void navigator.serviceWorker.register(url).catch(() => undefined);
+  // The offline copy is about 12 MB, so it waits until the game itself has loaded.
+  if (!navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', keepLoadedFiles, { once: true });
+  }
+  const register = (): void => void window.setTimeout(() => void navigator.serviceWorker.register(url).catch(() => undefined), 4000);
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
+}
+
+/**
+ * On a first visit the menu loads before the service worker takes over, so its pictures and fonts
+ * were never stored. Asking again hands them over from the browser's own cache.
+ */
+function keepLoadedFiles(): void {
+  for (const { name } of performance.getEntriesByType('resource')) {
+    const url = new URL(name);
+    const sheet = url.host === 'fonts.googleapis.com';
+    const ours = url.origin === location.origin && /\.(png|webp|json)$/.test(url.pathname);
+    if (ours || sheet || url.host === 'fonts.gstatic.com') {
+      void fetch(name, { cache: 'force-cache', mode: sheet ? 'no-cors' : 'cors' }).catch(() => undefined);
+    }
+  }
 }
 
 // ==================== Fourbeat v13.1 Wiring ====================
@@ -3714,6 +5145,9 @@ async function resolveScTargetFromInput(): Promise<ScTarget | null> {
   return direct;
 }
 
+/** What the SoundCloud player holds, and the link it came from. */
+let scLoaded: { input: string; target: ScTarget } | null = null;
+
 async function loadSoundCloudFromInput(): Promise<void> {
   const raw = scUrl.value.trim();
   if (detectExternalSource(raw) === 'youtube') {
@@ -3741,6 +5175,7 @@ async function loadSoundCloudFromInput(): Promise<void> {
   scError.hidden = true;
   try {
     await sc.ensure(target);
+    scLoaded = { input: raw, target };
     toast(target.kind === 'playlist' ? 'SoundCloud playlist ready' : 'SoundCloud track ready');
   } catch {
     /* error banner already visible */
@@ -3748,9 +5183,10 @@ async function loadSoundCloudFromInput(): Promise<void> {
 }
 
 async function startSoundCloud(): Promise<void> {
-  let target: ScTarget | null = null;
+  // Already loaded: go straight to play(), because waiting for a lookup would use up the tap.
+  let target: ScTarget | null = scLoaded?.input === scUrl.value.trim() ? scLoaded.target : null;
   try {
-    target = await resolveScTargetFromInput();
+    target ??= await resolveScTargetFromInput();
   } catch {
     target = null;
   }
@@ -3761,6 +5197,7 @@ async function startSoundCloud(): Promise<void> {
   scCard.hidden = false;
   try {
     if (!sc.sameTarget(target)) await sc.ensure(target);
+    scLoaded = { input: scUrl.value.trim(), target };
   } catch {
     return;
   }
@@ -3884,6 +5321,7 @@ function ensureCutinReadyBeforePlay(timeoutMs = 6000): Promise<void> {
 function preloadSessionBeforePlay(): void {
   // Deferred a microtask: the boot-time character selection runs before the cut-in state below is initialised.
   queueMicrotask(() => {
+    if (!songAssetsWanted) return;
     void renderer.preloadSessionAssets();
     void ensureCutinReadyBeforePlay();
   });
@@ -3962,7 +5400,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
   // Hard invariant: NEVER plays audio (cheer.silent === true)
   if (!cheer.silent) return;
   const meta = characterMeta(cheer.character);
-  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const still = reducedMotion();
   const isCompactUpscroll =
     window.innerWidth <= 960 && visuals.compactPlayUi && visuals.scrollDirection === 'upscroll';
 
@@ -3974,7 +5412,7 @@ function showSilentComboCheer(cheer: ComboCheerEvent): void {
     dancerOpacity: visuals.dancerOpacity,
     focusMode: visuals.focusMode,
     calmBackground: visuals.calmBackground,
-    reducedMotion,
+    reducedMotion: still,
     compactUpscroll: isCompactUpscroll,
     now: performance.now(),
   });
@@ -4009,14 +5447,14 @@ function startResultsVictoryLoop(id: CharacterId, outfit: 'default' | 'alt'): vo
     return img;
   });
 
-  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const still = reducedMotion();
   let frameIdx = 0;
   const tick = () => {
     const img = residentVictoryImgs[frameIdx];
     if (img && img.complete && img.naturalWidth >= 2) {
       resultsVictoryImg.src = img.src;
     }
-    if (!reducedMotion) {
+    if (!still) {
       frameIdx = (frameIdx + 1) % residentVictoryImgs.length;
     }
   };
@@ -4117,8 +5555,11 @@ syncMenuTicker();
 
 // Read-only runtime telemetry for live WebKit & automated QA verification
 (window as unknown as { __fourbeatDebug?: unknown }).__fourbeatDebug = {
+  crew,
+  pip,
   get visualFeedback() {
     return {
+      sideEvery: visualFeedback.sideEvery,
       layer: visualFeedback.telemetry,
       visualizer: visualFeedback.visualizerReport,
       venue: visualFeedback.venueReport,
@@ -4242,9 +5683,8 @@ function revealBpmSuggestPanel(): void {
   const top = Math.min(panel.top, launch.top);
   if (top - delta < view.top + pad) delta = top - (view.top + pad);
   if (Math.abs(delta) < 1) return;
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   try {
-    scroller.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+    scroller.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
   } catch {
     scroller.scrollTop += delta;
   }
@@ -4275,6 +5715,34 @@ const gpFocus = new MenuFocus();
 const gpNav = new MenuNavPoller();
 let gpWasMenu = false;
 let gpScopeKey = '';
+/** The last input was a controller's, so the next screen shows the focus ring at once. */
+let gpDriving = false;
+
+// Safari and older Firefox do not count a controller button as permission to play sound. The song runs on the
+// sound clock, so it waits at 0:00 until the player touches the screen or presses a key. Say so.
+const soundWait = document.createElement('div');
+soundWait.id = 'sound-wait';
+soundWait.className = 'toast';
+soundWait.setAttribute('role', 'status');
+soundWait.hidden = true;
+app.append(soundWait);
+let soundWaitSince = 0;
+
+function syncSoundWait(now: number): void {
+  const inSong = localSplit?.active ? !localSplit.betweenSongs : mode === 'synth' && game.status === 'playing';
+  if (!inSong || !engine.ctx || engine.ctx.state === 'running') {
+    soundWaitSince = 0;
+    if (!soundWait.hidden) soundWait.hidden = true;
+    return;
+  }
+  soundWaitSince ||= now;
+  if (now - soundWaitSince < 700) return;
+  // Still nothing well after a real tap or key: there is nowhere to play sound to.
+  const allowed = navigator.userActivation?.hasBeenActive ?? false;
+  const text = allowed && now - soundWaitSince > 4000 ? 'No sound output found. Connect speakers or headphones.' : 'Touch the screen or press a key to start the sound';
+  if (soundWait.textContent !== text) soundWait.textContent = text;
+  soundWait.hidden = false;
+}
 
 function gpPads(): readonly (Gamepad | null)[] {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
@@ -4286,23 +5754,29 @@ function gpPads(): readonly (Gamepad | null)[] {
 }
 
 function gpScope(): NavScope | null {
+  if (timingSetup.open || moveDemo?.open) return null; // it reads the controller itself
   if (localSplit?.active) return null; // split-screen handles its own pads
+  if (battle?.active) return battle.inMatch ? null : { kind: 'online', root: battle.root };
   if (!storyDialogueRoot.hidden) return { kind: 'dialogue', root: storyDialogueRoot };
   if (!visualsModal.hidden) return { kind: 'visuals', root: visualsModal };
+  if (tour?.overlayOpen) return { kind: 'tour', root: tour.root };
   if (!cosmeticsModal.hidden) return { kind: 'cosmetics', root: cosmeticsModal };
   const onlineRoot = document.getElementById('online-root');
   if (online?.active && onlineRoot && !onlineRoot.hidden) return { kind: 'online', root: onlineRoot };
   if (online?.inMatch) return null;
+  if (tutorial?.coach?.done) return { kind: 'results', root: tutorialPanel.root };
   if (screen === 'play' && game.status === 'playing') return null;
   if (screen === 'play' && resumeCountdownUntil > 0) return null;
   if (screen === 'play' && game.status === 'paused' && !pauseLayer.hidden) return { kind: 'pause', root: pauseLayer };
   if (screen === 'results' && !results.hidden) return { kind: 'results', root: results };
-  if (screen === 'menu') return { kind: 'menu', root: app };
+  if (screen === 'menu') return { kind: 'menu', root: stageMenu?.sheet ? stageMenu.sheetRoot : app };
   return null;
 }
 
 function gpPreferred(scope: NavScope): HTMLElement | null {
-  const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? 'play-btn' : '';
+  if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
+  if (scope.root === tutorialPanel.root) return tutorialPlay;
+  const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? (stageMenu?.sheet ? 'sm-sheet-close' : 'sm-play') : '';
   return id ? document.getElementById(id) : null;
 }
 
@@ -4317,7 +5791,11 @@ function gpBack(scope: NavScope): void {
     case 'cosmetics':
       cosmeticsClose.click();
       return;
+    case 'tour':
+      tour?.back();
+      return;
     case 'online':
+      if (battle?.active) battle.back();
       // Online screens are left with their own on-screen buttons; focus the one that leaves.
       return;
     case 'pause':
@@ -4327,12 +5805,14 @@ function gpBack(scope: NavScope): void {
       menuBtn.click();
       return;
     case 'menu':
+      if (stageMenu?.closeSheet()) gpFocus.clear();
       return;
   }
 }
 
 function gpFrame(now: number): void {
   requestAnimationFrame(gpFrame);
+  syncSoundWait(now);
   const pads = gpPads();
   if (localSplit?.active) {
     localSplit.pollGamepads(pads, now);
@@ -4340,6 +5820,7 @@ function gpFrame(now: number): void {
     gpWasMenu = false;
     return;
   }
+  if (battle?.inMatch) battle.pollGamepads(pads);
   const scope = gpScope();
   const ev = gpNav.poll(pads, now);
   // Keep the PAD badge current on the menu, where the song loop (and its poll) is stopped.
@@ -4360,13 +5841,17 @@ function gpFrame(now: number): void {
     gpScopeKey = key;
     gpWasMenu = true;
     if (gpFocus.active) gpFocus.clear();
+    // Not on results: a button meant for the last notes must not restart the song.
+    if (gpDriving && key !== 'results') gpFocus.ensure(scope, () => gpPreferred(scope));
     return;
   }
   const acted = ev.dirs.length > 0 || ev.confirm || ev.back || ev.start;
+  if (acted) noteDevice('pad', pads.find((pad) => pad?.connected)?.id ?? '');
   if (!acted) {
     if (gpFocus.active && gpFocus.current && !gpFocus.current.isConnected) gpFocus.ensure(scope, () => gpPreferred(scope));
     return;
   }
+  gpDriving = true;
   if (!gpFocus.active || !gpFocus.current) {
     // First press only shows the focus ring.
     gpFocus.ensure(scope, () => gpPreferred(scope));
@@ -4377,7 +5862,8 @@ function gpFrame(now: number): void {
   if (ev.start) {
     // The same held press must not also pause (or re-pause) the song it starts or resumes.
     gamepadPoller.ignoreHeldStart();
-    if (scope.kind === 'menu') playBtn.click();
+    if (scope.root === tutorialPanel.root) gpFocus.confirm(scope);
+    else if (scope.kind === 'menu') playBtn.click();
     else if (scope.kind === 'pause') resumeRun();
     else if (scope.kind === 'results') retryBtn.click();
     else gpFocus.confirm(scope);
@@ -4388,6 +5874,7 @@ function gpFrame(now: number): void {
 document.addEventListener(
   'pointerdown',
   () => {
+    gpDriving = false;
     if (gpFocus.active) gpFocus.clear();
   },
   { capture: true },
@@ -4406,3 +5893,7 @@ const clipRecorder = new ClipRecorder({
   support: () => clipRecorder.support(),
   lastClip: () => clipRecorder.lastClip(),
 };
+
+for (const type of ['pointerdown', 'keydown'] as const) {
+  document.addEventListener(type, wantSongAssets, { capture: true, once: true });
+}

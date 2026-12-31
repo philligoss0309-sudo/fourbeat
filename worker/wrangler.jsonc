@@ -1,4 +1,4 @@
-// Online versus relay: one Durable Object per room. STAGED, never deployed.
+// Online versus relay: one Durable Object per room. Live: both games use it. Deploy only with Patrick's yes.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fourbeat-versus",

@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
+import { DIFFICULTIES } from '../rules/types';
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_LIST } from '../characters';
-import { TRACK_LIST } from '../tracks';
+import { CHARACTER_LIST } from '../dancers/characters';
+import { TRACK_LIST } from '../songs/tracks';
 import type { ClientMessage, ContentList, ServerMessage } from './protocol';
 import { BASELINE_CONTENT, RoomHub } from './room';
 import { canShow, COLORS, dancerMenuHtml, ownContent, pickerHtml } from './view';
@@ -20,7 +21,7 @@ const newer: ContentList = { characters: [...CHARACTER_LIST, 'vesper'], tracks: 
 
 describe('online roster', () => {
   it('offers everything the game ships', () => {
-    expect(ownContent()).toEqual({ characters: CHARACTER_LIST, tracks: TRACK_LIST });
+    expect(ownContent()).toEqual({ characters: CHARACTER_LIST, tracks: TRACK_LIST, levels: DIFFICULTIES, modes: ['battle'] });
     for (const id of CHARACTER_LIST) {
       expect(dancerMenuHtml()).toContain('pick-dancer:' + id);
       expect(COLORS[id]).toMatch(/^#/);

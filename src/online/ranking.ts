@@ -1,5 +1,5 @@
 /** Winner by score, then accuracy, then max combo. A full tie for the win goes to a dice roll. */
-import { rollDice, type DiceRoll } from '../dice';
+import { rollDice, type DiceRoll } from '../menu/dice';
 export interface Rankable {
   score: number;
   accuracy: number;
@@ -23,8 +23,9 @@ export function decidedBy(a: Rankable, b: Rankable): Decider | null {
   return null;
 }
 
-export function rankRows<T extends { stats: Rankable }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => compareStats(a.stats, b.stats));
+/** Players who finished come first: leaving while ahead does not win the match. */
+export function rankRows<T extends { stats: Rankable; dnf?: string | null }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => Number(Boolean(a.dnf)) - Number(Boolean(b.dnf)) || compareStats(a.stats, b.stats));
 }
 
 export interface Settled<T> {

@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;520;600&family=Oxanium:wght@600;700;800&family=Orbitron:wght@900&family=Barlow+Condensed:ital,wght@1,800&family=Playfair+Display:ital,wght@1,900&family=Fredoka:wght@700&family=Grenze:wght@900&family=Anton&family=Grenze:wght@900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;520;600&family=Oxanium:wght@600;700;800&family=Orbitron:wght@900&family=Barlow+Condensed:ital,wght@1,800&family=Playfair+Display:ital,wght@1,900&family=Fredoka:wght@700&family=Grenze:wght@900&family=Anton&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -43,6 +43,7 @@
         <div class="orb orb-c"></div>
       </div>
 
+      <div id="look-chat" class="look-chat" aria-hidden="true" hidden><b></b><span></span></div>
       <div class="cab-bg menu-only" aria-hidden="true"><i class="cab-glow"></i><i class="cab-grid"></i><i class="cab-scan"></i></div>
 
       <div id="menu-ticker-top" class="menu-ticker menu-ticker-top menu-only" aria-hidden="true">
@@ -63,6 +64,7 @@
             <div>
               <h1>Fourbeat</h1>
               <p class="menu-only">Four lanes. Any song.</p>
+              <div id="sm-ticker" class="sm-ticker menu-only"></div>
             </div>
           </div>
           <div class="hud play-only" id="hud">
@@ -77,11 +79,16 @@
               <span id="sync-badge" class="sync-badge" hidden aria-label="Ghost Sync Dance active">SYNC!</span>
               <span id="gamepad-badge" class="gamepad-badge" hidden aria-label="Gamepad connected">PAD</span>
               <span id="ghost-hud" class="ghost-hud" hidden aria-label="Ghost pace delta">👻 +0</span>
+              <span id="look-chip" class="look-chip" aria-hidden="true"></span>
             </div>
           </div>
           <div class="share-actions">
             <button id="install-btn" class="chip" type="button" hidden>Install</button>
             <button id="share-btn" class="chip" type="button">Share</button>
+          </div>
+          <div id="sm-top" class="sm-top menu-only">
+            <button id="sm-music" type="button" data-act="music" aria-pressed="true">Music on</button>
+            <button id="sm-menu" type="button" data-act="more">Menu<i id="sm-dot" class="new-dot" hidden aria-hidden="true"></i></button>
           </div>
           <div class="top-actions play-only">
             <button id="sync-toggle" class="ghost ext-only" type="button" aria-expanded="false">Sync</button>
@@ -95,6 +102,24 @@
         <div id="groove" class="groove play-only" aria-hidden="true"><i id="groove-fill"></i></div>
 
         <div class="menu-scroll" id="menu-scroll">
+          <div class="sm-sheet-head menu-only">
+            <h2 id="sm-sheet-title">Menu</h2>
+            <button id="sm-sheet-close" type="button">Done</button>
+          </div>
+          <div id="sm-more" class="sm-more menu-only">
+            <button class="sm-tile" type="button" data-act="tour" data-c="2"><strong>Tour</strong><small>Seven stops, new upgrades each run</small></button>
+            <button class="sm-tile" type="button" data-act="howto" data-c="0"><strong>How to Play</strong><small>Short lessons, one move at a time</small></button>
+            <button class="sm-tile" type="button" data-act="online" data-c="1" data-needs="online-btn"><strong>Online versus</strong><small>Play against friends</small></button>
+            <button class="sm-tile" type="button" data-act="battle" data-c="2" data-needs="battle-btn"><strong>Battle</strong><small>Turns, attacks and blocks against the computer</small></button>
+            <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
+            <button class="sm-tile" type="button" data-act="own" data-c="0"><strong>Your songs</strong><small>Play music files from this device</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="look" data-c="3"><strong>Looks</strong><small id="sm-look-name">Stage</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks</strong><small>Skins, frames, titles, streak</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="options" data-c="0"><strong>Options</strong><small>Speed, notes, sound, keys, timing</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong><small>Send Fourbeat to a friend</small></button>
+            <button class="sm-tile sm-hub" type="button" data-act="install" data-c="1" data-needs="install-btn"><strong>Install</strong><small>Add it to your home screen</small></button>
+          </div>
           <div class="streak-bar menu-only" id="streak-bar">
             <span id="streak-pill" class="streak-pill" aria-label="Daily play streak">🔥 0d Streak</span>
             <span id="equipped-title-pill" class="title-pill" aria-label="Equipped profile title">Arcade Rookie</span>
@@ -109,7 +134,7 @@
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Creator OST tracks">
             <button class="track has-jacket" id="track-neon-01" type="button" data-track="neon-01" data-jacket="neon" aria-pressed="true">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-neon.webp?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">156</span>
               <span>
                 <strong>Hyperdrive Neon</strong>
@@ -121,7 +146,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-neon-02" type="button" data-track="neon-02" data-jacket="neon" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-neon.webp?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">164</span>
               <span>
                 <strong>Overclocked Rush</strong>
@@ -133,7 +158,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-neon-03" type="button" data-track="neon-03" data-jacket="neon" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-neon.png?v=7" alt="" /><small>Neon</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-neon.webp?v=7" alt="" /><small>Neon</small></span>
               <span class="track-bpm">152</span>
               <span>
                 <strong>Electric Encore <span class="vocal-pill">VOCAL</span></strong>
@@ -145,7 +170,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-ginger-01" type="button" data-track="ginger-01" data-jacket="ginger" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=7" alt="" /><small>Ginger</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-ginger.webp?v=7" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">106</span>
               <span>
                 <strong>Booty Bounce Blueprint</strong>
@@ -157,7 +182,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-ginger-02" type="button" data-track="ginger-02" data-jacket="ginger" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=7" alt="" /><small>Ginger</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-ginger.webp?v=7" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">128</span>
               <span>
                 <strong>Subwoofer Rodeo</strong>
@@ -169,7 +194,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-ginger-03" type="button" data-track="ginger-03" data-jacket="ginger" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-ginger.png?v=7" alt="" /><small>Ginger</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-ginger.webp?v=7" alt="" /><small>Ginger</small></span>
               <span class="track-bpm">108</span>
               <span>
                 <strong>Bounce Queen <span class="vocal-pill">VOCAL</span></strong>
@@ -181,7 +206,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cherry-01" type="button" data-track="cherry-01" data-jacket="cherry" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=4" alt="" /><small>Cherry</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cherry.webp?v=4" alt="" /><small>Cherry</small></span>
               <span class="track-bpm">122</span>
               <span>
                 <strong>Midnight Velvet</strong>
@@ -193,7 +218,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cherry-02" type="button" data-track="cherry-02" data-jacket="cherry" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=4" alt="" /><small>Cherry</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cherry.webp?v=4" alt="" /><small>Cherry</small></span>
               <span class="track-bpm">116</span>
               <span>
                 <strong>Crimson Afterhours</strong>
@@ -205,7 +230,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-cherry-03" type="button" data-track="cherry-03" data-jacket="cherry" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cherry.png?v=4" alt="" /><small>Cherry</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cherry.webp?v=4" alt="" /><small>Cherry</small></span>
               <span class="track-bpm">124</span>
               <span>
                 <strong>Beso de Fuego <span class="vocal-pill">VOCAL</span></strong>
@@ -217,7 +242,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-sage-01" type="button" data-track="sage-01" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">166</span>
               <span>
                 <strong>Sunlit Liquid</strong>
@@ -229,7 +254,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-sage-02" type="button" data-track="sage-02" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">132</span>
               <span>
                 <strong>Barefoot Drift</strong>
@@ -241,7 +266,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-sage-03" type="button" data-track="sage-03" data-jacket="sage" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-sage.png?v=4" alt="" /><small>Sage</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-sage.webp?v=5" alt="" /><small>Sage</small></span>
               <span class="track-bpm">164</span>
               <span>
                 <strong>Floating Free <span class="vocal-pill">VOCAL</span></strong>
@@ -253,7 +278,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-cadence-01" type="button" data-track="cadence-01" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">171</span>
               <span>
                 <strong>Ring the Bell <span class="vocal-pill">VOCAL</span></strong>
@@ -265,7 +290,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cadence-02" type="button" data-track="cadence-02" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">178</span>
               <span>
                 <strong>Round Three</strong>
@@ -277,7 +302,7 @@
               </span>
             </button>
             <button class="track has-jacket" id="track-cadence-03" type="button" data-track="cadence-03" data-jacket="cadence" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-cadence.png?v=2" alt="" /><small>Cadence</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-cadence.webp?v=3" alt="" /><small>Cadence</small></span>
               <span class="track-bpm">172</span>
               <span>
                 <strong>Split Decision</strong>
@@ -289,7 +314,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-drifa-01" type="button" data-track="drifa-01" data-jacket="drifa" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-drifa.png?v=1" alt="" /><small>Drífa</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-drifa.webp?v=1" alt="" /><small>Drífa</small></span>
               <span class="track-bpm">152</span>
               <span>
                 <strong>Glacier Crown <span class="vocal-pill">VOCAL</span></strong>
@@ -301,7 +326,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-drifa-02" type="button" data-track="drifa-02" data-jacket="drifa" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-drifa.png?v=1" alt="" /><small>Drífa</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-drifa.webp?v=1" alt="" /><small>Drífa</small></span>
               <span class="track-bpm">88</span>
               <span>
                 <strong>Black Ice Procession <span class="vocal-pill">VOCAL</span></strong>
@@ -313,7 +338,7 @@
               </span>
             </button>
             <button class="track has-jacket is-vocal" id="track-drifa-03" type="button" data-track="drifa-03" data-jacket="drifa" aria-pressed="false">
-              <span class="track-jacket" aria-hidden="true"><img src="./jackets/jacket-drifa.png?v=1" alt="" /><small>Drífa</small></span>
+              <span class="track-jacket" aria-hidden="true"><img src="./jackets/thumb-drifa.webp?v=1" alt="" /><small>Drífa</small></span>
               <span class="track-bpm">196</span>
               <span>
                 <strong>Whiteout <span class="vocal-pill">VOCAL</span></strong>
@@ -447,7 +472,7 @@
                 style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a"
               >
                 <span class="char-badge">EQUIPPED</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/dancer-neutral-1.png?v=7" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/dancer-neutral-1.png?v=7" alt="" /></span>
                 <strong class="char-name">Neon</strong>
                 <span class="char-acc">Purple twin tails</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -462,7 +487,7 @@
                 style="--char-primary:#ff8a2b;--char-secondary:#e3c98d;--char-accent:#2a7bff"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/ginger-neutral-1.png?v=7" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/ginger-neutral-1.png?v=7" alt="" /></span>
                 <strong class="char-name">Ginger</strong>
                 <span class="char-acc">Blue visor goggles</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -477,7 +502,7 @@
                 style="--char-primary:#e63252;--char-secondary:#f7e8d8;--char-accent:#6b1830"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cherry-neutral-1.png?v=4" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/cherry-neutral-1.png?v=4" alt="" /></span>
                 <strong class="char-name">Cherry</strong>
                 <span class="char-acc">Twin-cherry bow</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -492,7 +517,7 @@
                 style="--char-primary:#6ee7b7;--char-secondary:#9ca3af;--char-accent:#ff5fa8"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/sage-neutral-1.png?v=4" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/sage-neutral-1.png?v=5" alt="" /></span>
                 <strong class="char-name">Sage</strong>
                 <span class="char-acc">Mint cat ears &amp; tail</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -507,7 +532,7 @@
                 style="--char-primary:#ff2d7e;--char-secondary:#f4f4f6;--char-accent:#c8102e"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/cadence-neutral-1.png?v=2" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/cadence-neutral-1.png?v=3" alt="" /></span>
                 <strong class="char-name">Cadence</strong>
                 <span class="char-acc">Spiral-swirl glasses</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -522,14 +547,14 @@
                 style="--char-primary:#f4fbff;--char-secondary:#a8e6ff;--char-accent:#5f7fa6"
               >
                 <span class="char-badge">READY</span>
-                <span class="char-thumb" aria-hidden="true"><img src="./dancers/drifa-neutral-1.png?v=1" alt="" /></span>
+                <span class="char-thumb" aria-hidden="true"><img loading="lazy" src="./dancers/drifa-neutral-1.png?v=1" alt="" /></span>
                 <strong class="char-name">Drífa</strong>
                 <span class="char-acc">Corpse paint</span>
                 <span class="char-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
               </button>
             </div>
             <div id="idol-spotlight" class="idol-spotlight" style="--char-primary:#b07cff;--char-secondary:#2ee9ff;--char-accent:#ff3d8a">
-              <div class="idol-portrait"><img id="idol-portrait" src="./portraits/neon-bust.png?v=7" alt="Neon bust portrait" /></div>
+              <div class="idol-portrait"><img id="idol-portrait" loading="lazy" src="./portraits/neon-bust.png?v=7" alt="Neon bust portrait" /></div>
               <div class="idol-copy">
                 <p class="idol-role"><span id="idol-name">Neon</span> &middot; <span id="idol-role">Lead Dancer</span></p>
                 <p id="idol-quote" class="idol-quote">&ldquo;Opening night starts now. Let&rsquo;s hit a full combo!&rdquo;</p>
@@ -566,6 +591,7 @@
             <button id="diff-chill" type="button" role="radio" data-diff="chill" aria-checked="false">Chill</button>
             <button id="diff-normal" type="button" role="radio" data-diff="normal" aria-checked="true">Normal</button>
             <button id="diff-hard" type="button" role="radio" data-diff="hard" aria-checked="false">Hard</button>
+            <button id="diff-expert" type="button" role="radio" data-diff="expert" aria-checked="false">Expert</button>
           </div>
           <p id="diff-blurb" class="field-note menu-only">The full groove, with a few doubles.</p>
           <div class="toggle-row menu-only">
@@ -574,18 +600,35 @@
             <button id="visuals-btn" class="tick visuals-trigger" type="button">&#9881; Visuals</button>
           </div>
           <p class="hint menu-only">
-            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> and the arrow keys</span>.
+            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd data-lane-hint="0">D</kbd> <kbd data-lane-hint="1">F</kbd> <kbd data-lane-hint="2">J</kbd> <kbd data-lane-hint="3">K</kbd> and the arrow keys</span>.
             On a YouTube song, tap the beat four times and nudge sync until it locks.
           </p>
         </div>
 
         <div class="menu-actions menu-only">
           <button id="play-btn" type="button"><small class="insert-coin" aria-hidden="true">Insert Coin &middot; Press Start</small><span id="play-label">Play Hyperdrive Neon</span></button>
+          <button id="tour-btn" type="button">Tour</button>
+          <button id="tutorial-btn" type="button"><span>How to Play</span><i id="tutorial-new" class="tutorial-new" hidden>New here?</i></button>
           <button id="online-btn" type="button" hidden>Online Versus</button>
+          <button id="battle-btn" type="button">Battle</button>
           <button id="local-btn" type="button" hidden>Local Versus</button>
         </div>
 
         <div class="play-col" id="play-col">
+          <section id="tutorial-panel" class="tutorial-panel" aria-label="Tutorial" hidden>
+            <img id="tutorial-portrait" class="tutorial-portrait" alt="" />
+            <div class="tutorial-copy" aria-live="polite">
+              <p id="tutorial-count" class="tutorial-count"></p>
+              <h2 id="tutorial-title"></h2>
+              <p id="tutorial-body"></p>
+            </div>
+            <button id="tutorial-skip" class="ghost tutorial-skip" type="button">Skip</button>
+            <div id="tutorial-actions" class="tutorial-actions" hidden>
+              <button id="tutorial-play" type="button">Play a Chill song</button>
+              <button id="tutorial-again" class="ghost" type="button">Replay</button>
+              <button id="tutorial-exit" class="ghost" type="button">Song select</button>
+            </div>
+          </section>
           <div id="sync-drawer" class="sync-drawer"></div>
           <div id="practice-bar" class="practice-bar play-only" hidden aria-label="Practice Mode controls">
             <span id="practice-bar-rate" class="practice-bar-rate">1.0×</span>
@@ -599,13 +642,15 @@
             <canvas id="game" width="480" height="640" aria-label="Note highway"></canvas>
             <div class="stage-ui" aria-hidden="true">
               <div id="float-combo"></div>
+              <div id="rewind-dim" aria-hidden="true"></div>
               <div id="count"></div>
+              <div id="sc-tap" class="sc-tap" role="status" hidden>Tap anywhere to start the music</div>
               <div id="judge"></div>
               <div id="timing-tag"></div>
               <!-- v15 Part 5: Borderless Arcade Combo Cut-In mounted outside .stage-ui (#combo-cutin) -->
             </div>
             <div id="pause-layer" class="pause-layer" hidden>
-              <div class="pause-card" role="dialog" aria-labelledby="pause-title">
+              <div class="pause-card" data-panel role="dialog" aria-labelledby="pause-title">
                 <div class="pause-head">
                   <span class="pause-pill"><i aria-hidden="true"></i>PAUSED</span>
                   <span id="pause-stats" class="pause-stats">0&times; COMBO &middot; &mdash;</span>
@@ -638,20 +683,29 @@
                     <button id="pause-clear-loop" type="button" class="ghost" disabled>Clear</button>
                   </div>
                 </div>
+                <div class="pause-feel">
+                  <div class="pause-practice-head"><span>Hit Feel</span></div>
+                  <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
+                    <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
+                    <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
+                    <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
+                  </div>
+                  <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
+                </div>
                 <div class="pause-actions">
-                  <button id="resume-btn" class="pause-btn-resume" type="button">
+                  <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
                     <span>&#9654; Resume</span>
                     <kbd>ESC</kbd>
                   </button>
-                  <button id="restart-btn" class="pause-btn-restart" type="button">
+                  <button id="restart-btn" data-frame="tour" data-tint="#38f2a8" class="pause-btn-restart" type="button">
                     <span class="pause-restart-top"><span>&#8634; Restart Track</span><kbd>R</kbd></span>
                     <small>Resets audio, chart &amp; score to 0:00 &middot; Keeps playlist loaded</small>
                   </button>
-                  <button id="pause-visuals-btn" class="ghost pause-btn-row" type="button">
+                  <button id="pause-visuals-btn" data-frame="small" class="ghost pause-btn-row" type="button">
                     <span>&#9881; Visuals / Settings</span>
                     <kbd>V</kbd>
                   </button>
-                  <button id="pause-quit" class="ghost pause-btn-row" type="button">
+                  <button id="pause-quit" data-frame="small" class="ghost pause-btn-row" type="button">
                     <span>&#10005; Quit to Song Select</span>
                     <kbd>Q</kbd>
                   </button>
@@ -659,11 +713,39 @@
               </div>
             </div>
           </div>
+          <canvas id="sm-still" class="sm-cv" aria-hidden="true"></canvas>
+          <canvas id="sm-cv" class="sm-cv" aria-hidden="true"></canvas>
+          <div id="sm" class="sm menu-only">
+            <div class="sm-me"><button type="button" data-act="unlocks" id="sm-streak"></button><button type="button" data-act="unlocks" id="sm-title"></button></div>
+            <div class="sm-links"><button type="button" data-act="howto">How to Play</button><button type="button" data-act="unlocks">Unlocks</button><button type="button" data-act="share">Share</button></div>
+            <div class="sm-tabs" role="group" aria-label="Song source">
+              <button class="n" type="button" data-mode-tab="synth" data-c="0">Instant Play</button>
+              <button class="n" type="button" data-mode-tab="youtube" data-c="1">YouTube</button>
+              <button class="n" type="button" data-mode-tab="soundcloud" data-c="3">SoundCloud</button>
+            </div>
+            <div id="sm-cast" class="sm-cast" role="group" aria-label="Dancer"></div>
+            <button id="sm-new" class="sm-new" type="button" data-act="howto" hidden>New here? Learn to play</button>
+            <div id="sm-set" class="sm-set"><button type="button" data-act="prev-set" aria-label="Previous dancer’s songs">‹</button><span id="sm-set-name"></span><button type="button" data-act="next-set" aria-label="Next dancer’s songs">›</button></div>
+            <div id="sm-list" class="sm-list" role="group" aria-label="Song"></div>
+            <div id="sm-ext" class="sm-ext"><p id="sm-ext-title"></p><button class="n" type="button" data-act="source" data-c="1">Song, tempo and sync</button></div>
+            <div class="sm-diff" role="group" aria-label="Difficulty">
+              <button class="n" type="button" data-diff-pick="chill" data-c="0">Chill</button>
+              <button class="n" type="button" data-diff-pick="normal" data-c="1">Normal</button>
+              <button class="n" type="button" data-diff-pick="hard" data-c="2">Hard</button>
+              <button class="n" type="button" data-diff-pick="expert" data-c="3">Expert</button>
+            </div>
+            <div class="sm-go">
+              <button id="sm-diffcycle" class="n sm-small" type="button" data-act="cycle-diff" data-c="1"></button>
+              <button id="sm-tour" class="n sm-small" type="button" data-act="tour" data-c="2">Tour</button>
+              <button id="sm-play" class="n" type="button" data-act="play">Play</button>
+              <button id="sm-versus" class="n sm-small" type="button" data-act="versus" data-c="3">Versus</button>
+            </div>
+          </div>
           <div class="pads" id="pads">
-            <button class="pad" type="button" data-lane="0" aria-label="Lane 1, D or Left arrow"><span>←</span><small>D</small></button>
-            <button class="pad" type="button" data-lane="1" aria-label="Lane 2, F or Down arrow"><span>↓</span><small>F</small></button>
-            <button class="pad" type="button" data-lane="2" aria-label="Lane 3, J or Up arrow"><span>↑</span><small>J</small></button>
-            <button class="pad" type="button" data-lane="3" aria-label="Lane 4, K or Right arrow"><span>→</span><small>K</small></button>
+            <button class="pad" type="button" data-lane="0" aria-label="Lane 1, D or Left arrow"><span>←</span><small>D</small><em class="menu-only">Dancer</em></button>
+            <button class="pad" type="button" data-lane="1" aria-label="Lane 2, F or Down arrow"><span>↓</span><small>F</small><em class="menu-only">Next song</em></button>
+            <button class="pad" type="button" data-lane="2" aria-label="Lane 3, J or Up arrow"><span>↑</span><small>J</small><em class="menu-only">Last song</em></button>
+            <button class="pad" type="button" data-lane="3" aria-label="Lane 4, K or Right arrow"><span>→</span><small>K</small><em class="menu-only">Dancer</em></button>
           </div>
         </div>
       </div>
@@ -689,11 +771,11 @@
       </div>
 
       <div id="results" class="results" hidden>
-        <div class="results-card" role="dialog" aria-labelledby="results-title">
+        <div class="results-card" data-panel role="dialog" aria-labelledby="results-title">
           <p class="results-kicker">Track complete</p>
           <div id="results-victory-wrap" class="results-victory-wrap">
             <div class="results-victory-stage" aria-hidden="true">
-              <img id="results-victory-img" class="results-victory-img" src="./portraits/neon-bust.png?v=7" alt="" />
+              <img id="results-victory-img" class="results-victory-img" loading="lazy" src="./portraits/neon-bust.png?v=7" alt="" />
             </div>
             <div class="results-victory-copy">
               <div id="grade" class="grade" data-grade="S">S</div>
@@ -720,9 +802,9 @@
           </div>
           <p class="results-scale">S ≥ 97 · A ≥ 90 · B ≥ 80 · C ≥ 68</p>
           <div class="results-actions">
-            <button id="retry-btn" type="button">Retry</button>
-            <button id="results-next" type="button" hidden>Next track</button>
-            <button id="menu-btn" class="ghost" type="button">Menu</button>
+            <button id="retry-btn" data-frame="tour" data-tint="#ffd23f" type="button">Retry</button>
+            <button id="results-next" data-frame="play" type="button" hidden>Next track</button>
+            <button id="menu-btn" data-frame="small" class="ghost" type="button">Menu</button>
           </div>
         </div>
       </div>
@@ -734,6 +816,14 @@
             <span class="visuals-badge">Saved locally</span>
           </div>
           <div class="visuals-body">
+            <div class="vis-group" id="vis-look">
+              <div class="vis-group-head">
+                <span>Look</span>
+                <span class="vis-tag">EVERY SCREEN</span>
+              </div>
+              <div class="look-list" role="radiogroup" aria-label="Look"></div>
+            </div>
+
             <div class="vis-compact-card">
               <div class="vis-compact-copy">
                 <strong>Compress Non-Play UI During Play</strong>
@@ -956,6 +1046,22 @@
 
             <div class="vis-compact-card">
               <div class="vis-compact-copy">
+                <strong>Neon Backup Dancers</strong>
+                <small>Neon dancers and little phone charms that light up as your streak grows. New lights at 25, 50 and 100.</small>
+              </div>
+              <button id="vis-neon-crew" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Neon Backup Dancers"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Picture-in-Picture</strong>
+                <small>A little window beside the lanes: a camera on your dancer after big streaks, your rival calling, and Static in Tour.</small>
+              </div>
+              <button id="vis-pip" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Picture-in-Picture"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
                 <strong>Auto-Play Showcase</strong>
                 <small>Plays charts automatically with Perfect timing to preview patterns or watch dancers. Excluded from PB/streak/unlocks.</small>
               </div>
@@ -995,6 +1101,86 @@
               <small id="ghost-active-status" class="vis-subnote">No imported ghost active. Local PB ghosts load automatically.</small>
             </div>
 
+            <div class="vis-divider"><span>Hit Feel</span></div>
+
+            <div class="vis-group">
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
+                <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
+                <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
+                <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
+              </div>
+              <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head"><span>Board Shake</span></div>
+              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Board Shake">
+                <button type="button" role="radio" data-shake="full" aria-checked="true">Full</button>
+                <button type="button" role="radio" data-shake="light" aria-checked="false">Light</button>
+                <button type="button" role="radio" data-shake="off" aria-checked="false">Off</button>
+              </div>
+              <small class="vis-subnote">How far the board moves on hits, misses and swipes. The sound and lights stay.</small>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Roomier Timing</strong>
+                <small>A trial: every hit gets 12 ms more room on each side. Not in Tour or online versus, and these runs save no records.</small>
+              </div>
+              <button id="vis-roomy" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Roomier Timing"><i></i></button>
+            </div>
+
+            <div class="vis-divider"><span>Touch &amp; Controller</span></div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Vibration on Hits</strong>
+                <small id="vis-haptics-note">A light tick on every hit, on phones and controllers that can shake.</small>
+              </div>
+              <button id="vis-haptics" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Vibration on Hits"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Slide Between Lanes</strong>
+                <small>Keep a thumb down and slide it into the next lane to play a note there.</small>
+              </div>
+              <button id="vis-lane-slide" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Slide Between Lanes"><i></i></button>
+            </div>
+
+            <div class="vis-row">
+              <div>
+                <strong>Swipe Notes</strong>
+                <small>A note with its arrow bursting out asks for a quick swipe, four joined notes for a swipe up, and a band of small notes for a slide across the lanes. Keys: A, ; and Space. Controller: push a stick. Off makes them normal notes right away, and on starts with the next song.</small>
+              </div>
+              <button id="vis-swipe-notes" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Swipe Notes"><i></i></button>
+            </div>
+
+            <div class="vis-compact-card">
+              <div class="vis-compact-copy">
+                <strong>Hold Notes on Touch</strong>
+                <small>When off, hold notes become single taps on a touch screen. Keyboard and controller always have them. Takes effect from the next song.</small>
+              </div>
+              <button id="vis-touch-holds" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Hold Notes on Touch"><i></i></button>
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-pad-size">Touch Pad Size</label>
+                <span id="vis-pad-size-val" class="vis-val">100%</span>
+              </div>
+              <input id="vis-pad-size" type="range" min="60" max="180" step="5" value="100" aria-label="Touch Pad Size" />
+            </div>
+
+            <div class="vis-group">
+              <div class="vis-group-head">
+                <label for="vis-pad-raise">Touch Pad Height</label>
+                <span id="vis-pad-raise-val" class="vis-val">At the bottom</span>
+              </div>
+              <input id="vis-pad-raise" type="range" min="0" max="120" step="4" value="0" aria-label="Touch Pad Height" />
+              <small class="vis-subnote">Lifts the pads away from the bottom edge, closer to your thumbs.</small>
+            </div>
+
             <div class="vis-divider"><span>Custom 4K Keybinds</span></div>
 
             <div class="vis-group">
@@ -1018,6 +1204,15 @@
         </div>
       </div>
 
+      <div id="timing-setup" class="timing-setup" role="dialog" aria-modal="true" aria-labelledby="timing-title" hidden>
+        <div class="timing-card">
+          <h2 id="timing-title"></h2>
+          <p id="timing-text" aria-live="polite"></p>
+          <div id="timing-dots" class="timing-dots" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="timing-actions"><button id="timing-skip" type="button">Skip</button><button id="timing-go" type="button">Set timing</button></div>
+        </div>
+      </div>
+
       <div id="cosmetics-modal" class="visuals-modal" hidden>
         <div class="visuals-card cosmetics-card" role="dialog" aria-labelledby="cosmetics-title">
           <div class="visuals-head">
@@ -1031,7 +1226,7 @@
               <div><dt>Legit Clears</dt><dd id="st-clears">0</dd></div>
               <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
             </dl>
-            <p class="vis-subnote">All 5 dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
+            <p class="vis-subnote">All six dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
             <div class="vis-divider"><span>Alternate Outfits (100% Cosmetic)</span></div>
             <div id="cosmetics-outfits" class="cosmetics-grid"></div>
             <div class="vis-divider"><span>Board Theme Skins</span></div>
@@ -1077,6 +1272,7 @@
 
       <div id="toast" class="toast" hidden role="status"></div>
     </div>
+    <div id="own-root" hidden role="region" aria-label="Your songs"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

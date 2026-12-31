@@ -33,6 +33,7 @@ const context = await browser.newContext({
   permissions: ['clipboard-read', 'clipboard-write'],
 });
 
+await context.addInitScript(() => localStorage.setItem('fourbeat-timing-setup-v1', '1')); // past the first-song timing card
 const page = await context.newPage();
 page.on('console', (msg) => {
   if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -40,7 +41,7 @@ page.on('console', (msg) => {
 page.on('pageerror', (error) => pageErrors.push(String(error?.stack || error)));
 
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('#play-btn');
+await page.waitForSelector('#sm-play');
 
 const chrome = await page.evaluate(async () => {
   const html = getComputedStyle(document.documentElement);
@@ -57,7 +58,7 @@ const chrome = await page.evaluate(async () => {
   }
   const sheets = [];
   for (const pose of ['dismal', 'neutral', 'high', 'peak']) {
-    const res = await fetch(new URL(`./dancers/dancer-${pose}-sheet.webp`, document.baseURI));
+    const res = await fetch(new URL(`./dancers/dancer-${pose}-1.png`, document.baseURI));
     sheets.push({ pose, status: res.status, type: res.headers.get('content-type') || '' });
   }
   return {
@@ -92,7 +93,7 @@ if (chrome.manifest.display !== 'standalone' || chrome.manifest.orientation !== 
 if (chrome.manifest.theme_color !== '#07060f' || chrome.manifest.background_color !== '#07060f') {
   throw new Error(`manifest colors ${JSON.stringify(chrome.manifest)}`);
 }
-if (chrome.sheets.some((sheet) => sheet.status !== 200 || !String(sheet.type).includes('webp'))) {
+if (chrome.sheets.some((sheet) => sheet.status !== 200 || !String(sheet.type).includes('png'))) {
   throw new Error(`dancer sheets ${JSON.stringify(chrome.sheets)}`);
 }
 if (Math.abs(chrome.scale - 1) > 0.01) throw new Error(`visualViewport.scale ${chrome.scale}`);
@@ -106,10 +107,11 @@ if (installHidden) {
     window.dispatchEvent(event);
   });
 }
-await page.waitForSelector('#install-btn:not([hidden])');
-await page.waitForSelector('#share-btn');
+await page.locator('#sm-menu').tap(); // Install and Share are tiles in the menu
+await page.waitForSelector('.sm-tile[data-act="install"]', { state: 'visible' });
+await page.waitForSelector('.sm-tile[data-act="share"]', { state: 'visible' });
 
-async function headerLayout(label) {
+async function screenLayout(label) {
   const layout = await page.evaluate(() => {
     const box = (selector) => {
       const node = document.querySelector(selector);
@@ -119,11 +121,11 @@ async function headerLayout(label) {
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
     };
     return {
-      install: box('#install-btn'),
-      share: box('#share-btn'),
+      install: box('.sm-tile[data-act="install"]'),
+      share: box('.sm-tile[data-act="share"]'),
       stage: box('#stage'),
       pads: box('#pads'),
-      play: box('#play-btn'),
+      play: box('#sm-play'),
       pause: box('#pause-btn'),
       quit: box('#quit-btn'),
       hud: box('#hud'),
@@ -132,24 +134,19 @@ async function headerLayout(label) {
       screen: document.getElementById('app').dataset.screen,
     };
   });
-  if (!layout.install || !layout.share) throw new Error(`${label}: Install/Share missing ${JSON.stringify(layout)}`);
-  if (layout.install.width < 28 || layout.share.width < 28 || layout.install.height < 24 || layout.share.height < 24) {
-    throw new Error(`${label}: Install/Share too small ${JSON.stringify(layout)}`);
-  }
-  if (overlaps(layout.install, layout.share)) throw new Error(`${label}: Install overlaps Share`);
-  for (const other of [layout.stage, layout.pads, layout.play, layout.pause, layout.quit, layout.hud]) {
-    if (!other) continue;
-    if (overlaps(layout.install, other) || overlaps(layout.share, other)) {
-      throw new Error(`${label}: header buttons overlap the playfield ${JSON.stringify(layout)}`);
+  if (layout.screen === 'menu') {
+    if (!layout.install || !layout.share) throw new Error(`${label}: Install/Share missing ${JSON.stringify(layout)}`);
+    if (layout.install.width < 28 || layout.share.width < 28 || layout.install.height < 24 || layout.share.height < 24) {
+      throw new Error(`${label}: Install/Share too small ${JSON.stringify(layout)}`);
+    }
+    if (overlaps(layout.install, layout.share)) throw new Error(`${label}: Install overlaps Share`);
+    if (layout.install.right > layout.innerWidth + 1 || layout.share.right > layout.innerWidth + 1) {
+      throw new Error(`${label}: Install/Share clipped ${JSON.stringify(layout)}`);
     }
   }
-  if (layout.install.right > layout.innerWidth + 1 || layout.share.right > layout.innerWidth + 1) {
-    throw new Error(`${label}: header buttons clipped ${JSON.stringify(layout)}`);
-  }
-  if (layout.stage && layout.install.bottom > layout.stage.top + 1) {
-    throw new Error(`${label}: header buttons cover the stage ${JSON.stringify(layout)}`);
-  }
   if (layout.screen === 'play') {
+    if (!layout.pause || !layout.pads || !layout.stage) throw new Error(`${label}: play controls missing ${JSON.stringify(layout)}`);
+    if (overlaps(layout.pause, layout.pads)) throw new Error(`${label}: Pause overlaps the pads`);
     const spill = await page.evaluate(() => {
       const hud = document.getElementById('hud').getBoundingClientRect();
       return [...document.querySelectorAll('#hud b, #hud span')].some((node) => {
@@ -158,17 +155,17 @@ async function headerLayout(label) {
         return rect.right > hud.right + 1 || rect.left < hud.left - 1 || node.scrollWidth > node.clientWidth + 1;
       });
     });
-    if (spill) throw new Error(`${label}: HUD text spills into the header buttons`);
+    if (spill) throw new Error(`${label}: HUD text spills out of the HUD`);
   }
   return layout;
 }
 
-const menuLayout = await headerLayout('menu');
+const menuLayout = await screenLayout('menu');
 
 await page.evaluate(() => {
   Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
 });
-await page.locator('#share-btn').tap();
+await page.locator('.sm-tile[data-act="share"]').tap();
 await page.waitForFunction(() => {
   const toast = document.getElementById('toast');
   return toast && !toast.hidden && /link copied/i.test(toast.textContent || '');
@@ -183,10 +180,13 @@ const copied = await page.evaluate(async () => {
 const expectedUrl = await page.evaluate(() => `${location.origin}${location.pathname}`);
 if (copied !== expectedUrl) throw new Error(`Share clipboard ${copied} !== ${expectedUrl}`);
 
-const play = await page.locator('#play-btn').boundingBox();
+if (await page.locator('#sm-sheet-close').isVisible()) await page.locator('#sm-sheet-close').tap();
+await page.waitForTimeout(400);
+const play = await page.locator('#sm-play').boundingBox();
 if (!play) throw new Error('Play button missing');
 await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
 await page.waitForFunction(() => window.__fourbeat.status === 'playing' && window.__fourbeat.noteCount > 20);
+await page.waitForFunction(() => window.__fourbeat.songTime > 0.1); // the countdown runs first
 
 const started = await page.evaluate(() => ({ time: window.__fourbeat.songTime, audio: window.__fourbeat.audio }));
 await page.waitForTimeout(900);
@@ -198,7 +198,7 @@ if (moved.time < started.time + 0.35) {
   throw new Error(`song clock did not advance (${started.time} -> ${moved.time})`);
 }
 
-const playLayout = await headerLayout('play');
+const playLayout = await screenLayout('play');
 if (playLayout.stage && playLayout.stage.height < 180) {
   throw new Error(`stage too short ${JSON.stringify(playLayout)}`);
 }

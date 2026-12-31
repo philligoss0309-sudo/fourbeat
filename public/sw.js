@@ -1,4 +1,10 @@
-const CACHE = 'fourbeat-shell-v65';
+const CACHE = 'fourbeat-shell-v97';
+// Sites on one host share cache storage. Anywhere but the live /fourbeat/ address gets its own store,
+// so a test site and the live game never delete or serve each other's files.
+const SITE = new URL(self.registration.scope).pathname;
+const STORE = SITE === '/fourbeat/' ? CACHE : `${CACHE}@${SITE}`;
+const isOldStore = (key) =>
+  key.includes('@') ? key !== STORE && key.endsWith(`@${SITE}`) : key !== CACHE && STORE === CACHE;
 const SHELL = [
   './',
   './index.html',
@@ -126,97 +132,102 @@ const SHELL = [
   './dancers/cherry-peak-14.png?v=4',
   './dancers/cherry-peak-15.png?v=4',
   './dancers/cherry-peak-16.png?v=4',
-  './dancers/sage-dismal-1.png?v=4',
-  './dancers/sage-dismal-2.png?v=4',
-  './dancers/sage-dismal-3.png?v=4',
-  './dancers/sage-dismal-4.png?v=4',
-  './dancers/sage-dismal-5.png?v=4',
-  './dancers/sage-dismal-6.png?v=4',
-  './dancers/sage-neutral-1.png?v=4',
-  './dancers/sage-neutral-2.png?v=4',
-  './dancers/sage-neutral-3.png?v=4',
-  './dancers/sage-neutral-4.png?v=4',
-  './dancers/sage-neutral-5.png?v=4',
-  './dancers/sage-neutral-6.png?v=4',
-  './dancers/sage-high-1.png?v=4',
-  './dancers/sage-high-2.png?v=4',
-  './dancers/sage-high-3.png?v=4',
-  './dancers/sage-high-4.png?v=4',
-  './dancers/sage-high-5.png?v=4',
-  './dancers/sage-high-6.png?v=4',
-  './dancers/sage-high-7.png?v=4',
-  './dancers/sage-high-8.png?v=4',
-  './dancers/sage-high-9.png?v=4',
-  './dancers/sage-high-10.png?v=4',
-  './dancers/sage-high-11.png?v=4',
-  './dancers/sage-high-12.png?v=4',
-  './dancers/sage-peak-1.png?v=4',
-  './dancers/sage-peak-2.png?v=4',
-  './dancers/sage-peak-3.png?v=4',
-  './dancers/sage-peak-4.png?v=4',
-  './dancers/sage-peak-5.png?v=4',
-  './dancers/sage-peak-6.png?v=4',
-  './dancers/sage-peak-7.png?v=4',
-  './dancers/sage-peak-8.png?v=4',
-  './dancers/sage-peak-9.png?v=4',
-  './dancers/sage-peak-10.png?v=4',
-  './dancers/sage-peak-11.png?v=4',
-  './dancers/sage-peak-12.png?v=4',
-  './dancers/sage-peak-13.png?v=4',
-  './dancers/sage-peak-14.png?v=4',
-  './dancers/sage-peak-15.png?v=4',
-  './dancers/sage-peak-16.png?v=4',
+  './dancers/sage-dismal-1.png?v=5',
+  './dancers/sage-dismal-2.png?v=5',
+  './dancers/sage-dismal-3.png?v=5',
+  './dancers/sage-dismal-4.png?v=5',
+  './dancers/sage-dismal-5.png?v=5',
+  './dancers/sage-dismal-6.png?v=5',
+  './dancers/sage-neutral-1.png?v=5',
+  './dancers/sage-neutral-2.png?v=5',
+  './dancers/sage-neutral-3.png?v=5',
+  './dancers/sage-neutral-4.png?v=5',
+  './dancers/sage-neutral-5.png?v=5',
+  './dancers/sage-neutral-6.png?v=5',
+  './dancers/sage-high-1.png?v=5',
+  './dancers/sage-high-2.png?v=5',
+  './dancers/sage-high-3.png?v=5',
+  './dancers/sage-high-4.png?v=5',
+  './dancers/sage-high-5.png?v=5',
+  './dancers/sage-high-6.png?v=5',
+  './dancers/sage-high-7.png?v=5',
+  './dancers/sage-high-8.png?v=5',
+  './dancers/sage-high-9.png?v=5',
+  './dancers/sage-high-10.png?v=5',
+  './dancers/sage-high-11.png?v=5',
+  './dancers/sage-high-12.png?v=5',
+  './dancers/sage-peak-1.png?v=5',
+  './dancers/sage-peak-2.png?v=5',
+  './dancers/sage-peak-3.png?v=5',
+  './dancers/sage-peak-4.png?v=5',
+  './dancers/sage-peak-5.png?v=5',
+  './dancers/sage-peak-6.png?v=5',
+  './dancers/sage-peak-7.png?v=5',
+  './dancers/sage-peak-8.png?v=5',
+  './dancers/sage-peak-9.png?v=5',
+  './dancers/sage-peak-10.png?v=5',
+  './dancers/sage-peak-11.png?v=5',
+  './dancers/sage-peak-12.png?v=5',
+  './dancers/sage-peak-13.png?v=5',
+  './dancers/sage-peak-14.png?v=5',
+  './dancers/sage-peak-15.png?v=5',
+  './dancers/sage-peak-16.png?v=5',
   './portraits/neon-bust.png?v=7',
   './portraits/neon-bust-dialogue.png?v=6',
   './jackets/jacket-neon.png?v=7',
+  './jackets/thumb-neon.webp?v=7',
   './portraits/ginger-bust.png?v=7',
   './jackets/jacket-ginger.png?v=7',
+  './jackets/thumb-ginger.webp?v=7',
   './portraits/cherry-bust.png?v=4',
   './jackets/jacket-cherry.png?v=4',
-  './portraits/sage-bust.png?v=4',
-  './jackets/jacket-sage.png?v=4',
-  './dancers/cadence-dismal-1.png?v=2',
-  './dancers/cadence-dismal-2.png?v=2',
-  './dancers/cadence-dismal-3.png?v=2',
-  './dancers/cadence-dismal-4.png?v=2',
-  './dancers/cadence-dismal-5.png?v=2',
-  './dancers/cadence-dismal-6.png?v=2',
-  './dancers/cadence-neutral-1.png?v=2',
-  './dancers/cadence-neutral-2.png?v=2',
-  './dancers/cadence-neutral-3.png?v=2',
-  './dancers/cadence-neutral-4.png?v=2',
-  './dancers/cadence-neutral-5.png?v=2',
-  './dancers/cadence-neutral-6.png?v=2',
-  './dancers/cadence-high-1.png?v=2',
-  './dancers/cadence-high-2.png?v=2',
-  './dancers/cadence-high-3.png?v=2',
-  './dancers/cadence-high-4.png?v=2',
-  './dancers/cadence-high-5.png?v=2',
-  './dancers/cadence-high-6.png?v=2',
-  './dancers/cadence-high-7.png?v=2',
-  './dancers/cadence-high-8.png?v=2',
-  './dancers/cadence-high-9.png?v=2',
-  './dancers/cadence-high-10.png?v=2',
-  './dancers/cadence-high-11.png?v=2',
-  './dancers/cadence-high-12.png?v=2',
-  './dancers/cadence-peak-1.png?v=2',
-  './dancers/cadence-peak-2.png?v=2',
-  './dancers/cadence-peak-3.png?v=2',
-  './dancers/cadence-peak-4.png?v=2',
-  './dancers/cadence-peak-5.png?v=2',
-  './dancers/cadence-peak-6.png?v=2',
-  './dancers/cadence-peak-7.png?v=2',
-  './dancers/cadence-peak-8.png?v=2',
-  './dancers/cadence-peak-9.png?v=2',
-  './dancers/cadence-peak-10.png?v=2',
-  './dancers/cadence-peak-11.png?v=2',
-  './dancers/cadence-peak-12.png?v=2',
-  './dancers/cadence-peak-13.png?v=2',
-  './dancers/cadence-peak-14.png?v=2',
-  './dancers/cadence-peak-15.png?v=2',
-  './dancers/cadence-peak-16.png?v=2',
-  './portraits/cadence-bust.png?v=2',
-  './jackets/jacket-cadence.png?v=2',
+  './jackets/thumb-cherry.webp?v=4',
+  './portraits/sage-bust.png?v=5',
+  './jackets/jacket-sage.png?v=5',
+  './jackets/thumb-sage.webp?v=5',
+  './dancers/cadence-dismal-1.png?v=3',
+  './dancers/cadence-dismal-2.png?v=3',
+  './dancers/cadence-dismal-3.png?v=3',
+  './dancers/cadence-dismal-4.png?v=3',
+  './dancers/cadence-dismal-5.png?v=3',
+  './dancers/cadence-dismal-6.png?v=3',
+  './dancers/cadence-neutral-1.png?v=3',
+  './dancers/cadence-neutral-2.png?v=3',
+  './dancers/cadence-neutral-3.png?v=3',
+  './dancers/cadence-neutral-4.png?v=3',
+  './dancers/cadence-neutral-5.png?v=3',
+  './dancers/cadence-neutral-6.png?v=3',
+  './dancers/cadence-high-1.png?v=3',
+  './dancers/cadence-high-2.png?v=3',
+  './dancers/cadence-high-3.png?v=3',
+  './dancers/cadence-high-4.png?v=3',
+  './dancers/cadence-high-5.png?v=3',
+  './dancers/cadence-high-6.png?v=3',
+  './dancers/cadence-high-7.png?v=3',
+  './dancers/cadence-high-8.png?v=3',
+  './dancers/cadence-high-9.png?v=3',
+  './dancers/cadence-high-10.png?v=3',
+  './dancers/cadence-high-11.png?v=3',
+  './dancers/cadence-high-12.png?v=3',
+  './dancers/cadence-peak-1.png?v=3',
+  './dancers/cadence-peak-2.png?v=3',
+  './dancers/cadence-peak-3.png?v=3',
+  './dancers/cadence-peak-4.png?v=3',
+  './dancers/cadence-peak-5.png?v=3',
+  './dancers/cadence-peak-6.png?v=3',
+  './dancers/cadence-peak-7.png?v=3',
+  './dancers/cadence-peak-8.png?v=3',
+  './dancers/cadence-peak-9.png?v=3',
+  './dancers/cadence-peak-10.png?v=3',
+  './dancers/cadence-peak-11.png?v=3',
+  './dancers/cadence-peak-12.png?v=3',
+  './dancers/cadence-peak-13.png?v=3',
+  './dancers/cadence-peak-14.png?v=3',
+  './dancers/cadence-peak-15.png?v=3',
+  './dancers/cadence-peak-16.png?v=3',
+  './portraits/cadence-bust.png?v=3',
+  './jackets/jacket-cadence.png?v=3',
+  './jackets/thumb-cadence.webp?v=3',
   './dancers/drifa-dismal-1.png?v=1',
   './dancers/drifa-dismal-2.png?v=1',
   './dancers/drifa-dismal-3.png?v=1',
@@ -259,6 +270,7 @@ const SHELL = [
   './dancers/drifa-peak-16.png?v=1',
   './portraits/drifa-bust.png?v=1',
   './jackets/jacket-drifa.png?v=1',
+  './jackets/thumb-drifa.webp?v=1',
   './audio/vocals/countdown-3.mp3',
   './audio/vocals/countdown-2.mp3',
   './audio/vocals/countdown-1.mp3',
@@ -561,14 +573,32 @@ const SHELL = [
   './audio/versus/drifa-win-3.mp3',
 ];
 
+// Only the essentials are downloaded at install. Everything else listed in SHELL (songs, voices,
+// dancer frames) is cached by the fetch handler the first time it is used.
+// The default song, the countdown and the idle dancer frames stay in, so a first visit can play offline.
+const INSTALL = SHELL.filter(
+  (url) =>
+    !/^\.\/(audio|dancers)\/|\/jacket-/.test(url) ||
+    /neon-01-hyperdrive|\/countdown-|neutral-\d\.png/.test(url),
+);
+
+// The hashed JS and CSS named by index.html, so a first visit can reopen offline.
+async function cacheBuildFiles(cache) {
+  const page = await cache.match('./index.html');
+  if (!page) return;
+  const files = [...(await page.text()).matchAll(/(?:src|href)="(\.?\/?[^"]*assets\/[^"]+)"/g)].map((m) => m[1]);
+  await cache.addAll(files);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE)
+      .open(STORE)
       // Ginger's selection line was replaced at the same URL, so skip the HTTP cache for it.
-      .then((cache) =>
-        cache.addAll(SHELL.map((url) => (url === './audio/names/char-ginger.mp3' ? new Request(url, { cache: 'reload' }) : url))),
-      )
+      .then(async (cache) => {
+        await cache.addAll(INSTALL);
+        await cacheBuildFiles(cache);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -606,8 +636,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => caches.open(CACHE).then(pruneStaleVersionedEntries))
+      .then((keys) => Promise.all(keys.filter(isOldStore).map((key) => caches.delete(key))))
+      .then(() => caches.open(STORE).then(pruneStaleVersionedEntries))
       .then(() => self.clients.claim()),
   );
 });
@@ -618,7 +648,7 @@ async function store(request, response) {
   // response, and never let a cache write failure fail the response itself.
   if (response && response.status !== 206 && !request.headers.has('range') && (response.ok || response.type === 'opaque') && (response.type === 'basic' || response.type === 'cors' || response.type === 'opaque')) {
     try {
-      const cache = await caches.open(CACHE);
+      const cache = await caches.open(STORE);
       await cache.put(request, response.clone());
     } catch {
       /* quota or unsupported response: still serve it */
@@ -713,8 +743,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Versioned (?v=) and content-hashed files never change under the same URL: no background refetch.
+  const immutable = url.searchParams.has('v') || /\/assets\/.+-[\w-]{8}\.\w+$/.test(url.pathname);
+
   event.respondWith(
-    caches.match(request).then((cached) => {
+    // ignoreVary: the precached JS and CSS are asked for with an Origin header they were not stored with.
+    caches.match(request, { ignoreVary: true }).then((cached) => {
+      if (cached && immutable) return cached;
       const fetched = fetch(request)
         .then((response) => store(request, response))
         .catch(() => cached);
