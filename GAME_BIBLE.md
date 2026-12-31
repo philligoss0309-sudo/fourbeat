@@ -50,13 +50,14 @@ Change one of these only on purpose, and change it here too.
 ## Versions
 Newest first. Dates are Pacific. The cache name in `public/sw.js` is the build number (`v99` means `fourbeat-shell-v99`).
 
-### Unreleased: on `dev` and the test site, v105
+### Unreleased: on `dev` and the test site, v106
 - **Player charts:** browse, play, like and report charts others made for the game's songs, and post your own ([log](notes/log/2026-12-31-claude-player-charts.md)). The server part is already live.
 - **Leaderboards** for every built-in song and level, under made-up arcade names ([log](notes/log/2026-12-31-claude-leaderboards.md)). The server part is already live.
 - **Special moves in the chart editor** and in chart links ([log](notes/log/2026-12-31-claude-editor-moves.md)).
 - **Progress backup** as a file or a code ([log](notes/log/2026-12-31-claude-progress-backup.md)).
 - **Smoother songs on iPhone:** pictures unpack off the main thread ([log](notes/log/2026-12-31-claude-smooth-phone.md)).
 - **Slash transition** between menus ([log](notes/log/2026-12-31-claude-menu-cuts.md)).
+- **Fairer leaderboards and chart reports:** posted runs carry their hit times, and only players with a posted run count toward hiding a chart. Also fixes from the first outside audit ([log](notes/log/2026-12-31-claude-audit-fixes.md)). The server part is not live yet.
 - This bible, and the merge audit ([log](notes/log/2026-12-31-claude-bible-audit.md)).
 
 ### 2026-12-30, evening: lighter game and Lite mode, v99 (`c26e24f`) - LIVE NOW

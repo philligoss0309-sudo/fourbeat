@@ -13,7 +13,7 @@
 - Likes and reports, on the list and on the results card.
 - Nothing typed is ever sent or stored. A chart shows its song and the maker's arcade name (the leaderboard player, without joining the boards).
   The server reads every note and writes the chart out again itself, with the title taken out.
-- Three players reporting a chart hide it until the owner has looked. Its maker still sees it, marked. Reposting doesn't bring it back.
+- Three players reporting a chart hide it until the owner has looked. Since the audit fixes only players with a run on a leaderboard count (`2026-12-31-claude-audit-fixes.md`). Its maker still sees it, marked. Reposting doesn't bring it back.
   Patrick picked this moderation on 2026-12-31.
 - Server: `/charts` in `worker/charts.ts`, two tables in the leaderboards' database (`migrations/0002_charts.sql`), no new binding.
   `worker/shared.ts` holds what it has in common with the leaderboards.
@@ -25,8 +25,7 @@
 
 ## Not tested
 - Real phones, Safari, Firefox, a controller on the new page.
-- Reports count players, and a player is only a key in a browser. One person clearing their browser could report three times. The limit on writes
-  slows that down, and a chart marked `ok` can't be hidden by reports.
+- One person could still hide a chart by posting a run from each of three browsers. The limit on writes slows that down, and a chart marked `ok` can't be hidden by reports.
 
 ## Going live (done 2026-12-31, together with the leaderboards)
 On the live server: charts 38 of 38, leaderboards 26 of 26, versus 49 of 49, and a chart posted, played and removed from the test site in Chrome.

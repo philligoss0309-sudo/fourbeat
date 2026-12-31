@@ -17,7 +17,7 @@
   picked these on 2026-12-31.
 - **Faked scores**: the game sends the run's log (`Run.log`: every judgement, hold and stray press), never a score. The server
   works the score out again (`src/scores/log.ts`) and checks the log against the notes of that chart (`limits.ts`). Made-up numbers
-  are refused. A program that writes a perfect log, or plays the song, still gets through: no browser game can stop that.
+  are refused. Since the audit fixes a run also needs believable hit times (`2026-12-31-claude-audit-fixes.md`). A program that makes those up, or plays the song, still gets through: no browser game can stop that.
   An owner can hide a player, and the log of every run on a board is kept to look into.
 - Without a connection the best run for each board is kept on the device and sent later.
 - Storage is a D1 database. The versus rooms are not touched, and there is no new Durable Object, so going back is just

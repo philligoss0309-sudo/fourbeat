@@ -1,11 +1,11 @@
 /**
  * Leaderboards, kept in D1. A game sends the log of a run, never a score: the server works the score out itself and
- * checks that the log is a whole run of that chart. That stops made-up numbers. It can't stop a program that plays the
- * song, so an owner can also hide a player (`players.hidden`).
+ * checks that the log is a whole run of that chart, with hit times a hand could make. That stops made-up numbers and lazy
+ * fakes. It can't stop a program that makes up good times or plays the song, so an owner can also hide a player (`players.hidden`).
  */
 import { accuracyOf, liveClearStatus } from '../src/rules/grade.ts';
-import { LOG_MAX, TOP, shapesOf, type Board, type BoardRow, type Placed, type Posted } from '../src/scores/board.ts';
-import { scoreOf } from '../src/scores/log.ts';
+import { LOG_MAX, TIMES_MAX, TOP, shapesOf, type Board, type BoardRow, type Placed, type Posted } from '../src/scores/board.ts';
+import { playedByHand, scoreOf } from '../src/scores/log.ts';
 import { isName } from '../src/scores/names.ts';
 import { fail, ID, type Call } from './shared.ts';
 
@@ -37,12 +37,13 @@ async function read(db: D1Database, board: string, me: string): Promise<Board> {
 }
 
 async function post(db: D1Database, id: string, body: Record<string, unknown>): Promise<Response> {
-  const { name, board, dancer, log } = body;
+  const { name, board, dancer, log, times } = body;
   if (!isName(name) || typeof board !== 'string' || typeof log !== 'string' || typeof dancer !== 'string' || !DANCER.test(dancer)) return fail('bad-request');
   const shapes = shapesOf(board);
   if (!shapes) return fail('old-game');
+  if (times === undefined) return fail('old-game');
   const run = scoreOf(log, shapes);
-  if (!run || run.score <= 0) return fail('bad-run');
+  if (!run || run.score <= 0 || typeof times !== 'string' || times.length > TIMES_MAX || !playedByHand(log, times)) return fail('bad-run');
   const now = Date.now();
   const [, saved] = await db.batch([
     db.prepare('INSERT INTO players (id, name, created) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET name = excluded.name').bind(id, name, now),
@@ -51,7 +52,7 @@ async function post(db: D1Database, id: string, body: Record<string, unknown>): 
        ON CONFLICT (board, player) DO UPDATE SET score = excluded.score, accuracy = excluded.accuracy, combo = excluded.combo,
          clear = excluded.clear, dancer = excluded.dancer, at = excluded.at, log = excluded.log
        WHERE (excluded.score, excluded.accuracy, excluded.combo) > (scores.score, scores.accuracy, scores.combo)`,
-    ).bind(board, id, run.score, Math.round(accuracyOf(run) * 10) / 10, run.maxCombo, liveClearStatus(run), dancer, now, log),
+    ).bind(board, id, run.score, Math.round(accuracyOf(run) * 10) / 10, run.maxCombo, liveClearStatus(run), dancer, now, `${log} ${times}`),
   ]);
   return Response.json({ id, better: saved!.meta.changes > 0, ...(await place(db, board, id)) } satisfies Posted);
 }
@@ -83,4 +84,4 @@ export async function answerScores({ db, path, query, body, player: id }: Call):
       return fail('bad-request');
   }
 }
-export const SCORE_BODY = LOG_MAX + 1000;
+export const SCORE_BODY = LOG_MAX + TIMES_MAX + 1000;

@@ -32,6 +32,7 @@ const HTML = `
         <button type="button" class="bk-side" id="backup-copy" disabled>Copy a code instead</button>
         <textarea id="backup-made-code" readonly rows="3" aria-label="Your code" hidden></textarea>
         <small class="vis-subnote">The file holds everything. The code leaves out ghost runs and your own songs.</small>
+        <small class="vis-subnote">Keep both to yourself: whoever has one can post scores and charts under your arcade name.</small>
         <small class="vis-subnote" id="backup-last"></small>
       </section>
       <section class="bk-part" data-part="load">

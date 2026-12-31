@@ -7,6 +7,8 @@ export const CHARTS = LIMITS_FOR;
 export const TOP = 50;
 /** Longest run log taken. The longest chart is about 2,500 characters, and the rest is room for stray presses. */
 export const LOG_MAX = 12_000;
+/** Longest list of hit times taken. The longest chart has 569 notes, at up to 5 characters each. */
+export const TIMES_MAX = 4_000;
 
 /** One board per song, level and edition of the charts, since other notes have another top score. */
 export const boardKey = (track: string, level: string): string => `${track}:${level}:${CHARTS}`;

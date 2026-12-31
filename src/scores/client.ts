@@ -10,6 +10,8 @@ export interface FinishedRun {
   dancer: string;
   score: number;
   log: string;
+  /** Missing on runs kept by a game from before the server asked for it. */
+  times?: string;
 }
 
 interface Saved {
@@ -129,7 +131,7 @@ export class Scores {
   }
 
   private async send(run: FinishedRun): Promise<Posted> {
-    const posted = await this.ask<Posted>('', { key: this.saved.key, name: this.saved.name, board: run.board, dancer: run.dancer, log: run.log });
+    const posted = await this.ask<Posted>('', { key: this.saved.key, name: this.saved.name, board: run.board, dancer: run.dancer, log: run.log, times: run.times });
     this.saved.id = posted.id;
     return posted;
   }

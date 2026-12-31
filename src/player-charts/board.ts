@@ -9,7 +9,7 @@ export const PAGE = 30;
 export const MIN_NOTES = 20;
 /** Longest chart taken, as link text. Four busy levels are about 12,000 characters. */
 export const CODE_MAX = 40_000;
-/** This many players reporting a chart hides it until the owner has looked. */
+/** This many players with a run on a leaderboard reporting a chart hides it until the owner has looked. */
 export const REPORTS_TO_HIDE = 3;
 /** No song of the game is longer, in seconds. */
 const LONGEST = 900;

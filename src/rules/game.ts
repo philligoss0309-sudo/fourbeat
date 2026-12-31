@@ -130,6 +130,10 @@ export class Run {
   hitSamples: HitSample[] = [];
   /** Everything that moved the score, in order. `src/scores/log.ts` works the score out again from it. */
   log: string[] = [];
+  /** How early or late each note in `log` was hit, in ms, for the leaderboard server. */
+  get times(): string {
+    return this.hitSamples.map((hit) => Math.round(hit.deltaMs)).join(',');
+  }
   /** Tour mode only. Null everywhere else. */
   rules: RunRules | null = null;
   /** The groove ran out under `rules`, which ends the run early. */

@@ -58,6 +58,13 @@ describe('posting', () => {
   });
 });
 
+it('leaves out rows whose ids or numbers are something else', async () => {
+  const good = { id: 'abc123def456', track: 'neon-01', name: 'TURBO MANGO 42', notes: [0, 0, 40, 0], likes: 1, at: 1, liked: false, mine: false, hidden: false };
+  const charts = [good, { ...good, id: '"><img src=x>' }, { ...good, likes: '<b>' }, { ...good, notes: ['<b>'] }];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ charts, more: false })));
+  expect((await new PlayerCharts('ws://x', new Scores('ws://x', store())).list('', 'new', 0)).charts).toEqual([good]);
+});
+
 it('says how long ago a chart was posted', () => {
   const now = Date.UTC(2026, 11, 31);
   expect([0, 1, 3].map((d) => ago(now - d * 86_400_000, now))).toEqual(['today', 'yesterday', '3 days ago']);

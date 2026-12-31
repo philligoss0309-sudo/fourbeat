@@ -345,7 +345,7 @@ export async function packCode(backup: Pick<Backup, 'made' | 'saves'>): Promise<
   return CODE + btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** The packed text ends in a checksum, so a code with a letter missing is refused instead of half read. */
+/** `deflate` ends the packed bytes in a checksum and DecompressionStream checks it, so a code with a letter missing is refused instead of half read. */
 export async function readCode(text: string): Promise<Backup> {
   const code = text.replace(/\s+/g, '');
   if (!/^FB\d+[\w-]+$/.test(code)) throw new BackupError('That isn’t a Fourbeat code. It starts with FB1.');

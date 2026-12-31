@@ -94,7 +94,12 @@ const next = await post(ann, 'SOLAR OTTER 99', code({ levels: [0, 25, 40] }));
 const again = find(await list(), 'SOLAR OTTER 99');
 check('posting again replaces the notes and keeps the likes', next.json.replaced && again.id === mine.id && again.likes === 1 && again.at > mine.at && again.notes[1] === 25, again);
 
+// Reports count once their player has a run on a leaderboard: all perfect on 103 notes, with the times of a hand.
+const play = (k, name) => call('/scores', { key: k, name, board: 'neon-02:chill:6', dancer: 'neon', log: Array.from({ length: 103 }, (_, i) => (i < 10 ? 'pt' : 'p')).join(''), times: Array.from({ length: 103 }, (_, i) => (i % 9) * 4 - 16).join(',') });
 const report = (k) => call('/charts/report', { key: k, id: mine.id });
+for (const k of [key(), key(), key()]) await report(k);
+check('reports from players with no run hide nothing', Boolean(find(await list(), 'SOLAR OTTER 99')));
+for (const [k, name] of [[ben, 'FUZZY DUCK 07'], [cat, 'LUCKY FOX 11'], [dan, 'COSMIC OTTER 12']]) check('a reporter posts a run', (await play(k, name)).status === 200);
 const r1 = await report(ben);
 check('a reported chart is gone for who reported it', !find(await list(`me=${r1.json.player}`), 'SOLAR OTTER 99'));
 await report(ben);
@@ -116,5 +121,6 @@ check('leaving the leaderboards works with charts up', (await call('/scores/leav
 for (const c of (await list()).json.charts.filter((x) => x.name === 'FUZZY DUCK 07')) await call('/charts/remove', { key: ben, id: c.id });
 check('removing takes them off', !find(await list(), 'FUZZY DUCK 07'));
 
+for (const k of [cat, dan]) await call('/scores/leave', { key: k });
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

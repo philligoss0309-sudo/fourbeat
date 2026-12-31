@@ -10,6 +10,8 @@ const check = (name, ok, detail = '') => {
 };
 const key = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+/** Off by a different few ms on each note, as a hand is. */
+const hits = (log) => (log.match(/[pgom]/g) ?? []).map((_, i) => (i % 9) * 4 - 16).join(',');
 const board = process.env.BOARD || 'neon-02:chill:6';
 /** 103 notes and 10 holds. These players hold nothing: the holds are taps, as on a phone. */
 const TAILS = 10;
@@ -37,7 +39,7 @@ async function call(path, body, { origin = HOME, from } = {}) {
   return { status: response.status, json, headers: response.headers };
 }
 const read = (me = '') => call(`/scores?board=${board}&me=${me}`);
-const post = (k, name, log, more = {}) => call('/scores', { key: k, name, board, dancer: 'neon', log, ...more });
+const post = (k, name, log, more = {}) => call('/scores', { key: k, name, board, dancer: 'neon', log, times: hits(log), ...more });
 
 const before = (await read()).json;
 check('a board can be read', Array.isArray(before?.top) && before.you === null, before);
@@ -67,6 +69,8 @@ for (const [name, body, status] of [
   ['a log with a note too many', { log: `${run(0)}p` }, 422],
   ['half a song', { log: run(0).slice(0, 80) }, 422],
   ['notes that pay more than they should', { log: run(0).replaceAll('p', 'p5') }, 422],
+  ['a perfect log with no times', { times: undefined }, 409],
+  ['a perfect log with every hit dead on', { times: Array(NOTES).fill(0).join(',') }, 422],
   ['a run of nothing but misses', { log: run(NOTES) }, 422],
   ['a typed name', { name: 'I AM RUDE' }, 400],
   ['a dancer who does not exist', { dancer: '<b>' }, 400],
