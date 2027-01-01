@@ -1512,7 +1512,8 @@ button:focus-visible, input:focus-visible {
   color: var(--muted);
 }
 #visuals-close,
-#cosmetics-close {
+#cosmetics-close,
+#photosensitivity-continue {
   min-height: 36px;
   padding: 0 20px;
   border-radius: 10px;
@@ -3746,3 +3747,49 @@ html.gp-nav :focus:not(.gp-focus) {
 .timing-actions button:focus-visible { outline: 3px solid #ffe56a; outline-offset: 2px; }
 .pad small { min-width: 1em; text-align: center; }
 #app[data-hints="pad"] .pad small { font-size: 1.15rem; line-height: 1; }
+
+/* Photosensitivity warning, before the first menu */
+#photosensitivity-warning {
+  z-index: 1000;
+  background: var(--bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding:
+    calc(18px + env(safe-area-inset-top, 0px))
+    calc(18px + env(safe-area-inset-right, 0px))
+    calc(18px + env(safe-area-inset-bottom, 0px))
+    calc(18px + env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#photosensitivity-warning .visuals-card {
+  margin: auto 0;
+  max-height: 100%;
+}
+#photosensitivity-warning #photosensitivity-text {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+#photosensitivity-warning #photosensitivity-continue {
+  flex: 1;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+#photosensitivity-warning,
+#photosensitivity-warning * {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning),
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning) *,
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning)::before,
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning)::after,
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning) *::before,
+html[data-photosensitivity-warning] body > :not(#photosensitivity-warning) *::after {
+  visibility: hidden !important;
+  animation-play-state: paused !important;
+}
