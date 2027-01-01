@@ -15,7 +15,7 @@
  */
 
 export interface MenuTickerInput {
-  mode: 'synth' | 'youtube' | 'soundcloud';
+  mode: 'synth' | 'youtube';
   trackTitle: string;
   trackSubtitle: string;
   characterName: string;
@@ -40,10 +40,9 @@ export function menuTickerCopy(input: MenuTickerInput): MenuTickerCopy {
   const sub = input.trackSubtitle.trim().toUpperCase();
   const ch = input.characterName.trim().toUpperCase();
   const diff = input.difficulty.trim().toUpperCase();
-  const modeLabel = input.mode === 'soundcloud' ? 'SOUNDCLOUD' : 'INSTANT PLAY';
   return {
     top: `THIS SONG IS PLAYING    ◆    ${title}    ◆    ${sub}    ◆    ${ch}    ◆    `,
-    bottom: `FOUR LANES. ANY SONG.    ◆    ${modeLabel}    ◆    SELECTED: ${title}    ◆    ${diff}    ◆    `,
+    bottom: `FOUR LANES. ANY SONG.    ◆    INSTANT PLAY    ◆    SELECTED: ${title}    ◆    ${diff}    ◆    `,
   };
 }
 

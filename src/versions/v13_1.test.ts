@@ -9,27 +9,16 @@ import {
   COMBO_METER_STYLES,
   ComboCheerTracker,
   STORY_BEATS,
-  ScSkipGuard,
   comboMeterStyleFor,
   createEmptyStoryProgress,
-  detectExternalSource,
-  effectivePracticeRate,
   hasUnseenStoryBeats,
-  isAbLoopSupported,
-  isRateModSupported,
-  isShortSoundCloudUrl,
-  isSoundCloudUnplayable,
-  loadScTrackMeta,
   loadStoryProgress,
   markStoryBeatRead,
   markStoryBeatsSeen,
-  parseSoundCloudInput,
   recordLegitRunForStory,
-  saveScTrackMeta,
   saveStoryProgress,
   storyBeatBadgeState,
   storyBeatsForCharacter,
-  upsertScTrackMeta,
 } from './v13_1';
 
 function makeMemoryStorage() {
@@ -92,9 +81,9 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     }
   });
 
-  it('bumps public/sw.js to fourbeat-shell-v107 and preserves custom PWA icons byte-for-byte', () => {
+  it('bumps public/sw.js to fourbeat-shell-v108 and preserves custom PWA icons byte-for-byte', () => {
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("const CACHE = 'fourbeat-shell-v107';");
+    expect(sw).toContain("const CACHE = 'fourbeat-shell-v108';");
     expect(sw).not.toContain('./audio/barks/');
     expect(sw).toContain('./audio/tracks/neon-01-hyperdrive-neon.mp3?v=2');
     expect(sw).toContain('./audio/tracks/sage-02-barefoot-drift.mp3?v=2');
@@ -104,57 +93,6 @@ describe('Fourbeat v13.1 — 8 Creator-Tier OST Tracks & 12 Creator-Tier Vocals'
     expect(readFileSync('public/icon-180.png').length).toBe(33460);
     expect(readFileSync('public/icon-192.png').length).toBe(36807);
     expect(readFileSync('public/icon-512.png').length).toBe(165405);
-  });
-});
-
-describe('Fourbeat v13.1 — SoundCloud Track & Playlist Importing', () => {
-  it('parses public SoundCloud track and playlist URLs and rejects reserved/short links', () => {
-    const track = parseSoundCloudInput('https://soundcloud.com/monstercat/flight');
-    expect(track).toEqual({
-      kind: 'track',
-      url: 'https://soundcloud.com/monstercat/flight',
-      canonicalKey: 'sc:monstercat/flight',
-    });
-
-    const playlist = parseSoundCloudInput('https://m.soundcloud.com/monstercat/sets/best-of-electronic?utm_source=test');
-    expect(playlist).toEqual({
-      kind: 'playlist',
-      url: 'https://soundcloud.com/monstercat/sets/best-of-electronic',
-      canonicalKey: 'sc:monstercat/sets/best-of-electronic',
-    });
-
-    expect(isShortSoundCloudUrl('https://on.soundcloud.com/abc123')).toBe(true);
-    expect(parseSoundCloudInput('https://on.soundcloud.com/abc123')).toBeNull();
-    expect(parseSoundCloudInput('https://soundcloud.com/discover')).toBeNull();
-    expect(parseSoundCloudInput('https://soundcloud.com/artist/likes')).toBeNull();
-    expect(detectExternalSource('https://soundcloud.com/monstercat/flight')).toBe('soundcloud');
-    expect(detectExternalSource('https://youtu.be/dQw4w9WgXcQ')).toBe('youtube');
-  });
-
-  it('persists per-track SoundCloud { bpm, offsetMs }, guards Go+ SNIP/dead tracks, and locks rate mod to 1.0x', () => {
-    const storage = makeMemoryStorage();
-    const s1 = upsertScTrackMeta({}, 'https://soundcloud.com/monstercat/flight', { bpm: 142, offsetMs: -25, title: 'Flight' }, 100);
-    saveScTrackMeta(s1, storage);
-    const reloaded = loadScTrackMeta(storage);
-    expect(reloaded['sc:monstercat/flight']?.bpm).toBe(142);
-    expect(reloaded['sc:monstercat/flight']?.offsetMs).toBe(-25);
-
-    expect(isSoundCloudUnplayable({ playable: false }).unplayable).toBe(true);
-    expect(isSoundCloudUnplayable({ policy: 'SNIP' }).unplayable).toBe(true);
-    expect(isSoundCloudUnplayable({ policy: 'ALLOW', playable: true, duration: 180000 }).unplayable).toBe(false);
-
-    const guard = new ScSkipGuard(2);
-    expect(guard.recordSkip('sc:1').shouldSkip).toBe(true);
-    expect(guard.recordSkip('sc:1').shouldSkip).toBe(false); // loop guard on duplicate
-    expect(guard.recordSkip('sc:2').shouldSkip).toBe(true);
-    expect(guard.recordSkip('sc:3').shouldSkip).toBe(false); // max skips cap
-
-    expect(isRateModSupported('synth')).toBe(true);
-    expect(isRateModSupported('youtube')).toBe(true);
-    expect(isRateModSupported('soundcloud')).toBe(false);
-    expect(effectivePracticeRate('soundcloud', 0.75)).toBe(1.0);
-    expect(effectivePracticeRate('synth', 0.75)).toBe(0.75);
-    expect(isAbLoopSupported('soundcloud')).toBe(true);
   });
 });
 

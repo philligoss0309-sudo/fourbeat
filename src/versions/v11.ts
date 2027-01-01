@@ -384,13 +384,12 @@ export function recordPersonalBest(
   return { next, improved: true };
 }
 
-/** YouTube Per-Video { bpm, offsetMs } Persistence */
+/** YouTube Per-Video { bpm, offsetMs } Persistence. Titles saved by older versions are dropped: YouTube lets nobody keep them for good. */
 export const YT_META_STORAGE_KEY = 'fourbeat-yt-meta-v1';
 
 export interface YtVideoMeta {
   bpm: number;
   offsetMs: number;
-  title?: string;
   updatedAt: number;
 }
 
@@ -409,7 +408,6 @@ export function loadYtVideoMeta(storage: Pick<Storage, 'getItem'> | null = safeS
       out[id] = {
         bpm: Math.round(Math.max(60, Math.min(200, v.bpm))),
         offsetMs: clampOffsetMs(v.offsetMs),
-        title: typeof v.title === 'string' ? v.title : undefined,
         updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
       };
     }
@@ -422,7 +420,7 @@ export function loadYtVideoMeta(storage: Pick<Storage, 'getItem'> | null = safeS
 export function upsertYtVideoMeta(
   store: Record<string, YtVideoMeta>,
   videoId: string,
-  meta: { bpm: number; offsetMs: number; title?: string },
+  meta: { bpm: number; offsetMs: number },
   now = Date.now(),
 ): Record<string, YtVideoMeta> {
   const id = videoId.trim();
@@ -432,7 +430,6 @@ export function upsertYtVideoMeta(
     [id]: {
       bpm: Math.round(Math.max(60, Math.min(200, meta.bpm))),
       offsetMs: clampOffsetMs(meta.offsetMs),
-      title: meta.title?.trim() || store[id]?.title,
       updatedAt: now,
     },
   };

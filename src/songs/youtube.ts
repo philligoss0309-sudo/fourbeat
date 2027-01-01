@@ -91,15 +91,15 @@ function loadYtApi(): Promise<void> {
 
 export function friendlyYouTubeError(code: number | 'script' | 'timeout' | 'empty'): string {
   if (code === 'script' || code === 'timeout') {
-    return "YouTube couldn't be reached. Check your connection, or switch to Instant Play Synth Mode.";
+    return "YouTube couldn't be reached. Check your connection, or switch to Instant Play.";
   }
   if (code === 101 || code === 150) {
-    return "YouTube refused to play this inside the page. The owner may have disabled embedding, or YouTube is asking for a sign-in. Paste a public YouTube or YouTube Music link, or switch to Instant Play Synth Mode.";
+    return "YouTube refused to play this inside the page. The owner may have disabled embedding, or YouTube is asking for a sign-in. Paste a public YouTube or YouTube Music link, or switch to Instant Play.";
   }
   if (code === 100 || code === 2 || code === 'empty') {
-    return 'That video or playlist is private, unlisted, deleted, or unavailable. Paste a public YouTube or YouTube Music link, or switch to Instant Play Synth Mode.';
+    return 'That video or playlist is private, unlisted, deleted, or unavailable. Paste a public YouTube or YouTube Music link, or switch to Instant Play.';
   }
-  return 'YouTube could not play this track. Paste a public YouTube or YouTube Music link, or switch to Instant Play Synth Mode.';
+  return 'YouTube could not play this track. Paste a public YouTube or YouTube Music link, or switch to Instant Play.';
 }
 
 /**

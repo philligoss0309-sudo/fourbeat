@@ -127,6 +127,7 @@
             <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong></button>
             <button class="sm-tile sm-hub" type="button" data-act="install" data-c="1" data-needs="install-btn"><strong>Install</strong></button>
             </div>
+            <p class="sm-legal"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a></p>
           </div>
           <div class="streak-bar menu-only" id="streak-bar">
             <span id="streak-pill" class="streak-pill" aria-label="Daily play streak">🔥 0d Streak</span>
@@ -137,7 +138,6 @@
           <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
             <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
             <button id="mode-yt" type="button" role="tab" aria-pressed="false">YouTube</button>
-            <button id="mode-sc" type="button" role="tab" aria-pressed="false">SoundCloud</button>
           </div>
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Creator OST tracks">
@@ -383,9 +383,12 @@
           </div>
 
           <section id="yt-card" class="yt-card yt-only" hidden>
-            <div class="yt-frame">
+            <div id="yt-agree" class="yt-agree" hidden>
+              <p>YouTube songs play in YouTube's own player. If you go on, you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a> and to <a href="./privacy.html" target="_blank" rel="noopener">Fourbeat's privacy page</a>. Nothing loads from YouTube until then.</p>
+              <button id="yt-agree-btn" type="button">Agree and load YouTube</button>
+            </div>
+            <div id="yt-frame" class="yt-frame">
               <div id="yt-player"></div>
-              <div id="yt-shield" class="yt-shield"></div>
             </div>
             <p id="yt-error" class="yt-error" hidden></p>
             <p id="now-playing" class="now-playing">YouTube</p>
@@ -394,43 +397,9 @@
               <button id="yt-play" type="button">Play</button>
               <button id="yt-next" type="button">Next</button>
             </div>
+            <p class="yt-legal menu-only">Videos come from YouTube. By using them here you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a>. See also <a href="./privacy.html" target="_blank" rel="noopener">Fourbeat's privacy page</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.</p>
           </section>
 
-          
-          <div id="sc-panel" class="sc-only menu-only">
-            <label class="field-label" for="sc-url">SoundCloud track or playlist link</label>
-            <p class="field-note">Paste any public SoundCloud track or <code>/sets/</code> playlist URL. No API key or sign-in needed. Private &amp; Go+ preview-only tracks auto-skip in playlists.</p>
-            <div class="url-row">
-              <input
-                id="sc-url"
-                type="text"
-                inputmode="url"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                placeholder="https://soundcloud.com/artist/track-or-sets/playlist"
-              />
-              <button id="sc-load" type="button">Load</button>
-            </div>
-            <div class="yt-fav-bar">
-              <input id="sc-fav-label" type="text" maxlength="48" placeholder="Favorite label (optional)" aria-label="Favorite SoundCloud playlist label" />
-              <button id="sc-save-fav" type="button" class="ghost">★ Save</button>
-            </div>
-            <div id="sc-fav-list" class="yt-fav-list" aria-label="Saved SoundCloud links and playlists"></div>
-          </div>
-
-          <section id="sc-card" class="yt-card sc-card sc-only" hidden>
-            <div class="sc-frame">
-              <div id="sc-player"></div>
-            </div>
-            <p id="sc-error" class="yt-error" hidden></p>
-            <p id="sc-now-playing" class="now-playing">SoundCloud</p>
-            <div class="transport">
-              <button id="sc-prev" type="button">Prev</button>
-              <button id="sc-play" type="button">Play</button>
-              <button id="sc-next" type="button">Next</button>
-            </div>
-          </section>
 
           <div id="sync-home" class="ext-only menu-only">
             <div id="sync-controls" class="sync-controls">
@@ -646,7 +615,6 @@
               <div id="float-combo"></div>
               <div id="rewind-dim" aria-hidden="true"></div>
               <div id="count"></div>
-              <div id="sc-tap" class="sc-tap" role="status" hidden>Tap anywhere to start the music</div>
               <div id="judge"></div>
               <div id="timing-tag"></div>
               <!-- v15 Part 5: Borderless Arcade Combo Cut-In mounted outside .stage-ui (#combo-cutin) -->
@@ -692,7 +660,6 @@
                     <button type="button" role="radio" data-practice-rate="1.25" aria-checked="false">1.25×</button>
                     <button type="button" role="radio" data-practice-rate="1.5" aria-checked="false">1.5×</button>
                   </div>
-                  <p id="pause-rate-note" class="pause-rate-note" hidden>Rate mod locked at 1.0× for SoundCloud (A–B loop active)</p>
                   <div class="pause-loop-row">
                     <button id="pause-set-a" type="button" class="ghost">Set A</button>
                     <button id="pause-set-b" type="button" class="ghost">Set B</button>
@@ -712,7 +679,6 @@
             <div class="sm-tabs" role="group" aria-label="Song source">
               <button class="n" type="button" data-mode-tab="synth" data-c="0">Instant Play</button>
               <button class="n" type="button" data-mode-tab="youtube" data-c="1">YouTube</button>
-              <button class="n" type="button" data-mode-tab="soundcloud" data-c="3">SoundCloud</button>
             </div>
             <div id="sm-cast" class="sm-cast" role="group" aria-label="Dancer"></div>
             <button id="sm-new" class="sm-new" type="button" data-act="howto" hidden>New here? Learn to play</button>

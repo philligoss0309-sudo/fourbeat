@@ -236,8 +236,8 @@
 @media (max-width: 1139px), (max-height: 599px) {
   #app[data-screen="menu"][data-sheet] .sm { visibility: hidden; }
 }
-#app[data-screen="menu"][data-sheet="source"] #menu-scroll > :not(.sm-sheet-head, .yt-only, .sc-only, .ext-only) { display: none !important; }
-#app[data-screen="menu"]:not([data-sheet]) #menu-scroll > :not(.sm-sheet-head, .yt-only, .sc-only, .ext-only) { display: none !important; }
+#app[data-screen="menu"][data-sheet="source"] #menu-scroll > :not(.sm-sheet-head, .yt-only, .ext-only) { display: none !important; }
+#app[data-screen="menu"]:not([data-sheet]) #menu-scroll > :not(.sm-sheet-head, .yt-only, .ext-only) { display: none !important; }
 #app[data-screen="menu"][data-sheet="dancer"] #menu-scroll > :not(.sm-sheet-head, .char-section) { display: none !important; }
 #app[data-screen="menu"][data-sheet="versus"] #menu-scroll > :not(.sm-sheet-head, .sm-more) { display: none !important; }
 #app[data-screen="menu"][data-sheet="more"] #menu-scroll > :not(.sm-sheet-head, .sm-more) { display: none !important; }
@@ -252,6 +252,8 @@
 #sm-sheet-close { min-height: 42px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--l0); background: rgba(46, 233, 255, 0.16); font: 700 15px var(--display); }
 .sm-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 4px 4px; }
 .sm-more h3 { grid-column: 1 / -1; margin: 6px 2px -3px; font: 600 14px var(--body); color: #b9aee0; }
+.sm-legal { grid-column: 1 / -1; margin: 0; text-align: center; }
+.sm-legal a { display: inline-block; padding: 10px 18px; color: #b9aee0; }
 .sm-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
 .sm-tile { --c: var(--l0); min-height: 62px; padding: 10px 14px; border-radius: 16px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 15%, #0a0716); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 16%, transparent); text-align: left; transition: transform 0.12s, background 0.12s; }
 .sm-tile[data-c="1"] { --c: var(--l1); }
@@ -274,8 +276,3 @@
 @media (prefers-reduced-motion: reduce) {
   #app[data-screen="menu"] .menu-scroll, .sm-tile { transition: none; }
 }
-.sc-tap {
-  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
-  padding: 14px 22px; border-radius: 999px; background: #ffe56a; color: #171226; font-weight: 700; font-size: 18px; text-align: center;
-}
-.sc-tap[hidden] { display: none; }

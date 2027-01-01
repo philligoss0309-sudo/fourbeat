@@ -159,11 +159,11 @@ describe('lead-in countdown note hold (staged)', () => {
     expect(introStepMs(120, 1)).toBeCloseTo(500, 6);
   });
 
-  it('holds the song and hides notes during the lead-in, and resumes SoundCloud after its resume countdown', () => {
+  it('holds the song and hides notes during the lead-in, and resumes YouTube after its resume countdown', () => {
     const main = readFileSync('src/main.ts').toString('utf8');
     expect(main).toContain('hideNotes: introHoldActive');
     expect(main).toContain('if (introHoldActive) return offsetMs / 1000;');
-    expect(main).toContain("else if (mode === 'soundcloud') sc.play();");
+    expect(main).toContain("    else yt.play();");
     const render = readFileSync('src/stage/render.ts').toString('utf8');
     expect(render).toContain('const drawnNotes = frame.hideNotes ? [] : frame.notes;');
   });

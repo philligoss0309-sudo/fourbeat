@@ -268,12 +268,8 @@ input, textarea {
 #app[data-screen="play"] .brand,
 #app[data-screen="results"] .brand { display: none; }
 #app[data-mode="synth"] .yt-only,
-#app[data-mode="synth"] .sc-only,
 #app[data-mode="synth"] .ext-only { display: none !important; }
-#app[data-mode="youtube"] .synth-only,
-#app[data-mode="youtube"] .sc-only { display: none !important; }
-#app[data-mode="soundcloud"] .synth-only,
-#app[data-mode="soundcloud"] .yt-only { display: none !important; }
+#app[data-mode="youtube"] .synth-only { display: none !important; }
 
 .menu-scroll {
   flex: 1;
@@ -310,7 +306,7 @@ input, textarea {
 .difficulty { grid-template-columns: repeat(4, 1fr); }
 .presets { grid-template-columns: repeat(5, 1fr); }
 
-.mode-switch button, .difficulty button, .preset, .ghost, .tick, .transport button, #yt-load, #sc-load {
+.mode-switch button, .difficulty button, .preset, .ghost, .tick, .transport button, #yt-load {
   border: 0;
   background: transparent;
   border-radius: 12px;
@@ -394,11 +390,11 @@ input, textarea {
   padding: 0 12px;
   font-size: 16px;
 }
-#yt-load, #sc-load, .transport button, .ghost, .tick {
+#yt-load, .transport button, .ghost, .tick {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
 }
-#yt-load, #sc-load { padding: 0 14px; border-radius: 14px; font-family: var(--display); }
+#yt-load { padding: 0 14px; border-radius: 14px; font-family: var(--display); }
 
 .yt-card {
   border-radius: 18px;
@@ -407,8 +403,10 @@ input, textarea {
   border: 1px solid var(--line);
 }
 .yt-frame {
+  /* YouTube's own rules: at least 200 by 200, and nothing laid over it. */
   position: relative;
-  width: min(320px, 100%);
+  width: min(480px, 100%);
+  min-height: 200px;
   margin: 0 auto;
   aspect-ratio: 16 / 9;
   border-radius: 12px;
@@ -417,8 +415,12 @@ input, textarea {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
 }
 .yt-frame iframe { width: 100%; height: 100%; border: 0; }
-.yt-shield { display: none; position: absolute; inset: 0; z-index: 2; }
-#app[data-playing="true"] .yt-shield { display: block; }
+.yt-frame.is-away iframe { visibility: hidden; }
+.yt-card.is-asking > :not(.yt-agree, .yt-legal) { display: none; }
+.yt-agree p { margin: 4px 4px 12px; line-height: 1.5; }
+.yt-agree button { width: 100%; min-height: 48px; border-radius: 14px; border: 2px solid var(--l1); background: rgba(224, 64, 251, 0.2); font: 700 1rem var(--display); }
+.yt-legal { margin: 10px 4px 0; font-size: 0.82rem; line-height: 1.45; color: var(--muted); }
+.yt-agree a, .yt-legal a { color: var(--l0); }
 .yt-error {
   margin: 8px 0 0;
   padding: 10px 12px;
@@ -520,10 +522,42 @@ input[type="range"]::-moz-range-thumb {
 #app[data-screen="play"] .play-col,
 #app[data-screen="results"] .play-col { display: flex; }
 
-#app[data-screen="play"] .yt-frame,
-#app[data-screen="results"] .yt-frame { width: min(210px, 48vw); }
-#app[data-screen="play"] .yt-card,
-#app[data-screen="results"] .yt-card { margin-bottom: 8px; padding: 8px; }
+/* In a song the video sits above the lanes, with its title and buttons on one row under it or beside it. */
+:is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+  padding: 6px;
+}
+:is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card > :is(.yt-frame, .yt-error) { grid-column: 1 / -1; width: 100%; margin: 0; }
+:is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card .now-playing { margin: 0 0 0 4px; font-size: 0.86rem; }
+:is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card .transport { margin: 0; grid-template-columns: repeat(3, auto); }
+:is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card .transport button { min-height: 34px; padding: 0 11px; font-size: 0.8rem; border-radius: 10px; }
+@media (min-width: 640px) and (min-height: 521px) {
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card { grid-template-columns: 356px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; }
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card > .yt-frame { grid-column: 1; grid-row: 1 / -1; }
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card > .yt-error { grid-column: 2; grid-row: 1; }
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card > .now-playing { grid-column: 2; grid-row: 2; white-space: normal; }
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card > .transport { grid-column: 2; grid-row: 3; justify-content: start; }
+}
+@media (min-width: 900px) and (min-height: 900px) {
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card { grid-template-columns: 480px minmax(0, 1fr); }
+  :is(#app[data-screen="play"], #app[data-screen="results"]) .yt-card .transport { grid-template-columns: 1fr; justify-self: stretch; }
+}
+/* A phone on its side: the video on the left, the lanes on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app[data-screen="menu"] .yt-frame { width: min(356px, 100%); }
+  :is(#app[data-screen="play"], #app[data-screen="results"])[data-mode="youtube"] .shell {
+    width: 100%;
+    display: grid;
+    grid-template: auto auto auto minmax(0, 1fr) / min(356px, 44vw) minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  #app[data-mode="youtube"] .shell > :not(.menu-scroll, .play-col) { grid-column: 1 / -1; }
+  :is(#app[data-screen="play"], #app[data-screen="results"])[data-mode="youtube"] .shell > :is(.menu-scroll, .play-col) { grid-row: 4; }
+}
 
 .sync-drawer { display: none; flex: none; max-height: 38vh; overflow: auto; touch-action: pan-y; margin-bottom: 8px; }
 .sync-drawer.open { display: block; }
@@ -752,6 +786,10 @@ input[type="range"]::-moz-range-thumb {
   top: calc(78px + env(safe-area-inset-top));
   bottom: auto;
 }
+/* Effects and messages stay off YouTube's player. */
+:is(#combo-cutin-canvas, #combo-cutin, #vf-side-layer, #menu-fx, .sm-cv) { clip-path: var(--yt-hole, none); }
+#app[data-screen="play"][data-mode="youtube"] .toast { top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); }
+#app[data-screen="menu"][data-sheet="source"] .toast { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
 #app #sound-wait.toast {
   z-index: 70;
   top: 40%;
@@ -1109,7 +1147,7 @@ button:focus-visible, input:focus-visible {
   #app[data-screen="menu"] .brand-mark i { width: 5px; }
   .url-row { flex-wrap: wrap; }
   .url-row input { flex-basis: 100%; font-size: 16px; }
-  #yt-load, #sc-load { width: 100%; }
+  #yt-load { width: 100%; }
   .idol-profile > div:not(.wide) { grid-column: 1 / -1; }
 }
 @media (min-width: 481px) {
@@ -1549,45 +1587,6 @@ button:focus-visible, input:focus-visible {
     display: none;
   }
 }
-/* Compact YouTube mini-bar / PiP so highway keeps full height */
-#app[data-screen="play"][data-compact="1"][data-mode="youtube"] .yt-card,
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .sc-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  margin-bottom: 6px;
-  border-radius: 12px;
-}
-#app[data-screen="play"][data-compact="1"][data-mode="youtube"] .yt-frame,
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .sc-frame {
-  width: 78px;
-  flex: none;
-  margin: 0;
-  border-radius: 8px;
-}
-#app[data-screen="play"][data-compact="1"][data-mode="youtube"] .now-playing,
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .now-playing {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: 0.78rem;
-}
-#app[data-screen="play"][data-compact="1"][data-mode="youtube"] .transport,
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .transport {
-  margin-top: 0;
-  display: flex;
-  gap: 4px;
-  flex: none;
-}
-#app[data-screen="play"][data-compact="1"][data-mode="youtube"] .transport button,
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .transport button {
-  min-height: 28px;
-  padding: 0 7px;
-  font-size: 0.66rem;
-  border-radius: 8px;
-}
-
 @media (max-width: 480px) {
   .toggle-row { gap: 6px; }
   .toggle-row .tick { font-size: 0.74rem; padding: 6px 6px; }
@@ -2379,32 +2378,6 @@ button:focus-visible, input:focus-visible {
 }
 
 /* ==================== Fourbeat v13.1 ==================== */
-
-/* SoundCloud Player Frame */
-.sc-frame {
-  position: relative;
-  width: 100%;
-  height: 112px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(8, 6, 18, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.sc-frame iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-}
-#app[data-screen="play"][data-compact="1"][data-mode="soundcloud"] .sc-frame {
-  height: 52px;
-}
-.pause-rate-note {
-  margin: 6px 0 2px;
-  font-size: 11.5px;
-  color: rgba(255, 210, 63, 0.86);
-  text-align: center;
-}
 
 /* Per-Character Combo / Streak Meter VFX (Geometry Wars 2 Neon Glow) */
 #float-combo.combo-style-neon {

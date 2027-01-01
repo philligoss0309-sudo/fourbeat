@@ -167,7 +167,7 @@ describe('staged pass keeps existing rules', () => {
       expect(src).not.toMatch(/new Audio|createOscillator|\.play\(|AudioContext\(/);
     }
     const sw = readFileSync('public/sw.js').toString('utf8');
-    expect(sw).toContain("fourbeat-shell-v107");
+    expect(sw).toContain("fourbeat-shell-v108");
   });
   it('Sage Purrfect judgment text is unchanged', () => {
     const src = readFileSync('src/stage/judge-label.ts').toString('utf8');

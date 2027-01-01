@@ -575,7 +575,7 @@ export class VisualFeedback {
   private readBands(prefs: MotionPrefs, groovePhase: number, tier: VfTier): VisualizerBands & { source: string } {
     if (prefs.calmBackground || prefs.reducedMotion) return { ...this.smooth, source: 'still' };
     const mode = this.deps.mode();
-    const tap = mode === 'youtube' || mode === 'soundcloud' ? { analyser: null, sampleRate: 48000, path: 'iframe' } : this.deps.audioTap();
+    const tap = mode === 'youtube' ? { analyser: null, sampleRate: 48000, path: 'iframe' } : this.deps.audioTap();
     let target: VisualizerBands;
     let source = 'groove';
     if (tap.analyser) {

@@ -245,8 +245,8 @@ export class StageMenu {
     const music = byId('sm-music');
     music.setAttribute('aria-pressed', String(s.menuMusic));
     music.textContent = s.menuMusic ? 'Music on' : 'Music off';
-    const now = byId(s.mode === 'soundcloud' ? 'sc-now-playing' : 'now-playing').textContent;
-    byId('sm-ext-title').textContent = now || (s.mode === 'soundcloud' ? 'SoundCloud' : 'YouTube');
+    const now = byId('now-playing').textContent;
+    byId('sm-ext-title').textContent = now || 'YouTube';
     this.invalidate();
   }
 
@@ -300,7 +300,7 @@ export class StageMenu {
   }
 
   private pickMode(next: Mode): void {
-    press(next === 'youtube' ? 'mode-yt' : next === 'soundcloud' ? 'mode-sc' : 'mode-synth');
+    press(next === 'youtube' ? 'mode-yt' : 'mode-synth');
     if (next === 'synth') {
       this.closeSheet();
       this.pickSong(this.deps.state().trackId);

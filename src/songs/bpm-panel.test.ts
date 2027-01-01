@@ -60,8 +60,8 @@ function setup(song: ImportedSong | null, result: LookupResult) {
   return { root, panel, applied, queries };
 }
 
-const scSong: ImportedSong = { source: 'soundcloud', key: 'sc:293', title: 'Flickermood', artistHint: 'Forss', durationSec: 214 };
-const found = (bpm: number, route: 'isrc' | 'title-search' | 'artist-route' = 'title-search'): LookupResult => ({
+const ytSong: ImportedSong = { key: 'dQw4w9WgXcQ', title: 'Forss - Flickermood', durationSec: 214 };
+const found = (bpm: number, route: 'title-search' | 'artist-route' = 'title-search'): LookupResult => ({
   status: 'found',
   query: 'Forss - Flickermood',
   candidate: { title: 'Flickermood', artist: 'Forss', bpm },
@@ -72,7 +72,7 @@ const found = (bpm: number, route: 'isrc' | 'title-search' | 'artist-route' = 't
 
 describe('confirm before apply', () => {
   it('does not change BPM when a suggestion arrives', async () => {
-    const t = setup(scSong, found(148));
+    const t = setup(ytSong, found(148));
     t.panel.open();
     await t.panel.suggest();
     expect(t.panel.state.phase).toBe('found');
@@ -81,7 +81,7 @@ describe('confirm before apply', () => {
   });
 
   it('applies only after a tap on a Use choice', async () => {
-    const t = setup(scSong, found(148));
+    const t = setup(ytSong, found(148));
     t.panel.open();
     await t.panel.suggest();
     t.root.tap('search-again');
@@ -92,7 +92,7 @@ describe('confirm before apply', () => {
   });
 
   it('half/double chips also need a tap', async () => {
-    const t = setup(scSong, found(150));
+    const t = setup(ytSong, found(150));
     t.panel.open();
     await t.panel.suggest();
     expect(t.applied).toEqual([]);
@@ -101,12 +101,12 @@ describe('confirm before apply', () => {
   });
 
   it('manual entry applies only through its own button and clamps to 60-220', () => {
-    const t = setup(scSong, found(100));
+    const t = setup(ytSong, found(100));
     t.panel.open();
     t.root.manual = { value: '999' };
     t.root.tap('manual');
     expect(t.applied).toEqual([220]);
-    const u = setup(scSong, found(100));
+    const u = setup(ytSong, found(100));
     u.panel.open();
     u.root.manual = { value: '' };
     u.root.tap('manual');
@@ -116,7 +116,7 @@ describe('confirm before apply', () => {
 
 describe('saved player value wins', () => {
   it('shows the saved BPM without calling the network, and applies nothing until tapped', async () => {
-    const t = setup({ ...scSong, savedBpm: 132 }, found(148));
+    const t = setup({ ...ytSong, savedBpm: 132 }, found(148));
     t.panel.open();
     expect(t.root.innerHTML).toContain('saved for this song: 132');
     await t.panel.suggest();
@@ -127,7 +127,7 @@ describe('saved player value wins', () => {
   });
 
   it('Search again asks the source even when a value is saved, still without applying', async () => {
-    const t = setup({ ...scSong, savedBpm: 132 }, found(148));
+    const t = setup({ ...ytSong, savedBpm: 132 }, found(148));
     t.panel.open();
     await t.panel.suggest(true);
     expect(t.queries[0].savedBpm).toBeNull();
@@ -138,7 +138,7 @@ describe('saved player value wins', () => {
   it('provider returns the saved value before any request', async () => {
     let calls = 0;
     const p = new ReccoBeatsProvider({ fetchJson: async () => { calls++; return {}; } });
-    const r = await p.lookup({ source: 'youtube', rawTitle: 'x', artist: '', title: 'x', savedBpm: 101 });
+    const r = await p.lookup({ rawTitle: 'x', artist: '', title: 'x', savedBpm: 101 });
     expect(r).toMatchObject({ status: 'found', route: 'saved' });
     expect(calls).toBe(0);
   });
@@ -149,7 +149,7 @@ describe('no match', () => {
     ['no-results', 'No match found for this artist and title.'],
     ['no-bpm', 'Found the song, but no BPM is listed for it.'],
   ] as const)('shows %s with fallbacks and leaves BPM unchanged', async (reason, text) => {
-    const t = setup(scSong, { status: 'no-match', query: 'x', reason, source: 'ReccoBeats' });
+    const t = setup(ytSong, { status: 'no-match', query: 'x', reason, source: 'ReccoBeats' });
     t.panel.open();
     await t.panel.suggest();
     expect(t.panel.state.phase).toBe('no-match');
@@ -161,7 +161,7 @@ describe('no match', () => {
   });
 
   it('shows lookup errors with the fallback', async () => {
-    const t = setup(scSong, { status: 'error', query: 'x', message: 'Lookup timed out', source: 'ReccoBeats' });
+    const t = setup(ytSong, { status: 'error', query: 'x', message: 'Lookup timed out', source: 'ReccoBeats' });
     t.panel.open();
     await t.panel.suggest();
     expect(t.root.innerHTML).toContain('Lookup unavailable');
@@ -171,7 +171,7 @@ describe('no match', () => {
 
 describe('panel content', () => {
   it('has editable artist and title fields and the ReccoBeats privacy line', () => {
-    const t = setup(scSong, found(148));
+    const t = setup(ytSong, found(148));
     t.panel.open();
     expect(t.panel.artistField).toBe('Forss');
     expect(t.panel.titleField).toBe('Flickermood');
@@ -181,14 +181,14 @@ describe('panel content', () => {
     expect(t.root.innerHTML).toContain('https://www.google.com/search?q=Forss%20Flickermood%20bpm');
   });
 
-  it('passes edited fields, ISRC and duration to the provider', async () => {
-    const t = setup({ ...scSong, isrc: 'DEP960300042' }, found(148));
+  it('passes edited fields and duration to the provider', async () => {
+    const t = setup(ytSong, found(148));
     t.panel.open();
     await t.panel.suggest();
-    expect(t.queries[0]).toMatchObject({ artist: 'Forss', title: 'Flickermood', isrc: 'DEP960300042', durationSec: 214 });
+    expect(t.queries[0]).toMatchObject({ artist: 'Forss', title: 'Flickermood', durationSec: 214 });
     t.panel.titleField = 'Flicker';
     await t.panel.suggest();
-    expect(t.queries[1]).toMatchObject({ artist: 'Forss', title: 'Flicker', isrc: undefined });
+    expect(t.queries[1]).toMatchObject({ artist: 'Forss', title: 'Flicker' });
   });
 });
 
@@ -204,7 +204,7 @@ describe('half / double choices and default', () => {
     expect(tempoChoices(148.013)).toMatchObject({ raw: 148, suggested: 148, defaultChanged: false });
   });
   it('shows the raw source value when the default differs', async () => {
-    const t = setup(scSong, found(87.5));
+    const t = setup(ytSong, found(87.5));
     t.panel.open();
     await t.panel.suggest();
     expect(t.root.innerHTML).toContain('data-bpm-suggestion="175"');
@@ -219,10 +219,9 @@ describe('title parsing', () => {
     expect(cleanSongTitle('Toto - Africa (Official HD Video)')).toBe('Toto - Africa');
     expect(cleanSongTitle('Song Title (VIP Remix) [Official Audio]')).toBe('Song Title VIP Remix');
   });
-  it('splits YouTube "Artist - Title" and SoundCloud uploader artist', () => {
-    expect(parseImportedSong('Daft Punk - One More Time (Official Video)', 'youtube')).toEqual({ artist: 'Daft Punk', title: 'One More Time' });
-    expect(parseImportedSong('Flickermood', 'soundcloud', { artist: 'Forss' })).toEqual({ artist: 'Forss', title: 'Flickermood' });
-    expect(parseImportedSong('One More Time', 'youtube', { channel: 'Daft Punk - Topic' })).toEqual({ artist: 'Daft Punk', title: 'One More Time' });
+  it('splits YouTube "Artist - Title" and reads Topic channels', () => {
+    expect(parseImportedSong('Daft Punk - One More Time (Official Video)')).toEqual({ artist: 'Daft Punk', title: 'One More Time' });
+    expect(parseImportedSong('One More Time', { channel: 'Daft Punk - Topic' })).toEqual({ artist: 'Daft Punk', title: 'One More Time' });
   });
   it('builds a Google search link', () => {
     expect(bpmSearchUrl('Daft Punk', 'One More Time')).toBe('https://www.google.com/search?q=Daft%20Punk%20One%20More%20Time%20bpm');
@@ -237,31 +236,16 @@ describe('title parsing', () => {
 describe('ReccoBeats provider (mocked transport)', () => {
   const track = (id: string, title: string, artist: string, durMs: number, isrc?: string) => ({ id, trackTitle: title, artists: [{ name: artist }], durationMs: durMs, isrc });
 
-  it('uses ISRC first for SoundCloud', async () => {
-    const urls: string[] = [];
-    const p = new ReccoBeatsProvider({
-      fetchJson: async (u) => {
-        urls.push(u);
-        return { content: [{ id: 'a', tempo: 148.0 }, { id: 'b', tempo: 148.1 }] };
-      },
-    });
-    const r = await p.lookup({ source: 'soundcloud', rawTitle: 'Flickermood', artist: 'Forss', title: 'Flickermood', isrc: 'DEP960300042' });
-    expect(r).toMatchObject({ status: 'found', route: 'isrc' });
-    if (r.status === 'found') expect(r.candidate.bpm).toBe(148);
-    expect(urls).toHaveLength(1);
-    expect(urls[0]).toContain('audio-features?ids=DEP960300042');
-  });
-
   it('does not use ISRC for YouTube', async () => {
     const urls: string[] = [];
     const p = new ReccoBeatsProvider({
       fetchJson: async (u) => {
         urls.push(u);
-        if (u.includes('/track/search')) return { content: [track('1', 'Africa', 'Toto', 295000)], totalPages: 1 };
+        if (u.includes('/track/search')) return { content: [track('1', 'Africa', 'Toto', 295000, 'USSM19801941')], totalPages: 1 };
         return { content: [{ id: '1', tempo: 92.5 }] };
       },
     });
-    const r = await p.lookup({ source: 'youtube', rawTitle: 'Toto - Africa', artist: 'Toto', title: 'Africa', isrc: 'USSM19801941' });
+    const r = await p.lookup({ rawTitle: 'Toto - Africa', artist: 'Toto', title: 'Africa' });
     expect(r).toMatchObject({ status: 'found', route: 'title-search' });
     expect(urls.some((u) => u.includes('USSM19801941'))).toBe(false);
   });
@@ -277,7 +261,7 @@ describe('ReccoBeats provider (mocked transport)', () => {
         return { content: [{ id: 'other', tempo: 99 }] };
       },
     });
-    const r = await p.lookup({ source: 'youtube', rawTitle: 'Golden', artist: 'HUNTR/X', title: 'Golden', durationSec: 194 });
+    const r = await p.lookup({ rawTitle: 'Golden', artist: 'HUNTR/X', title: 'Golden', durationSec: 194 });
     expect(r).toMatchObject({ status: 'found', route: 'title-search' });
     if (r.status === 'found') {
       expect(r.candidate.title).toBe('Golden');
@@ -293,7 +277,7 @@ describe('ReccoBeats provider (mocked transport)', () => {
         return { content: [{ id: '1', tempo: 92 }] };
       },
     });
-    const r = await p.lookup({ source: 'youtube', rawTitle: 'Africa', artist: 'Toto', title: 'Africa', durationSec: 295 });
+    const r = await p.lookup({ rawTitle: 'Africa', artist: 'Toto', title: 'Africa', durationSec: 295 });
     expect(r).toMatchObject({ status: 'no-match' });
   });
 
@@ -307,16 +291,16 @@ describe('ReccoBeats provider (mocked transport)', () => {
         return { content: [] };
       },
     });
-    const r = await p.lookup({ source: 'youtube', rawTitle: 'Daft Punk - One More Time', artist: 'Daft Punk', title: 'One More Time' });
+    const r = await p.lookup({ rawTitle: 'Daft Punk - One More Time', artist: 'Daft Punk', title: 'One More Time' });
     expect(r).toMatchObject({ status: 'found', route: 'artist-route' });
     if (r.status === 'found') expect(r.candidate.bpm).toBe(122.7);
   });
 
   it('reports no-results and transport errors', async () => {
     const none = new ReccoBeatsProvider({ fetchJson: async () => ({ content: [], totalPages: 0 }) });
-    expect(await none.lookup({ source: 'youtube', rawTitle: 'zzq', artist: '', title: 'zzq' })).toMatchObject({ status: 'no-match', reason: 'no-results' });
+    expect(await none.lookup({ rawTitle: 'zzq', artist: '', title: 'zzq' })).toMatchObject({ status: 'no-match', reason: 'no-results' });
     const bad = new ReccoBeatsProvider({ fetchJson: async () => { throw new Error('Lookup timed out'); } });
-    expect(await bad.lookup({ source: 'youtube', rawTitle: 'Africa', artist: 'Toto', title: 'Africa' })).toMatchObject({ status: 'error' });
+    expect(await bad.lookup({ rawTitle: 'Africa', artist: 'Toto', title: 'Africa' })).toMatchObject({ status: 'error' });
   });
 });
 
@@ -330,6 +314,6 @@ describe('wiring safety', () => {
     expect(all).not.toMatch(/deezer|getsongbpm|api[_-]?key\s*[:=]/i);
   });
   it('does not bump the service worker cache', () => {
-    expect(readFileSync('public/sw.js').toString('utf8')).toContain('fourbeat-shell-v107');
+    expect(readFileSync('public/sw.js').toString('utf8')).toContain('fourbeat-shell-v108');
   });
 });
