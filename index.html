@@ -36,6 +36,29 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Prerendered so the menu is not shown before the warning while the game loads. -->
+    <div id="photosensitivity-warning" class="visuals-modal">
+      <div class="visuals-card" role="alertdialog" aria-modal="true" aria-labelledby="photosensitivity-title" aria-describedby="photosensitivity-text">
+        <div class="visuals-head"><h2 id="photosensitivity-title">Photosensitivity warning</h2></div>
+        <div class="visuals-body"><p id="photosensitivity-text">This game contains flashing lights and rapidly changing visuals that may trigger seizures in people with photosensitive epilepsy. If you or anyone in your family has epilepsy or has had seizures, consult a doctor before playing. Stop playing right away if you feel dizzy, have altered vision, eye or muscle twitching, disorientation, or any involuntary movement.</p></div>
+        <div class="visuals-foot"><button id="photosensitivity-continue" type="button">Continue</button></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        try {
+          var path = window.location.pathname.replace(/[^/]*$/, '');
+          var prefix = window.location.hostname.endsWith('.github.io') && path !== '/fourbeat/' ? path + ':' : '';
+          if (window.localStorage.getItem(prefix + 'fourbeat-photosensitivity-v1') === '1') {
+            document.getElementById('photosensitivity-warning').remove();
+            return;
+          }
+        } catch (e) {
+          /* Show the warning when storage is unavailable. */
+        }
+        document.documentElement.setAttribute('data-photosensitivity-warning', '');
+      })();
+    </script>
     <div id="app" data-screen="menu" data-mode="synth" data-diff="normal" data-tier="neutral" data-character="neon">
       <div class="backdrop" aria-hidden="true">
         <div class="orb orb-a"></div>

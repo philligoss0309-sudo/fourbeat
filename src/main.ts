@@ -1,4 +1,5 @@
 import './app/site'; // first: decides where saves live
+import { photosensitivityWarningBlocksGamepad } from './app/photosensitivity'; // shows the warning before anything else starts
 import { syncRosterLayout } from './dancers/drifa';
 import { BattleMode } from './battle/mode';
 import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
@@ -5828,6 +5829,11 @@ function gpFrame(now: number): void {
   requestAnimationFrame(gpFrame);
   syncSoundWait(now);
   const pads = gpPads();
+  if (photosensitivityWarningBlocksGamepad()) {
+    gpNav.sync(pads);
+    gpWasMenu = false;
+    return;
+  }
   if (localSplit?.active) {
     localSplit.pollGamepads(pads, now);
     if (gpFocus.active) gpFocus.clear();
