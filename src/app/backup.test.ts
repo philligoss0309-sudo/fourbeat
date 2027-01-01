@@ -47,6 +47,15 @@ describe('merging', () => {
     expect(Object.keys(out)).toHaveLength(4);
   });
 
+  it('takes an older backup that still holds SoundCloud saves, and leaves those out', () => {
+    const out = mergeSaves(store(), {
+      'fourbeat-pb-v1': { 'neon-01:hard': best(900) },
+      'fourbeat-sc-meta-v1': { 'sc:1': { bpm: 120, offsetMs: 0, updatedAt: 1 } },
+      'fourbeat-sc-playlists-v1': [{ id: 'a', label: 'A', url: 'u', addedAt: 1 }],
+    });
+    expect(Object.keys(out)).toEqual(['fourbeat-pb-v1']);
+  });
+
   it('keeps the better score from either side', () => {
     const here = store({ 'fourbeat-pb-v1': { 'neon-01:hard': best(900), 'neon-02:hard': best(100) } });
     const out = mergeSaves(here, { 'fourbeat-pb-v1': { 'neon-01:hard': best(500), 'neon-02:hard': best(800), 'sage-01:chill': best(1) } });

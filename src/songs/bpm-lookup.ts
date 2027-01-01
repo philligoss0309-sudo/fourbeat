@@ -9,24 +9,19 @@
 //
 // Lookup order (Music & Charts findings, Dec 22 2026):
 //   1. a BPM the player already saved for this song wins (no network call)
-//   2. ISRC, when SoundCloud exposes one
-//   3. title search (title only, up to 3 pages), filtered by artist
-//   4. artist route: artist search -> that artist's tracks (up to 8 pages)
+//   2. title search (title only, up to 3 pages), filtered by artist
+//   3. artist route: artist search -> that artist's tracks (up to 8 pages)
 // Exact titles are ranked across all fetched pages before picking, and
 // candidates whose duration differs from the import by more than 7% are rejected.
 
 export const BPM_MIN = 60;
 export const BPM_MAX = 220;
 
-export type LookupSource = 'youtube' | 'soundcloud';
-
 export interface LookupQuery {
-  source: LookupSource;
   /** Raw imported title, used for display and as a fallback. */
   rawTitle: string;
   artist: string;
   title: string;
-  isrc?: string;
   durationSec?: number;
   /** BPM the player already saved for this song, if any. */
   savedBpm?: number | null;
@@ -40,7 +35,7 @@ export interface BpmCandidate {
   isrc?: string;
 }
 
-export type MatchRoute = 'saved' | 'isrc' | 'title-search' | 'artist-route';
+export type MatchRoute = 'saved' | 'title-search' | 'artist-route';
 
 export type LookupResult =
   | {
@@ -104,17 +99,10 @@ export interface ParsedSong {
 
 /**
  * Best-effort artist/title split for the editable fields.
- * SoundCloud: "Title by Artist" (oEmbed style), otherwise the uploader name.
  * YouTube: "Artist - Title"; a "X - Topic" channel names the artist.
  */
-export function parseImportedSong(rawTitle: string, source: LookupSource, hint?: { artist?: string; channel?: string }): ParsedSong {
+export function parseImportedSong(rawTitle: string, hint?: { channel?: string }): ParsedSong {
   const cleaned = cleanSongTitle(rawTitle);
-  const hintArtist = cleanArtistName(hint?.artist || '');
-  if (source === 'soundcloud') {
-    const by = cleaned.match(/^(.*?)\s+by\s+(.+)$/i);
-    if (by && !hintArtist) return { artist: by[2].trim(), title: by[1].trim() };
-    return { artist: hintArtist, title: cleaned };
-  }
   const channel = hint?.channel || '';
   const parts = cleaned.split(' - ');
   if (/\s-\s*Topic\s*$/i.test(channel)) {
@@ -300,27 +288,8 @@ export class ReccoBeatsProvider implements BpmLookupProvider {
     }
     if (!q.title.trim() && !q.rawTitle.trim()) return { status: 'no-match', query, reason: 'empty-title', source: this.name };
     try {
-      // 2. ISRC (SoundCloud only, when exposed)
-      if (q.source === 'soundcloud' && q.isrc && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/i.test(q.isrc.trim())) {
-        const feats = await this.features(q.isrc.trim().toUpperCase());
-        const tempos = feats.map((f) => Number(f.tempo)).filter((t) => Number.isFinite(t) && t > 0);
-        if (tempos.length > 0) {
-          const sorted = [...tempos].sort((a, b) => a - b);
-          const median = sorted[Math.floor((sorted.length - 1) / 2)];
-          const outliers = [...new Set(tempos.filter((t) => Math.abs(t - median) > 1.5).map(r1))];
-          return {
-            status: 'found',
-            query,
-            candidate: { title: q.title || q.rawTitle, artist: q.artist, bpm: r1(median), isrc: q.isrc },
-            alternates: outliers.map((bpm) => ({ title: (q.title || q.rawTitle) + ' (other edition)', artist: q.artist, bpm })),
-            source: this.name,
-            route: 'isrc',
-          };
-        }
-      }
-
       let sawCandidate = false;
-      // 3. Title search, filtered by artist
+      // 2. Title search, filtered by artist
       const title = (q.title || cleanSongTitle(q.rawTitle)).trim();
       if (title) {
         const tracks = await this.pages(
@@ -334,7 +303,7 @@ export class ReccoBeatsProvider implements BpmLookupProvider {
         if (res) return res;
       }
 
-      // 4. Artist route
+      // 3. Artist route
       if (q.artist.trim() && !signal?.cancelled) {
         const found = (await this.get(API + '/artist/search?size=5&searchText=' + encodeURIComponent(q.artist.trim()), this.timeoutMs)) as {
           content?: { id: string; name: string }[];

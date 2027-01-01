@@ -9,7 +9,7 @@
  * DOM text that sits over the stage (countdown, judgement, floating combo, timing tag, duo banner)
  * plus the score / combo / accuracy HUD. Touch pads, buttons, and menus are not drawn.
  * Sound: a copy of the engine master bus (built-in song, synth music, hitsounds) and of the voice bus
- * (countdown, name callouts, character lines). YouTube and SoundCloud play inside cross-origin
+ * (countdown, name callouts, character lines). YouTube plays inside cross-origin
  * iframes, so their song audio cannot be read by the page.
  */
 import type { SynthEngine } from '../sound/audio';
@@ -20,7 +20,7 @@ export interface ClipRecorderDeps {
   barks: VoiceBarks;
   /** Current run status: idle | playing | paused | results. */
   status: () => string;
-  /** Current song source: synth (built-in) | youtube | soundcloud. */
+  /** Current song source: synth (built-in) | youtube. */
   mode: () => string;
 }
 
@@ -294,7 +294,7 @@ export class ClipRecorder {
     const audioNote =
       mode === 'synth'
         ? 'Built-in song, hitsounds, and voices where the browser allows.'
-        : `${mode === 'youtube' ? 'YouTube' : 'SoundCloud'} song audio plays in a cross-origin iframe and is not in the clip; hitsounds and voices are.`;
+        : 'YouTube song audio plays in a cross-origin iframe and is not in the clip; hitsounds and voices are.';
     this.lastResult = { fileName, mimeType, bytes: blob.size, durationMs, audioIncluded: this.audioIncluded, audioNote, mode };
     if (blob.size > 0) {
       const url = URL.createObjectURL(blob);

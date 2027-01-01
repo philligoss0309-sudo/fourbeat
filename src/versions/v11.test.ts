@@ -134,13 +134,15 @@ describe('Fourbeat v11 — YouTube Playlist Resilience', () => {
   it('persists and restores per-video { bpm, offsetMs } keyed by YouTube ID', () => {
     const storage = memoryStorage();
     let meta = loadYtVideoMeta(storage);
-    meta = upsertYtVideoMeta(meta, 'dQw4w9WgXcQ', { bpm: 113, offsetMs: -45, title: 'Test Video' }, 1000);
+    meta = upsertYtVideoMeta(meta, 'dQw4w9WgXcQ', { bpm: 113, offsetMs: -45 }, 1000);
     saveYtVideoMeta(meta, storage);
 
     const reloaded = loadYtVideoMeta(storage);
     expect(reloaded['dQw4w9WgXcQ']?.bpm).toBe(113);
     expect(reloaded['dQw4w9WgXcQ']?.offsetMs).toBe(-45);
-    expect(reloaded['dQw4w9WgXcQ']?.title).toBe('Test Video');
+    // A title saved by an older version is dropped.
+    storage.setItem('fourbeat-yt-meta-v1', JSON.stringify({ dQw4w9WgXcQ: { bpm: 113, offsetMs: -45, title: 'Test Video', updatedAt: 1 } }));
+    expect(loadYtVideoMeta(storage)['dQw4w9WgXcQ']).toEqual({ bpm: 113, offsetMs: -45, updatedAt: 1 });
   });
 
   it('supports Saved Playlists / Favorites CRUD with URL deduplication', () => {

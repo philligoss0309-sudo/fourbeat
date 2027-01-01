@@ -44,6 +44,4 @@
 /* Keeps every results button in view on a tall phone, with this line on the card. */
 @media (max-width: 600px) {
   .results-card:has(.results-board:not([hidden])) { max-height: 92dvh; }
-  .results-board:not([hidden]) ~ :is(.results-ghost-row, .results-scale) { margin-block: 0; }
-  .results-board:not([hidden]) ~ .results-heatmap-wrap { margin-block: 6px 4px; }
 }

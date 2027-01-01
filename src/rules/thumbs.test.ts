@@ -89,7 +89,7 @@ describe('every chart under two thumbs', () => {
         expect(Math.min(...left, 9), id).toBeGreaterThan(0.15);
       }
     });
-    it(`${difficulty}: charts made for YouTube and SoundCloud keep every beat and lose the rush`, () => {
+    it(`${difficulty}: charts made for YouTube keep every beat and lose the rush`, () => {
       for (const bpm of [80, 100, 128, 150, 174]) {
         for (const video of ['dQw4w9WgXcQ', 'jNQXAC9IVRw', 'abcdefghijk']) {
           const full = generateYoutubeChart(video, bpm, difficulty, 180);

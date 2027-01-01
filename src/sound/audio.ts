@@ -1264,7 +1264,7 @@ export class SynthEngine {
 
   /**
    * Dulls the song as a Slam comes near, from 0 (untouched) to 1, and opens it again at 0.
-   * The filter joins the song only once it is needed. It does nothing to YouTube, SoundCloud or the plain-file fallback.
+   * The filter joins the song only once it is needed. It does nothing to YouTube or the plain-file fallback.
    */
   windUp(amount: number): void {
     const ctx = this.ctx;

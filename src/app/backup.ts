@@ -10,7 +10,7 @@ import { carryPlayer } from '../scores/client';
 import { BOARD_SIZE, loadProfile, type TourProfile, type TourScore } from '../tour/profile';
 import { loadPersonalBests, loadSavedPlaylists, loadYtVideoMeta, recordPersonalBest, type PersonalBest, type SavedPlaylist } from '../versions/v11';
 import { daysBetweenDateKeys, loadCosmetics, loadDailyStreak, loadGhostStore, recordGhostReplay, type CosmeticsState, type DailyStreakState, type GhostStore } from '../versions/v12';
-import { loadScTrackMeta, loadStoryProgress, type StoryProgressState } from '../versions/v13_1';
+import { loadStoryProgress, type StoryProgressState } from '../versions/v13_1';
 
 type Reader = Pick<Storage, 'getItem'>;
 export type Saves = Record<string, unknown>;
@@ -28,13 +28,11 @@ export const BACKED_UP = [
   'fourbeat-tutorial-v1',
   'fourbeat-yt-meta-v1',
   'fourbeat-yt-playlists-v1',
-  'fourbeat-sc-meta-v1',
-  'fourbeat-sc-playlists-v1',
   'fourbeat-ghost-v1',
   'fourbeat-scores-v1',
 ] as const;
-/** Sound timing belongs to one device's speakers, the callout keys only shuffle voices, and the last is this feature's own. */
-export const LEFT_OUT = ['fourbeat-timing-setup-v1', 'fourbeat-grade-callouts-v1', 'fourbeat-versus-callouts-v1', 'fourbeat-backup-v1'] as const;
+/** Sound timing belongs to one device's speakers, the callout keys only shuffle voices, the last is this feature's own, and everyone agrees to YouTube's terms for themselves. */
+export const LEFT_OUT = ['fourbeat-yt-agreed-v1', 'fourbeat-timing-setup-v1', 'fourbeat-grade-callouts-v1', 'fourbeat-versus-callouts-v1', 'fourbeat-backup-v1'] as const;
 /** Settings that suit one device: its sound delay, its speed and where thumbs reach. */
 export const DEVICE_PREFS = ['offsetMs', 'bluetoothMute', 'lite', 'padSize', 'padRaise', 'touchHolds'] as const;
 /** Ghosts are most of the size, so the code goes without them. */
@@ -182,9 +180,6 @@ function newest<T extends { updatedAt: number }>(here: Record<string, T>, from: 
 const mergePlaylists = (here: SavedPlaylist[], from: SavedPlaylist[]): SavedPlaylist[] =>
   [...here, ...from.filter((p) => !here.some((h) => h.id === p.id || h.url === p.url))].slice(0, 24);
 
-/** SoundCloud lists are stored just like the YouTube ones, under another name. */
-const playlistsAt = (store: Reader, key: string): SavedPlaylist[] => loadSavedPlaylists({ getItem: () => store.getItem(key) });
-
 function prefsOf(store: Reader): Record<string, unknown> {
   try {
     const raw: unknown = JSON.parse(store.getItem('fourbeat-prefs-v1') ?? '{}');
@@ -222,8 +217,6 @@ export function mergeSaves(here: Reader, saves: Saves): Record<string, string> {
   put('fourbeat-tutorial-v1', () => (from.getItem('fourbeat-tutorial-v1') === '1' ? '1' : null));
   put('fourbeat-yt-meta-v1', () => newest(loadYtVideoMeta(here), loadYtVideoMeta(from)));
   put('fourbeat-yt-playlists-v1', () => mergePlaylists(loadSavedPlaylists(here), loadSavedPlaylists(from)));
-  put('fourbeat-sc-meta-v1', () => newest(loadScTrackMeta(here), loadScTrackMeta(from)));
-  put('fourbeat-sc-playlists-v1', () => mergePlaylists(playlistsAt(here, 'fourbeat-sc-playlists-v1'), playlistsAt(from, 'fourbeat-sc-playlists-v1')));
   put('fourbeat-ghost-v1', () => mergeGhosts(loadGhostStore(here), loadGhostStore(from)));
   put('fourbeat-scores-v1', () => carryPlayer(here, from));
   return out;

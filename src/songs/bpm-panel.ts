@@ -13,17 +13,13 @@ import {
   type BpmLookupProvider,
   type LookupQuery,
   type LookupResult,
-  type LookupSource,
   type TempoChoices,
 } from './bpm-lookup';
 
 export interface ImportedSong {
-  source: LookupSource;
   key: string;
   /** Raw title as shown by the player. */
   title: string;
-  artistHint?: string;
-  isrc?: string;
   durationSec?: number;
   /** BPM the player already saved for this song, if any. */
   savedBpm?: number | null;
@@ -56,7 +52,7 @@ export function noMatchText(result: LookupResult | null): string {
   if (result.status !== 'no-match') return '';
   switch (result.reason) {
     case 'empty-title':
-      return 'No song title yet. Load a YouTube or SoundCloud song first.';
+      return 'No song title yet. Load a YouTube song first.';
     case 'no-results':
       return 'No match found for this artist and title.';
     case 'no-bpm':
@@ -66,7 +62,6 @@ export function noMatchText(result: LookupResult | null): string {
 
 const ROUTE_LABEL: Record<string, string> = {
   saved: 'saved for this song',
-  isrc: 'matched by ISRC',
   'title-search': 'title search',
   'artist-route': 'artist catalog',
 };
@@ -97,7 +92,7 @@ export class BpmSuggestionPanel {
       this.titleField = '';
       return;
     }
-    const parsed = parseImportedSong(song.title, song.source, { artist: song.artistHint });
+    const parsed = parseImportedSong(song.title);
     this.artistField = parsed.artist;
     this.titleField = parsed.title;
   }
@@ -118,16 +113,11 @@ export class BpmSuggestionPanel {
   /** Called when the imported song changes; drops any stale suggestion. */
   songChanged(): void {
     const song = this.deps.getSong();
-    if (this.state.song && song && this.state.song.key === song.key && this.state.song.source === song.source) return;
+    if (this.state.song && song && this.state.song.key === song.key) return;
     this.token++;
     this.state = { phase: 'idle', song, result: null, choices: null, appliedBpm: null, message: '' };
     this.resetFields(song);
     if (!this.root.hidden) this.render();
-  }
-
-  private fieldsEdited(song: ImportedSong): boolean {
-    const parsed = parseImportedSong(song.title, song.source, { artist: song.artistHint });
-    return this.artistField.trim() !== parsed.artist.trim() || this.titleField.trim() !== parsed.title.trim();
   }
 
   private readFields(): void {
@@ -158,13 +148,9 @@ export class BpmSuggestionPanel {
       return;
     }
     const query: LookupQuery = {
-      source: song.source,
       rawTitle: song.title,
       artist: this.artistField.trim(),
       title: title || song.title.trim(),
-      // The ISRC belongs to the loaded recording; if the player edited the artist or
-      // title, look up what they typed instead.
-      isrc: this.fieldsEdited(song) ? undefined : song.isrc,
       durationSec: song.durationSec,
       savedBpm: ignoreSaved ? null : song.savedBpm ?? null,
     };
@@ -272,13 +258,12 @@ export class BpmSuggestionPanel {
     const s = this.state;
     const song = s.song;
     const rawTitle = song?.title?.trim() || '';
-    const sourceName = song?.source === 'soundcloud' ? 'SoundCloud' : 'YouTube';
     const current = this.deps.getCurrentBpm();
     const saved = song?.savedBpm ?? null;
     let body = '';
     const head =
       '<div class="bpm-suggest-head"><strong>BPM suggestion</strong><button type="button" class="ghost bpm-suggest-close" data-bpm-action="close" aria-label="Close BPM suggestion">&#10005;</button></div>' +
-      '<p class="bpm-suggest-song">' + (rawTitle ? sourceName + ': <b>' + this.esc(rawTitle) + '</b>' : 'No imported song loaded yet.') + '</p>' +
+      '<p class="bpm-suggest-song">' + (rawTitle ? 'YouTube: <b>' + this.esc(rawTitle) + '</b>' : 'No imported song loaded yet.') + '</p>' +
       '<p class="bpm-suggest-current">Current BPM: <b data-bpm-current>' + current + '</b>' +
       (saved !== null ? ' &middot; <span data-bpm-saved>saved for this song: ' + saved + '</span>' : '') + '</p>';
 

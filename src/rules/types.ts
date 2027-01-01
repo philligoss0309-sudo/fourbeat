@@ -3,7 +3,7 @@ export const DIFFICULTIES: readonly Difficulty[] = ['chill', 'normal', 'hard', '
 export const DIFFICULTY_NAME: Record<Difficulty, string> = { chill: 'Chill', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 export const isDifficulty = (value: unknown): value is Difficulty => (DIFFICULTIES as readonly unknown[]).includes(value);
 export type VocalChartDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
-export type Mode = 'synth' | 'youtube' | 'soundcloud';
+export type Mode = 'synth' | 'youtube';
 export type JudgementName = 'perfect' | 'great' | 'good' | 'miss';
 export type GradeLetter = 'S' | 'A' | 'B' | 'C' | 'D';
 export type TrackId =

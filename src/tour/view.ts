@@ -259,7 +259,7 @@ export class TourView {
       </button>`,
     ).join('');
     const body = `
-      <p class="tour-lede">Seven stops, one groove bar. It carries from song to song, and the tour ends when it runs out. Static has got to the other dancers: pop its enemies at each stop to restore their signal, pick an upgrade, then face the headliner.</p>
+      <p class="tour-lede">Seven stops, one groove bar. <span>It carries from song to song, and the tour ends when it runs out. Static has got to the other dancers: pop its enemies at each stop to restore their signal, pick an upgrade, then face the headliner.</span></p>
       <div class="tour-cast" role="radiogroup" aria-label="Lead dancer">${cast}</div>
       <section class="tour-power" aria-live="polite">
         <p><b>${name(lead)}&rsquo;s power</b> ${esc(power.power)}</p>

@@ -21,7 +21,7 @@ const why = (error: unknown): string => (error instanceof BackupError ? error.me
 
 const HTML = `
   <div class="visuals-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
-    <div class="visuals-head"><h2 id="backup-title">Back up progress</h2></div>
+    <div class="visuals-head"><h2 id="backup-title">Back up progress</h2><button id="backup-close" type="button">Done</button></div>
     <div class="visuals-body">
       <p class="bk-text">Your progress is kept only in this browser. Save a copy, or take it to another device.</p>
       <section class="bk-part" data-part="save">
@@ -48,7 +48,7 @@ const HTML = `
         <button type="button" class="bk-side" id="backup-cancel">Not now</button>
       </section>
     </div>
-    <div class="visuals-foot"><span>Nothing is sent to a server</span><button id="backup-close" type="button">Done</button></div>
+    <div class="visuals-foot"><span>Nothing is sent to a server</span></div>
   </div>`;
 
 export class BackupPanel {

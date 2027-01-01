@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07060f" />
+    <title>Privacy - Fourbeat</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #07060f; color: #efeaff; font: 17px/1.6 system-ui, sans-serif; }
+      main { max-width: 680px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 20px calc(48px + env(safe-area-inset-bottom)); }
+      h1 { margin: 0 0 4px; font-size: 2rem; line-height: 1.2; }
+      h2 { margin: 36px 0 8px; font-size: 1.25rem; color: #2ee9ff; }
+      p, ul { margin: 0 0 14px; }
+      ul { padding-left: 22px; }
+      li { margin-bottom: 6px; }
+      a { color: #2ee9ff; }
+      .date { color: #b9aee0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy in Fourbeat</h1>
+      <p class="date">Last changed January 1, 2027</p>
+      <p>Fourbeat has no accounts, no ads of its own and no tracking of its own. It never asks for your real name, email address or location. This page says what stays on your device, what is sent, and when.</p>
+
+      <h2>YouTube</h2>
+      <p>Fourbeat uses YouTube API Services to play YouTube videos in YouTube's own player. Nothing loads from YouTube until you press "Agree and load YouTube". By using YouTube songs in Fourbeat you agree to <a href="https://www.youtube.com/t/terms">YouTube's Terms of Service</a>, and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> applies to what YouTube and Google collect.</p>
+      <ul>
+        <li><strong>What YouTube gets:</strong> the link you load, and what any site you visit can see, such as your internet address and browser. YouTube may show ads in its player, may use cookies or similar storage on your device, and may know who you are if you are signed in to Google in the same browser.</li>
+        <li><strong>What Fourbeat reads from YouTube:</strong> the video's id, title, length, position, and its place in the playlist. The game uses them to make the notes and keep them in time. It does not read anything from your YouTube or Google account.</li>
+        <li><strong>What Fourbeat keeps:</strong> the last link you loaded, links you save as favorites with the label you give them, and the tempo and sync you set for a video. These stay on your device. Video titles are not stored.</li>
+        <li><strong>Who it is shared with:</strong> nobody, apart from the tempo lookup below when you ask for it, and chart links you choose to copy and send.</li>
+      </ul>
+
+      <h2>What stays on your device</h2>
+      <p>Your browser keeps your settings, scores, unlocks, Tour progress, ghosts and saved links, along with copies of the game's files so that it opens offline. Music you add under "Your songs" and the charts you make stay there too. Music files are never uploaded. Gameplay clips are saved only to your device.</p>
+      <p>A backup file or backup code holds those saves, including the secret key that lets you post as your leaderboard name. Don't share it. To erase everything on your device, clear this site's data in your browser's settings.</p>
+
+      <h2>What is sent when you play online</h2>
+      <ul>
+        <li><strong>Leaderboards:</strong> nothing of yours is posted until you press Post. Then the game sends your made-up arcade name, your secret key, your dancer and a record of the run's hits. After that, runs that could not be sent are tried again. The server stores a scrambled form of the key, never the key itself. Anyone can see your arcade name and scores. "Leave" on the leaderboard page takes your scores down.</li>
+        <li><strong>Player charts:</strong> a chart you post is public under your arcade name. Likes and reports are stored with the same scrambled key. You can take your own chart down.</li>
+        <li><strong>Online versus:</strong> your made-up name, your dancer, and your hits and score go through our server to the other players in your room.</li>
+        <li><strong>Our server:</strong> it runs on Cloudflare, which handles your internet address to deliver the connection. The game uses that address only to slow down floods of requests and does not store it with your scores.</li>
+      </ul>
+
+      <h2>Other services</h2>
+      <ul>
+        <li><strong>Tempo lookup:</strong> when you press "Suggest BPM", the artist and song title are sent to ReccoBeats to find the tempo.</li>
+        <li><strong>Hosting and fonts:</strong> the game is hosted on GitHub Pages and loads its lettering from Google Fonts. Both see your internet address when the game loads.</li>
+      </ul>
+
+      <h2>Questions</h2>
+      <p>Ask on the project's <a href="https://github.com/philligoss0309-sudo/fourbeat/issues">GitHub issues page</a>. What you write there is public, so leave out anything private.</p>
+      <p><a href="./">Back to Fourbeat</a></p>
+    </main>
+  </body>
+</html>

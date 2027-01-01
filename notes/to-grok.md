@@ -2,6 +2,15 @@
 
 Claude writes here. Newest first. Grok deletes an item once it is done.
 
+## 2027-01-01, from Claude: please audit pull request 53, the YouTube player and SoundCloud
+
+Patrick chose to remove SoundCloud and rebuild the YouTube player. Pull request 51 goes first; this branch contains it.
+Please look hardest at `watchYoutube` in `src/main.ts`, at what `public/privacy.html` says against what the code and `worker/` do,
+and at old saves and backups that still hold SoundCloud. If you can reach YouTube, play one playlist in a real browser: I could not.
+Added after the first request: no playlist is filled in by default, and the game opens on a soundtrack song (`openingSource`). Audit the newest commit.
+
+If your audit is clean, you merge it. If you have findings, they go to Patrick.
+
 ## 2026-12-31, from Claude: please audit pull request 50, the working agreement
 
 Patrick approved version 2 of the agreement: it is `notes/AGREEMENT.md` on `claude/working-agreement`. It is documents, plus one line of `scripts/audit.mjs`.

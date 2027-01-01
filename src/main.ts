@@ -1,4 +1,5 @@
 import './app/site'; // first: decides where saves live
+import { CardTabs, wireFold } from './menu/tabs';
 import { syncRosterLayout } from './dancers/drifa';
 import { BattleMode } from './battle/mode';
 import { LocalSplit, type SplitChart, type SplitHost } from './local/split';
@@ -15,7 +16,7 @@ import { builtInNotes } from './songs/charts';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './rules/grade';
 import { Run, type JudgeEvent } from './rules/game';
 import { Input, isPauseOverlayTouch } from './rules/input';
-import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './songs/parseUrl';
+import { parseYouTubeInput, type YtTarget } from './songs/parseUrl';
 import { Renderer } from './stage/render';
 import type { EffectHost } from './effects/show';
 import { TourEffects } from './effects/tour';
@@ -69,32 +70,20 @@ import { ALT_OUTFITS,
  type OutfitId, } from './dancers/characters';
 import { visualTier } from './rules/visual';
 import { YouTubePlayer } from './songs/youtube';
-import { SoundCloudPlayer } from './songs/soundcloud';
+import { agreeToYoutube, isSoundCloudLink, openingSource, shareInView, youtubeAgreed } from './songs/youtube-view';
 import {
   ComboCheerTracker,
   STORY_BEATS,
-  ScSkipGuard,
   comboMeterStyleFor,
-  detectExternalSource,
-  effectivePracticeRate,
   hasUnseenStoryBeats,
-  isRateModSupported,
-  loadScTrackMeta,
   loadStoryProgress,
   markStoryBeatRead,
   markStoryBeatsSeen,
-  normalizeShortSoundCloudUrl,
-  parseSoundCloudAny,
-  resolveSoundCloudViaOEmbed,
   recordLegitRunForStory,
-  saveScTrackMeta,
   saveStoryProgress,
   storyBeatBadgeState,
   storyBeatsForCharacter,
-  upsertScTrackMeta,
   type ComboCheerEvent,
-  type ScTarget,
-  type ScTrackMeta,
   type StoryBeat,
   type StoryProgressState,
 } from './versions/v13_1';
@@ -354,6 +343,7 @@ const cosmeticsBtn = must<HTMLButtonElement>('cosmetics-btn');
 const cosmeticsNewDot = must<HTMLElement>('cosmetics-new-dot');
 const cosmeticsModal = must<HTMLElement>('cosmetics-modal');
 const cosmeticsClose = must<HTMLButtonElement>('cosmetics-close');
+const unlockTabs = new CardTabs(cosmeticsModal);
 const cosmeticsOutfits = must<HTMLElement>('cosmetics-outfits');
 const cosmeticsSkins = must<HTMLElement>('cosmetics-skins');
 const outfitDefaultBtn = must<HTMLButtonElement>('outfit-default-btn');
@@ -415,7 +405,6 @@ const ghostActiveStatus = must<HTMLElement>('ghost-active-status');
 const judgeEl = must<HTMLElement>('judge');
 const timingTag = must<HTMLElement>('timing-tag');
 const countEl = must<HTMLElement>('count');
-const scTap = must<HTMLElement>('sc-tap');
 const floatCombo = must<HTMLElement>('float-combo');
 const stage = must<HTMLElement>('stage');
 // Staged visual-feedback pass: side layer (FEVER + comets + visualizer hook), cabinet jostle, crowd jump.
@@ -446,7 +435,7 @@ function syncMenuTicker(): void {
   const meta = trackMeta(trackId);
   const trackBtn = document.getElementById(`track-${trackId}`);
   const emText = trackBtn?.querySelector('em')?.textContent?.split('·')[0]?.trim() || 'Arcade Electro Rush';
-  const ytLabel = ytFavLabel.value.trim() || yt.title || 'DONOHARM';
+  const ytLabel = ytFavLabel.value.trim() || yt.title;
   const copy = menuTickerCopy({
     mode,
     trackTitle: meta.title,
@@ -487,18 +476,8 @@ const canvas = must<HTMLCanvasElement>('game');
 const pads = [...document.querySelectorAll<HTMLElement>('.pad')];
 const ytCard = must<HTMLElement>('yt-card');
 const ytError = must<HTMLElement>('yt-error');
-const scUrl = must<HTMLInputElement>('sc-url');
-const scLoad = must<HTMLButtonElement>('sc-load');
-const scFavLabel = must<HTMLInputElement>('sc-fav-label');
-const scSaveFav = must<HTMLButtonElement>('sc-save-fav');
-const scFavList = must<HTMLElement>('sc-fav-list');
-const scCard = must<HTMLElement>('sc-card');
-const scError = must<HTMLElement>('sc-error');
-const scNowPlaying = must<HTMLElement>('sc-now-playing');
-const scPrev = must<HTMLButtonElement>('sc-prev');
-const scPlay = must<HTMLButtonElement>('sc-play');
-const scNext = must<HTMLButtonElement>('sc-next');
-const pauseRateNote = must<HTMLElement>('pause-rate-note');
+const ytFrame = must<HTMLElement>('yt-frame');
+const ytAgree = must<HTMLElement>('yt-agree');
 const comboCutinCanvas = new CutinCanvasRenderer(must<HTMLCanvasElement>('combo-cutin-canvas'));
 const duoLinkBanner = must<HTMLElement>('duo-link-banner');
 const duoLinkHeadline = must<HTMLElement>('duo-link-headline');
@@ -542,7 +521,6 @@ const diffBlurb = must<HTMLElement>('diff-blurb');
 const toastEl = must<HTMLElement>('toast');
 const modeSynth = must<HTMLButtonElement>('mode-synth');
 const modeYt = must<HTMLButtonElement>('mode-yt');
-const modeSc = must<HTMLButtonElement>('mode-sc');
 const presets = [...document.querySelectorAll<HTMLButtonElement>('.preset')];
 
 const engine = new SynthEngine();
@@ -557,11 +535,6 @@ const barks = new VoiceBarks();
 let screen: Screen = 'menu';
 let mode: Mode = 'synth';
 let trackId: TrackId = 'neon-01';
-let scMeta: Record<string, ScTrackMeta> = loadScTrackMeta();
-let scResolvedTarget: { input: string; target: ScTarget } | null = null;
-let scResolveSeq = 0;
-let scPlaylists: SavedPlaylist[] = loadSavedPlaylistsFromKey('fourbeat-sc-playlists-v1');
-const scSkipGuard = new ScSkipGuard(10);
 const comboCheerTracker = new ComboCheerTracker();
 let residentCutinFallbackImg: HTMLImageElement | null = null;
 let duoLinkTimer = 0;
@@ -710,52 +683,6 @@ const taps: number[] = [];
 interface TutorialSession { coach: TutorialCoach | null }
 let tutorial: TutorialSession | null = null;
 
-const sc = new SoundCloudPlayer('sc-player', {
-  onTrackChange(trackKey, title, durationSec) {
-    scSkipGuard.recordPlayable();
-    scError.hidden = true;
-    scNowPlaying.textContent = title || 'SoundCloud track';
-    notifyBpmSuggestSongChanged();
-    const saved = scMeta[trackKey];
-    if (saved) {
-      applyBpm(saved.bpm, false, false);
-      applyOffset(saved.offsetMs, false);
-    }
-    if (mode === 'soundcloud' && (game.status === 'playing' || game.status === 'paused')) {
-      beginSoundCloudChart(trackKey, durationSec);
-    }
-  },
-  onTrackUnplayable(trackKey, reason) {
-    if (sc.isPlaylist) {
-      const { shouldSkip } = scSkipGuard.recordSkip(trackKey);
-      if (shouldSkip) {
-        toast(`Skipped track: ${reason}`);
-        sc.next();
-        return;
-      }
-    }
-    scError.textContent = reason;
-    scError.hidden = false;
-    toast(reason);
-  },
-  onError(message) {
-    scError.textContent = message;
-    scError.hidden = false;
-  },
-  onClearError() {
-    scError.hidden = true;
-    scError.textContent = '';
-  },
-  onBlocked(blocked) {
-    scTap.hidden = !blocked;
-  },
-});
-for (const type of ['touchend', 'click', 'keydown'] as const) {
-  document.addEventListener(type, () => {
-    if (mode === 'soundcloud' && game.status === 'playing') sc.retry();
-  }, { capture: true, passive: true });
-}
-
 game.onFinish = () => {
   if (tour?.inSong) {
     engine.latch();
@@ -773,8 +700,7 @@ game.onFinish = () => {
   if (mode === 'synth') {
     engine.fadeOutFile(1.4);
     engine.latch();
-  } else if (mode === 'soundcloud') sc.pause();
-  else yt.latchPause();
+  } else yt.latchPause();
   showResults();
 };
 
@@ -895,7 +821,6 @@ const timingSetup = new TimingSetup({
 
 modeSynth.addEventListener('click', () => setMode('synth'));
 modeYt.addEventListener('click', () => setMode('youtube'));
-modeSc.addEventListener('click', () => setMode('soundcloud'));
 for (const id of TRACK_LIST) {
   must<HTMLButtonElement>(`track-${id}`).addEventListener('click', () => {
     selectTrack(id);
@@ -925,7 +850,8 @@ ytSaveFav.addEventListener('click', () => {
     toast('Paste a valid YouTube link before saving.');
     return;
   }
-  const label = ytFavLabel.value.trim() || yt.title || 'Saved YouTube Link';
+  // Not the video's own title: YouTube's terms don't let us keep that for good.
+  const label = ytFavLabel.value.trim() || `${parseYouTubeInput(url)!.kind === 'playlist' ? 'Playlist' : 'Video'} ${savedPlaylists.length + 1}`;
   savedPlaylists = addSavedPlaylist(savedPlaylists, label, url);
   saveSavedPlaylists(savedPlaylists);
   ytFavLabel.value = '';
@@ -1250,6 +1176,7 @@ document.addEventListener('visibilitychange', () => {
     if (tutorial?.coach?.done) quitToMenu();
     if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
     if (game.status === 'paused' && mode === 'synth') engine.pause(); // silent while the page is hidden
+    if (yt.isPlaying()) yt.pause();
   } else {
     if (game.status === 'paused' && pausedAt !== null) engine.resume();
     if (screen === 'results') startResultsMusic();
@@ -1297,6 +1224,7 @@ pauseBtn.addEventListener('click', () => {
   }
   if (game.status === 'playing' || resumeCountdownUntil > 0) pauseRun();
   else if (game.status === 'paused') resumeRun();
+  else if (screen === 'play') quitToMenu(); // the next video never came
 });
 resumeBtn.addEventListener('click', () => resumeRun());
 restartBtn.addEventListener('click', () => restartTrack());
@@ -1305,6 +1233,12 @@ menuBtn.addEventListener('click', () => quitToMenu());
 retryBtn.addEventListener('click', () => retry());
 resultsNext.addEventListener('click', () => nextFromResults());
 ytLoad.addEventListener('click', () => void loadFromInput());
+must<HTMLButtonElement>('yt-agree-btn').addEventListener('click', () => {
+  agreeToYoutube();
+  youtubeOk = true;
+  syncYtAgreed();
+  void loadFromInput();
+});
 ytUrl.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
@@ -1473,7 +1407,6 @@ function must<T extends HTMLElement>(id: string): T {
 
 function currentSongTime(): number {
   if (mode === 'youtube') return yt.displayTime();
-  if (mode === 'soundcloud') return sc.displayTime();
   return engine.songTime();
 }
 
@@ -1506,6 +1439,10 @@ function toast(message: string): void {
   }, 1700);
 }
 
+const optionTabs = new CardTabs(visualsModal);
+wireFold(must<HTMLButtonElement>('pause-practice-toggle'));
+wireFold(must<HTMLButtonElement>('results-more'));
+
 function openVisualsModal(): void {
   visualsModal.hidden = false;
 }
@@ -1532,12 +1469,10 @@ function applyVisualSettings(persist: boolean): void {
   engine.setHitsoundPreset(visuals.hitsoundPreset);
   engine.setMusicVolume(visuals.musicVolume);
   engine.setHitsoundVolume(visuals.hitsoundVolume);
-  const effRate = effectivePracticeRate(mode, visuals.practiceRate);
-  engine.setPlaybackRate(effRate);
+  engine.setPlaybackRate(visuals.practiceRate);
   barks.setVolume(voicePercentToGain(visuals.voiceVolume));
   yt.setVolume(visuals.musicVolume);
-  yt.setPlaybackRate(effRate);
-  sc.setVolume(visuals.musicVolume);
+  yt.setPlaybackRate(visuals.practiceRate);
   input.setKeybinds(visuals.keybinds);
   syncKeybindLabels();
   const colors = laneColors(visuals);
@@ -1552,10 +1487,8 @@ function applyVisualSettings(persist: boolean): void {
   visScrollVal.textContent = scrollSpeedLabel(visuals.scrollSpeed);
   visDimSlider.value = String(visuals.laneDim);
   visDimVal.textContent = `${visuals.laneDim}%`;
-  visCalmBtn.setAttribute('aria-pressed', String(visuals.calmBackground));
-  visCalmBtn.textContent = visuals.calmBackground ? 'Calm Background: On' : 'Calm Background: Off';
-  visEarlyLateBtn.setAttribute('aria-pressed', String(visuals.earlyLate));
-  visEarlyLateBtn.textContent = visuals.earlyLate ? 'Fast / Slow: On' : 'Fast / Slow: Off';
+  visCalmBtn.setAttribute('aria-checked', String(visuals.calmBackground));
+  visEarlyLateBtn.setAttribute('aria-checked', String(visuals.earlyLate));
   visOffsetSlider.value = String(offsetMs);
   visOffsetVal.textContent = describeOffset(offsetMs);
 
@@ -1590,18 +1523,14 @@ function applyVisualSettings(persist: boolean): void {
   for (const btn of scrollDirBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.scrollDir === visuals.scrollDirection));
   }
-  visFocusBtn.setAttribute('aria-pressed', String(visuals.focusMode));
-  visFocusBtn.textContent = visuals.focusMode ? 'Focus / Public Mode: On' : 'Focus / Public Mode: Off';
+  visFocusBtn.setAttribute('aria-checked', String(visuals.focusMode));
   const opacityPct = Math.round(clampDancerOpacity(visuals.dancerOpacity) * 100);
   visDancerOpacitySlider.value = String(opacityPct);
   visDancerOpacityVal.textContent = opacityPct === 0 ? 'Hidden (0%)' : `${opacityPct}%`;
   visDancerOpacityHint.hidden = !visuals.focusMode;
-  visBeatSnapBtn.setAttribute('aria-pressed', String(visuals.beatSnap));
-  visBeatSnapBtn.textContent = visuals.beatSnap ? 'Beat-Snap Accents: On' : 'Beat-Snap Accents: Off';
-  visMirrorBtn.setAttribute('aria-pressed', String(visuals.mirror));
-  visMirrorBtn.textContent = visuals.mirror ? 'Mirror Mod: On' : 'Mirror Mod: Off';
-  visNoFailBtn.setAttribute('aria-pressed', String(visuals.noFail));
-  visNoFailBtn.textContent = visuals.noFail ? 'No-Fail / Assist: On' : 'No-Fail / Assist: Off';
+  visBeatSnapBtn.setAttribute('aria-checked', String(visuals.beatSnap));
+  visMirrorBtn.setAttribute('aria-checked', String(visuals.mirror));
+  visNoFailBtn.setAttribute('aria-checked', String(visuals.noFail));
   visBtMuteBtn.setAttribute('aria-checked', String(visuals.bluetoothMute));
   for (const btn of hitsoundPresetBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.hitsoundPreset === visuals.hitsoundPreset));
@@ -1629,7 +1558,6 @@ function applyVisualSettings(persist: boolean): void {
   pip.enabled = visuals.pip && !visuals.focusMode;
   app.dataset.look = visuals.look;
   document.documentElement.dataset.look = visuals.look; // Tour, versus and Battle live outside the app
-  must<HTMLElement>('sm-look-name').textContent = LOOKS[visuals.look].name;
   for (const btn of lookBtns) btn.setAttribute('aria-checked', String(btn.dataset.look === visuals.look));
   for (const btn of duoModeBtns) {
     btn.setAttribute('aria-checked', String(btn.dataset.duoMode === visuals.duoMode));
@@ -1729,6 +1657,7 @@ function setScreen(next: Screen): void {
   startLoop();
   syncMenuTicker();
   requestAnimationFrame(() => { renderer.resize(); comboCutinCanvas.resize(stage); });
+  watchYoutube();
   if (next === 'menu') {
     engine.setPreviewLevel(1); // already playing when coming from the results
     resumeMenuMusic();
@@ -1737,36 +1666,26 @@ function setScreen(next: Screen): void {
 
 function setMode(next: Mode): void {
   if (next !== 'synth') stopTrackPreview();
+  else if (mode === 'youtube') yt.pause(); // its player is about to leave the screen
   mode = next;
   notifyBpmSuggestSongChanged();
   app.dataset.mode = next;
   modeSynth.setAttribute('aria-pressed', String(next === 'synth'));
   modeYt.setAttribute('aria-pressed', String(next === 'youtube'));
-  modeSc.setAttribute('aria-pressed', String(next === 'soundcloud'));
   updatePlayLabel();
   syncMenuTicker();
   syncPracticeUi();
   save();
   if (next === 'youtube') {
-    ytCard.hidden = false;
+    ytCard.hidden = !currentTarget(); // nothing to show until a link is pasted
+    syncYtAgreed();
     const target = currentTarget();
-    if (!target) return;
+    if (!target || !youtubeOk) return;
     requestAnimationFrame(() => {
       void yt.ensure(target).catch(() => {
         /* banner already explains how to recover */
       });
     });
-  } else if (next === 'soundcloud') {
-    const scTarget = currentScTarget();
-    if (scTarget) {
-      scCard.hidden = false;
-      requestAnimationFrame(() => {
-        const input = scUrl.value.trim();
-        void sc.ensure(scTarget).then(() => { scLoaded = { input, target: scTarget }; }).catch(() => {
-          /* banner already explains how to recover */
-        });
-      });
-    }
   }
 }
 
@@ -1797,8 +1716,7 @@ function setDifficulty(next: Difficulty): void {
 function setTick(on: boolean): void {
   tickOn = on;
   engine.tickEnabled = on;
-  tickBtn.setAttribute('aria-pressed', String(on));
-  tickBtn.textContent = on ? 'Hit ticks on' : 'Hit ticks off';
+  tickBtn.setAttribute('aria-checked', String(on));
   save();
 }
 
@@ -1806,8 +1724,7 @@ function setVoice(on: boolean): void {
   voiceOn = on;
   barks.enabled = on;
   if (!on) barks.stop();
-  voiceBtn.setAttribute('aria-pressed', String(on));
-  voiceBtn.textContent = on ? 'Menu voice on' : 'Menu voice off';
+  voiceBtn.setAttribute('aria-checked', String(on));
   save();
 }
 
@@ -1879,7 +1796,7 @@ function paintIdolSpotlight(id: CharacterId): void {
 
 function updatePlayLabel(): void {
   const label = document.getElementById('play-label');
-  (label ?? playBtn).textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : mode === 'soundcloud' ? 'Play with SoundCloud' : 'Play with YouTube';
+  (label ?? playBtn).textContent = mode === 'synth' ? `Play ${trackMeta(trackId).title}` : 'Play with YouTube';
 }
 
 function highlightPresets(value: number): void {
@@ -1894,14 +1811,11 @@ function applyBpm(next: number, rebuild: boolean, persistVideoMeta = true): bool
   bpmSliderValue.textContent = String(bpm);
   highlightPresets(bpm);
   if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
-    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
+    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs });
     saveYtVideoMeta(ytVideoMeta);
-  } else if (persistVideoMeta && mode === 'soundcloud' && sc.trackKey) {
-    scMeta = upsertScTrackMeta(scMeta, sc.trackKey, { bpm, offsetMs, title: sc.title });
-    saveScTrackMeta(scMeta);
   }
   save();
-  if (rebuild && (mode === 'youtube' || mode === 'soundcloud') && (game.status === 'playing' || game.status === 'paused')) {
+  if (rebuild && mode === 'youtube' && (game.status === 'playing' || game.status === 'paused')) {
     const paused = game.status === 'paused';
     rebuildChart();
     if (paused) game.status = 'paused';
@@ -1921,11 +1835,8 @@ function applyOffset(next: number, persistVideoMeta = true): void {
   visOffsetSlider.value = String(offsetMs);
   visOffsetVal.textContent = label;
   if (persistVideoMeta && mode === 'youtube' && yt.videoId) {
-    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs, title: yt.title });
+    ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, yt.videoId, { bpm, offsetMs });
     saveYtVideoMeta(ytVideoMeta);
-  } else if (persistVideoMeta && mode === 'soundcloud' && sc.trackKey) {
-    scMeta = upsertScTrackMeta(scMeta, sc.trackKey, { bpm, offsetMs, title: sc.title });
-    saveScTrackMeta(scMeta);
   }
   save();
 }
@@ -1946,18 +1857,32 @@ function onTapTempo(): void {
   if (!rebuilt) toast(`Tempo ${bpm} BPM`);
 }
 
+let youtubeOk = youtubeAgreed();
+
+/** Until the player has agreed to YouTube's terms, the card asks for that and its player stays away. */
+function syncYtAgreed(): void {
+  ytAgree.hidden = youtubeOk;
+  ytCard.classList.toggle('is-asking', !youtubeOk);
+}
+
+/** False, and brings the question up, while the player has yet to agree to YouTube's terms. */
+function askYoutube(): boolean {
+  if (youtubeOk) return true;
+  ytCard.hidden = false;
+  syncYtAgreed();
+  if (screen === 'menu' && stageMenu?.sheet !== 'source') stageMenu?.openSheet('source');
+  ytAgree.scrollIntoView({ block: 'center' });
+  must<HTMLButtonElement>('yt-agree-btn').focus({ preventScroll: true });
+  return false;
+}
+
 async function loadFromInput(): Promise<void> {
-  if (detectExternalSource(ytUrl.value) === 'soundcloud') {
-    scUrl.value = ytUrl.value.trim();
-    setMode('soundcloud');
-    await loadSoundCloudFromInput();
-    return;
-  }
   const target = currentTarget();
   if (!target) {
-    toast('Paste a YouTube or YouTube Music video or playlist link.');
+    toast(isSoundCloudLink(ytUrl.value) ? 'SoundCloud songs are no longer part of Fourbeat. Paste a YouTube link.' : 'Paste a YouTube or YouTube Music video or playlist link.');
     return;
   }
+  if (!askYoutube()) return;
   ytSkipGuard.reset();
   ytCard.hidden = false;
   ytError.hidden = true;
@@ -1986,15 +1911,13 @@ async function onPlay(): Promise<void> {
     startSynth(true);
     return;
   }
-  if (mode === 'soundcloud') {
-    await startSoundCloud();
-    return;
-  }
   const target = currentTarget();
   if (!target) {
+    if (screen === 'menu' && stageMenu?.sheet !== 'source') stageMenu?.openSheet('source'); // where the link goes
     toast('Paste a YouTube or YouTube Music video or playlist link.');
     return;
   }
+  if (!askYoutube()) return;
   ytCard.hidden = false;
   try {
     if (!yt.sameTarget(target)) await yt.ensure(target);
@@ -2123,7 +2046,7 @@ function startSynth(countIn = false): void {
   renderer.resetRun();
   syncTracker.reset();
   syncBadge.hidden = true;
-  engine.setPlaybackRate(effectivePracticeRate('synth', visuals.practiceRate));
+  engine.setPlaybackRate(visuals.practiceRate);
   if (!countIn) engine.playFile(resolveAsset(track.audioSrc), section?.start ?? 0);
   game.load(forPlayer(notes, mine?.charts?.[difficulty]?.length ? 'drawn' : mine ? 'made' : 'song'), { bpm: track.bpm, duration: section?.end ?? track.duration, difficulty, mode: 'synth' });
   if (countIn) beginCountIn();
@@ -2158,37 +2081,10 @@ function beginChart(videoId: string): void {
   game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'youtube' });
 }
 
-function beginSoundCloudChart(trackKey: string, durationSec: number): void {
-  resetStartCallouts();
-  const duration = clampDuration(durationSec || 120);
-  const notes = withSwipes(applyMirrorToNotes(generateYoutubeChart(trackKey, bpm, difficulty, duration), visuals.mirror), bpm, trackKey);
-  chartVideoId = trackKey;
-  playedVideoId = trackKey;
-  playedIndex = sc.index;
-  shownAt = -1;
-  roundStartedAt = performance.now();
-  ghostSamples = [];
-  lastGhostSampleSec = -1;
-  comboCheerTracker.reset();
-  hideComboCheer();
-  visualFeedback.reset();
-  crew.nextSong();
-  peakVocalPlayedThisRun = false;
-  runReachedPeak = false;
-  runTriggeredDuoLinkUp = false;
-  runTriggeredDuoPairs = [];
-  runUsedNonLegit = !canSaveLegitProgress({ rate: effectivePracticeRate('soundcloud', visuals.practiceRate), loop: abLoop, autoPlay: visuals.autoPlay, noFail: visuals.noFail, roomy: visuals.roomyTiming });
-  game.load(forPlayer(notes, 'made'), { bpm, duration, difficulty, mode: 'soundcloud' });
-}
-
 function rebuildChart(): void {
   if (!chartVideoId) return;
   const time = currentChartTime();
-  if (mode === 'soundcloud') {
-    beginSoundCloudChart(chartVideoId, sc.duration() || game.duration || 120);
-  } else {
-    beginChart(chartVideoId);
-  }
+  beginChart(chartVideoId);
   game.seek(time);
 }
 
@@ -2201,7 +2097,7 @@ function maybeUpgradeDuration(): void {
 }
 
 function updatePauseCard(): void {
-  const title = mode === 'synth' ? trackMeta(trackId).title : mode === 'soundcloud' ? sc.title || 'SoundCloud track' : yt.title || 'YouTube track';
+  const title = mode === 'synth' ? trackMeta(trackId).title : yt.title || 'YouTube track';
   const activeBpm = Math.round(mode === 'synth' ? game.bpm : bpm);
   const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
   const dancerName = characterMeta(characterId).name;
@@ -2250,7 +2146,6 @@ function pauseRun(): void {
       engine.pause();
     }
   } else if (mode === 'synth') engine.pause();
-  else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
   tour?.checkpoint();
   updatePauseCard();
@@ -2302,7 +2197,6 @@ function finishResumeCountdown(): void {
   } else {
     engine.resume();
     if (mode === 'synth') engine.resumePlayback();
-    else if (mode === 'soundcloud') sc.play();
     else yt.play();
   }
   pauseBtn.textContent = '❚❚ Pause';
@@ -2363,13 +2257,6 @@ function restartTrack(): void {
     if (game.notes.length > 0) game.reset();
     else startSynth();
     beginIntroHold(!atBeginning);
-  } else if (mode === 'soundcloud') {
-    engine.resume();
-    sc.seekZero();
-    sc.play();
-    if (game.notes.length > 0) game.reset();
-    else if (sc.trackKey) beginSoundCloudChart(sc.trackKey, sc.duration() || 120);
-    beginIntroHold(!atBeginning);
   } else {
     engine.resume();
     yt.unlatch();
@@ -2420,7 +2307,6 @@ function quitToMenu(): void {
   hideComboCheer();
   visualFeedback.reset();
   if (mode === 'synth') engine.stop();
-  else if (mode === 'soundcloud') sc.pause();
   else yt.pause();
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -2462,10 +2348,6 @@ function retry(): void {
     startSynth(!chartTest); // a test starts partway in, where there is nothing to count over
     return;
   }
-  if (mode === 'soundcloud') {
-    void startSoundCloud();
-    return;
-  }
   engine.resume();
   yt.unlatch();
   if (yt.isPlaylist) yt.playAt(playedIndex);
@@ -2493,18 +2375,6 @@ function nextFromResults(): void {
     startSynth(true);
     return;
   }
-  if (mode === 'soundcloud') {
-    if (!sc.isPlaylist) return;
-    results.hidden = true;
-    sc.next();
-    sc.play();
-    beginIntroHold();
-    renderer.resetRun();
-  syncTracker.reset();
-  syncBadge.hidden = true;
-    setScreen('play');
-    return;
-  }
   if (!yt.isPlaylist) return;
   if (queuedId && queuedId === yt.videoId) {
     const id = queuedId;
@@ -2522,6 +2392,9 @@ function nextFromResults(): void {
   }
   queuedId = '';
   arm = 'begin';
+  // The next video may start at once, so its player has to be on screen first.
+  results.hidden = true;
+  setScreen('play');
   yt.unlatch();
   yt.next();
 }
@@ -2536,7 +2409,7 @@ function showResults(): void {
   gradeEl.textContent = letter ?? '—';
   gradeEl.dataset.grade = letter ?? 'D';
   gradeLabelEl.textContent = letter ? gradeLabel(letter) : 'No notes judged';
-  resultsTitle.textContent = mode === 'synth' ? trackMeta(trackId).title : mode === 'soundcloud' ? sc.title || 'SoundCloud track' : yt.title || 'YouTube track';
+  resultsTitle.textContent = mode === 'synth' ? trackMeta(trackId).title : yt.title || 'YouTube track';
   resultsScore.textContent = game.score.score.toLocaleString('en-US');
   resultsAcc.textContent = total > 0 ? `${accuracy.toFixed(1)}%` : '—';
   resultsCombo.textContent = String(game.score.maxCombo);
@@ -2654,7 +2527,7 @@ function showResults(): void {
   scoreLine?.show(ranked ? { board: boardKey(trackId, difficulty), dancer: characterId, score: game.score.score, log: game.log.join('') } : null);
   if (guestChart) makerLine?.show(guestChart.row);
   else makerLine?.hide();
-  resultsNext.hidden = guestChart !== null || !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist) || (mode === 'soundcloud' && sc.isPlaylist));
+  resultsNext.hidden = guestChart !== null || !(mode === 'synth' || (mode === 'youtube' && yt.isPlaylist));
   results.hidden = false;
   pauseLayer.hidden = true;
   visualsModal.hidden = true;
@@ -2897,7 +2770,6 @@ function holdMediaAtStart(): void {
   // Latch (not pause): any later pointerdown unlocks/resumes the engine AudioContext, which would
   // otherwise let a song held only by suspension run on if the player pauses during the lead-in.
   if (mode === 'synth') engine.latch();
-  else if (mode === 'soundcloud') sc.holdAtStart();
   else yt.pause();
 }
 
@@ -2905,11 +2777,6 @@ function releaseMediaFromStart(): void {
   if (mode === 'synth') {
     engine.resume();
     engine.playFile(resolveAsset(trackMeta(trackId).audioSrc), songSection?.start ?? 0);
-    return;
-  }
-  if (mode === 'soundcloud') {
-    if (sc.displayTime() > 0.05) sc.seekZero();
-    sc.play();
     return;
   }
   yt.unlatch();
@@ -2946,7 +2813,7 @@ function beginIntroHold(useReadyLine = false, plan: Kickoff | null = null, zero 
   barks.cancelCallouts();
   pausedDuringIntroHold = false;
   pausedDuringReadyHold = false;
-  const rate = effectivePracticeRate(mode, visuals.practiceRate);
+  const rate = visuals.practiceRate;
   const bpm = game.bpm > 0 ? game.bpm : 120;
   introHoldStepMs = introStepMs(bpm, rate);
   introHoldStartedAt = performance.now();
@@ -3033,7 +2900,7 @@ function startCount(zero: number, threeSec: number, stepSec: number, songPlanned
 
 /** Menu or results music keeps playing, 3, 2, 1, GO lands on its beat, and the song takes over on GO. */
 function beginCountIn(): void {
-  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const rate = visuals.practiceRate;
   const zero = { clock: engine.clock(), wall: performance.now() };
   const under = previewingTrack ? trackMeta(previewingTrack) : null;
   const position = under ? engine.carryPreview() : null;
@@ -3049,7 +2916,7 @@ async function rewindAndResume(): Promise<void> {
   const ticket = ++resumeTicket;
   await engine.wake();
   if (ticket !== resumeTicket || game.status !== 'paused') return;
-  const rate = effectivePracticeRate('synth', visuals.practiceRate);
+  const rate = visuals.practiceRate;
   const back = engine.songTime(); // held where the player paused, or where they jumped to since
   const plan = planRewind(songGrid(), back, songSection?.start ?? 0, rate);
   const now = performance.now();
@@ -3128,8 +2995,7 @@ function updateStartCallouts(chartTime: number): void {
   if (startCalloutDone) return;
   // Don't schedule against a clock that isn't moving yet (YouTube still buffering at 0:00).
   if (mode === 'youtube' && !yt.isPlaying()) return;
-  if (mode === 'soundcloud' && chartTime <= 0.001) return;
-  const rate = effectivePracticeRate(mode, visuals.practiceRate);
+  const rate = visuals.practiceRate;
   let allDone = true;
   for (let i = 0; i < startCalloutPlan.length; i += 1) {
     if (startCalloutFired[i]) continue;
@@ -3233,7 +3099,6 @@ function frame(now: number): void {
     finishIntroHold();
   }
   if (mode === 'youtube') yt.poll();
-  else if (mode === 'soundcloud') sc.poll();
   const chartTime = currentChartTime();
   pollGamepadInput();
   if (leadIn && leadIn.rewindUntil <= now && currentSongTime() >= leadIn.until) {
@@ -3269,7 +3134,6 @@ function frame(now: number): void {
         });
       }
       if (mode === 'youtube' && yt.consumeEnded() && game.status === 'playing') game.finish(chartTime);
-      if (mode === 'soundcloud' && sc.consumeEnded() && game.status === 'playing') game.finish(chartTime);
       if (game.status === 'playing' && game.score.groove >= 80) {
         runReachedPeak = true;
         if (!peakVocalPlayedThisRun) {
@@ -3358,10 +3222,41 @@ function frame(now: number): void {
   updateStartCallouts(chartTime);
   paintCountdown();
   paintPads();
-  const videoOn = mode === 'youtube' && yt.isPlaying() ? 'true' : 'false';
-  if (app.dataset.playing !== videoOn) app.dataset.playing = videoOn;
   requestAnimationFrame(frame);
 }
+
+var ytUnseen = 0; // var: a screen change at boot comes before this line
+var ytHole = '';
+/** YouTube's player never plays out of sight, and it is put away while another screen lies over it. */
+function watchYoutube(): void {
+  if (!yt.ready) return;
+  const onTop = (x: number, y: number): boolean => {
+    const top = document.elementFromPoint(x, y);
+    return top !== null && ytFrame.contains(top);
+  };
+  const at = ytFrame.getBoundingClientRect();
+  const share = shareInView(at, onTop);
+  const [l, t, r, b] = [at.left, at.top, at.right, at.bottom].map((n) => `${Math.round(n)}px`);
+  // The layers that draw across the whole window get a hole where the player is.
+  const hole = share === 0 ? 'none' : `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l} ${t}, ${r} ${t}, ${r} ${b}, ${l} ${b}, ${l} ${t})`;
+  if (hole !== ytHole) document.documentElement.style.setProperty('--yt-hole', (ytHole = hole));
+  ytFrame.classList.toggle('is-away', share === 0);
+  ytUnseen = share > 0.5 || !yt.isPlaying() ? 0 : ytUnseen + 1;
+  if (ytUnseen < 2) return; // one look may fall in the middle of a screen change
+  if (mode === 'youtube' && game.status === 'playing') pauseRun();
+  else yt.pause();
+}
+
+// On its own clock: the drawing loop slows down or rests behind some screens.
+window.setInterval(watchYoutube, 250);
+
+// A tap on the video moves the keyboard into it. Give the lanes their keys back while a song is on.
+window.addEventListener('blur', () => window.setTimeout(() => {
+  const el = document.activeElement;
+  if (game.status !== 'playing' || !(el instanceof HTMLIFrameElement) || !ytFrame.contains(el)) return;
+  el.blur();
+  window.focus();
+}));
 
 /** True when the menu itself takes keys and pads: nothing is open over it. */
 function menuIsFront(): boolean {
@@ -3447,7 +3342,7 @@ let bins = new Uint8Array(0);
 lookSong.source = () => {
   const loop = engine.previewLevels(24) ?? engine.loopLevels(24);
   if (loop) return loop;
-  if (mode === 'youtube' || mode === 'soundcloud') return null;
+  if (mode === 'youtube') return null;
   const { analyser, sampleRate } = engine.visualizerTap();
   if (!analyser) return null;
   if (bins.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
@@ -3577,7 +3472,7 @@ function beginKeybindCapture(lane: number): void {
 function cancelKeybindCapture(): void {
   rebindingLane = null;
   input.setCapturingKeybind(false);
-  visKeyHint.textContent = 'Click any lane button, then press a key. Duplicate keys swap automatically.';
+  visKeyHint.textContent = 'Pick a lane, then press a key.';
   syncKeybindLabels();
 }
 
@@ -3801,8 +3696,9 @@ function loadPrefs(): void {
   applyBpm(typeof prefs.bpm === 'number' ? prefs.bpm : 120, false);
   applyOffset(visuals.offsetMs);
   applyVisualSettings(false);
-  ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
-  setMode(prefs.mode === 'youtube' ? 'youtube' : prefs.mode === 'soundcloud' ? 'soundcloud' : 'synth');
+  const start = openingSource(prefs, savedPlaylists.map((item) => item.url));
+  ytUrl.value = start.link;
+  setMode(start.mode);
   ghostStore = loadGhostStore();
   dailyStreak = loadDailyStreak();
   cosmetics = loadCosmetics();
@@ -3984,13 +3880,7 @@ const debug = {
 // ============================================================================
 
 function syncPracticeUi(): void {
-  const rateSupported = isRateModSupported(mode);
-  const effRate = effectivePracticeRate(mode, visuals.practiceRate);
-  pauseRateNote.hidden = rateSupported;
-  document.querySelectorAll<HTMLButtonElement>('[data-practice-rate], [data-vis-rate]').forEach((btn) => {
-    btn.disabled = !rateSupported;
-  });
-  const active = isPracticeActive(effRate, abLoop);
+  const active = isPracticeActive(visuals.practiceRate, abLoop);
   const hasLoop = isAbLoopActive(abLoop);
   practiceBadge.hidden = !active;
   if (active) practiceBadge.textContent = formatPracticeBadge(visuals.practiceRate, abLoop);
@@ -4022,7 +3912,6 @@ function jumpToLoopA(): void {
   if (abLoop.a === null) return;
   const target = Math.max(0, abLoop.a);
   if (mode === 'synth') engine.seekTo(target);
-  else if (mode === 'soundcloud') sc.seekTo(target);
   else yt.seekTo(target);
   game.seekLoop(target);
   shownAt = -1;
@@ -4065,7 +3954,7 @@ function syncGhostStatusUi(): void {
     ghostActiveStatus.textContent = `Imported Ghost: ${importedGhost.trackTitle} (${importedGhost.difficulty.toUpperCase()} · ${importedGhost.score.toLocaleString('en-US')} · ${importedGhost.grade})`;
     ghostClearBtn.hidden = false;
   } else {
-    ghostActiveStatus.textContent = 'No imported ghost active. Local PB ghosts load automatically.';
+    ghostActiveStatus.textContent = '';
     ghostClearBtn.hidden = true;
   }
 }
@@ -4216,6 +4105,9 @@ function renderStreakAndCosmeticsUi(): void {
   renderGroup(cosmeticsSkins, 'boardSkin');
   renderGroup(cosmeticsFrames, 'frame');
   renderGroup(cosmeticsTitles, 'title');
+  for (const [tab, group] of [['outfits', cosmeticsOutfits], ['skins', cosmeticsSkins], ['frames', cosmeticsFrames], ['titles', cosmeticsTitles]] as const) {
+    unlockTabs.mark(tab, group.querySelector('[data-state="new"]') !== null);
+  }
   stageMenu?.sync();
 }
 
@@ -4274,11 +4166,11 @@ function applyUrlHashParams(): void {
   if (!hash) return;
   const ytSeed = parseYoutubeChartHash(hash);
   if (ytSeed) {
+    ytUrl.value = `https://www.youtube.com/watch?v=${ytSeed.videoId}`;
     setMode('youtube');
     setDifficulty(ytSeed.difficulty);
     applyBpm(ytSeed.bpm, false);
     applyOffset(ytSeed.offsetMs);
-    ytUrl.value = `https://www.youtube.com/watch?v=${ytSeed.videoId}`;
     ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, ytSeed.videoId, { bpm: ytSeed.bpm, offsetMs: ytSeed.offsetMs });
     saveYtVideoMeta(ytVideoMeta);
     toast(`Loaded shared YouTube chart (${ytSeed.bpm} BPM · ${ytSeed.difficulty})`);
@@ -4355,6 +4247,7 @@ ghostCopyBtn.addEventListener('click', () => {
 
 ghostOpenImport.addEventListener('click', () => {
   results.hidden = true;
+  optionTabs.show('practice');
   openVisualsModal();
   ghostImportInput.focus();
 });
@@ -4391,6 +4284,9 @@ ytCopyChartBtn.addEventListener('click', () => {
 
 cosmeticsBtn.addEventListener('click', () => {
   renderStreakAndCosmeticsUi();
+  // Closing this page marks everything as seen, so open it on whatever is new.
+  const fresh = cosmeticsModal.querySelector('[data-state="new"].cosmetic-item')?.closest<HTMLElement>('[data-panel]');
+  if (fresh) unlockTabs.show(fresh.dataset.panel!);
   cosmeticsModal.hidden = false;
 });
 cosmeticsClose.addEventListener('click', () => {
@@ -5183,210 +5079,6 @@ function keepLoadedFiles(): void {
 
 // ==================== Fourbeat v13.1 Wiring ====================
 
-function loadSavedPlaylistsFromKey(key: string): SavedPlaylist[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is SavedPlaylist =>
-        Boolean(item) && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.url === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveScPlaylists(): void {
-  try {
-    localStorage.setItem('fourbeat-sc-playlists-v1', JSON.stringify(scPlaylists));
-  } catch {
-    /* ignore */
-  }
-}
-
-function renderScFavorites(): void {
-  scFavList.innerHTML = '';
-  if (scPlaylists.length === 0) return;
-  for (const fav of scPlaylists) {
-    const chip = document.createElement('div');
-    chip.className = 'yt-fav-chip';
-    const loadBtn = document.createElement('button');
-    loadBtn.type = 'button';
-    loadBtn.className = 'yt-fav-load';
-    loadBtn.textContent = fav.label;
-    loadBtn.title = fav.url;
-    loadBtn.addEventListener('click', () => {
-      scUrl.value = fav.url;
-      void loadSoundCloudFromInput();
-    });
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'yt-fav-del';
-    delBtn.setAttribute('aria-label', `Remove ${fav.label}`);
-    delBtn.textContent = '×';
-    delBtn.addEventListener('click', () => {
-      scPlaylists = removeSavedPlaylist(scPlaylists, fav.id);
-      saveScPlaylists();
-      renderScFavorites();
-    });
-    chip.append(loadBtn, delBtn);
-    scFavList.appendChild(chip);
-  }
-}
-
-function currentScTarget(): ScTarget | null {
-  const raw = scUrl.value.trim();
-  if (scResolvedTarget && scResolvedTarget.input === raw) return scResolvedTarget.target;
-  return parseSoundCloudAny(raw);
-}
-
-function showScError(message: string): void {
-  scError.textContent = message;
-  scError.hidden = false;
-  toast(message);
-}
-
-/**
- * v14.1: resolve on.soundcloud.com/<token> mobile share links client-side via
- * SoundCloud oEmbed into the canonical api.soundcloud.com/tracks|playlists/<id>.
- * Permalink / m.soundcloud.com inputs are also upgraded to the canonical ID when
- * oEmbed answers, so short links and canonical links share saved BPM/offset.
- * Never throws.
- */
-async function resolveScTargetFromInput(): Promise<ScTarget | null> {
-  const raw = scUrl.value.trim();
-  if (scResolvedTarget && scResolvedTarget.input === raw) return scResolvedTarget.target;
-  const short = normalizeShortSoundCloudUrl(raw);
-  const direct = short ? null : parseSoundCloudAny(raw);
-  if (!short && !direct) return null;
-  if (direct && /^https:\/\/api\.soundcloud\.com\//.test(direct.url)) return direct;
-  const seq = ++scResolveSeq;
-  if (short) toast('Resolving SoundCloud share link…');
-  const { target, error } = await resolveSoundCloudViaOEmbed(short ?? direct!.url);
-  if (seq !== scResolveSeq || scUrl.value.trim() !== raw) return target ?? direct;
-  if (target) {
-    scResolvedTarget = { input: raw, target };
-    return target;
-  }
-  if (short) {
-    showScError(error ?? "That SoundCloud share link couldn't be resolved.");
-    return null;
-  }
-  // oEmbed unavailable for a normal permalink: fall back to the permalink itself.
-  return direct;
-}
-
-/** What the SoundCloud player holds, and the link it came from. */
-let scLoaded: { input: string; target: ScTarget } | null = null;
-
-async function loadSoundCloudFromInput(): Promise<void> {
-  const raw = scUrl.value.trim();
-  if (detectExternalSource(raw) === 'youtube') {
-    ytUrl.value = raw;
-    setMode('youtube');
-    await loadFromInput();
-    return;
-  }
-  if (normalizeShortSoundCloudUrl(raw)) {
-    scCard.hidden = false;
-    scError.hidden = true;
-  }
-  let target: ScTarget | null = null;
-  try {
-    target = await resolveScTargetFromInput();
-  } catch {
-    target = null;
-  }
-  if (!target) {
-    if (!normalizeShortSoundCloudUrl(raw)) toast('Paste a public soundcloud.com track, /sets/ playlist, or on.soundcloud.com share link.');
-    return;
-  }
-  scSkipGuard.reset();
-  scCard.hidden = false;
-  scError.hidden = true;
-  try {
-    await sc.ensure(target);
-    scLoaded = { input: raw, target };
-    toast(target.kind === 'playlist' ? 'SoundCloud playlist ready' : 'SoundCloud track ready');
-  } catch {
-    /* error banner already visible */
-  }
-}
-
-async function startSoundCloud(): Promise<void> {
-  // Already loaded: go straight to play(), because waiting for a lookup would use up the tap.
-  let target: ScTarget | null = scLoaded?.input === scUrl.value.trim() ? scLoaded.target : null;
-  try {
-    target ??= await resolveScTargetFromInput();
-  } catch {
-    target = null;
-  }
-  if (!target) {
-    if (!normalizeShortSoundCloudUrl(scUrl.value)) toast('Paste a public soundcloud.com track, /sets/ playlist, or on.soundcloud.com share link.');
-    return;
-  }
-  scCard.hidden = false;
-  try {
-    if (!sc.sameTarget(target)) await sc.ensure(target);
-    scLoaded = { input: scUrl.value.trim(), target };
-  } catch {
-    return;
-  }
-  renderer.resetRun();
-  syncTracker.reset();
-  syncBadge.hidden = true;
-  results.hidden = true;
-  pauseLayer.hidden = true;
-  visualsModal.hidden = true;
-  pauseBtn.textContent = '❚❚ Pause';
-  setScreen('play');
-  sc.seekZero();
-  sc.play();
-  beginSoundCloudChart(sc.trackKey || target.canonicalKey, sc.duration() || 120);
-  beginIntroHold();
-  blurFocus();
-}
-
-scLoad.addEventListener('click', () => void loadSoundCloudFromInput());
-scUrl.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  void loadSoundCloudFromInput();
-});
-scSaveFav.addEventListener('click', () => {
-  void (async () => {
-    let target: ScTarget | null = null;
-    try {
-      target = await resolveScTargetFromInput();
-    } catch {
-      target = null;
-    }
-    if (!target) {
-      if (!normalizeShortSoundCloudUrl(scUrl.value)) toast('Paste a valid SoundCloud URL before saving.');
-      return;
-    }
-    const label = scFavLabel.value.trim() || sc.title || (target.kind === 'playlist' ? 'SoundCloud Playlist' : 'SoundCloud Track');
-    scPlaylists = addSavedPlaylist(scPlaylists, label, target.url);
-    saveScPlaylists();
-    scFavLabel.value = '';
-    renderScFavorites();
-    toast(`Saved "${label}"`);
-  })();
-});
-scPrev.addEventListener('click', () => {
-  if (sc.isPlaylist) sc.prev();
-});
-scNext.addEventListener('click', () => {
-  if (sc.isPlaylist) sc.next();
-});
-scPlay.addEventListener('click', () => {
-  if (sc.isPlaying()) sc.pause();
-  else sc.play();
-});
-renderScFavorites();
-
 // ============================================================================
 // v15 Part 5: Strictly SILENT Borderless Animated Arcade Combo Cut-Ins
 // ============================================================================
@@ -5643,9 +5335,29 @@ function renderCharacterStoryBeats(id: CharacterId): void {
   }
 }
 
+/** Whose stories the Unlocks page lists. */
+let storyWho: CharacterId = characterId;
+const storyCast = must<HTMLElement>('story-cast');
+storyCast.innerHTML = CHARACTER_LIST.map(
+  (id) => `<button type="button" data-story-who="${id}" aria-label="${characterMeta(id).name}"><img loading="lazy" src="${resolveAsset(`ui/menu/bust-${id}.webp`)}" alt="" /><i class="new-dot" hidden aria-hidden="true"></i></button>`,
+).join('');
+storyCast.addEventListener('click', (event) => {
+  const who = (event.target as Element).closest<HTMLElement>('[data-story-who]')?.dataset.storyWho as CharacterId | undefined;
+  if (!who) return;
+  storyWho = who;
+  renderStoryGallery();
+});
+
 function renderStoryGallery(): void {
+  const fresh = (id: CharacterId): boolean => STORY_BEATS.some((beat) => beat.character === id && storyBeatBadgeState(storyProgress, beat.id) === 'new');
+  for (const btn of storyCast.querySelectorAll<HTMLElement>('[data-story-who]')) {
+    const id = btn.dataset.storyWho as CharacterId;
+    btn.setAttribute('aria-pressed', String(id === storyWho));
+    btn.querySelector<HTMLElement>('.new-dot')!.hidden = !fresh(id);
+  }
+  unlockTabs.mark('stories', CHARACTER_LIST.some(fresh));
   cosmeticsStories.innerHTML = '';
-  for (const beat of STORY_BEATS) {
+  for (const beat of STORY_BEATS.filter((each) => each.character === storyWho)) {
     const state = storyBeatBadgeState(storyProgress, beat.id);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -5675,6 +5387,7 @@ storyToggle.addEventListener('click', () => {
   }
 });
 cosmeticsBtn.addEventListener('click', () => {
+  storyWho = characterId;
   renderStoryGallery();
 });
 renderCharacterStoryBeats(characterId);
@@ -5750,7 +5463,7 @@ syncMenuTicker();
 
 
 // ---------------------------------------------------------------------------
-// BPM suggestion panel (staged review): looks up the imported YouTube/SoundCloud
+// BPM suggestion panel (staged review): looks up the imported YouTube
 // title and suggests a BPM. Never changes the BPM until the player confirms.
 // ---------------------------------------------------------------------------
 var bpmSuggestReady = false;
@@ -5765,20 +5478,7 @@ function currentImportedSong(): ImportedSong | null {
   if (mode === 'youtube' && yt.videoId) {
     const saved = ytVideoMeta[yt.videoId];
     const d = yt.duration();
-    return { source: 'youtube', key: yt.videoId, title: yt.title || '', durationSec: d > 0 ? d : undefined, savedBpm: saved ? saved.bpm : null };
-  }
-  if (mode === 'soundcloud' && sc.trackKey) {
-    const saved = scMeta[sc.trackKey];
-    const d = sc.duration();
-    return {
-      source: 'soundcloud',
-      key: sc.trackKey,
-      title: sc.title || '',
-      artistHint: sc.artistHint || undefined,
-      isrc: sc.isrc || undefined,
-      durationSec: d > 0 ? d : undefined,
-      savedBpm: saved ? saved.bpm : null,
-    };
+    return { key: yt.videoId, title: yt.title || '', durationSec: d > 0 ? d : undefined, savedBpm: saved ? saved.bpm : null };
   }
   return null;
 }
@@ -5912,6 +5612,8 @@ function gpScope(): NavScope | null {
 function gpPreferred(scope: NavScope): HTMLElement | null {
   if (scope.kind === 'tour') return scope.root.querySelector<HTMLElement>('.tour-go:not(:disabled), .tour-card');
   if (scope.root === tutorialPanel.root) return tutorialPlay;
+  if (scope.kind === 'visuals') return optionTabs.tab;
+  if (scope.root === cosmeticsModal) return unlockTabs.tab;
   const id = scope.kind === 'pause' ? 'resume-btn' : scope.kind === 'results' ? 'retry-btn' : scope.kind === 'menu' ? (stageMenu?.sheet ? 'sm-sheet-close' : 'sm-play') : '';
   return id ? document.getElementById(id) : null;
 }

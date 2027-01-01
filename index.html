@@ -107,21 +107,27 @@
             <button id="sm-sheet-close" type="button">Done</button>
           </div>
           <div id="sm-more" class="sm-more menu-only">
-            <button class="sm-tile" type="button" data-act="tour" data-c="2"><strong>Tour</strong><small>Seven stops, new upgrades each run</small></button>
-            <button class="sm-tile" type="button" data-act="howto" data-c="0"><strong>How to Play</strong><small>Short lessons, one move at a time</small></button>
+            <h3>Play</h3>
+            <button class="sm-tile" type="button" data-act="tour" data-c="2"><strong>Tour</strong><small>Seven stops, new upgrades</small></button>
+            <button class="sm-tile" type="button" data-act="versus" data-c="1"><strong>Versus</strong><small id="sm-versus-about">Online or against the computer</small></button>
             <button class="sm-tile" type="button" data-act="online" data-c="1" data-needs="online-btn"><strong>Online versus</strong><small>Play against friends</small></button>
             <button class="sm-tile" type="button" data-act="battle" data-c="2" data-needs="battle-btn"><strong>Battle</strong><small>Turns, attacks and blocks against the computer</small></button>
             <button class="sm-tile" type="button" data-act="local" data-c="3" data-needs="local-btn"><strong>Local versus</strong><small>Two players, one screen</small></button>
-            <button class="sm-tile" type="button" data-act="own" data-c="0"><strong>Your songs</strong><small>Play music files from this device</small></button>
-            <button class="sm-tile" type="button" data-act="scores" data-c="1" data-needs="online-btn"><strong>Leaderboards</strong><small>Top scores for every song and level</small></button>
-            <button class="sm-tile" type="button" data-act="charts" data-c="3" data-needs="online-btn"><strong>Player charts</strong><small>Play charts other players made</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong><small>Outfits, duo partner, stories</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="look" data-c="3"><strong>Looks</strong><small id="sm-look-name">Stage</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks</strong><small>Skins, frames, titles, streak</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="options" data-c="0"><strong>Options</strong><small>Speed, notes, sound, keys, timing</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="backup" data-c="1"><strong>Backup</strong><small>Save your progress or move it to another device</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong><small>Send Fourbeat to a friend</small></button>
-            <button class="sm-tile sm-hub" type="button" data-act="install" data-c="1" data-needs="install-btn"><strong>Install</strong><small>Add it to your home screen</small></button>
+            <button class="sm-tile" type="button" data-act="own" data-c="0"><strong>Your songs</strong><small>Add music, make charts</small></button>
+            <button class="sm-tile" type="button" data-act="charts" data-c="3" data-needs="online-btn"><strong>Player charts</strong><small>Made by other players</small></button>
+            <h3>You and your settings</h3>
+            <button class="sm-tile sm-hub" type="button" data-act="dancer" data-c="1"><strong>Dancer</strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="unlocks" data-c="2"><strong>Unlocks<i id="sm-unlocks-dot" class="new-dot" hidden aria-hidden="true"></i></strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="scores" data-c="1" data-needs="online-btn"><strong>Leaderboards</strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="options" data-c="0"><strong>Options</strong></button>
+            <h3>Help and sharing</h3>
+            <div class="sm-row">
+            <button class="sm-tile sm-hub" type="button" data-act="howto" data-c="0"><strong>How to Play</strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="backup" data-c="1"><strong>Backup</strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="share" data-c="3"><strong>Share</strong></button>
+            <button class="sm-tile sm-hub" type="button" data-act="install" data-c="1" data-needs="install-btn"><strong>Install</strong></button>
+            </div>
+            <p class="sm-legal"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a></p>
           </div>
           <div class="streak-bar menu-only" id="streak-bar">
             <span id="streak-pill" class="streak-pill" aria-label="Daily play streak">🔥 0d Streak</span>
@@ -132,7 +138,6 @@
           <div class="mode-switch menu-only" role="tablist" aria-label="Music source">
             <button id="mode-synth" type="button" role="tab" aria-pressed="true">Instant Play</button>
             <button id="mode-yt" type="button" role="tab" aria-pressed="false">YouTube</button>
-            <button id="mode-sc" type="button" role="tab" aria-pressed="false">SoundCloud</button>
           </div>
 
           <div id="synth-panel" class="synth-only menu-only track-list" role="radiogroup" aria-label="Creator OST tracks">
@@ -356,7 +361,7 @@
 
           <div id="yt-panel" class="yt-only menu-only">
             <label class="field-label" for="yt-url">YouTube or YouTube Music link</label>
-            <p class="field-note">DoNoHarm is loaded by default. Playlist links play the whole list. Watch links play one video.</p>
+            <p class="field-note">Playlist links play the whole list. Watch links play one video.</p>
             <div class="url-row">
               <input
                 id="yt-url"
@@ -366,7 +371,6 @@
                 autocapitalize="off"
                 spellcheck="false"
                 placeholder="Paste a YouTube or YouTube Music link"
-                value="https://music.youtube.com/playlist?list=PLHr-R-505ZIs"
               />
               <button id="yt-load" type="button">Load</button>
             </div>
@@ -378,9 +382,12 @@
           </div>
 
           <section id="yt-card" class="yt-card yt-only" hidden>
-            <div class="yt-frame">
+            <div id="yt-agree" class="yt-agree" hidden>
+              <p>YouTube songs play in YouTube's own player. If you go on, you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a> and to <a href="./privacy.html" target="_blank" rel="noopener">Fourbeat's privacy page</a>. Nothing loads from YouTube until then.</p>
+              <button id="yt-agree-btn" type="button">Agree and load YouTube</button>
+            </div>
+            <div id="yt-frame" class="yt-frame">
               <div id="yt-player"></div>
-              <div id="yt-shield" class="yt-shield"></div>
             </div>
             <p id="yt-error" class="yt-error" hidden></p>
             <p id="now-playing" class="now-playing">YouTube</p>
@@ -389,43 +396,9 @@
               <button id="yt-play" type="button">Play</button>
               <button id="yt-next" type="button">Next</button>
             </div>
+            <p class="yt-legal menu-only">Videos come from YouTube. By using them here you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a>. See also <a href="./privacy.html" target="_blank" rel="noopener">Fourbeat's privacy page</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.</p>
           </section>
 
-          
-          <div id="sc-panel" class="sc-only menu-only">
-            <label class="field-label" for="sc-url">SoundCloud track or playlist link</label>
-            <p class="field-note">Paste any public SoundCloud track or <code>/sets/</code> playlist URL. No API key or sign-in needed. Private &amp; Go+ preview-only tracks auto-skip in playlists.</p>
-            <div class="url-row">
-              <input
-                id="sc-url"
-                type="text"
-                inputmode="url"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                placeholder="https://soundcloud.com/artist/track-or-sets/playlist"
-              />
-              <button id="sc-load" type="button">Load</button>
-            </div>
-            <div class="yt-fav-bar">
-              <input id="sc-fav-label" type="text" maxlength="48" placeholder="Favorite label (optional)" aria-label="Favorite SoundCloud playlist label" />
-              <button id="sc-save-fav" type="button" class="ghost">★ Save</button>
-            </div>
-            <div id="sc-fav-list" class="yt-fav-list" aria-label="Saved SoundCloud links and playlists"></div>
-          </div>
-
-          <section id="sc-card" class="yt-card sc-card sc-only" hidden>
-            <div class="sc-frame">
-              <div id="sc-player"></div>
-            </div>
-            <p id="sc-error" class="yt-error" hidden></p>
-            <p id="sc-now-playing" class="now-playing">SoundCloud</p>
-            <div class="transport">
-              <button id="sc-prev" type="button">Prev</button>
-              <button id="sc-play" type="button">Play</button>
-              <button id="sc-next" type="button">Next</button>
-            </div>
-          </section>
 
           <div id="sync-home" class="ext-only menu-only">
             <div id="sync-controls" class="sync-controls">
@@ -598,14 +571,8 @@
           </div>
           <p id="diff-blurb" class="field-note menu-only">The full groove, with a few doubles.</p>
           <div class="toggle-row menu-only">
-            <button id="tick-toggle" class="tick" type="button" aria-pressed="true">Hit ticks on</button>
-            <button id="voice-toggle" class="tick" type="button" aria-pressed="true">Menu voice on</button>
             <button id="visuals-btn" class="tick visuals-trigger" type="button">&#9881; Visuals</button>
           </div>
-          <p class="hint menu-only">
-            Hit notes as they reach the line. Touch the pads<span class="kbd-desktop">, or play <kbd data-lane-hint="0">D</kbd> <kbd data-lane-hint="1">F</kbd> <kbd data-lane-hint="2">J</kbd> <kbd data-lane-hint="3">K</kbd> and the arrow keys</span>.
-            On a YouTube song, tap the beat four times and nudge sync until it locks.
-          </p>
         </div>
 
         <div class="menu-actions menu-only">
@@ -647,7 +614,6 @@
               <div id="float-combo"></div>
               <div id="rewind-dim" aria-hidden="true"></div>
               <div id="count"></div>
-              <div id="sc-tap" class="sc-tap" role="status" hidden>Tap anywhere to start the music</div>
               <div id="judge"></div>
               <div id="timing-tag"></div>
               <!-- v15 Part 5: Borderless Arcade Combo Cut-In mounted outside .stage-ui (#combo-cutin) -->
@@ -664,11 +630,26 @@
                   <div class="pause-bar"><i id="pause-progress-fill"></i></div>
                   <div class="pause-times"><span id="pause-elapsed">00:00</span><span id="pause-total">01:00</span></div>
                 </div>
+                <div class="pause-actions">
+                  <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
+                    <span>&#9654; Resume</span>
+                    <kbd>ESC</kbd>
+                  </button>
+                  <button id="restart-btn" data-frame="tour" data-tint="#38f2a8" class="pause-btn-restart" type="button">
+                    <span class="pause-restart-top"><span>&#8634; Restart</span><kbd>R</kbd></span>
+                  </button>
+                  <button id="pause-visuals-btn" data-frame="small" class="ghost pause-btn-row" type="button">
+                    <span>&#9881; Options</span>
+                    <kbd>V</kbd>
+                  </button>
+                  <button id="pause-quit" data-frame="small" class="ghost pause-btn-row" type="button">
+                    <span>&#10005; Quit to menu</span>
+                    <kbd>Q</kbd>
+                  </button>
+                </div>
                 <div class="pause-practice" aria-label="Practice Mode">
-                  <div class="pause-practice-head">
-                    <span>Practice Rate &amp; A–B Loop</span>
-                    <span id="pause-loop-status" class="pause-loop-status">1.0× · No Loop</span>
-                  </div>
+                  <button id="pause-practice-toggle" class="fold" type="button" aria-expanded="false" aria-controls="pause-practice-body"><span>Practice</span><span id="pause-loop-status" class="pause-loop-status">1.0× · No Loop</span></button>
+                  <div id="pause-practice-body" hidden>
                   <div class="pause-rate-row" role="radiogroup" aria-label="Practice Speed">
                     <button type="button" role="radio" data-practice-rate="0.5" aria-checked="false">0.5×</button>
                     <button type="button" role="radio" data-practice-rate="0.75" aria-checked="false">0.75×</button>
@@ -678,40 +659,13 @@
                     <button type="button" role="radio" data-practice-rate="1.25" aria-checked="false">1.25×</button>
                     <button type="button" role="radio" data-practice-rate="1.5" aria-checked="false">1.5×</button>
                   </div>
-                  <p id="pause-rate-note" class="pause-rate-note" hidden>Rate mod locked at 1.0× for SoundCloud (A–B loop active)</p>
                   <div class="pause-loop-row">
                     <button id="pause-set-a" type="button" class="ghost">Set A</button>
                     <button id="pause-set-b" type="button" class="ghost">Set B</button>
                     <button id="pause-jump-a" type="button" class="ghost" disabled>↺ Jump A</button>
                     <button id="pause-clear-loop" type="button" class="ghost" disabled>Clear</button>
                   </div>
-                </div>
-                <div class="pause-feel">
-                  <div class="pause-practice-head"><span>Hit Feel</span></div>
-                  <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
-                    <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
-                    <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
-                    <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
                   </div>
-                  <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
-                </div>
-                <div class="pause-actions">
-                  <button id="resume-btn" data-frame="play" class="pause-btn-resume" type="button">
-                    <span>&#9654; Resume</span>
-                    <kbd>ESC</kbd>
-                  </button>
-                  <button id="restart-btn" data-frame="tour" data-tint="#38f2a8" class="pause-btn-restart" type="button">
-                    <span class="pause-restart-top"><span>&#8634; Restart Track</span><kbd>R</kbd></span>
-                    <small>Resets audio, chart &amp; score to 0:00 &middot; Keeps playlist loaded</small>
-                  </button>
-                  <button id="pause-visuals-btn" data-frame="small" class="ghost pause-btn-row" type="button">
-                    <span>&#9881; Visuals / Settings</span>
-                    <kbd>V</kbd>
-                  </button>
-                  <button id="pause-quit" data-frame="small" class="ghost pause-btn-row" type="button">
-                    <span>&#10005; Quit to Song Select</span>
-                    <kbd>Q</kbd>
-                  </button>
                 </div>
               </div>
             </div>
@@ -724,7 +678,6 @@
             <div class="sm-tabs" role="group" aria-label="Song source">
               <button class="n" type="button" data-mode-tab="synth" data-c="0">Instant Play</button>
               <button class="n" type="button" data-mode-tab="youtube" data-c="1">YouTube</button>
-              <button class="n" type="button" data-mode-tab="soundcloud" data-c="3">SoundCloud</button>
             </div>
             <div id="sm-cast" class="sm-cast" role="group" aria-label="Dancer"></div>
             <button id="sm-new" class="sm-new" type="button" data-act="howto" hidden>New here? Learn to play</button>
@@ -795,6 +748,8 @@
           <p id="results-detail" class="results-detail"></p>
           <p id="results-mode-note" class="results-mode-note" hidden></p>
           <div id="results-board" class="results-board" hidden></div>
+          <button id="results-more" class="fold" type="button" aria-expanded="false" aria-controls="results-extra"><span>Timing and ghost</span></button>
+          <div id="results-extra" class="results-extra" hidden>
           <div class="results-heatmap-wrap">
             <div class="results-heatmap-head"><span>Hit-Accuracy Heatmap</span><span id="results-timing-mean">Mean 0.0 ms · σ 0.0 ms</span></div>
             <canvas id="results-heatmap" width="360" height="84" aria-label="Hit accuracy timing heatmap"></canvas>
@@ -805,413 +760,303 @@
             <button id="ghost-open-import" type="button" class="ghost">Import Ghost</button>
           </div>
           <p class="results-scale">S ≥ 97 · A ≥ 90 · B ≥ 80 · C ≥ 68</p>
+          </div>
           <div class="results-actions">
             <button id="retry-btn" data-frame="tour" data-tint="#ffd23f" type="button">Retry</button>
             <button id="results-next" data-frame="play" type="button" hidden>Next track</button>
-            <button id="menu-btn" data-frame="small" class="ghost" type="button">Menu</button>
+            <button id="menu-btn" data-frame="small" class="ghost" type="button">Back to menu</button>
           </div>
         </div>
       </div>
 
       <div id="visuals-modal" class="visuals-modal" hidden>
-        <div class="visuals-card" role="dialog" aria-labelledby="visuals-title">
+        <div class="visuals-card tabbed-card" role="dialog" aria-labelledby="visuals-title">
           <div class="visuals-head">
-            <h2 id="visuals-title">&#9881; Visuals Menu</h2>
-            <span class="visuals-badge">Saved locally</span>
+            <h2 id="visuals-title">Options</h2>
+            <button id="visuals-close" type="button">Done</button>
+          </div>
+          <div class="card-tabs" role="tablist" aria-label="Options">
+            <button type="button" role="tab" id="visuals-modal-tab-look" data-tab="look" aria-controls="visuals-modal-look" aria-selected="true">Look<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="visuals-modal-tab-notes" data-tab="notes" aria-controls="visuals-modal-notes" aria-selected="false">Notes<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="visuals-modal-tab-sound" data-tab="sound" aria-controls="visuals-modal-sound" aria-selected="false">Sound<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="visuals-modal-tab-controls" data-tab="controls" aria-controls="visuals-modal-controls" aria-selected="false">Controls<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="visuals-modal-tab-practice" data-tab="practice" aria-controls="visuals-modal-practice" aria-selected="false">Practice<i class="new-dot" hidden aria-hidden="true"></i></button>
           </div>
           <div class="visuals-body">
-            <div class="vis-group" id="vis-look">
-              <div class="vis-group-head">
-                <span>Look</span>
-                <span class="vis-tag">EVERY SCREEN</span>
+            <div class="vis-panel" id="visuals-modal-look" role="tabpanel" data-panel="look" aria-labelledby="visuals-modal-tab-look">
+              <div class="vis-group" id="vis-look">
+                <div class="look-list" role="radiogroup" aria-label="Look"></div>
               </div>
-              <div class="look-list" role="radiogroup" aria-label="Look"></div>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Compress Non-Play UI During Play</strong>
-                <small>Collapses brand header, Share/Install &amp; excess chrome into a slim telemetry pill while a song is active.</small>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Lite mode</strong><small>Smoother on older devices: no crowd, neon dancers or moving background</small></div>
+                <button id="vis-lite" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Lite mode"><i></i></button>
               </div>
-              <button id="vis-compact" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Compress Non-Play UI During Play"><i></i></button>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-scroll">Scroll Speed</label>
-                <span id="vis-scroll-val" class="vis-val">1.2&times; &middot; NORMAL</span>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Calm background</strong><small>Less movement behind the lanes</small></div>
+                <button id="vis-calm" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Calm background"><i></i></button>
               </div>
-              <input id="vis-scroll" type="range" min="0.8" max="2.0" step="0.1" value="1.2" aria-label="Scroll Speed" />
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-dim">Lane Dim</label>
-                <span id="vis-dim-val" class="vis-val">70%</span>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Focus mode</strong><small>Hides the dancers, for playing in public</small></div>
+                <button id="vis-focus" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Focus mode"><i></i></button>
               </div>
-              <input id="vis-dim" type="range" min="0" max="90" step="5" value="70" aria-label="Lane Dim" />
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Note Style</span>
-                <span class="vis-tag">PER-DANCER</span>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Neon backup dancers</strong><small>Light up as your streak grows</small></div>
+                <button id="vis-neon-crew" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Neon backup dancers"><i></i></button>
               </div>
-              <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Note Style">
-                <button type="button" role="radio" data-note-style="character" aria-checked="true">Character Unique</button>
-                <button type="button" role="radio" data-note-style="classic" aria-checked="false">Classic Arcade</button>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Picture-in-picture</strong><small>A camera window beside the lanes</small></div>
+                <button id="vis-pip" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Picture-in-picture"><i></i></button>
               </div>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Lane Palette</span>
-                <span class="vis-tag">ZERO-RED</span>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Slim header while playing</strong></div>
+                <button id="vis-compact" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Slim header while playing"><i></i></button>
               </div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Lane Palette">
-                <button type="button" role="radio" data-lane-palette="deconflicted" aria-checked="true">De-Conflicted</button>
-                <button type="button" role="radio" data-lane-palette="high-contrast" aria-checked="false">High Contrast</button>
-                <button type="button" role="radio" data-lane-palette="classic" aria-checked="false">Classic v9</button>
+              <div class="vis-group vis-dancer-opacity-group">
+                <div class="vis-group-head"><label for="vis-dancer-opacity">Dancer opacity</label><span id="vis-dancer-opacity-val" class="vis-val">100%</span></div>
+                <input id="vis-dancer-opacity" class="vis-dancer-opacity-slider" type="range" min="0" max="100" step="5" value="100" aria-label="Dancer opacity" />
+                <p id="vis-dancer-opacity-hint" class="vis-hint" hidden>Focus mode is on, so this waits</p>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Duo</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Duo">
+                  <button type="button" role="radio" data-duo-mode="solo" aria-checked="false">Solo only</button>
+                  <button type="button" role="radio" data-duo-mode="auto" aria-checked="true">Auto</button>
+                  <button type="button" role="radio" data-duo-mode="always" aria-checked="false">Always on</button>
+                </div>
+                <small class="vis-subnote">Auto brings your duo in at Peak Groove.</small>
               </div>
             </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Beat Grid Lines</span>
-                <span class="vis-tag">MEASURE + 1/2</span>
+            <div class="vis-panel" id="visuals-modal-notes" role="tabpanel" data-panel="notes" aria-labelledby="visuals-modal-tab-notes" hidden>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-scroll">Scroll speed</label><span id="vis-scroll-val" class="vis-val">1.2&times; &middot; NORMAL</span></div>
+                <input id="vis-scroll" type="range" min="0.8" max="2.0" step="0.1" value="1.2" aria-label="Scroll speed" />
               </div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Beat Grid Lines">
-                <button type="button" role="radio" data-beat-grid="subtle" aria-checked="true">Subtle</button>
-                <button type="button" role="radio" data-beat-grid="bright" aria-checked="false">Bright</button>
-                <button type="button" role="radio" data-beat-grid="off" aria-checked="false">Off</button>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-dim">Lane dim</label><span id="vis-dim-val" class="vis-val">70%</span></div>
+                <input id="vis-dim" type="range" min="0" max="90" step="5" value="70" aria-label="Lane dim" />
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Direction</span></div>
+                <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Direction">
+                  <button type="button" role="radio" data-scroll-dir="downscroll" aria-checked="true">Down</button>
+                  <button type="button" role="radio" data-scroll-dir="upscroll" aria-checked="false">Up</button>
+                </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Note style</span></div>
+                <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Note style">
+                  <button type="button" role="radio" data-note-style="character" aria-checked="true">Each dancer’s own</button>
+                  <button type="button" role="radio" data-note-style="classic" aria-checked="false">Classic</button>
+                </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Lane colors</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Lane colors">
+                  <button type="button" role="radio" data-lane-palette="deconflicted" aria-checked="true">Standard</button>
+                  <button type="button" role="radio" data-lane-palette="high-contrast" aria-checked="false">High contrast</button>
+                  <button type="button" role="radio" data-lane-palette="classic" aria-checked="false">Classic</button>
+                </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Beat lines</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Beat lines">
+                  <button type="button" role="radio" data-beat-grid="subtle" aria-checked="true">Subtle</button>
+                  <button type="button" role="radio" data-beat-grid="bright" aria-checked="false">Bright</button>
+                  <button type="button" role="radio" data-beat-grid="off" aria-checked="false">Off</button>
+                </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Miss marks</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Miss marks">
+                  <button type="button" role="radio" data-miss-feedback="slate" aria-checked="true">Dim</button>
+                  <button type="button" role="radio" data-miss-feedback="pulse" aria-checked="false">Pulse</button>
+                  <button type="button" role="radio" data-miss-feedback="off" aria-checked="false">Off</button>
+                </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-lift">Hit line height</label><span id="vis-lift-val" class="vis-val">0%</span></div>
+                <input id="vis-lift" type="range" min="0" max="35" step="1" value="0" aria-label="Hit line height" />
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Fast and slow marks</strong><small>Shows if a hit was early or late</small></div>
+                <button id="vis-early-late" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Fast and slow marks"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Beat-snap accents</strong></div>
+                <button id="vis-beat-snap" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Beat-snap accents"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Mirror lanes</strong><small>Swaps left and right</small></div>
+                <button id="vis-mirror" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Mirror lanes"><i></i></button>
               </div>
             </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Miss Feedback</span>
-                <span class="vis-tag">NON-RED</span>
+            <div class="vis-panel" id="visuals-modal-sound" role="tabpanel" data-panel="sound" aria-labelledby="visuals-modal-tab-sound" hidden>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-vol-music">Music</label><span id="vis-vol-music-val" class="vis-val">85%</span></div>
+                <input id="vis-vol-music" type="range" min="0" max="100" step="5" value="85" aria-label="Music" />
+                <small class="vis-subnote">On an iPhone, YouTube follows the volume buttons.</small>
               </div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Miss Feedback">
-                <button type="button" role="radio" data-miss-feedback="slate" aria-checked="true">Slate Dim-Crack</button>
-                <button type="button" role="radio" data-miss-feedback="pulse" aria-checked="false">Subtle Pulse</button>
-                <button type="button" role="radio" data-miss-feedback="off" aria-checked="false">Off</button>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-vol-hits">Hit sounds</label><span id="vis-vol-hits-val" class="vis-val">80%</span></div>
+                <input id="vis-vol-hits" type="range" min="0" max="100" step="5" value="80" aria-label="Hit sounds" />
               </div>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-lift">Receptor Height (LIFT)</label>
-                <span id="vis-lift-val" class="vis-val">0%</span>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-vol-voice">Voices</label><span id="vis-vol-voice-val" class="vis-val">85%</span></div>
+                <input id="vis-vol-voice" type="range" min="0" max="100" step="5" value="85" aria-label="Voices" />
               </div>
-              <input id="vis-lift" type="range" min="0" max="35" step="1" value="0" aria-label="Receptor Height LIFT" />
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Scroll Direction</span>
-                <span class="vis-tag">HIGHWAY</span>
-              </div>
-              <div class="vis-seg vis-seg-2" role="radiogroup" aria-label="Scroll Direction">
-                <button type="button" role="radio" data-scroll-dir="downscroll" aria-checked="true">Downscroll</button>
-                <button type="button" role="radio" data-scroll-dir="upscroll" aria-checked="false">Upscroll</button>
-              </div>
-            </div>
-
-            <div class="vis-toggles">
-              <button id="vis-calm" class="tick" type="button" aria-pressed="false">Calm Background: Off</button>
-              <button id="vis-focus" class="tick" type="button" aria-pressed="false">Focus / Public Mode: Off</button>
-              <button id="vis-early-late" class="tick" type="button" aria-pressed="false">Fast / Slow: Off</button>
-              <button id="vis-beat-snap" class="tick" type="button" aria-pressed="false">Beat-Snap Accents: Off</button>
-              <button id="vis-mirror" class="tick" type="button" aria-pressed="false">Mirror Mod: Off</button>
-              <button id="vis-nofail" class="tick" type="button" aria-pressed="false">No-Fail / Assist: Off</button>
-            </div>
-
-            <div class="vis-group vis-dancer-opacity-group">
-              <div class="vis-group-head">
-                <label for="vis-dancer-opacity">Dancer Opacity</label>
-                <span id="vis-dancer-opacity-val">100%</span>
-              </div>
-              <input id="vis-dancer-opacity" class="vis-dancer-opacity-slider" type="range" min="0" max="100" step="5" value="100" aria-label="Dancer Opacity" />
-              <p id="vis-dancer-opacity-hint" class="vis-hint" hidden>Overridden by Focus Mode</p>
-            </div>
-
-            <div class="vis-divider"><span>Audio, Bluetooth &amp; Calibration</span></div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-offset">Global Audio Offset</label>
-                <span id="vis-offset-val" class="vis-val">0 ms &middot; centered (on beat)</span>
-              </div>
-              <input id="vis-offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Global Audio Offset in milliseconds" />
-              <div class="vis-offset-hints">
-                <span>&larr; Notes feel early (&minus;ms)</span>
-                <span>Notes feel late (+ms) &rarr;</span>
-              </div>
-              <button id="vis-wizard-open" class="vis-wizard-trigger" type="button">Calibrate Offset (10s Tap Wizard)</button>
-              <div id="offset-wizard-panel" class="offset-wizard" hidden>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-offset">Timing</label><span id="vis-offset-val" class="vis-val">0 ms &middot; centered (on beat)</span></div>
+                <input id="vis-offset" type="range" min="-200" max="200" step="5" value="0" aria-label="Timing" />
+                <div class="vis-offset-hints"><span>&larr; Notes feel early</span><span>Notes feel late &rarr;</span></div>
+                <button id="vis-wizard-open" class="vis-wizard-trigger" type="button">Set timing by tapping</button>
+                <div id="offset-wizard-panel" class="offset-wizard" hidden>
                 <div class="wiz-head">
-                  <strong>Tap-to-Calibrate Offset Wizard</strong>
+                  <strong>Tap along with the beat</strong>
                   <span id="wiz-count" class="vis-val">0 / 8 taps</span>
                 </div>
-                <p class="wiz-note">Tap on each beat for 8–10 seconds. Works great for AirPods &amp; Bluetooth audio.</p>
+                <p class="wiz-note">Tap on each beat for 8 to 10 seconds. Do it again after switching headphones.</p>
                 <div class="wiz-stage">
                   <div id="wiz-pulse" class="wiz-pulse" aria-hidden="true"></div>
-                  <button id="wiz-tap-btn" class="wiz-tap-btn" type="button">TAP ON BEAT</button>
+                  <button id="wiz-tap-btn" class="wiz-tap-btn" type="button">Tap</button>
                 </div>
                 <p id="wiz-result" class="wiz-result">Listening for beats&hellip;</p>
                 <div class="wiz-actions">
-                  <button id="wiz-apply-btn" type="button" disabled>Apply Offset</button>
+                  <button id="wiz-apply-btn" type="button" disabled>Use this</button>
                   <button id="wiz-retry-btn" type="button" class="ghost">Retry</button>
                   <button id="wiz-close-btn" type="button" class="ghost">Close</button>
                 </div>
               </div>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Hit sound style</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit sound style">
+                  <button type="button" role="radio" data-hitsound-preset="arcade" aria-checked="true">Arcade click</button>
+                  <button type="button" role="radio" data-hitsound-preset="rim" aria-checked="false">Club snap</button>
+                  <button type="button" role="radio" data-hitsound-preset="wood" aria-checked="false">Soft wood</button>
+                </div>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Hit ticks</strong></div>
+                <button id="tick-toggle" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Hit ticks"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Menu voice</strong></div>
+                <button id="voice-toggle" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Menu voice"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Dancer chimes</strong><small>After every 10 Perfects in a row</small></div>
+                <button id="vis-char-stings" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Dancer chimes"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Mute hit sounds for Bluetooth</strong><small>Wireless headphones play them late</small></div>
+                <button id="vis-bt-mute" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Mute hit sounds for Bluetooth"><i></i></button>
+              </div>
             </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Bluetooth Hitsound-Mute</strong>
-                <small>Silences reactive tap hitsounds while keeping music &amp; idol voices active for wireless audio.</small>
+            <div class="vis-panel" id="visuals-modal-controls" role="tabpanel" data-panel="controls" aria-labelledby="visuals-modal-tab-controls" hidden>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Hit feel</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit feel">
+                  <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
+                  <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
+                  <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
+                </div>
+                <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
               </div>
-              <button id="vis-bt-mute" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Bluetooth Hitsound-Mute"><i></i></button>
+              <div class="vis-group">
+                <div class="vis-group-head"><span>Board shake</span></div>
+                <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Board shake">
+                  <button type="button" role="radio" data-shake="full" aria-checked="true">Full</button>
+                  <button type="button" role="radio" data-shake="light" aria-checked="false">Light</button>
+                  <button type="button" role="radio" data-shake="off" aria-checked="false">Off</button>
+                </div>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Vibration</strong><small id="vis-haptics-note">A light tick on every hit</small></div>
+                <button id="vis-haptics" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Vibration"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Slide between lanes</strong><small>Keep a thumb down and slide to the next note</small></div>
+                <button id="vis-lane-slide" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Slide between lanes"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Swipe notes</strong><small>Keys: A, ; and Space. Off makes them taps</small></div>
+                <button id="vis-swipe-notes" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Swipe notes"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Hold notes on touch</strong><small>Off makes them taps. Changes with the next song</small></div>
+                <button id="vis-touch-holds" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Hold notes on touch"><i></i></button>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-pad-size">Pad size</label><span id="vis-pad-size-val" class="vis-val">100%</span></div>
+                <input id="vis-pad-size" type="range" min="60" max="180" step="5" value="100" aria-label="Pad size" />
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head"><label for="vis-pad-raise">Pad height</label><span id="vis-pad-raise-val" class="vis-val">At the bottom</span></div>
+                <input id="vis-pad-raise" type="range" min="0" max="120" step="4" value="0" aria-label="Pad height" />
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head">
+                  <span>Lane keys</span>
+                  <button id="vis-keys-reset" type="button" class="vis-link-btn">Reset</button>
+                </div>
+                <div class="vis-keybinds" role="group" aria-label="Lane keys">
+                  <button type="button" class="vis-key-btn" data-rebind-lane="0"><small>Lane 1</small><b>D</b></button>
+                  <button type="button" class="vis-key-btn" data-rebind-lane="1"><small>Lane 2</small><b>F</b></button>
+                  <button type="button" class="vis-key-btn" data-rebind-lane="2"><small>Lane 3</small><b>J</b></button>
+                  <button type="button" class="vis-key-btn" data-rebind-lane="3"><small>Lane 4</small><b>K</b></button>
+                </div>
+                <small id="vis-key-hint" class="vis-subnote">Pick a lane, then press a key.</small>
+              </div>
             </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Hitsound Preset</span>
-                <span class="vis-tag">&gt;250 HZ HPF</span>
+            <div class="vis-panel" id="visuals-modal-practice" role="tabpanel" data-panel="practice" aria-labelledby="visuals-modal-tab-practice" hidden>
+              <div class="vis-group">
+                <div class="vis-group-head">
+                  <span>Practice speed</span>
+                  <span id="vis-rate-val" class="vis-val">1.0×</span>
+                </div>
+                <div class="vis-rate-row" role="radiogroup" aria-label="Practice speed">
+                  <button type="button" role="radio" data-vis-rate="0.5" aria-checked="false">0.5×</button>
+                  <button type="button" role="radio" data-vis-rate="0.75" aria-checked="false">0.75×</button>
+                  <button type="button" role="radio" data-vis-rate="0.9" aria-checked="false">0.9×</button>
+                  <button type="button" role="radio" data-vis-rate="1" aria-checked="true">1.0×</button>
+                  <button type="button" role="radio" data-vis-rate="1.1" aria-checked="false">1.1×</button>
+                  <button type="button" role="radio" data-vis-rate="1.25" aria-checked="false">1.25×</button>
+                  <button type="button" role="radio" data-vis-rate="1.5" aria-checked="false">1.5×</button>
+                </div>
+                <small class="vis-subnote">The pitch stays the same. Only 1.0× without a loop saves records.</small>
               </div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hitsound Preset">
-                <button type="button" role="radio" data-hitsound-preset="arcade" aria-checked="true">Arcade Click</button>
-                <button type="button" role="radio" data-hitsound-preset="rim" aria-checked="false">Club Rim/Snap</button>
-                <button type="button" role="radio" data-hitsound-preset="wood" aria-checked="false">Soft Wood</button>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>No-fail</strong><small>Misses cost less. Saves no records</small></div>
+                <button id="vis-nofail" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="No-fail"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Roomier timing</strong><small>12 ms more each side, not in Tour or online. Saves no records</small></div>
+                <button id="vis-roomy" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Roomier timing"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Auto-play</strong><small>Watch the song play itself. Saves no records</small></div>
+                <button id="vis-autoplay" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Auto-play"><i></i></button>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Ghost dancer</strong><small>Race your best run, or a friend’s</small></div>
+                <button id="vis-show-ghost" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Ghost dancer"><i></i></button>
+              </div>
+              <div class="vis-group">
+                <div class="vis-group-head">
+                  <label for="ghost-import-input">Load a friend’s ghost</label>
+                  <button id="ghost-clear-btn" type="button" class="vis-link-btn" hidden>Clear</button>
+                </div>
+                <div class="ghost-import-row">
+                  <input id="ghost-import-input" type="text" placeholder="Paste the link or code" aria-label="Import ghost code or link" />
+                  <button id="ghost-import-btn" type="button">Load</button>
+                </div>
+                <small id="ghost-active-status" class="vis-subnote"></small>
+              </div>
+              <div class="vis-compact-card">
+                <div class="vis-compact-copy"><strong>Record clips</strong><small id="vis-record-note">Adds a Record button during play</small></div>
+                <button id="vis-record-clips" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Record clips"><i></i></button>
               </div>
             </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-vol-music">Music Volume</label>
-                <span id="vis-vol-music-val" class="vis-val">85%</span>
-              </div>
-              <input id="vis-vol-music" type="range" min="0" max="100" step="5" value="85" aria-label="Music Volume" />
-              <small class="vis-subnote">YouTube volume uses device volume buttons on iPhone Safari.</small>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-vol-hits">Hitsounds Volume</label>
-                <span id="vis-vol-hits-val" class="vis-val">80%</span>
-              </div>
-              <input id="vis-vol-hits" type="range" min="0" max="100" step="5" value="80" aria-label="Hitsounds Volume" />
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-vol-voice">Voices Volume</label>
-                <span id="vis-vol-voice-val" class="vis-val">85%</span>
-              </div>
-              <input id="vis-vol-voice" type="range" min="0" max="100" step="5" value="85" aria-label="Voices Volume" />
-            </div>
-
-            <div class="vis-divider"><span>Practice, Audio &amp; Showcase</span></div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Practice Speed / Rate</span>
-                <span id="vis-rate-val" class="vis-val">1.0×</span>
-              </div>
-              <div class="vis-rate-row" role="radiogroup" aria-label="Practice Speed Rate">
-                <button type="button" role="radio" data-vis-rate="0.5" aria-checked="false">0.5×</button>
-                <button type="button" role="radio" data-vis-rate="0.75" aria-checked="false">0.75×</button>
-                <button type="button" role="radio" data-vis-rate="0.9" aria-checked="false">0.9×</button>
-                <button type="button" role="radio" data-vis-rate="1" aria-checked="true">1.0×</button>
-                <button type="button" role="radio" data-vis-rate="1.1" aria-checked="false">1.1×</button>
-                <button type="button" role="radio" data-vis-rate="1.25" aria-checked="false">1.25×</button>
-                <button type="button" role="radio" data-vis-rate="1.5" aria-checked="false">1.5×</button>
-              </div>
-              <small class="vis-subnote">Pitch-preserved playback. Runs at ≠ 1.0× or with A–B loop do not overwrite PBs or streaks.</small>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Character Hit Stings</strong>
-                <small>Pure Web Audio character chimes on 10-combo Perfect milestones (respects Hitsounds &amp; Bluetooth mute).</small>
-              </div>
-              <button id="vis-char-stings" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Character Hit Stings"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Ghost Dancers &amp; Pace</strong>
-                <small>Shows the holographic ghost dancer and the live +/- score delta against your PB or an imported friend Ghost during play.</small>
-              </div>
-              <button id="vis-show-ghost" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Ghost Dancers &amp; Pace"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Lite Mode</strong>
-                <small>For older phones and computers. Keeps your dancer, the notes and the song, and leaves out the crowd, the neon dancers and the moving background.</small>
-              </div>
-              <button id="vis-lite" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Lite Mode"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Neon Backup Dancers</strong>
-                <small>Neon dancers and little phone charms that light up as your streak grows. New lights at 25, 50 and 100.</small>
-              </div>
-              <button id="vis-neon-crew" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Neon Backup Dancers"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Picture-in-Picture</strong>
-                <small>A little window beside the lanes: a camera on your dancer after big streaks, your rival calling, and Static in Tour.</small>
-              </div>
-              <button id="vis-pip" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Picture-in-Picture"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Auto-Play Showcase</strong>
-                <small>Plays charts automatically with Perfect timing to preview patterns or watch dancers. Excluded from PB/streak/unlocks.</small>
-              </div>
-              <button id="vis-autoplay" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Auto-Play Showcase"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Record Gameplay Clips</strong>
-                <small id="vis-record-note">Off by default. When on, a Record button appears during play. Press it to start, press Stop &amp; Save to download the clip.</small>
-              </div>
-              <button id="vis-record-clips" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Record Gameplay Clips"><i></i></button>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Duo Choreography</span>
-                <span class="vis-tag">STAGE</span>
-              </div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Duo Choreography">
-                <button type="button" role="radio" data-duo-mode="solo" aria-checked="false">Solo Only</button>
-                <button type="button" role="radio" data-duo-mode="auto" aria-checked="true">Auto</button>
-                <button type="button" role="radio" data-duo-mode="always" aria-checked="false">Always On</button>
-              </div>
-              <small class="vis-subnote"><b>Auto</b>: your duo joins at Peak Groove. <b>Solo Only</b>: your duo never takes over. <b>Always On</b>: your duo stays on during play. Focus Mode keeps the stage solo.</small>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="ghost-import-input">Import Shareable Ghost Code</label>
-                <button id="ghost-clear-btn" type="button" class="vis-link-btn" hidden>Clear Imported</button>
-              </div>
-              <div class="ghost-import-row">
-                <input id="ghost-import-input" type="text" placeholder="Paste #ghost=... link or code" aria-label="Import ghost code or link" />
-                <button id="ghost-import-btn" type="button">Load</button>
-              </div>
-              <small id="ghost-active-status" class="vis-subnote">No imported ghost active. Local PB ghosts load automatically.</small>
-            </div>
-
-            <div class="vis-divider"><span>Hit Feel</span></div>
-
-            <div class="vis-group">
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Hit Feel">
-                <button type="button" role="radio" data-feel="classic" aria-checked="false">Classic</button>
-                <button type="button" role="radio" data-feel="snappy" aria-checked="false">Snappy</button>
-                <button type="button" role="radio" data-feel="heavy" aria-checked="true">Heavy</button>
-              </div>
-              <small class="vis-subnote feel-about">The whole cabinet kicks on every hit and beams shoot up the lanes. A miss muffles the song.</small>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head"><span>Board Shake</span></div>
-              <div class="vis-seg vis-seg-3" role="radiogroup" aria-label="Board Shake">
-                <button type="button" role="radio" data-shake="full" aria-checked="true">Full</button>
-                <button type="button" role="radio" data-shake="light" aria-checked="false">Light</button>
-                <button type="button" role="radio" data-shake="off" aria-checked="false">Off</button>
-              </div>
-              <small class="vis-subnote">How far the board moves on hits, misses and swipes. The sound and lights stay.</small>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Roomier Timing</strong>
-                <small>A trial: every hit gets 12 ms more room on each side. Not in Tour or online versus, and these runs save no records.</small>
-              </div>
-              <button id="vis-roomy" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Roomier Timing"><i></i></button>
-            </div>
-
-            <div class="vis-divider"><span>Touch &amp; Controller</span></div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Vibration on Hits</strong>
-                <small id="vis-haptics-note">A light tick on every hit, on phones and controllers that can shake.</small>
-              </div>
-              <button id="vis-haptics" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Vibration on Hits"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Slide Between Lanes</strong>
-                <small>Keep a thumb down and slide it into the next lane to play a note there.</small>
-              </div>
-              <button id="vis-lane-slide" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Slide Between Lanes"><i></i></button>
-            </div>
-
-            <div class="vis-row">
-              <div>
-                <strong>Swipe Notes</strong>
-                <small>A note with its arrow bursting out asks for a quick swipe, four joined notes for a swipe up, and a band of small notes for a slide across the lanes. Keys: A, ; and Space. Controller: push a stick. Off makes them normal notes right away, and on starts with the next song.</small>
-              </div>
-              <button id="vis-swipe-notes" class="vis-switch" type="button" role="switch" aria-checked="true" aria-label="Swipe Notes"><i></i></button>
-            </div>
-
-            <div class="vis-compact-card">
-              <div class="vis-compact-copy">
-                <strong>Hold Notes on Touch</strong>
-                <small>When off, hold notes become single taps on a touch screen. Keyboard and controller always have them. Takes effect from the next song.</small>
-              </div>
-              <button id="vis-touch-holds" class="vis-switch" type="button" role="switch" aria-checked="false" aria-label="Hold Notes on Touch"><i></i></button>
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-pad-size">Touch Pad Size</label>
-                <span id="vis-pad-size-val" class="vis-val">100%</span>
-              </div>
-              <input id="vis-pad-size" type="range" min="60" max="180" step="5" value="100" aria-label="Touch Pad Size" />
-            </div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <label for="vis-pad-raise">Touch Pad Height</label>
-                <span id="vis-pad-raise-val" class="vis-val">At the bottom</span>
-              </div>
-              <input id="vis-pad-raise" type="range" min="0" max="120" step="4" value="0" aria-label="Touch Pad Height" />
-              <small class="vis-subnote">Lifts the pads away from the bottom edge, closer to your thumbs.</small>
-            </div>
-
-            <div class="vis-divider"><span>Custom 4K Keybinds</span></div>
-
-            <div class="vis-group">
-              <div class="vis-group-head">
-                <span>Lane Keys</span>
-                <button id="vis-keys-reset" type="button" class="vis-link-btn">Reset Defaults (D F J K)</button>
-              </div>
-              <div class="vis-keybinds" role="group" aria-label="Custom 4K Keybinds">
-                <button type="button" class="vis-key-btn" data-rebind-lane="0"><small>Lane 1</small><b>D</b></button>
-                <button type="button" class="vis-key-btn" data-rebind-lane="1"><small>Lane 2</small><b>F</b></button>
-                <button type="button" class="vis-key-btn" data-rebind-lane="2"><small>Lane 3</small><b>J</b></button>
-                <button type="button" class="vis-key-btn" data-rebind-lane="3"><small>Lane 4</small><b>K</b></button>
-              </div>
-              <small id="vis-key-hint" class="vis-subnote">Click any lane button, then press a key. Duplicate keys swap automatically.</small>
-            </div>
-          </div>
-          <div class="visuals-foot">
-            <span>Accessible from Menu &amp; Pause</span>
-            <button id="visuals-close" type="button">Done</button>
           </div>
         </div>
       </div>
@@ -1226,34 +1071,41 @@
       </div>
 
       <div id="cosmetics-modal" class="visuals-modal" hidden>
-        <div class="visuals-card cosmetics-card" role="dialog" aria-labelledby="cosmetics-title">
+        <div class="visuals-card tabbed-card" role="dialog" aria-labelledby="cosmetics-title">
           <div class="visuals-head">
-            <h2 id="cosmetics-title">★ Cosmetics &amp; Daily Streak</h2>
-            <span class="visuals-badge">100% Cosmetic</span>
+            <h2 id="cosmetics-title">Unlocks</h2>
+            <button id="cosmetics-close" type="button">Done</button>
+          </div>
+          <div class="card-tabs" role="tablist" aria-label="Unlocks">
+            <button type="button" role="tab" id="cosmetics-modal-tab-outfits" data-tab="outfits" aria-controls="cosmetics-modal-outfits" aria-selected="true">Outfits<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="cosmetics-modal-tab-skins" data-tab="skins" aria-controls="cosmetics-modal-skins" aria-selected="false">Skins<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="cosmetics-modal-tab-frames" data-tab="frames" aria-controls="cosmetics-modal-frames" aria-selected="false">Frames<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="cosmetics-modal-tab-titles" data-tab="titles" aria-controls="cosmetics-modal-titles" aria-selected="false">Titles<i class="new-dot" hidden aria-hidden="true"></i></button>
+            <button type="button" role="tab" id="cosmetics-modal-tab-stories" data-tab="stories" aria-controls="cosmetics-modal-stories" aria-selected="false">Stories<i class="new-dot" hidden aria-hidden="true"></i></button>
           </div>
           <div class="visuals-body">
             <dl class="streak-summary" id="streak-summary">
-              <div><dt>Current Streak</dt><dd id="st-current">0d</dd></div>
-              <div><dt>Best Streak</dt><dd id="st-best">0d</dd></div>
-              <div><dt>Legit Clears</dt><dd id="st-clears">0</dd></div>
-              <div><dt>Best Combo</dt><dd id="st-combo">0</dd></div>
+              <div><dt>Streak</dt><dd id="st-current">0d</dd></div>
+              <div><dt>Best streak</dt><dd id="st-best">0d</dd></div>
+              <div><dt>Clears</dt><dd id="st-clears">0</dd></div>
+              <div><dt>Best combo</dt><dd id="st-combo">0</dd></div>
             </dl>
-            <p class="vis-subnote">All six dancers stay unlocked &amp; 100% cosmetic. Unlock bonus Stage Frames &amp; Profile Titles via legit runs.</p>
-            <div class="vis-divider"><span>Alternate Outfits (100% Cosmetic)</span></div>
-            <div id="cosmetics-outfits" class="cosmetics-grid"></div>
-            <div class="vis-divider"><span>Board Theme Skins</span></div>
-            <div id="cosmetics-skins" class="cosmetics-grid"></div>
-            <div class="vis-divider"><span>Stage Accent Frames</span></div>
-            <div id="cosmetics-frames" class="cosmetics-grid"></div>
-            <div class="vis-divider"><span>Player Profile Titles</span></div>
-            <div id="cosmetics-titles" class="cosmetics-grid"></div>
-            <div class="vis-divider"><span>Opt-In Story Beats Gallery (12 Beats)</span></div>
-            <p class="vis-subnote">Click any unlocked beat to read. Strictly opt-in — never interrupts gameplay.</p>
-            <div id="cosmetics-stories" class="cosmetics-grid story-gallery-grid"></div>
-          </div>
-          <div class="visuals-foot">
-            <span>Saved locally · Zero server</span>
-            <button id="cosmetics-close" type="button">Done</button>
+            <div class="un-panel" id="cosmetics-modal-outfits" role="tabpanel" data-panel="outfits" aria-labelledby="cosmetics-modal-tab-outfits">
+              <div id="cosmetics-outfits" class="cosmetics-grid"></div>
+            </div>
+            <div class="un-panel" id="cosmetics-modal-skins" role="tabpanel" data-panel="skins" aria-labelledby="cosmetics-modal-tab-skins" hidden>
+              <div id="cosmetics-skins" class="cosmetics-grid"></div>
+            </div>
+            <div class="un-panel" id="cosmetics-modal-frames" role="tabpanel" data-panel="frames" aria-labelledby="cosmetics-modal-tab-frames" hidden>
+              <div id="cosmetics-frames" class="cosmetics-grid"></div>
+            </div>
+            <div class="un-panel" id="cosmetics-modal-titles" role="tabpanel" data-panel="titles" aria-labelledby="cosmetics-modal-tab-titles" hidden>
+              <div id="cosmetics-titles" class="cosmetics-grid"></div>
+            </div>
+            <div class="un-panel" id="cosmetics-modal-stories" role="tabpanel" data-panel="stories" aria-labelledby="cosmetics-modal-tab-stories" hidden>
+              <div id="story-cast" class="story-cast" role="group" aria-label="Whose stories"></div>
+              <div id="cosmetics-stories" class="cosmetics-grid story-gallery-grid"></div>
+            </div>
           </div>
         </div>
       </div>

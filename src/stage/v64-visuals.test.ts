@@ -31,10 +31,10 @@ describe('v64 menu tickers and GW2 side equalizers', () => {
       trackSubtitle: 'Arcade electro rush',
       characterName: 'Neon',
       difficulty: 'normal',
-      youtubeLabel: 'DONOHARM',
+      youtubeLabel: 'ROAD TRIP',
     });
     expect(yt.top).toContain('YOU ARE LISTENING TO THIS PLAYLIST');
-    expect(yt.top).toContain('DONOHARM');
+    expect(yt.top).toContain('ROAD TRIP');
     expect(yt.bottom).toContain('PLAYLIST LINKS PLAY THE WHOLE LIST');
   });
 

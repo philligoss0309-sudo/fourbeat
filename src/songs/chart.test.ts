@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chartFromAccents, generateYoutubeChart } from './chart';
 import { accuracyOf, describeOffset, letterGrade } from '../rules/grade';
 import { Run, classify, scoreMultiplier, windowsFor } from '../rules/game';
-import { DEFAULT_PLAYLIST_URL, parseYouTubeInput } from './parseUrl';
+import { parseYouTubeInput } from './parseUrl';
 import { readFileSync } from 'node:fs';
 import { TRACK_LIST, buildTrack, gridTime, trackMeta } from './tracks';
 import { GROOVE_START, type Difficulty, type Note } from '../rules/types';
@@ -47,8 +47,8 @@ function assertPlayable(notes: Note[], bpm: number, difficulty: Difficulty): voi
 }
 
 describe('YouTube links', () => {
-  it('reads the default DoNoHarm playlist', () => {
-    expect(parseYouTubeInput(DEFAULT_PLAYLIST_URL)).toEqual({ kind: 'playlist', id: 'PLHr-R-505ZIs' });
+  it('reads a YouTube Music playlist page', () => {
+    expect(parseYouTubeInput('https://music.youtube.com/playlist?list=PLHr-R-505ZIs')).toEqual({ kind: 'playlist', id: 'PLHr-R-505ZIs' });
   });
 
   it('parses videos, shorts, and playlist pages', () => {
