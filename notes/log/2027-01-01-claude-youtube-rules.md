@@ -2,7 +2,7 @@
 
 - Model and branch: Claude, `claude/youtube-rules`
 - Started from `dev` at commit: a33e242, with `claude/menu-cleanup` (pull request 51, afc6259) merged in, because both rewrite the menu
-- Status: in progress
+- Status: merged, pull request 53
 - Files this touches: `index.html`, `public/privacy.html`, `public/sw.js`, `src/main.ts`, `src/style.css`, `src/songs/`, `src/app/backup.ts`, `src/menu/`, `src/versions/v11.ts`, `src/versions/v13_1.ts`
 
 Patrick chose on 2026-12-31 (16:56 Pacific) to remove SoundCloud and rebuild the YouTube player.
