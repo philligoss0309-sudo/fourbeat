@@ -33,8 +33,8 @@ export const BACKED_UP = [
   'fourbeat-ghost-v1',
   'fourbeat-scores-v1',
 ] as const;
-/** Sound timing belongs to one device's speakers, the callout keys only shuffle voices, and the last is this feature's own. */
-export const LEFT_OUT = ['fourbeat-timing-setup-v1', 'fourbeat-grade-callouts-v1', 'fourbeat-versus-callouts-v1', 'fourbeat-backup-v1'] as const;
+/** The photosensitivity warning is shown once per browser; sound timing belongs to one device's speakers, the callout keys only shuffle voices, and the last is this feature's own. */
+export const LEFT_OUT = ['fourbeat-photosensitivity-v1', 'fourbeat-timing-setup-v1', 'fourbeat-grade-callouts-v1', 'fourbeat-versus-callouts-v1', 'fourbeat-backup-v1'] as const;
 /** Settings that suit one device: its sound delay, its speed and where thumbs reach. */
 export const DEVICE_PREFS = ['offsetMs', 'bluetoothMute', 'lite', 'padSize', 'padRaise', 'touchHolds'] as const;
 /** Ghosts are most of the size, so the code goes without them. */

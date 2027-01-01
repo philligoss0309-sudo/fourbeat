@@ -50,7 +50,8 @@ Change one of these only on purpose, and change it here too.
 ## Versions
 Newest first. Dates are Pacific. The cache name in `public/sw.js` is the build number (`v99` means `fourbeat-shell-v99`).
 
-### Unreleased: on `dev` and the test site, v105
+### Unreleased: on `dev` and the test site, v106
+- **Photosensitivity warning** before first play, already live in v100 (#54).
 - **Player charts:** browse, play, like and report charts others made for the game's songs, and post your own ([log](notes/log/2026-12-31-claude-player-charts.md)). The server part is already live.
 - **Leaderboards** for every built-in song and level, under made-up arcade names ([log](notes/log/2026-12-31-claude-leaderboards.md)). The server part is already live.
 - **Special moves in the chart editor** and in chart links ([log](notes/log/2026-12-31-claude-editor-moves.md)).
@@ -60,7 +61,10 @@ Newest first. Dates are Pacific. The cache name in `public/sw.js` is the build n
 - This bible, and the merge audit ([log](notes/log/2026-12-31-claude-bible-audit.md)).
 - The working agreement between Grok and Claude, and an asset log ([log](notes/log/2026-12-31-claude-working-agreement.md)).
 
-### 2026-12-30, evening: lighter game and Lite mode, v99 (`c26e24f`) - LIVE NOW
+### 2027-01-01: photosensitivity warning, v100 (`83bdba0`) - LIVE NOW
+- Shows a photosensitivity warning before first play.
+
+### 2026-12-30, evening: lighter game and Lite mode, v99 (`c26e24f`)
 - Less drawing and memory in every mode and look ([log](notes/log/2026-12-31-claude-optimize-3.md)).
 - Lite mode, off by default ([log](notes/log/2026-12-31-claude-lite-mode.md)).
 
