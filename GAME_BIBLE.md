@@ -59,6 +59,7 @@ Newest first. Dates are Pacific. The cache name in `public/sw.js` is the build n
 - **Smoother songs on iPhone:** pictures unpack off the main thread ([log](notes/log/2026-12-31-claude-smooth-phone.md)).
 - **Slash transition** between menus ([log](notes/log/2026-12-31-claude-menu-cuts.md)).
 - This bible, and the merge audit ([log](notes/log/2026-12-31-claude-bible-audit.md)).
+- The working agreement between Grok and Claude, and an asset log ([log](notes/log/2026-12-31-claude-working-agreement.md)).
 
 ### 2026-12-30, evening: lighter game and Lite mode, v99 (`c26e24f`) - LIVE NOW
 - Less drawing and memory in every mode and look ([log](notes/log/2026-12-31-claude-optimize-3.md)).

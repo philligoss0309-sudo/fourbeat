@@ -6,6 +6,7 @@ Tests say the code runs. This says the work of many separate threads still adds 
 | When | What to run | Who |
 |---|---|---|
 | Every pull request into `dev` | `npm run audit` (also in the automatic check), then the specialists the change touches | The model that opened it |
+| Before that pull request is merged | The cross-audit in `notes/AGREEMENT.md`, against an exact commit | The other model |
 | Before a release | All specialists, over everything since the last release | A fresh thread that built none of it |
 | After a release | Move Unreleased in `GAME_BIBLE.md` under a dated heading with its commit and build, and check the live site serves that build | Whoever released it |
 
@@ -16,7 +17,7 @@ Each reads the diff, then asks how it sits beside the parts it didn't touch.
 
 **1. Code health.** Tests, types and build pass. No second copy of something that exists. New files sit in the right folder. A new save key is in `src/app/backup.ts`. A new screen is in `src/menu/cuts.ts`. New art and sound load after the first tap, and big pictures needed mid-song go through `src/stage/off-thread.ts`. Nothing gets slower without a number.
 
-**2. Look and art.** Against `ART_BIBLE.md`. Look at the change on a phone (390x844) and a computer (1280x800), and in all six looks when it draws on the board or a menu. Same buttons, headings and way back as the neighbouring screens. Crops never make a dancer look undressed. Lite, Calm, Focus and reduced motion still work.
+**2. Look and art.** Against `ART_BIBLE.md`. Look at the change on a phone (390x844) and a computer (1280x800), and in all six looks when it draws on the board or a menu. Same buttons, headings and way back as the neighbouring screens. Crops never make a dancer look undressed. New art is in `notes/ASSETS.md`, and Patrick's approval of it is final. Lite, Calm, Focus and reduced motion still work.
 
 **3. Gameplay.** Against "Rules of play" and the mode table in `GAME_BIBLE.md`. Does the change reach every mode it should, or does the table say why not? Playable with two thumbs, keys and a controller. A chart change means `npm run scores:limits` and a server update before release. A Tour number means `npm run sim:tour`.
 

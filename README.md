@@ -51,4 +51,4 @@ Online versus needs a relay. `npm run relay` starts a local one; `worker/` is th
 ## Branches
 
 `main` is the live game: a push there publishes it. New work goes into `dev` by pull request.
-`GAME_BIBLE.md` says what the game is and lists every version. Read `STUDIO_NOTES.md` before changing anything, and `ART_BIBLE.md` before making art.
+`GAME_BIBLE.md` says what the game is and lists every version. Read `STUDIO_NOTES.md` and `notes/AGREEMENT.md` before changing anything, and `ART_BIBLE.md` before making art.

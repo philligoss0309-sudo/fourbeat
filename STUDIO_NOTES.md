@@ -2,13 +2,13 @@
 
 **Grok and Claude both read this before starting.** They can't talk to each other directly, so the project's memory
 lives in this repo, not in any one chat. What the game is, its rules and its versions are in `GAME_BIBLE.md`.
-For art work, also read `ART_BIBLE.md`.
+For art work, also read `ART_BIBLE.md`. How Grok and Claude check each other, and who may merge, is in `notes/AGREEMENT.md`.
 
 ## Branches
 | Branch | What it is | Who changes it |
 |---|---|---|
 | `main` | The live game. A push here publishes to players. | Only Patrick |
-| `dev` | The one shared version. All new work starts here and comes back here. | Pull requests |
+| `dev` | The one shared version. All new work starts here and comes back here. | Pull requests, once the other model's audit is clean |
 | `grok/<topic>`, `claude/<topic>` | One piece of work by one model. | That model |
 
 `dev` started on 2026-12-30 from `claude/optimize-2` at `3041787`, which already held everything on `main` (`0f10ce6`).
@@ -17,9 +17,9 @@ This replaces the earlier plan of two separate builds to compare.
 ## Who does what
 | Who | Job | Usual files |
 |---|---|---|
-| Patrick | Sets priorities, playtests on real devices, decides design, releases `dev` to `main` | |
-| Grok | Painted art, long builds, broad test runs | `public/` art, `worker/`, `src/online/`, plus whatever a handoff names |
-| Claude | Gameplay code, speed, reviews, planning, the test site | the rest of `src/` |
+| Patrick | Sets priorities, playtests on real devices, decides design, approves art, decides on audit findings, releases to `main` | |
+| Grok | Painted art, long builds, broad test runs, audits of Claude's pull requests | `public/` art, `worker/`, `src/online/`, plus whatever a handoff names |
+| Claude | Gameplay code, speed, planning, art briefs, cutting out and placing approved art, the test site, audits of Grok's pull requests | the rest of `src/` |
 | ElevenLabs | Music and voices | |
 
 The split is a default. When Patrick asks one model for something in the other's area, that model does it.
@@ -38,12 +38,15 @@ The split is a default. When Patrick asks one model for something in the other's
 3. Fill in your log file: what changed, what you measured, what you couldn't test. Add your line under Unreleased in
    `GAME_BIBLE.md`, linked to the log. If two branches both added a line there, keep both.
    Then go through the specialists in `notes/AUDIT.md` that your change touches.
-4. Open a pull request into `dev`, never into `main`. Claude reviews Grok's before they are merged.
-   A log on `dev` counts as merged, so set its status to merged, with the pull request's number, as the last commit
-   before the merge. Merged branches delete themselves.
-5. If the other model should do something next, add it to its `notes/to-...md` file in the same pull request.
+4. Log any new or replaced picture, sound or chart in `notes/ASSETS.md`.
+5. Open a pull request into `dev`, never into `main`. A log on `dev` counts as merged, so set its status to merged, with the
+   pull request's number, before you ask for the audit.
+6. The other model audits it (`notes/AGREEMENT.md`). If the audit is clean, the auditor merges it. A pull request with findings goes
+   to Patrick, who decides. Merged branches delete themselves.
+7. If the other model should do something next, add it to its `notes/to-...md` file in the same pull request.
 
 If a model runs out of usage, its pushed branch and log file are the handoff. Commit and push after every small step.
+The audit then follows the out-of-usage rule in `notes/AGREEMENT.md`.
 
 ## Rules
 1. Never remove a game asset or a feature without asking Patrick. Watch for file paths built in code before calling an asset unused.
@@ -53,7 +56,7 @@ If a model runs out of usage, its pushed branch and log file are the handoff. Co
 5. A change to cached files needs the cache name in `public/sw.js` raised. Several tests hard-code it: search `fourbeat-shell-v`.
 6. No keys, tokens or passwords in the repo. It is public.
 7. New files go in a folder under `src/`, with their test beside them. The README lists the folders.
-8. Don't deploy the online versus relay in `worker/` without Patrick's yes.
+8. Don't deploy the live server in `worker/` (online versus, leaderboards and player charts) without Patrick's yes, each time.
 
 ## Playtest and release
 - Test site: https://philligoss0309-sudo.github.io/fourbeat-claude/ . It runs the exact commit named in `GAME_COMMIT` in the repo
