@@ -10,6 +10,7 @@
 - `notes/AGREEMENT.md` is version 2, which Patrick approved on 2026-12-31. The first commits on this branch held an earlier wording.
   Its "Order of work" is left out because it is done: pull request 48 was merged first. Unreleased characters aren't named.
 - `notes/ASSETS.md` starts empty.
+- Follow-up on `claude/private-asset-log`: the agreement names the private repo that holds the log of unreleased work.
 - `STUDIO_NOTES.md` said only Claude reviews, and only Grok's work. Now each audits the other.
 - `npm run audit` checks the paths named in both new files.
 
