@@ -29,7 +29,7 @@ for (const log of tracked.filter((f) => /^notes\/log\/\d.*\.md$/.test(f))) {
 }
 
 // Paths named in the living documents. Logs are history, so they may name files that have moved since.
-const docs = ['AGENTS.md', 'ART_BIBLE.md', 'GAME_BIBLE.md', 'README.md', 'STUDIO_NOTES.md', 'notes/AUDIT.md', 'notes/to-claude.md', 'notes/to-grok.md'];
+const docs = ['AGENTS.md', 'ART_BIBLE.md', 'GAME_BIBLE.md', 'README.md', 'STUDIO_NOTES.md', 'notes/AGREEMENT.md', 'notes/ASSETS.md', 'notes/AUDIT.md', 'notes/to-claude.md', 'notes/to-grok.md'];
 for (const doc of docs) {
   const text = read(doc);
   const named = [...text.matchAll(/`((?:src|scripts|public|worker|notes)\/[\w./-]+)`/g), ...text.matchAll(/\]\(((?:src|notes|scripts)\/[^)]+)\)/g)];
