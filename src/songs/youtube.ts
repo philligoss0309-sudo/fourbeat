@@ -502,7 +502,7 @@ export class YouTubePlayer {
     try {
       if (this.target.kind === 'playlist') {
         // YouTube ignores cuePlaylist() while the player is already showing a
-        // playlist (e.g. the default Do No Harm playlist), so the old playlist
+        // playlist, so the old playlist
         // stayed on screen while the new one was reported ready. Leaving
         // playlist mode first with stopVideo() makes the cue take effect.
         // stopVideo() does not start playback.

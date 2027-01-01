@@ -16,14 +16,16 @@ Patrick chose on 2026-12-31 (16:56 Pacific) to remove SoundCloud and rebuild the
 - **Privacy page:** `public/privacy.html`, linked there and in Menu. Change it whenever what the game stores or sends changes.
 - **Video titles are no longer saved.** Ones saved earlier are dropped on load. A favorite saved without a label is called "Playlist 1" or "Video 1", not the video's title.
 - **SoundCloud is gone:** its button, player, links, per-song saves and styles, and the tempo lookup by ISRC, which only SoundCloud used. Anyone whose last source was SoundCloud opens on Instant Play. A SoundCloud link pasted into the YouTube box gets a short explanation. SoundCloud saves already on a device are left alone but no longer used or backed up. Older backups that hold them still load.
+- **No default playlist** (Patrick, 2026-12-31, 17:18 Pacific: open on a soundtrack song, so the effects that follow the music can work). The YouTube box starts empty and the game opens on Hyperdrive Neon, or on the soundtrack song picked last. Old saves hold the default playlist whether or not anyone chose it, so it is dropped unless it is among the favorites. Other saved links still open as before (`openingSource` in `src/songs/youtube-view.ts`).
 
 ## Tests removed or changed
 - Removed with the feature: `src/songs/soundcloud.test.ts`, the SoundCloud groups in `v13_1.test.ts` and `v14_1.test.ts`, and the ISRC-first test in `bpm-panel.test.ts`.
 - Changed: the saved-title check in `v11.test.ts` now checks that titles are dropped, `callouts.test.ts` checks YouTube's resume line in place of SoundCloud's, and `bpm-panel.test.ts` uses a YouTube song.
+- Changed for the default playlist: `chart.test.ts` and `v64-visuals.test.ts` use a plain link and label in place of it.
 - Added: `src/songs/youtube-view.test.ts`, and an old backup with SoundCloud saves in `backup.test.ts`.
 
 ## Measured
-- `npm run audit` 0 errors and 0 warnings, 737 of 737 tests pass, and the build passes.
+- `npm run audit` 0 errors and 0 warnings, 741 of 741 tests pass, and the build passes.
 - Chromium with the stand-in player at 1280x800, 1920x1080, 1366x640, 390x844 and 844x390. Pixels inside the player were compared while the menu cleared and a song ran: nothing drew over it. Full-window effect layers painted solid green left the player clear.
 - Player size in a song: 356x200 at 1280x800 and 1366x640, 480x270 at 1920x1080, 360x203 at 390x844, 342x200 at 844x390, 330x200 at 360x640, never under 200 tall.
 - Lane height in a song, before and after: 363 and 346 at 1280x800, 434 and 377 at 390x844, 301 and 242 at 375x667, 278 and 215 at 360x640, 7 and 227 at 844x390.

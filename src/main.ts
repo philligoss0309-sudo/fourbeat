@@ -16,7 +16,7 @@ import { builtInNotes } from './songs/charts';
 import { accuracyOf, describeOffset, gradeLabel, judgedCount, letterGrade } from './rules/grade';
 import { Run, type JudgeEvent } from './rules/game';
 import { Input, isPauseOverlayTouch } from './rules/input';
-import { DEFAULT_PLAYLIST_URL, parseYouTubeInput, type YtTarget } from './songs/parseUrl';
+import { parseYouTubeInput, type YtTarget } from './songs/parseUrl';
 import { Renderer } from './stage/render';
 import type { EffectHost } from './effects/show';
 import { TourEffects } from './effects/tour';
@@ -70,7 +70,7 @@ import { ALT_OUTFITS,
  type OutfitId, } from './dancers/characters';
 import { visualTier } from './rules/visual';
 import { YouTubePlayer } from './songs/youtube';
-import { agreeToYoutube, isSoundCloudLink, shareInView, youtubeAgreed } from './songs/youtube-view';
+import { agreeToYoutube, isSoundCloudLink, openingSource, shareInView, youtubeAgreed } from './songs/youtube-view';
 import {
   ComboCheerTracker,
   STORY_BEATS,
@@ -435,7 +435,7 @@ function syncMenuTicker(): void {
   const meta = trackMeta(trackId);
   const trackBtn = document.getElementById(`track-${trackId}`);
   const emText = trackBtn?.querySelector('em')?.textContent?.split('·')[0]?.trim() || 'Arcade Electro Rush';
-  const ytLabel = ytFavLabel.value.trim() || yt.title || 'DONOHARM';
+  const ytLabel = ytFavLabel.value.trim() || yt.title;
   const copy = menuTickerCopy({
     mode,
     trackTitle: meta.title,
@@ -1677,7 +1677,7 @@ function setMode(next: Mode): void {
   syncPracticeUi();
   save();
   if (next === 'youtube') {
-    ytCard.hidden = false;
+    ytCard.hidden = !currentTarget(); // nothing to show until a link is pasted
     syncYtAgreed();
     const target = currentTarget();
     if (!target || !youtubeOk) return;
@@ -1913,6 +1913,7 @@ async function onPlay(): Promise<void> {
   }
   const target = currentTarget();
   if (!target) {
+    if (screen === 'menu' && stageMenu?.sheet !== 'source') stageMenu?.openSheet('source'); // where the link goes
     toast('Paste a YouTube or YouTube Music video or playlist link.');
     return;
   }
@@ -3695,8 +3696,9 @@ function loadPrefs(): void {
   applyBpm(typeof prefs.bpm === 'number' ? prefs.bpm : 120, false);
   applyOffset(visuals.offsetMs);
   applyVisualSettings(false);
-  ytUrl.value = typeof prefs.ytUrl === 'string' && prefs.ytUrl.trim() ? prefs.ytUrl : DEFAULT_PLAYLIST_URL;
-  setMode(prefs.mode === 'youtube' ? 'youtube' : 'synth');
+  const start = openingSource(prefs, savedPlaylists.map((item) => item.url));
+  ytUrl.value = start.link;
+  setMode(start.mode);
   ghostStore = loadGhostStore();
   dailyStreak = loadDailyStreak();
   cosmetics = loadCosmetics();
@@ -4164,11 +4166,11 @@ function applyUrlHashParams(): void {
   if (!hash) return;
   const ytSeed = parseYoutubeChartHash(hash);
   if (ytSeed) {
+    ytUrl.value = `https://www.youtube.com/watch?v=${ytSeed.videoId}`;
     setMode('youtube');
     setDifficulty(ytSeed.difficulty);
     applyBpm(ytSeed.bpm, false);
     applyOffset(ytSeed.offsetMs);
-    ytUrl.value = `https://www.youtube.com/watch?v=${ytSeed.videoId}`;
     ytVideoMeta = upsertYtVideoMeta(ytVideoMeta, ytSeed.videoId, { bpm: ytSeed.bpm, offsetMs: ytSeed.offsetMs });
     saveYtVideoMeta(ytVideoMeta);
     toast(`Loaded shared YouTube chart (${ytSeed.bpm} BPM · ${ytSeed.difficulty})`);

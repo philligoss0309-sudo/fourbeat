@@ -51,7 +51,7 @@ Change one of these only on purpose, and change it here too.
 Newest first. Dates are Pacific. The cache name in `public/sw.js` is the build number (`v99` means `fourbeat-shell-v99`).
 
 ### Unreleased: on `dev` and the test site, v108
-- **YouTube player rebuilt, SoundCloud removed:** a bigger player with nothing over it, an agreement before YouTube loads, and a privacy page ([log](notes/log/2027-01-01-claude-youtube-rules.md)).
+- **YouTube player rebuilt, SoundCloud removed:** a bigger player with nothing over it, an agreement before YouTube loads, and a privacy page. No playlist is filled in by default: the game opens on Hyperdrive Neon ([log](notes/log/2027-01-01-claude-youtube-rules.md)).
 - **Condensed menus:** a grouped main menu, tabs in Options and Unlocks, and shorter pause, results and Tour screens on phones ([log](notes/log/2026-12-31-claude-menu-cleanup.md)).
 - **Player charts:** browse, play, like and report charts others made for the game's songs, and post your own ([log](notes/log/2026-12-31-claude-player-charts.md)). The server part is already live.
 - **Leaderboards** for every built-in song and level, under made-up arcade names ([log](notes/log/2026-12-31-claude-leaderboards.md)). The server part is already live.
